@@ -1,5 +1,7 @@
 # BookMyZone — Admin Dashboard Frontend Specification
 
+**Required reading:** [Admin v1 amendment](admin-v1-amendment.md) supersedes conflicting scope and design proposals below, including staff roles, memberships, calendar views, Hugeicons and both themes.
+
 **Status:** implementation specification, review required. **Scope: admin/staff web dashboard only.** No customer website, no public reservation experience, no Android/iOS/Expo app. Backend is a **separate PR/workstream**; frontend must rely on a generated, typed NestJS OpenAPI client or a test/mock adapter until real endpoints exist.
 
 ## Folder structure
