@@ -1,5 +1,7 @@
 # BookMyZone — Backend Architecture & Business Rules (Admin-first)
 
+**Required reading:** [Admin v1 amendment](admin-v1-amendment.md) supersedes conflicting policies below. [Complete original functional specification](functional-requirements-v1.md) preserves all baseline requirements and acceptance tests. Customer-facing flows are deferred.
+
 **Status:** implementation specification, review required. **Source of business rules:** BMZ Business Logic & Functional Requirements Specification v1.0 (21 sections), supplemented by subsequently agreed online lead-time and checkout-hold rules. This document is not proof those features are implemented.
 
 ## Scope boundary
