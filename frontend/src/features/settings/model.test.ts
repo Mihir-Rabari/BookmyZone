@@ -35,4 +35,12 @@ describe("settings policy model", () => {
     d.allowedDurations = "90, 30, 60";
     expect(validatePolicies(d).values?.allowedDurationsMinutes).toEqual([30, 60, 90]);
   });
+  it("skips fields the backend contract cannot express and never sends them", () => {
+    const d = draftFromValues({ showUpGraceMinutes: 10, holdMinutes: 10, cancellationFeePercent: 0 });
+    expect(validatePolicies(d).errors.shiftAllowance).toBeDefined();
+    const r = validatePolicies(d, ["shiftAllowance", "allowedDurationsMinutes"]);
+    expect(r.errors).toEqual({});
+    expect(r.values).not.toHaveProperty("shiftAllowance");
+    expect(r.values).not.toHaveProperty("allowedDurationsMinutes");
+  });
 });

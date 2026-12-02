@@ -115,3 +115,13 @@ export function estimateQuote(v: PricingValues, players: number, minutes: number
   }
   return { lines, totalMinor: lines.reduce((s, l) => s + l.amountMinor, 0) };
 }
+
+/**
+ * Estimate for a backend that prices only configured durations (no prorating, no surcharge):
+ * the hourly rate is the 60 minute price. Null when the duration has no price.
+ */
+export function estimateConfigured(v: PricingValues, minutes: number): QuoteEstimate | null {
+  const exact = minutes === 60 ? v.ratePerHourMinor : v.durationTariffs.find((t) => t.minutes === minutes)?.priceMinor;
+  if (exact === undefined) return null;
+  return { lines: [{ label: `${minutes} minute tariff`, amountMinor: exact }], totalMinor: exact };
+}

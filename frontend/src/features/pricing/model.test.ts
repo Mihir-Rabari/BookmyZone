@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftFromValues, estimateQuote, validatePricing } from "./model";
+import { draftFromValues, estimateConfigured, estimateQuote, validatePricing } from "./model";
 
 const base = { ratePerHourMinor: 20000, currency: "INR" };
 
@@ -37,5 +37,11 @@ describe("pricing model", () => {
     const withPlayers = estimateQuote(v, 4, 60);
     expect(withPlayers.lines).toHaveLength(2);
     expect(withPlayers.totalMinor).toBe(24000);
+  });
+  it("estimates only configured durations when the backend does not prorate", () => {
+    const v = { ratePerHourMinor: 20000, currency: "INR", durationTariffs: [{ minutes: 30, priceMinor: 12000 }], playerSurcharges: [] };
+    expect(estimateConfigured(v, 60)?.totalMinor).toBe(20000);
+    expect(estimateConfigured(v, 30)?.totalMinor).toBe(12000);
+    expect(estimateConfigured(v, 45)).toBeNull();
   });
 });

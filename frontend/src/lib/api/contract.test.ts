@@ -17,9 +17,6 @@ const KNOWN_DRIFT = [
   "get /api/v1/admin/venues/{}/sessions",
   "get /api/v1/admin/venues/{}/memberships",
   "get /api/v1/admin/venues/{}/memberships/{}",
-  "get /api/v1/admin/venues/{}/policies/versions",
-  "get /api/v1/admin/venues/{}/pricing/versions",
-  "get /api/v1/admin/venues/{}/schedule/versions",
 ];
 
 describe.skipIf(!specPath || !/\.json$/.test(specPath ?? ""))("OpenAPI contract", () => {
@@ -29,7 +26,10 @@ describe.skipIf(!specPath || !/\.json$/.test(specPath ?? ""))("OpenAPI contract"
     const inner = createMockTransport({ authenticated: true });
     const spy: Transport = {
       async request(req: TransportRequest) {
-        seen.add(`${req.method.toLowerCase()} ${req.path.replace(/^\/api\/v1/, "/api/v1/admin")}`);
+        // The wire adapter serves the UI's `GET {area}/versions` from `GET {area}` (versions are part of that
+        // response), so the contract path is the area itself. See wire/wire.test.ts for the mapping.
+        const path = req.path.replace(/^\/api\/v1/, "/api/v1/admin").replace(/\/(pricing|policies|schedule)\/versions$/, req.method === "GET" ? "/$1" : "/$1/versions");
+        seen.add(`${req.method.toLowerCase()} ${path}`);
         return inner.request(req);
       },
     };
@@ -44,7 +44,7 @@ describe.skipIf(!specPath || !/\.json$/.test(specPath ?? ""))("OpenAPI contract"
         .map((seg, i, a) => (/^[a-z]+-\d+$/.test(seg) || /^(bk|c|st|g|se|att|pay|cm|exp|plan)-/.test(seg) ? "{}" : seg === a[i] ? seg : seg))
         .join("/");
     const missing = [...seen].map((s) => { const [m, p] = s.split(" "); return `${m} ${toTemplate(p.split("?")[0])}`; }).filter((k) => !specKeys.has(k) && !k.includes("/api/auth"));
-    // Reviewed drift (BLOCKERS B-004 / B-005). The list is exact: new drift fails, resolved drift must be removed.
+    // Reviewed drift (BLOCKERS B-005). The list is exact: new drift fails, resolved drift must be removed.
     expect([...new Set(missing)].sort()).toEqual([...KNOWN_DRIFT].sort());
   });
 });

@@ -8,12 +8,17 @@
  * 2. Resource DTOs for the implemented catalog endpoints (station-types, stations, games,
  *    accessories, assets, asset-categories, customers, maintenance): rename fields, derive
  *    status from the list filter or the archive/restore endpoint, drop null optionals.
- * 3. Better Auth + /me + /venues are composed into the UI Session.
+ * 3. Versioned config (pricing, policies, schedule): see ./config.ts.
+ * 4. Better Auth + /me + /venues are composed into the UI Session.
  * Endpoints whose response schema the contract does not publish (or that are planned and
  * answer 501) pass through unchanged apart from the prefix.
  */
 import { ApiError } from "../errors";
 import type { Transport, TransportRequest } from "../transport";
+import {
+  changedKinds, policiesToUi, policiesToWire, policyCurrent, policyFieldPath, policyHistory, policyVersion, pricingToUi, pricingToWire,
+  resolutionToWire, scheduleToUi, scheduleToWire, type ConfigArea, type ConfigProblem, type UiConfigDoc,
+} from "./config";
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -142,6 +147,7 @@ function renameFieldErrors(kind: WireKind, e: unknown): unknown {
 }
 
 const ACTIVE_KINDS = new Set<WireKind>(["station-types", "stations", "games", "accessories", "asset-categories"]);
+const CONFIG_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(pricing|policies|schedule)(?:/(versions|preview))?$`);
 const RESOURCE_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(${WIRE_KINDS.join("|")})(?:/([^/]+?)(?:/(archive|restore))?)?$`);
 
 /** Wrap a transport so UI-model requests are served by the published backend contract. */
@@ -191,6 +197,135 @@ export function createWireTransport(inner: Transport): Transport {
     return { ...body, compatibleStationIds: [...map].filter(([, t]) => types.includes(t)).map(([s]) => s) };
   }
 
+  const get = (path: string, query?: TransportRequest["query"]) => inner.request({ method: "GET", path: `${WIRE_PREFIX}${path}`, query });
+
+  async function venueCurrency(venue: string): Promise<string> {
+    const page = (await get("/venues")) as { items?: Json[] };
+    const v = (page.items ?? []).find((x) => x.id === venue);
+    if (!v || typeof v.currency !== "string") throw new ApiError({ status: 502, code: "CONTRACT_MISMATCH", message: "The venue list has no currency for this venue" });
+    return v.currency;
+  }
+
+  async function activeStationTypeIds(venue: string): Promise<string[]> {
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < 20; i++) {
+      const page = (await get(`/venues/${venue}/station-types`, { status: "active", limit: 100, cursor })) as { items?: Json[]; nextCursor?: string | null };
+      for (const t of page.items ?? []) ids.push(String(t.id));
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    return ids;
+  }
+
+  const rows = (raw: unknown): Json[] => (isObj(raw) && Array.isArray(raw.versions) ? raw.versions.filter(isObj) : []);
+
+  async function configDoc(venue: string, area: ConfigArea): Promise<UiConfigDoc> {
+    const raw = (await get(`/venues/${venue}/${area}`)) as Json;
+    const latest = rows(raw).map((r) => String(r.createdAt)).sort().pop() ?? null;
+    if (area === "pricing") {
+      const { values, unsupported } = pricingToUi(raw, await venueCurrency(venue), new Set(await activeStationTypeIds(venue)));
+      const version = typeof raw.latestVersionNo === "number" ? raw.latestVersionNo : 0;
+      const row = rows(raw).find((r) => r.versionNo === version);
+      return { kind: area, version, publishedAt: row ? String(row.createdAt) : null, values, unsupported };
+    }
+    if (area === "policies") {
+      const { values, unsupported } = policiesToUi(policyCurrent(raw));
+      return { kind: area, version: policyVersion(raw), publishedAt: latest, values, unsupported };
+    }
+    const current = rows(raw).find((r) => r.id === raw.currentVersionId)?.payload ?? raw.current;
+    const { values, unsupported } = scheduleToUi(current);
+    return { kind: area, version: typeof raw.latestVersionNo === "number" ? raw.latestVersionNo : 0, publishedAt: latest, values, unsupported };
+  }
+
+  async function configHistory(venue: string, area: ConfigArea): Promise<UiConfigDoc[]> {
+    const raw = (await get(`/venues/${venue}/${area}`)) as Json;
+    if (area === "policies") return policyHistory(raw);
+    const cur = area === "pricing" ? await configDoc(venue, area) : null;
+    return rows(raw)
+      .sort((a, b) => Number(b.versionNo) - Number(a.versionNo))
+      .map((r) => {
+        let values: Json = {};
+        if (area === "schedule") {
+          try {
+            values = scheduleToUi(r.payload).values;
+          } catch {
+            values = {};
+          }
+        } else if (cur && r.id === raw.currentVersionId) values = cur.values;
+        return { kind: area, version: Number(r.versionNo), publishedAt: String(r.createdAt), values };
+      });
+  }
+
+  const fieldErrorsOf = (problems: ConfigProblem[]) => {
+    const fe: Record<string, string[]> = {};
+    for (const p of problems) (fe[p.path] ??= []).push(p.message);
+    return fe;
+  };
+
+  /** UI candidate values to the payloads the backend validates, one per publishable unit. */
+  async function candidates(venue: string, area: ConfigArea, values: Json): Promise<{ unit: string; payload: Json }[] | ConfigProblem[]> {
+    if (area === "pricing") {
+      const w = pricingToWire(values, await venueCurrency(venue), await activeStationTypeIds(venue));
+      return w.payload ? [{ unit: "pricing", payload: w.payload }] : w.problems;
+    }
+    if (area === "schedule") return [{ unit: "schedule", payload: scheduleToWire(values) }];
+    const wire = policiesToWire(values);
+    const raw = (await get(`/venues/${venue}/policies`)) as Json;
+    return changedKinds(wire, policyCurrent(raw)).map((k) => ({ unit: k, payload: wire[k] }));
+  }
+  const isProblems = (c: { unit: string; payload: Json }[] | ConfigProblem[]): c is ConfigProblem[] => c.length > 0 && "path" in c[0];
+
+  async function configPreview(venue: string, area: ConfigArea, values: Json) {
+    const c = await candidates(venue, area, values);
+    if (isProblems(c)) return { affectedBookingIds: [], validationErrors: c };
+    const affected = new Set<string>();
+    const validationErrors: ConfigProblem[] = [];
+    for (const { unit, payload } of c) {
+      const r = (await inner.request({ method: "POST", path: `${WIRE_PREFIX}/venues/${venue}/${area}/preview`, body: { payload } })) as { affectedBookingIds?: string[]; validationErrors?: Json[] };
+      for (const id of r.affectedBookingIds ?? []) affected.add(id);
+      for (const e of r.validationErrors ?? []) {
+        const path = String(e.path ?? "");
+        validationErrors.push({ path: area === "policies" ? policyFieldPath(unit, path) : path || unit, message: String(e.message ?? "Invalid") });
+      }
+    }
+    return { affectedBookingIds: [...affected], validationErrors };
+  }
+
+  async function configPublish(venue: string, area: ConfigArea, req: TransportRequest) {
+    const body = isObj(req.body) ? req.body : {};
+    const values = isObj(body.values) ? body.values : {};
+    const expectedVersion = typeof body.expectedVersion === "number" ? body.expectedVersion : 0;
+    const resolution = resolutionToWire(body.resolution);
+    const c = await candidates(venue, area, values);
+    if (isProblems(c)) throw new ApiError({ status: 400, code: "INVALID_CONFIG", message: "Configuration is invalid", fieldErrors: fieldErrorsOf(c) });
+    const raw = (await get(`/venues/${venue}/${area}`)) as Json;
+    const publish = async (payload: Json, expected: number, unit: string) => {
+      try {
+        await inner.request({
+          method: "POST",
+          path: `${WIRE_PREFIX}/venues/${venue}/${area}/versions`,
+          body: { expectedVersion: expected, payload, ...(resolution ? { resolution } : {}) },
+          idempotencyKey: req.idempotencyKey ? (area === "policies" ? `${req.idempotencyKey}:${unit}` : req.idempotencyKey) : undefined,
+        });
+      } catch (e) {
+        if (e instanceof ApiError && e.fieldErrors && area === "policies") {
+          throw new ApiError({ ...e, message: e.message, fieldErrors: Object.fromEntries(Object.entries(e.fieldErrors).map(([k, v]) => [policyFieldPath(unit, k), v])) });
+        }
+        throw e;
+      }
+    };
+    if (area === "policies") {
+      const current = policyVersion(raw);
+      if (current !== expectedVersion) throw new ApiError({ status: 409, code: "VERSION_CONFLICT", message: "A newer configuration version exists; reload and retry", details: { currentVersion: current } });
+      const latest = isObj(raw.latestVersionNo) ? raw.latestVersionNo : {};
+      for (const { unit, payload } of c) await publish(payload, typeof latest[unit] === "number" ? (latest[unit] as number) : 0, unit);
+    } else {
+      await publish(c[0].payload, expectedVersion, area);
+    }
+    return configDoc(venue, area);
+  }
+
   return {
     async request(req: TransportRequest): Promise<unknown> {
       const { path } = req;
@@ -209,6 +344,17 @@ export function createWireTransport(inner: Transport): Transport {
       if (path.startsWith("/api/auth/")) {
         await inner.request(req);
         return { ok: true };
+      }
+
+      // ---- versioned config ----
+      const cm = CONFIG_PATH.exec(path);
+      if (cm) {
+        const [, venue, areaRaw, sub] = cm;
+        const area = areaRaw as ConfigArea;
+        if (req.method === "GET" && !sub) return configDoc(venue, area);
+        if (req.method === "GET" && sub === "versions") return configHistory(venue, area);
+        if (req.method === "POST" && sub === "preview") return configPreview(venue, area, isObj(req.body) && isObj(req.body.values) ? req.body.values : {});
+        if (req.method === "POST" && sub === "versions") return configPublish(venue, area, req);
       }
 
       // ---- implemented catalog resources ----

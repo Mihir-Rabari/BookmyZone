@@ -575,8 +575,11 @@ export type ConfigKind = (typeof CONFIG_KINDS)[number];
 export const configDocSchema = z.object({
   kind: z.enum(CONFIG_KINDS),
   version: z.number().int(),
-  publishedAt: isoInstant,
+  /** Null when nothing has been published yet (the backend then applies its own defaults). */
+  publishedAt: isoInstant.nullable(),
   values: z.record(z.string(), z.unknown()),
+  /** UI values the backend contract cannot express. Screens hide those inputs. Absent for the mock. */
+  unsupported: z.array(z.string()).optional(),
 });
 export type ConfigDoc = z.infer<typeof configDocSchema>;
 

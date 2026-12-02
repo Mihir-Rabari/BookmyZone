@@ -19,6 +19,6 @@
 Auth, venue list, catalog CRUD (station types, stations, games, accessories, assets, asset categories, customers, maintenance) are mapped to the published contract. The rest is blocked on the backend or on config mapping: see `BLOCKERS.md` B-004 to B-008. The mock adapter remains dev/test only.
 
 ## Continuation checkpoint
-1. Implement B-004 (config wire mapper) first: it is the only drift fully knowable from the current contract and source. Start in `frontend/src/lib/api/wire/index.ts`, add `config` cases, then update `KNOWN_DRIFT` in `src/lib/api/contract.test.ts`.
+1. B-004 done (D-016, `wire/config.ts`). Remaining config gaps are listed in BLOCKERS B-004. `KNOWN_DRIFT` now holds only the B-005 endpoints.
 2. When the backend implements planned endpoints, copy its `contracts/openapi.json` to `frontend/contracts/openapi.json`, run `npm run api:generate`, and replace hand-typed zod schemas module by module (planned DTOs in `src/lib/api/schemas.ts`).
 3. Run `cd frontend && npm run lint && npm run typecheck && npm run test && npm run build && npm run check:bundle && npx playwright test`.

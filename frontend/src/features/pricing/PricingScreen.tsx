@@ -10,7 +10,7 @@ import { ConfigScreenShell } from "@/features/config-kit/ConfigScreenShell";
 import { Icon } from "@/design-system/icons";
 import type { ConfigDoc } from "@/lib/api/schemas";
 import { formatMoney } from "@/lib/formatting";
-import { draftFromValues, estimateQuote, validatePricing, type PricingDraft } from "./model";
+import { draftFromValues, estimateConfigured, estimateQuote, validatePricing, type PricingDraft } from "./model";
 
 export function PricingScreen() {
   return (
@@ -21,6 +21,7 @@ export function PricingScreen() {
 }
 
 function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<unknown> }) {
+  const noSurcharges = doc.unsupported?.includes("playerSurcharges") ?? false;
   const initial = useMemo(() => draftFromValues(doc.values), [doc]);
   const [draft, setDraft] = useState<PricingDraft>(initial);
   const [qPlayers, setQPlayers] = useState("2");
@@ -32,7 +33,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
 
   const players = /^\d+$/.test(qPlayers) ? Number(qPlayers) : NaN;
   const minutes = /^\d+$/.test(qMinutes) ? Number(qMinutes) : NaN;
-  const estimate = values && players >= 1 && minutes >= 1 ? estimateQuote(values, players, minutes) : null;
+  const estimate = !values || !(minutes >= 1) ? null : noSurcharges ? estimateConfigured(values, minutes) : players >= 1 ? estimateQuote(values, players, minutes) : null;
   const merged = values ? { ...doc.values, ...values } : null;
 
   const setDur = (i: number, patch: Partial<PricingDraft["durations"][number]>) => {
@@ -50,7 +51,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
         <Card>
           <CardHeader><CardTitle>Base rate</CardTitle></CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
-            <FormField label={`Hourly rate (${draft.currency})`} error={show("rate")} required help="Used for any duration without its own tariff.">
+            <FormField label={`Hourly rate (${draft.currency})`} error={show("rate")} required help={noSurcharges ? "The price of a 60 minute booking." : "Used for any duration without its own tariff."}>
               <Input inputMode="decimal" value={draft.rate} onChange={(e) => { setTouched(true); setDraft((d) => ({ ...d, rate: e.target.value })); }} />
             </FormField>
             <FormField label="Currency" error={show("currency")} required>
@@ -63,7 +64,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
           <CardHeader><CardTitle>Duration tariffs</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-foreground-muted">Total price for a booking of exactly this length. A longer duration cannot cost less than a shorter one.</p>
-            {draft.durations.length === 0 ? <p className="text-sm text-foreground-muted">No duration tariffs. The hourly rate applies to every duration.</p> : null}
+            {draft.durations.length === 0 ? <p className="text-sm text-foreground-muted">{noSurcharges ? "No other durations are priced. Only durations with a price can be booked." : "No duration tariffs. The hourly rate applies to every duration."}</p> : null}
             {draft.durations.map((r, i) => (
               <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
                 <FormField label={`Duration ${i + 1} (minutes)`} error={show(`durations.${i}.minutes`)}>
@@ -81,7 +82,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
           </CardContent>
         </Card>
 
-        <Card>
+        {noSurcharges ? null : <Card>
           <CardHeader><CardTitle>Player surcharges</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-foreground-muted">Extra per hour from this many players. More players cannot reduce the surcharge.</p>
@@ -101,7 +102,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
               <Icon name="add" /> Add player surcharge
             </Button>
           </CardContent>
-        </Card>
+        </Card>}
       </div>
 
       <div className="flex flex-col gap-4">

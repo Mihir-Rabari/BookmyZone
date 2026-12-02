@@ -12,18 +12,12 @@ import { Icon } from "@/design-system/icons";
 import { ApiError, describeError } from "@/lib/api";
 import type { ConfigDoc, ConfigKind } from "@/lib/api/schemas";
 import { useVenue, useVenueId } from "@/lib/auth/session";
+import { RESOLUTIONS } from "./resolutions";
 import { formatInstant } from "@/lib/formatting";
 import { useApi, useVenueMutation } from "@/lib/query/hooks";
 import { queryKeys } from "@/lib/query/keys";
 
-/**
- * PENDING POLICY DECISION: how bookings affected by a new version are resolved is not final.
- * These two options are provisional labels; the value is sent to the backend as `resolution`.
- */
-export const RESOLUTIONS = [
-  { value: "keep-existing", label: "Keep affected bookings on their original terms" },
-  { value: "flag-for-attention", label: "Flag affected bookings on Attention Needed for manual handling" },
-] as const;
+export { RESOLUTIONS };
 
 interface Preview {
   key: string;
@@ -139,7 +133,7 @@ export function ConfigPublishPanel({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p className="text-sm text-foreground-muted">
-          Current version <strong>{doc.version}</strong>, published {formatInstant(doc.publishedAt, tz)}. Publishing creates version {doc.version + 1}. Existing versions are kept.
+          Current version <strong>{doc.version}</strong>, {doc.publishedAt ? `published ${formatInstant(doc.publishedAt, tz)}` : "nothing published yet"}. Publishing creates version {doc.version + 1}. Existing versions are kept.
         </p>
 
         {stale ? (
@@ -215,7 +209,7 @@ export function ConfigPublishPanel({
                   <li key={v.version} className="flex flex-col gap-1 border-b pb-2 text-sm last:border-b-0">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium">Version {v.version}{v.version === doc.version ? " (current)" : ""}</span>
-                      <span className="text-foreground-muted">{formatInstant(v.publishedAt, tz)}</span>
+                      <span className="text-foreground-muted">{v.publishedAt ? formatInstant(v.publishedAt, tz) : ""}</span>
                     </div>
                     <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-xs text-foreground-muted">
                       {Object.entries(v.values).map(([k, val]) => (
@@ -225,7 +219,7 @@ export function ConfigPublishPanel({
                         </div>
                       ))}
                     </dl>
-                    {v.version !== doc.version ? (
+                    {v.version !== doc.version && Object.keys(v.values).length > 0 ? (
                       <Button size="sm" variant="ghost" className="self-start" onClick={() => onUseAsDraft(v.values)}>
                         Use as draft
                       </Button>
