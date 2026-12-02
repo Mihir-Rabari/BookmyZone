@@ -11,11 +11,9 @@ export function StationTypesScreen() {
       noun="station type"
       useLookups={() => ({ data: null, loading: false, error: null })}
       fields={() => [
-        { name: "capacity", label: "Default player capacity", kind: "integer", required: true, min: 1, max: 100 },
         { name: "description", label: "Description", kind: "textarea", placeholder: "What kind of station is this?" },
       ]}
       columns={() => [
-        { id: "capacity", header: "Capacity", accessorFn: (r: StationType) => r.capacity },
         { id: "description", header: "Description", accessorFn: (r: StationType) => r.description ?? "None" },
       ]}
       archiveImpact={async (type, ctx) => {

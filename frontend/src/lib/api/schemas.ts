@@ -59,15 +59,18 @@ const resourceBase = z.object({
 });
 
 export const customerSchema = resourceBase.extend({
-  uid: z.string(),
   phone: z.string(),
   email: z.string().nullable(),
-  defaultPlanName: z.string().nullable(),
-  totalSpend: moneySchema,
-  bookingCount: z.number().int(),
+  notes: z.string().nullable().optional(),
+  // Not part of the published customer DTO: only the mock provides these. Screens render them only when present.
+  uid: z.string().optional(),
+  defaultPlanName: z.string().nullable().optional(),
+  totalSpend: moneySchema.optional(),
+  bookingCount: z.number().int().optional(),
 });
 export const stationTypeSchema = resourceBase.extend({
-  capacity: z.number().int(),
+  /** Not part of the published station type DTO; only the mock provides it. */
+  capacity: z.number().int().optional(),
   description: z.string().nullable(),
 });
 export const stationSchema = resourceBase.extend({
@@ -75,10 +78,14 @@ export const stationSchema = resourceBase.extend({
   capacity: z.number().int(),
   online: z.boolean(),
 });
-export const gameSchema = resourceBase.extend({ compatibleStationTypeIds: z.array(z.string()) });
+export const gameSchema = resourceBase.extend({
+  compatibleStationTypeIds: z.array(z.string()),
+  /** Published DTO: free | addon | own. */
+  pricingMode: z.enum(["free", "addon", "own"]).optional(),
+});
 export const accessorySchema = resourceBase.extend({
   stockTotal: z.number().int(),
-  pricingMode: z.enum(["flat", "per_hour"]),
+  pricingMode: z.enum(["free", "addon", "own"]),
 });
 export const assetCategorySchema = resourceBase;
 export const assetSchema = resourceBase.extend({

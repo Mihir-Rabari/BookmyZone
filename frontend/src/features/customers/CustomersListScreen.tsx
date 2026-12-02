@@ -15,7 +15,6 @@ import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import { Icon } from "@/design-system/icons";
 import type { Customer } from "@/lib/api/schemas";
-import { formatMoney } from "@/lib/formatting";
 import { useResourceList } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
 import { CustomerFormDialog } from "./CustomerFormDialog";
@@ -52,11 +51,8 @@ export function CustomersListScreen() {
         </Link>
       ),
     },
-    { id: "uid", header: "Customer ID", accessorKey: "uid" },
     { id: "phone", header: "Phone", accessorKey: "phone" },
-    { id: "plan", header: "Default plan", cell: ({ row }) => row.original.defaultPlanName ?? "None" },
-    { id: "bookings", header: "Bookings", accessorKey: "bookingCount" },
-    { id: "spend", header: "Total spend", cell: ({ row }) => formatMoney(row.original.totalSpend) },
+    { id: "email", header: "Email", cell: ({ row }) => row.original.email ?? "Not set" },
     {
       id: "status",
       header: "Status",
@@ -100,7 +96,7 @@ export function CustomersListScreen() {
         onOpenChange={setCreating}
         onSaved={(c) => {
           setCreating(false);
-          toast({ title: `${c.name} created`, description: `Customer ID ${c.uid}`, tone: "success" });
+          toast({ title: `${c.name} created`, tone: "success" });
           router.push(`/customers/${c.id}`);
         }}
       />

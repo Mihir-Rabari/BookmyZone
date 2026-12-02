@@ -78,14 +78,11 @@ export function CustomerProfileScreen({ id }: { id: string }) {
           {actionError ? <p role="alert" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">{actionError}</p> : null}
           {archived ? <p role="status" className="rounded-md border p-3 text-sm">This customer is archived. Restore the customer to edit or book for them.</p> : null}
           <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Customer ID" value={c.uid} />
             <Field label="Status" value={<Badge tone={archived ? "neutral" : "success"}>{archived ? "Archived" : "Active"}</Badge>} />
-            <Field label="Default plan" value={c.defaultPlanName ?? "None"} />
             <Field label="Phone" value={c.phone || "Not set"} />
             <Field label="Email" value={c.email ?? "Not set"} />
             <Field label="Customer since" value={<CustomerSince iso={c.createdAt} />} />
-            <Field label="Total spend" value={formatMoney(c.totalSpend)} />
-            <Field label="Bookings" value={String(c.bookingCount)} />
+            <Field label="Notes" value={c.notes || "None"} />
           </Card>
           <Tabs defaultValue="memberships" className="flex flex-col gap-4">
             <TabsList aria-label="Customer sections">

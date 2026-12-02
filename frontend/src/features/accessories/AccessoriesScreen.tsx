@@ -4,8 +4,9 @@ import { ResourceCrudScreen } from "@/features/resource-kit/ResourceCrudScreen";
 import type { Accessory } from "@/lib/api/schemas";
 
 const PRICING = [
-  { value: "flat", label: "Flat price per booking" },
-  { value: "per_hour", label: "Price per hour" },
+  { value: "free", label: "Included free" },
+  { value: "addon", label: "Priced as an add-on" },
+  { value: "own", label: "Has its own price" },
 ];
 
 export function AccessoriesScreen() {
@@ -23,7 +24,7 @@ export function AccessoriesScreen() {
         { id: "stock", header: "Total stock", accessorFn: (r: Accessory) => r.stockTotal },
         { id: "pricing", header: "Pricing", accessorFn: (r: Accessory) => PRICING.find((p) => p.value === r.pricingMode)?.label ?? r.pricingMode },
       ]}
-      defaults={{ pricingMode: "flat" }}
+      defaults={{ pricingMode: "addon" }}
       validate={(values, ctx, entity) => {
         if (!entity) return null;
         const next = Number(values.stockTotal);

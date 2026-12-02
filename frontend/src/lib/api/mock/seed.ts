@@ -58,8 +58,8 @@ export function createSeed(now: () => Date): MockDb {
     { ...base("Tactical Squad", "g-3"), compatibleStationTypeIds: ["stype-2"] },
   ];
   const accessories: S.Accessory[] = [
-    { ...base("Extra controller", "acc-1"), stockTotal: 6, pricingMode: "flat" },
-    { ...base("Racing wheel", "acc-2"), stockTotal: 2, pricingMode: "per_hour" },
+    { ...base("Extra controller", "acc-1"), stockTotal: 6, pricingMode: "addon" },
+    { ...base("Racing wheel", "acc-2"), stockTotal: 2, pricingMode: "own" },
   ];
   const customers: S.Customer[] = [
     ["Asha Kulkarni", "9800000001", "asha@example.test"],

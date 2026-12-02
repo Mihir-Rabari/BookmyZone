@@ -157,7 +157,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       case "station-types": return { capacity: num("capacity", 1), description: str("description", null) };
       case "stations": return { stationTypeId: str("stationTypeId", "") ?? "", capacity: num("capacity", 1), online: input.online !== false };
       case "games": return { compatibleStationTypeIds: Array.isArray(input.compatibleStationTypeIds) ? input.compatibleStationTypeIds : [] };
-      case "accessories": return { stockTotal: num("stockTotal", 0), pricingMode: input.pricingMode === "per_hour" ? "per_hour" : "flat" };
+      case "accessories": return { stockTotal: num("stockTotal", 0), pricingMode: input.pricingMode === "free" || input.pricingMode === "own" ? input.pricingMode : "addon" };
       case "assets": return { categoryId: str("categoryId", "") ?? "", serialNumber: str("serialNumber", null), condition: str("condition", "new"), warrantyUntil: str("warrantyUntil", null) };
       case "maintenance": return { stationId: str("stationId", null), assetId: str("assetId", null), startAt: str("startAt", iso(now())), endAt: str("endAt", iso(addMin(now(), 60))), note: str("note", null) };
       case "membership-plans": {

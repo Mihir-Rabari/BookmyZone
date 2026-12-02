@@ -143,7 +143,7 @@ export function LoyaltyScreen() {
 function CustomerProgress() {
   const customers = useResourceList("customers", { status: "active", limit: 100 });
   const [customerId, setCustomerId] = useState("");
-  const options = (customers.data?.items ?? []).map((c) => ({ value: c.id, label: `${c.name} (${c.uid})` }));
+  const options = (customers.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }));
   return (
     <section aria-labelledby="progress-heading" className="flex flex-col gap-3">
       <h2 id="progress-heading" className="text-base font-semibold">Customer progress and ledger</h2>

@@ -65,7 +65,15 @@ export function normalizeError(
     typeof env.message === "string" && env.message ? env.message : `Request failed with status ${status}`;
 
   let fieldErrors: FieldErrors | undefined;
-  if (isRecord(env.fieldErrors)) {
+  if (Array.isArray(env.fieldErrors)) {
+    // Published contract (ErrorEnvelopeDto): fieldErrors is [{ path, message, code? }].
+    fieldErrors = {};
+    for (const item of env.fieldErrors) {
+      if (isRecord(item) && typeof item.path === "string" && typeof item.message === "string") {
+        (fieldErrors[item.path] ??= []).push(item.message);
+      }
+    }
+  } else if (isRecord(env.fieldErrors)) {
     fieldErrors = {};
     for (const [k, v] of Object.entries(env.fieldErrors)) {
       if (Array.isArray(v)) fieldErrors[k] = v.filter((x): x is string => typeof x === "string");

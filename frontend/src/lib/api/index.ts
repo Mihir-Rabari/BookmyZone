@@ -1,4 +1,5 @@
 import { createApiClient, type ApiClient } from "./client";
+import { createWireTransport } from "./wire";
 import { createHttpTransport, type Transport, type TransportRequest } from "./transport";
 
 export * from "./client";
@@ -30,7 +31,7 @@ let singleton: ApiClient | null = null;
 export function getApiClient(): ApiClient {
   if (singleton) return singleton;
   const mock = process.env.NEXT_PUBLIC_API_MODE === "mock" && process.env.NODE_ENV !== "production";
-  singleton = createApiClient(mock ? createMockBackedTransport() : createHttpTransport());
+  singleton = createApiClient(mock ? createMockBackedTransport() : createWireTransport(createHttpTransport()));
   return singleton;
 }
 

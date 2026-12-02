@@ -55,4 +55,17 @@ describe("error presentation", () => {
     expect(retryDelayMs(0, normalizeError(429, {}, headers({ "retry-after": "5" })))).toBe(5000);
     expect(retryDelayMs(3, normalizeError(503, {}))).toBe(8000);
   });
+  it("maps the published fieldErrors array form to a path keyed map", () => {
+    const e = normalizeError(400, {
+      code: "INVALID_INPUT",
+      message: "bad",
+      correlationId: "c1",
+      fieldErrors: [
+        { path: "label", message: "required" },
+        { path: "label", message: "too short" },
+        { path: "maxPlayers", message: "must be a positive integer" },
+      ],
+    });
+    expect(e.fieldErrors).toEqual({ label: ["required", "too short"], maxPlayers: ["must be a positive integer"] });
+  });
 });
