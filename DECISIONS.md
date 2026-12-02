@@ -114,3 +114,11 @@ These are named in the specification as pending. The planned defaults in final-b
 | Loyalty window anchoring (first eligible credit) and earliest-expiry-first reservation | membership-rule-engine (proposed) | FEAT-003 implements the proposed defaults as FIXED behaviour (window anchored at the first eligible credit, non-overlapping; earliest expiry first), not as a configuration switch. They still await owner approval; changing them means changing `loyalty-engine.ts`. |
 | Retention (30-day backups), delivery channel for daily reports | proposed | Backup retention is `BACKUP_RETENTION_DAYS` (default 30) and applies to local files and `backup_runs.retention_until`. No delivery channel for daily reports exists (B-014). |
 | Reward coverage for add-ons, cross-resource redemption monetary rule | amendment | Config per program version. |
+
+## Review round decisions
+
+- Failed refunds (cancellation or `refund.failed` callback) open an attention case with kind `other` and dedupe key `refund_failed:<refundId>`. A new enum value would need a migration; the reason text and dedupe prefix identify the case. Cancellation still completes and reports refund state `failed`; the money is refundable again through `POST /payments/:id/refunds`.
+- The mock gateway gets its published default secrets only when `NODE_ENV=test`. Elsewhere it uses the configured secrets or random per-process ones, so a reachable development or staging host cannot be sent forged webhooks. Production still refuses the mock.
+- `POST /staff` treats accounts that hold an access grant in another organization as nonexistent (same 404). Accounts with no grants, or grants in the caller's organization, remain assignable, which keeps the onboarding flow (accounts are created by `bootstrap:admin` before any grant).
+- Better Auth rate limiting uses a Redis fixed-window counter (`customStorage`) when `REDIS_URL` is set, with an in-process fallback if Redis is unreachable. Sessions stay in PostgreSQL (secondary storage was avoided because it would also move sessions).
+- A webhook `payment.captured` whose provider payment id belongs to another order is recorded as `rejected_mismatch` with an attention case and answered 200, instead of rolling back the event row.

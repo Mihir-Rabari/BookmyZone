@@ -198,7 +198,15 @@ export class PaymentsService {
           await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorLabel: 'system:webhook', action: 'payment.webhook_rejected', entityType: 'payment_order', entityId: order.id, reason: bad }, tx);
           return finish('rejected_mismatch');
         }
-        await this.capture(tx, venue, order, pp, null, 'webhook');
+        try {
+          await this.capture(tx, venue, order, pp, null, 'webhook');
+        } catch (e) {
+          // A provider payment id owned by another order is a bad delivery, not a reason for the gateway to retry forever.
+          if (!(e instanceof AppException && e.code === 'PAYMENT_STATE_CONFLICT' && e.message.includes('another order'))) throw e;
+          await this.openAttention(tx, venue.id, { bookingId: order.bookingId }, `payment_mismatch:${pay.id}`, `Webhook payment ${pay.id} rejected: belongs to another order`);
+          await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorLabel: 'system:webhook', action: 'payment.webhook_rejected', entityType: 'payment_order', entityId: order.id, reason: 'payment belongs to another order' }, tx);
+          return finish('rejected_mismatch');
+        }
         return finish('processed');
       }
       if ((ev.event === 'refund.processed' || ev.event === 'refund.failed') && ref?.id) {
@@ -207,6 +215,10 @@ export class PaymentsService {
         if (!r) return finish('unknown_order');
         if (r.state === 'requested' || r.state === 'processing') {
           await tx.update(refunds).set({ state, version: sql`${refunds.version} + 1`, updatedAt: this.clock.now() }).where(eq(refunds.id, r.id));
+          if (state === 'failed') {
+            const [pay2] = await tx.select({ venueId: payments.venueId, bookingId: payments.bookingId }).from(payments).where(eq(payments.id, r.paymentId)).limit(1);
+            if (pay2) await this.core.openRefundFailedCase(tx, pay2.venueId, r, pay2.bookingId);
+          }
         }
         return finish('processed');
       }

@@ -11,7 +11,7 @@ Date of runs: 2026-12-02. Environment: Node 22.23.4, PostgreSQL 17.12 (real serv
 | `npm run lint` | pass |
 | `npm run build` | pass |
 | `npm run test:unit` | 79/79 |
-| `npm run test:integration` (PG_BIN_DIR set, REQUIRE_PG_TOOLS=1) | 131/131 in 40.5 s, real PostgreSQL and Redis, includes backup and restore rehearsal |
+| `npm run test:integration` (PG_BIN_DIR set, REQUIRE_PG_TOOLS=1) | 133/133 in 38.5 s, real PostgreSQL and Redis, includes backup and restore rehearsal |
 | `npm run test:concurrency` | 32/32 in 16.2 s (each scenario with Redis up and unreachable) |
 | `npm run test:e2e` | 19/19, compiled `dist/main.js` as a separate process, MFA required, job scheduler on |
 | `npm run smoke:dist` | `/health/ready` 200 |
@@ -30,7 +30,7 @@ Verified: 105 rows. Partial: 27 rows (implemented and tested in part; each row s
 3. **Razorpay HTTP adapter never run against Razorpay** (B-004, B-011). Production gateway use is refused for the mock; this build rejects live keys, so production has cash only until a credential policy is decided.
 4. **AWS**: no RDS, ElastiCache, S3, KMS, TLS, alerting, scheduled daily backup or push alerts (B-005, B-014). Restore rehearsal was measured on a tiny database only.
 5. **Not implemented**: invoices, receipts, dues (B-012); autopay (B-013); notifications (A-25); email invitations and password reset (B-003, B-008); persisted daily report revisions (O07); membership `included` effects (B-010); a dedicated extra-play flow (B12).
-6. **Not tested over HTTP**: accessory reward coverage, cross-station reward pricing (L04, L05), the exact-instant race between hold expiry and capture (P01), step-up on `export:create` and `staff:manage` (only refunds exercised end to end), response-schema conformance against the OpenAPI document.
+6. **Not tested over HTTP**: accessory reward coverage, cross-station reward pricing (L04, L05), the exact-instant race between hold expiry and capture (P01), step-up on `export:create` and `staff:manage` (now covered over HTTP for `config:write`, `export:create` and `staff:manage` as well as refunds), response-schema conformance against the OpenAPI document.
 7. **Not measured**: load and latency targets, report performance on large venues, SAST, container and secret scans, coverage thresholds.
 8. **Open business policies** in DECISIONS.md ("Open policy decisions", loyalty window anchoring, earliest-expiry-first, cancellation fee basis) are implemented as stated defaults awaiting owner approval.
 9. Contract probe proves routing only.

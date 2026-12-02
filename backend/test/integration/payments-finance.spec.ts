@@ -197,6 +197,40 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
     });
   });
 
+  describe('failed refunds are surfaced to staff', () => {
+    const refundFailedCases = async (paymentId: string) => (await pool.query(`select * from attention_cases where payment_id = $1 and dedupe_key like 'refund_failed:%' and state = 'open'`, [paymentId])).rows;
+
+    it('a refund the gateway reports as failed during cancellation is reported as failed and opens an attention case', async () => {
+      const { booking, order } = await pendingBooking();
+      const pay = gw.simulatePayment(order.providerOrderId);
+      expect((await f.post(`/payments/${order.id}/verify`, { providerOrderId: order.providerOrderId, providerPaymentId: pay.providerPaymentId, signature: pay.signature }, f.admin, idem())).status).toBe(200);
+      const fresh = (await f.get(`/bookings/${booking.id}`)).json;
+      const prev = await f.post(`/bookings/${booking.id}/cancel-preview`, { reason: 'plans' });
+      gw.refundState = 'failed';
+      const c = await f.post(`/bookings/${booking.id}/cancel`, { expectedVersion: fresh.version, previewId: prev.json.previewId, reason: 'plans' }, f.admin, idem());
+      gw.refundState = 'processed';
+      expect(c.status, JSON.stringify(c.json)).toBe(200);
+      expect(c.json.refund.state).toBe('failed');
+      const p = (await paymentRows(booking.id))[0];
+      expect(await refundFailedCases(p.id)).toHaveLength(1);
+      // the money is refundable again through the normal refund endpoint
+      const retry = await f.post(`/payments/${p.id}/refunds`, { amountMinor: String(c.json.refund.requiredMinor), reason: 'retry', expectedVersion: Number((await paymentRows(booking.id))[0].version) }, f.admin, idem());
+      expect(retry.status, JSON.stringify(retry.json)).toBe(201);
+    });
+
+    it('a refund.failed callback opens an attention case once', async () => {
+      const cash = await f.bookAt({ stationId: f.stationIds[2]!, startAt: nextSlot() });
+      const p = (await paymentRows(cash.json.booking.id))[0];
+      const refund = await f.post(`/payments/${p.id}/refunds`, { amountMinor: '1000', reason: 'x', expectedVersion: Number(p.version) }, f.admin, idem());
+      await pool.query(`update refunds set state = 'processing', provider_refund_id = 'rfnd_cb_fail' where id = $1`, [refund.json.id]);
+      const ev = { event: 'refund.failed', payload: { refund: { entity: { id: 'rfnd_cb_fail', payment_id: 'pay_x', status: 'failed' } } } };
+      expect((await webhook(ev)).json).toEqual({ status: 'processed' });
+      expect((await webhook(ev)).json).toEqual({ status: 'processed' });
+      expect((await pool.query(`select state from refunds where id = $1`, [refund.json.id])).rows[0].state).toBe('failed');
+      expect(await refundFailedCases(p.id)).toHaveLength(1);
+    });
+  });
+
   describe('reconciliation', () => {
     it('settles an order whose callback never arrived, and running it again changes nothing', async () => {
       const { booking, order } = await pendingBooking();

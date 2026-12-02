@@ -6,6 +6,7 @@ import { desc, eq } from 'drizzle-orm';
 import type { AppConfig } from '../../config/configuration';
 import type { Database } from '../../db/db.module';
 import type { AuditService } from '../audit/audit.service';
+import type { RedisService } from '../../integrations/redis/redis.module';
 import { createHash } from 'node:crypto';
 import { authSession, authStepUp, authTwoFactor, authUser, authAccount, authVerification } from '../../db/schema';
 
@@ -17,7 +18,7 @@ import { authSession, authStepUp, authTwoFactor, authUser, authAccount, authVeri
  * - an after-hook recording TOTP verifications as step-up evidence for sensitive actions
  * - a before-hook forbidding 2FA removal while MFA is mandatory
  */
-export function createAuth(db: Database, config: AppConfig, audit?: AuditService) {
+export function createAuth(db: Database, config: AppConfig, audit?: AuditService, redis?: Pick<RedisService, 'incrWindowWithTtl'>) {
   const prod = config.nodeEnv === 'production';
   const auth = betterAuth({
     appName: 'BookMyZone',
@@ -60,7 +61,8 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
       enabled: config.authRateLimitEnabled,
       window: 60,
       max: 100,
-      storage: 'memory',
+      // Shared counters across instances when Redis is available; per-process memory only as the degraded fallback.
+      ...(redis ? { customStorage: redisRateLimitStorage(redis) } : { storage: 'memory' as const }),
       customRules: {
         '/sign-in/email': { window: 60, max: 5 },
         '/two-factor/verify-totp': { window: 60, max: 10 },
@@ -124,4 +126,31 @@ export async function lastStepUpAt(db: Database, sessionId: string): Promise<Dat
     .orderBy(desc(authStepUp.verifiedAt))
     .limit(1);
   return row ? row.at : null;
+}
+
+/** Fixed-window limiter in Redis so the sign-in limit holds across replicas; falls back to a local window when Redis is down. */
+export function redisRateLimitStorage(redis: Pick<RedisService, 'incrWindowWithTtl'>) {
+  const local = new Map<string, { count: number; resetAt: number }>();
+  return {
+    async consume(key: string, rule: { window: number; max: number }) {
+      const r = await redis.incrWindowWithTtl(`authrl:${key}`, rule.window);
+      let count: number;
+      let ttl: number;
+      if (r) {
+        count = r.count;
+        ttl = r.ttlSeconds;
+      } else {
+        const now = Date.now();
+        let e = local.get(key);
+        if (!e || e.resetAt <= now) {
+          e = { count: 0, resetAt: now + rule.window * 1000 };
+          local.set(key, e);
+        }
+        e.count++;
+        count = e.count;
+        ttl = Math.max(1, Math.ceil((e.resetAt - now) / 1000));
+      }
+      return count > rule.max ? { allowed: false, retryAfter: ttl } : { allowed: true, retryAfter: null };
+    },
+  };
 }

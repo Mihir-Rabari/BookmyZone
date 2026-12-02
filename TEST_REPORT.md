@@ -9,7 +9,7 @@ Only results from commands that were actually run are recorded. Scope of this re
 | Typecheck | `npm run typecheck` | pass (0 errors, TypeScript 6.0.3 strict) |
 | Lint | `npm run lint` | pass (0 errors, 0 warnings) |
 | Unit | `npm run test:unit` | 7 files, **79 tests passed**, 0 failed, about 1 s |
-| Integration | `npm run test:integration` | 10 files, **131 tests passed**, 0 failed (two consecutive full runs), about 40 s (real PostgreSQL + real Redis) |
+| Integration | `npm run test:integration` | 10 files, **133 tests passed**, 0 failed (two consecutive full runs), about 40 s (real PostgreSQL + real Redis) |
 | Concurrency | `npm run test:concurrency` | 2 files, **32 tests passed** (FEAT-002: 8 scenarios x Redis up/down; FEAT-003: 8 scenarios x Redis up/down), about 34 s. Run 4 times on the final source (one full verification run plus three repeat runs): 4/4 green. Measured outcomes below. |
 | E2E | `npm run test:e2e` | 1 file, **19 Playwright tests passed** (about 4.3 s of test time, 20 s including build and service start); API-level (APIRequestContext) against `dist/main.js`; see the FEAT-005 section |
 | Build | `npm run build` | pass (`nest build`) |
@@ -24,9 +24,9 @@ Machine-readable output: `backend/reports/{unit,integration,concurrency}-junit.x
 ## Integration test inventory
 
 `test/integration/migrations.spec.ts` (10 tests, real PostgreSQL)
-- Migrations apply to an empty database; a second and third run are no-ops (schema fingerprint over columns, constraints, indexes and triggers is unchanged; journal row count stays 4 after FEAT-002 added `0003_cancellation_previews`).
-- Three concurrent migrators serialize on the advisory lock and leave 4 journal rows.
-- All 61 tables of the logical schema exist and `btree_gist` is installed.
+- Migrations apply to an empty database; a second and third run are no-ops (schema fingerprint over columns, constraints, indexes and triggers is unchanged; journal row count is 6 (`0000` to `0005`)).
+- Three concurrent migrators serialize on the advisory lock and leave 6 journal rows.
+- All 62 tables (`CREATE TABLE` statements in `0001` and `0003`) exist and `btree_gist` is installed.
 - `station_allocations`: overlapping active intervals rejected with SQLSTATE 23P01, adjacent intervals (before and after) allowed, overlap allowed once the earlier allocation is inactive.
 - Invalid interval (end <= start), cross-venue composite FK (23503), non-positive capacity (23514), audit_events UPDATE/DELETE rejected (23000), one default membership plan per venue (23505).
 
@@ -35,7 +35,7 @@ Machine-readable output: `backend/reports/{unit,integration,concurrency}-junit.x
 - Public sign-up is rejected and creates no user. Wrong password and unknown user give identical 401 messages; failed sign-ins are audited.
 - Session cookie is HttpOnly, SameSite=Lax; `/me` lists grants.
 - Tenant isolation: org admin sees both own venues; venue admin sees one and gets a 404 identical to a nonexistent venue for a sibling venue; another organization's admin gets 404 on read, audit and mutating routes; audit listing only returns the caller's organization; invalid venue id gives 404; bad pagination gives 400 `INVALID_INPUT` with `fieldErrors`.
-- RBAC: staff gets 403 on audit and refund routes, 200 on `/payments` (now implemented) and 501 on a permitted still-planned (FEAT-004) route (`/reports`); deactivating an access grant takes effect on the next request; a user with no grant gets 403.
+- RBAC: staff gets 403 on audit and refund routes, 200 on `/payments` and on `/reports` (all 122 operations are implemented, no 501 route remains); deactivating an access grant takes effect on the next request; a user with no grant gets 403.
 - Sessions: after sign-out a replayed cookie gets 401 `SESSION_EXPIRED`; an expired session gets the same.
 - CSRF/origin: untrusted `Origin`, untrusted `Referer`, and cookie without origin all get 403; trusted origin passes the guard (then 404 from the payments handler for an unknown booking).
 - Production mode (`NODE_ENV=production`, https origins, rate limiting on): admin without MFA is denied everywhere with `MFA_REQUIRED/enrollment_required`; enrollment requires a valid TOTP; MFA cannot be disabled (403); a new sign-in returns `twoFactorRedirect` with no usable session until a valid code is supplied; a sensitive route (refund) is allowed right after TOTP sign-in (the handler answers 404 for the unknown payment), then denied with `step_up_required` once evidence is older than the TTL, a wrong code does not restore access, a correct code does; the sign-in endpoint returns 429 after repeated failures.
@@ -124,7 +124,7 @@ Existing FEAT-001/FEAT-002 integration tests were adjusted, not weakened: `auth.
 
 ## FEAT-004 results (real PostgreSQL 17.12 and Redis 7.2.5, 2026-12-02)
 
-Gates after the final source change: typecheck pass, lint pass, unit 79/79, integration 131/131 (twice), concurrency 32/32, `npm run build` pass, `npm run smoke:dist` pass, `npm run openapi:check` up to date, `npm audit --omit=dev --audit-level=high` exit clean (4 moderate, B-006).
+Gates after the final source change: typecheck pass, lint pass, unit 79/79, integration 133/133, concurrency 32/32, `npm run build` pass, `npm run smoke:dist` pass, `npm run openapi:check` up to date, `npm audit --omit=dev --audit-level=high` exit clean (4 moderate, B-006).
 
 ### Backup and restore rehearsal (`test/integration/backup-restore.spec.ts`, 4 tests, pg_dump/pg_restore 17.5 built from source, B-015)
 Measured in the sandbox on the test database (tiny: 63 tables, 66 rows, 171 indexes, 18 triggers, 252 constraints; extensions btree_gist and plpgsql). These numbers show the mechanism works. They are not RPO/RTO evidence for production data volumes.
@@ -176,7 +176,7 @@ Final full run on the committed source, from `backend/`:
 | Lint | `npm run lint` | pass | 3 s |
 | Build | `npm run build` | pass | 10 s |
 | Unit | `npm run test:unit` | 7 files, 79/79 | 1.3 s |
-| Integration | `npm run test:integration` | 10 files, 131/131 (includes the 4 backup/restore tests with real pg_dump/pg_restore) | 40.5 s |
+| Integration | `npm run test:integration` | 10 files, 133/133 (includes the 4 backup/restore tests with real pg_dump/pg_restore) | 40.5 s |
 | Concurrency | `npm run test:concurrency` | 2 files, 32/32 | 16.2 s |
 | E2E | `npm run test:e2e` | 19/19 | 4.3 s test time |
 | Compiled smoke | `npm run smoke:dist` | pass (`/health/ready` 200, postgres up, redis up) | 4 s |
@@ -204,3 +204,12 @@ Acceptance IDs are tagged in e2e test titles and cited by name in REQUIREMENTS_T
 - Never exercised: the Razorpay HTTP adapter against Razorpay (B-011); production-mode gateway refusal end to end (unit-tested only: `assertGatewayUsable`); step-up on the refund route is covered by `auth.spec.ts` with a not-found payment, not with a real refund under production MFA.
 - Not measured: the exact-instant race between hold expiry and a payment capture (P01 stays Partial); accessory coverage and cross-station reward pricing over HTTP (L04, L05 Partial).
 - Redis is intentionally not used on the booking, reward or payment paths; every concurrency scenario was run with Redis up and unreachable.
+
+
+## Review fixes (post-review round)
+
+Gates after the fixes: typecheck pass, lint pass, unit 79/79, integration 133/133 (was 131; +2 failed-refund tests), concurrency 32/32, e2e 19/19, `openapi:check` up to date. Existing assertions were not weakened.
+
+- `payments-finance.spec.ts`: a gateway refund reported as `failed` during cancellation is returned as `failed`, opens an attention case and can be retried; a `refund.failed` callback opens exactly one attention case (two deliveries).
+- `jobs-reports-staff.spec.ts`: an email belonging to another organization gets the same 404 code and message as an unknown email.
+- `auth.spec.ts`: the step-up test now also probes `config:write` (publish policy), `export:create` and `staff:manage` (grant staff) over HTTP: 401 `step_up_required` after the evidence expires, not 401 after a fresh TOTP. The production-mode sign-in limit test (5 per minute, 429) now runs against the Redis-backed limiter.

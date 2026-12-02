@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
@@ -50,8 +50,14 @@ export class StaffService {
 
   async invite(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
     const b = parseInput(z.strictObject({ email: z.string().trim().toLowerCase().email().max(254), role }), raw);
-    const [user] = await tx.select().from(authUser).where(sql`lower(${authUser.email}) = ${b.email}`).limit(1);
-    if (!user) throw new AppException('NOT_FOUND', 'No account exists for that email. Create the account first (bootstrap:admin); email invitations are not available yet.');
+    const [found] = await tx.select().from(authUser).where(sql`lower(${authUser.email}) = ${b.email}`).limit(1);
+    // Accounts that belong to another organization are indistinguishable from missing ones, so the endpoint cannot be used to probe the platform.
+    let user = found;
+    if (user) {
+      const [other] = await tx.select({ id: adminAccess.id }).from(adminAccess).where(and(eq(adminAccess.userId, user.id), ne(adminAccess.orgId, venue.orgId))).limit(1);
+      if (other) user = undefined;
+    }
+    if (!user) throw new AppException('NOT_FOUND', 'No eligible account exists for that email. Create the account first (bootstrap:admin); email invitations are not available yet.');
     if (user.id === actor) throw new AppException('FORBIDDEN', 'You cannot change your own access');
     const [existing] = await tx.select().from(adminAccess).where(and(eq(adminAccess.userId, user.id), eq(adminAccess.orgId, venue.orgId), eq(adminAccess.venueId, venue.id))).limit(1).for('no key update');
     try {

@@ -62,6 +62,8 @@ export class MockPaymentProvider implements PaymentProvider {
   private readonly refunds = new Map<string, ProviderRefund>();
   /** When set, createRefund fails (test hook for provider outage handling). */
   failRefunds = false;
+  /** State the gateway reports for new refunds (test hook; `failed` models a rejected refund that is reported rather than thrown). */
+  refundState: ProviderRefund['state'] = 'processed';
 
   constructor(private readonly keySecret: string, private readonly webhookSecret: string) {}
 
@@ -76,7 +78,7 @@ export class MockPaymentProvider implements PaymentProvider {
     if (this.failRefunds) throw new AppException('DEPENDENCY_UNAVAILABLE', 'The payment gateway rejected the refund request');
     const existing = this.refunds.get(i.idempotencyKey);
     if (existing) return existing;
-    const r: ProviderRefund = { providerRefundId: `rfnd_mock_${randomBytes(9).toString('hex')}`, state: 'processed' };
+    const r: ProviderRefund = { providerRefundId: `rfnd_mock_${randomBytes(9).toString('hex')}`, state: this.refundState };
     this.refunds.set(i.idempotencyKey, r);
     return r;
   }

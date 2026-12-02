@@ -50,6 +50,22 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
+  /** Like incrWindow but also reports the seconds left in the window. Null when Redis is unavailable. */
+  async incrWindowWithTtl(key: string, windowSeconds: number): Promise<{ count: number; ttlSeconds: number } | null> {
+    if (!this.client) return null;
+    try {
+      const n = await this.client.incr(key);
+      let ttl = await this.client.ttl(key);
+      if (n === 1 || ttl < 0) {
+        await this.client.expire(key, windowSeconds);
+        ttl = windowSeconds;
+      }
+      return { count: n, ttlSeconds: ttl };
+    } catch {
+      return null;
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
     if (this.client) {
       this.client.disconnect();

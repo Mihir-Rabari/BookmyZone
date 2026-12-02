@@ -381,6 +381,11 @@ describe('durable jobs, reports, exports, calendar and staff access (real Postgr
       expect((await f.patch(`/staff/${orgGrant.id}`, { expectedVersion: 1, active: false })).status).toBe(403);
       expect((await f.post('/staff', { email: 'x@example.test', role: 'staff' }, f.staff, idem())).status).toBe(403);
       const other = await seedTenant(h, 'jrs-st', [{ role: 'org_admin', scope: 'org' }]);
+      // an account that belongs to another organization is indistinguishable from a missing one
+      const unknown = await f.post('/staff', { email: email(), role: 'staff' }, f.admin, idem());
+      const foreign = await f.post('/staff', { email: other.users[0]!.email, role: 'staff' }, f.admin, idem());
+      expect(foreign.status).toBe(404);
+      expect({ code: foreign.json.code, message: foreign.json.message }).toEqual({ code: unknown.json.code, message: unknown.json.message });
       const c = await login(h, other.users[0]!.email);
       expect((await c.get(`${f.base}/staff`)).status).toBe(404);
       expect((await c.request('PATCH', `${f.base}/staff/${orgGrant.id}`, { expectedVersion: 1, active: false })).status).toBe(404);

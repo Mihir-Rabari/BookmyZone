@@ -4,7 +4,7 @@ import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
 import type { Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
-import { payments, refunds } from '../../db/schema';
+import { attentionCases, payments, refunds } from '../../db/schema';
 import type { Reader } from '../bookings/booking-context.service';
 import { AuditService } from '../audit/audit.service';
 import { PAYMENT_PROVIDER, type PaymentProvider } from './provider';
@@ -40,6 +40,14 @@ export class PaymentsCoreService {
     return p!;
   }
 
+  /** Tells staff a customer's refund did not go through (the money is refundable again). Deduplicated per refund. */
+  async openRefundFailedCase(tx: Tx, venueId: string, refund: Pick<RefundRow, 'id' | 'paymentId'>, bookingId: string | null): Promise<void> {
+    await tx.insert(attentionCases).values({
+      venueId, bookingId, paymentId: refund.paymentId, kind: 'other', dedupeKey: `refund_failed:${refund.id}`,
+      reason: 'The gateway refund failed; the customer has not been refunded. Retry from the payment or refund at the desk',
+    }).onConflictDoNothing();
+  }
+
   async refundedMinor(r: Reader, venueId: string, paymentId: string): Promise<number> {
     const [x] = await r.select({ n: sql<string>`coalesce(sum(${refunds.amountMinor}), 0)::text` }).from(refunds).where(and(eq(refunds.venueId, venueId), eq(refunds.paymentId, paymentId), ne(refunds.state, 'failed')));
     return Number(x?.n ?? 0);
@@ -65,6 +73,7 @@ export class PaymentsCoreService {
       venueId: venue.id, paymentId: p.id, amountMinor, feeSnapshot: (feeSnapshot ?? null) as never, providerRefundId, state, reason, idempotencyKey: idemKey, requestedBy: actor,
     }).returning();
     await tx.update(payments).set({ version: sql`${payments.version} + 1`, updatedAt: this.clock.now() }).where(eq(payments.id, p.id));
+    if (state === 'failed') await this.openRefundFailedCase(tx, venue.id, row!, p.bookingId);
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'refund.created', entityType: 'refund', entityId: row!.id, reason, after: { paymentId: p.id, amountMinor, state } }, tx);
     return row!;
   }

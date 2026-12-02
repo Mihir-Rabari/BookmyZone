@@ -291,12 +291,27 @@ describe('mandatory MFA when NODE_ENV=production', () => {
     const needsStepUp = await c2.post(refundUrl, refundBody, refundKey);
     expect(needsStepUp.status).toBe(401);
     expect(needsStepUp.json).toMatchObject({ code: 'MFA_REQUIRED', details: { reason: 'step_up_required' } });
+    // Every step-up permission is gated over HTTP, not only refunds (the guard answers before any body validation).
+    const stepUpProbes = [
+      { permission: 'config:write', url: `${ADMIN}/venues/${t.venue1.id}/policies/versions` },
+      { permission: 'export:create', url: `${ADMIN}/venues/${t.venue1.id}/exports` },
+      { permission: 'staff:manage', url: `${ADMIN}/venues/${t.venue1.id}/staff` },
+    ];
+    for (const probe of stepUpProbes) {
+      const r = await c2.post(probe.url, {}, { 'idempotency-key': `step-up-${probe.permission}` });
+      expect(r.status, probe.permission).toBe(401);
+      expect(r.json, probe.permission).toMatchObject({ code: 'MFA_REQUIRED', details: { reason: 'step_up_required' } });
+    }
     // A wrong code does not restore access.
     expect((await c2.post('/api/auth/two-factor/verify-totp', { code: '000000' })).status).toBeGreaterThanOrEqual(400);
     expect((await c2.post(refundUrl, refundBody, refundKey)).status).toBe(401);
     // A correct code on the existing session records step-up and re-allows the action.
     expect((await c2.post('/api/auth/two-factor/verify-totp', { code: totp(secret) })).status).toBe(200);
     expect((await c2.post(refundUrl, refundBody, refundKey)).status).toBe(404);
+    for (const probe of stepUpProbes) {
+      const r = await c2.post(probe.url, {}, { 'idempotency-key': `step-up-${probe.permission}-2` });
+      expect(r.status, probe.permission).not.toBe(401); // authorized again; the empty body is rejected by validation instead
+    }
   });
 
   it('staff without MFA cannot use roles to bypass; production auth rate limiting is on (5 sign-in attempts / minute)', async () => {
