@@ -1,0 +1,21 @@
+# NOT EXECUTED in the authoring sandbox (no container runtime; see BLOCKERS.md B-001).
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci
+COPY backend/tsconfig.json backend/tsconfig.build.json backend/nest-cli.json ./
+COPY backend/src ./src
+RUN npm run build && npm prune --omit=dev
+
+FROM node:22-alpine AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+RUN addgroup -S bmz && adduser -S bmz -G bmz
+COPY --from=build --chown=bmz:bmz /app/node_modules ./node_modules
+COPY --from=build --chown=bmz:bmz /app/dist ./dist
+COPY --chown=bmz:bmz backend/drizzle ./drizzle
+COPY --chown=bmz:bmz backend/package.json ./package.json
+USER bmz
+EXPOSE 3001
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:3001/health/live || exit 1
+CMD ["node", "dist/main.js"]

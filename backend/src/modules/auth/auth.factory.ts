@@ -1,0 +1,127 @@
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { createAuthMiddleware, APIError } from 'better-auth/api';
+import { twoFactor } from 'better-auth/plugins';
+import { desc, eq } from 'drizzle-orm';
+import type { AppConfig } from '../../config/configuration';
+import type { Database } from '../../db/db.module';
+import type { AuditService } from '../audit/audit.service';
+import { createHash } from 'node:crypto';
+import { authSession, authStepUp, authTwoFactor, authUser, authAccount, authVerification } from '../../db/schema';
+
+/**
+ * Better Auth instance wired to PostgreSQL (Drizzle adapter), with:
+ * - public sign-up disabled (admin-only; users are created by the controlled bootstrap/invite flow)
+ * - TOTP two-factor plugin; trusted-device skipping is not enabled
+ * - HttpOnly cookies (Secure in production), explicit trusted origins, built-in rate limiting
+ * - an after-hook recording TOTP verifications as step-up evidence for sensitive actions
+ * - a before-hook forbidding 2FA removal while MFA is mandatory
+ */
+export function createAuth(db: Database, config: AppConfig, audit?: AuditService) {
+  const prod = config.nodeEnv === 'production';
+  const auth = betterAuth({
+    appName: 'BookMyZone',
+    baseURL: config.betterAuthUrl,
+    basePath: '/api/auth',
+    secret: config.betterAuthSecret,
+    trustedOrigins: config.trustedOrigins,
+    database: drizzleAdapter(db, {
+      provider: 'pg',
+      schema: {
+        user: authUser,
+        session: authSession,
+        account: authAccount,
+        verification: authVerification,
+        twoFactor: authTwoFactor,
+      },
+    }),
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+      autoSignIn: false,
+      revokeSessionsOnPasswordReset: true,
+      // Password reset needs an email provider (see BLOCKERS.md). Without sendResetPassword the endpoint is inert.
+    },
+    session: {
+      expiresIn: config.sessionTtlSeconds,
+      updateAge: 60 * 60,
+      // No cookie cache: revoked sessions must stop working immediately.
+      cookieCache: { enabled: false },
+    },
+    advanced: {
+      database: { generateId: 'uuid' },
+      useSecureCookies: prod,
+      cookiePrefix: 'bmz',
+      defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', secure: prod },
+    },
+    rateLimit: {
+      enabled: config.authRateLimitEnabled,
+      window: 60,
+      max: 100,
+      storage: 'memory',
+      customRules: {
+        '/sign-in/email': { window: 60, max: 5 },
+        '/two-factor/verify-totp': { window: 60, max: 10 },
+        '/two-factor/verify-backup-code': { window: 60, max: 5 },
+      },
+    },
+    plugins: [twoFactor({ issuer: 'BookMyZone' })],
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (config.mfaRequired && ctx.path === '/two-factor/disable') {
+          throw new APIError('FORBIDDEN', { message: 'Two-factor authentication cannot be disabled while MFA is mandatory' });
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        const failed = ctx.context.returned instanceof Error || ctx.context.returned instanceof Response;
+        const session = ctx.context.newSession ?? ctx.context.session;
+        if (ctx.path === '/two-factor/verify-totp' && !failed) {
+          // A valid TOTP proves possession of the second factor for the session in the response token
+          // (enrolment/sign-in may rotate the session, so resolve by token, not by the request session).
+          const returned = ctx.context.returned as { token?: unknown } | undefined;
+          const token = typeof returned?.token === 'string' ? returned.token : ctx.context.session?.session.token;
+          if (token) {
+            const [row] = await db.select({ id: authSession.id, userId: authSession.userId }).from(authSession).where(eq(authSession.token, token)).limit(1);
+            if (row) await db.insert(authStepUp).values({ sessionId: row.id, userId: row.userId });
+          }
+        }
+        if (!audit) return;
+        const events: Record<string, string> = {
+          '/sign-in/email': failed ? 'auth.sign_in_failed' : 'auth.sign_in',
+          '/sign-out': 'auth.sign_out',
+          '/two-factor/verify-totp': failed ? 'auth.totp_failed' : 'auth.totp_verified',
+          '/two-factor/enable': 'auth.two_factor_enroll_started',
+          '/two-factor/disable': 'auth.two_factor_disabled',
+        };
+        const action = events[ctx.path];
+        if (!action) return;
+        const email = typeof (ctx.body as { email?: unknown } | undefined)?.email === 'string' ? (ctx.body as { email: string }).email : null;
+        await audit
+          .record({
+            actorUserId: session?.user.id ?? null,
+            action,
+            entityType: 'auth_session',
+            entityId: session?.session.id ?? null,
+            after: email && !session ? { emailHash: createHash('sha256').update(email.toLowerCase()).digest('hex').slice(0, 16) } : undefined,
+          })
+          .catch(() => undefined);
+      }),
+    },
+  });
+  return auth;
+}
+
+export type BmzAuth = ReturnType<typeof createAuth>;
+
+/** Latest successful TOTP verification time for a session, or null. */
+export async function lastStepUpAt(db: Database, sessionId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: authStepUp.verifiedAt })
+    .from(authStepUp)
+    .where(eq(authStepUp.sessionId, sessionId))
+    .orderBy(desc(authStepUp.verifiedAt))
+    .limit(1);
+  return row ? row.at : null;
+}
