@@ -113,4 +113,12 @@ describe("wire adapter against contracts/openapi.json", () => {
     await wire.request({ method: "GET", path: `/api/v1/venues/${VENUE}/audit`, query: { limit: 10 } });
     expect(calls[0].path).toBe(`/api/v1/admin/venues/${VENUE}/audit`);
   });
+
+  it("renames wire field error paths back to UI field names", async () => {
+    const { wire } = recorder(() => {
+      throw new ApiError({ status: 400, code: "INVALID_INPUT", message: "bad", fieldErrors: { displayName: ["required"], phone: ["bad"] } });
+    });
+    const err = await wire.request({ method: "POST", path: `/api/v1/venues/${VENUE}/customers`, body: { name: "" }, idempotencyKey: "k" }).catch((e) => e);
+    expect((err as ApiError).fieldErrors).toEqual({ name: ["required"], phone: ["bad"] });
+  });
 });

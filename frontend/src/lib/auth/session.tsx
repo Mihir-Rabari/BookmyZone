@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { ApiError, getApiClient } from "@/lib/api";
 import type { Session } from "@/lib/api";
+import { markSessionAnonymous } from "@/lib/query/client";
 import { queryKeys } from "@/lib/query/keys";
 import { can, type Permission } from "@/lib/permissions";
 
@@ -62,8 +63,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       await getApiClient().auth.logout();
     } finally {
-      qc.clear();
-      qc.setQueryData(queryKeys.session, ANONYMOUS);
+      markSessionAnonymous(qc, ANONYMOUS);
       router.replace("/login");
     }
   }, [qc, router]);

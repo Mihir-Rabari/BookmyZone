@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/errors";
+import { queryKeys } from "@/lib/query/keys";
 import { retryDelayMs, shouldRetryRead } from "@/lib/api/error-messages";
 
 export const AUTH_FAILURE_CODES = ["AUTH_REQUIRED", "SESSION_EXPIRED", "MFA_REQUIRED"];
@@ -29,4 +30,13 @@ export function createQueryClient(onUnauthorized?: () => void): QueryClient {
       mutations: { retry: false },
     },
   });
+}
+
+/**
+ * Drop all cached tenant data and mark the session anonymous. The session query is kept (and
+ * updated in place) so mounted observers see the change; clear() would orphan them.
+ */
+export function markSessionAnonymous(client: QueryClient, anonymous: unknown): void {
+  client.removeQueries({ predicate: (q) => q.queryKey[0] !== queryKeys.session[0] });
+  client.setQueryData(queryKeys.session, anonymous);
 }

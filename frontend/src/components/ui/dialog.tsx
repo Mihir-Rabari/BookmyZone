@@ -2,7 +2,7 @@
 
 import { cva, type VariantProps } from "class-variance-authority";
 import { Dialog as RDialog } from "radix-ui";
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 import { Icon } from "@/design-system/icons";
 import { cn } from "@/lib/utils";
 
@@ -42,14 +42,31 @@ export function DialogContent({
   description,
   hideTitle,
   children,
+  onCloseAutoFocus,
+  onOpenAutoFocus,
   ...props
 }: DialogContentProps) {
+  // Dialogs here are usually controlled by state, with no Radix Trigger, so Radix has nowhere to
+  // return focus. Remember the opener just before focus moves into the dialog.
+  const opener = useRef<Element | null>(null);
   return (
     <RDialog.Portal>
       <RDialog.Overlay className="fixed inset-0 z-50 bg-overlay/60" />
       <RDialog.Content
         className={cn(contentVariants({ side }), className)}
         {...(description ? {} : { "aria-describedby": undefined })}
+        onOpenAutoFocus={(event) => {
+          opener.current = document.activeElement;
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          const el = opener.current;
+          if (!event.defaultPrevented && el instanceof HTMLElement && el !== document.body && el.isConnected) {
+            event.preventDefault();
+            el.focus();
+          }
+        }}
         {...props}
       >
         <div className={cn("flex flex-col gap-1", hideTitle && "sr-only", side === "left" && "sr-only")}>

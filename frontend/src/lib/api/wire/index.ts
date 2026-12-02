@@ -132,6 +132,15 @@ export function composeSession(auth: unknown, me: unknown, venues: unknown) {
   };
 }
 
+/** Field errors come back keyed by wire names; forms use UI names. */
+function renameFieldErrors(kind: WireKind, e: unknown): unknown {
+  if (!(e instanceof ApiError) || !e.fieldErrors) return e;
+  const back = Object.fromEntries(Object.entries(REQUEST_KEYS[kind]).map(([ui, wire]) => [wire, ui]));
+  const fieldErrors: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(e.fieldErrors)) fieldErrors[back[k] ?? k] = v;
+  return new ApiError({ status: e.status, code: e.code, message: e.message, fieldErrors, correlationId: e.correlationId, retryAfterSeconds: e.retryAfterSeconds, details: e.details });
+}
+
 const ACTIVE_KINDS = new Set<WireKind>(["station-types", "stations", "games", "accessories", "asset-categories"]);
 const RESOURCE_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(${WIRE_KINDS.join("|")})(?:/([^/]+?)(?:/(archive|restore))?)?$`);
 
@@ -245,7 +254,12 @@ export function createWireTransport(inner: Transport): Transport {
           if (kind === "games") body = await expandGameBody(venue, req.body, body);
           if (req.method === "POST" && ACTIVE_KINDS.has(kind) && !("active" in body)) body = { ...body, active: true };
           if (req.method === "POST" && (kind === "games" || kind === "accessories") && !("pricingMode" in body)) body.pricingMode = "free";
-          const w = (await inner.request({ ...out, body })) as Json;
+          let w: Json;
+          try {
+            w = (await inner.request({ ...out, body })) as Json;
+          } catch (e) {
+            throw renameFieldErrors(kind, e);
+          }
           return toUiItem(kind, w, "active", kind === "games" ? await stationTypes(venue) : undefined);
         }
       }

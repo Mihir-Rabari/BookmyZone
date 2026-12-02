@@ -609,10 +609,20 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
 
   const NO_KEY = /\/(availability\/search|quotes|shift-search|cancel-preview|preview)$/;
 
+  let latencyMs = opts.latencyMs ?? 0;
+  // Browser test hook (dev/test only: this module is never part of a production bundle).
+  if (typeof window !== "undefined") {
+    (window as unknown as { __bmzMock?: unknown }).__bmzMock = {
+      expireSession: () => setAuth("none"),
+      setLatency: (ms: number) => { latencyMs = ms; },
+    };
+  }
+
   return {
     async request(req) {
-      if (opts.latencyMs) await new Promise((res) => setTimeout(res, opts.latencyMs));
+      if (latencyMs) await new Promise((res) => setTimeout(res, latencyMs));
       const url = req.path;
+      if (url.startsWith("/api/v1/") && authState !== "ok") throw err(401, "AUTH_REQUIRED", "Your session has expired. Sign in again.");
       const route = routes.find((x) => x.method === req.method && x.re.test(url));
       if (!route) throw err(404, "NOT_FOUND", `No mock route for ${req.method} ${url}`);
       const m = route.re.exec(url)!;

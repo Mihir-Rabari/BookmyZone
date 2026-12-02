@@ -42,8 +42,7 @@ test.describe("customers", () => {
 
     // profile
     await expect(page.getByRole("heading", { level: 1, name: "Meera Joshi" })).toBeVisible();
-    await expect(page.getByText(/BMZ-C\d+/).first()).toBeVisible();
-    await expect(page.getByText("Standard (free)")).toBeVisible();
+    // Customer ID, plan and spend are not in the published customer DTO, so they are not shown.
     await expect(page.getByText("No paid memberships")).toBeVisible();
     await page.getByRole("tab", { name: "Rewards and ledger" }).click();
     await expect(page.getByRole("progressbar", { name: "Progress to next reward" })).toBeVisible();
@@ -178,7 +177,7 @@ test.describe("loyalty", () => {
     await page.getByRole("button", { name: "Create program" }).click();
     await expect(page.getByRole("table", { name: "Loyalty programs" })).toContainText("Weekend 5 get 1");
 
-    await pick(page, "Customer", "Asha Kulkarni (BMZ-C0001)");
+    await pick(page, "Customer", "Asha Kulkarni");
     await expect(page.getByRole("progressbar", { name: "Progress to next reward" })).toBeVisible();
     await expect(page.getByRole("table", { name: "Reward ledger" })).toContainText("Earned");
     expect(d.consoleErrors).toEqual([]);
