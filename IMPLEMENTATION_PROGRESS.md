@@ -81,21 +81,10 @@ Last updated: 2026-12-02 (end of FEAT-004). Branch: `docs/backend-architecture-a
 - `export:create` and `staff:manage` step-up is enforced by the shared guard but only the refund path is exercised over HTTP.
 - Reports are live queries; large venues may need indexes or materialization (not measured).
 
-## Continuation checkpoint (exact next steps for FEAT-005)
-Prerequisites in a fresh shell: `cd backend && npm ci`; Redis at `/projects/sandbox/.bmz-tools/redis-7.2.5/src/redis-server` (or `REDIS_SERVER_BIN`); for the backup tests set `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin` (rebuild with `scripts/build-pgtools.sh`). Put `backend/node_modules/.bin` on PATH when calling `node scripts/with-services.mjs vitest ...` directly. Run suites in the foreground with long timeouts.
+## What FEAT-005 delivered
+- `backend/test/e2e/admin-journey.spec.ts` (19 tests), `backend/scripts/run-e2e.mjs`, `backend/playwright.config.ts`; `npm run test:e2e` now builds and runs the suite against `dist/main.js` (real PostgreSQL, Redis, MFA required, jobs on). `@playwright/test` 1.65.2 added as a dev dependency. CI workflow runs `npm run test:e2e`.
+- Traceability: SH-10, AU-02, B01, S03 moved to Verified; e2e evidence added to P01, O04, O06, A-01, A-22, A-23. FINAL_VERIFICATION.md written with remaining gaps; TEST_REPORT.md has the FEAT-005 section; B-007 updated.
+- No product code changed. All suites pass (see TEST_REPORT.md).
 
-1. FEAT-005 is E2E, acceptance and final verification. `npm run test:e2e` still exits 1 on purpose; replace it with an API-level suite (no admin frontend exists in this repo) that drives login with MFA, catalog and pricing setup, booking, payment webhook, check-in, session, cancellation/refund, closing, report, export and staff flows through HTTP only, against `with-services.mjs`.
-2. Walk REQUIREMENTS_TRACEABILITY.md: every Partial/Blocked/Planned row needs either a passing named test or an honest note. Rows still Partial after FEAT-004: O04, O06, O07, O08, A-20, A-24, A-27, A-38 and the ones listed under FEAT-003.
-3. Fill FINAL_VERIFICATION.md only with commands that were run. Docker, CI and AWS remain unexecuted unless a runtime appears.
-4. Do not touch Gamezone or bmz-frontend.
-
-Facts a continuing engineer needs:
-- Venue-scoped routes always receive `req.venue` (id, orgId, timezone, currency) and `req.principal` from `AdminAuthGuard`; never read `venueId` from request bodies.
-- Inside a transaction use only the `tx` handle (pool of 20; a second connection inside a transaction deadlocks under 20 concurrent requests). Lock order: accessory (NO KEY UPDATE) then station (NO KEY UPDATE); never take `FOR UPDATE` on a row that child inserts reference.
-- `req.rawBody` is captured for JSON requests (needed for webhook signatures in FEAT-003).
-- Better Auth is mounted before body parsing; do not add body parsers ahead of it.
-- Test helpers: `test/helpers/test-app.ts` (`startHarness`, `seedTenant`, `Client`) and `test/helpers/fixture.ts` (`createFixture`: tenant, admin and staff clients, station type, stations, customer, tariff; `quote`, `book`, `bookAt`, `slot(hoursAhead)`). Freeze time with `h.app.get(ClockService).freeze(date)` and always `freeze(null)` afterwards.
-- Drizzle `bigint({mode:'number'})` is used for money; convert to/from API strings at the boundary.
-- FEAT-003 helpers: `test/helpers/benefits.ts` (`seedGrant`, `grantBalance`, `days`). Mock gateway in tests: `h.app.get(PAYMENT_PROVIDER) as MockPaymentProvider` (`simulatePayment`, `signWebhook`, `failRefunds`). Webhook tests post raw JSON to `/api/v1/webhooks/razorpay` with `x-razorpay-signature` and `x-razorpay-event-id`.
-- Lock order: booking, then payment/order rows, then customer row, then reward grants ordered by (expires_at, id). All row locks are FOR NO KEY UPDATE (ADR-014). `IdempotencyService.respond(req, res, body, status, work)` is the controller helper for idempotent mutations.
-- `BookingsService.confirmPendingPayment` is called only by `PaymentsService.capture`; quotes carry `policyVersions.{membershipVersionIds, benefitVersionIds, loyaltyVersionIds}` and `resourceSnapshot.{rewardMinutes, benefitPayableMinor}`.
+## Continuation checkpoint
+All five features are done. What remains is the gap list in FINAL_VERIFICATION.md (Docker/CI never run, no browser UI e2e, Razorpay adapter never run against Razorpay, AWS, invoices/receipts/dues, autopay, notifications, email flows, persisted daily reports, open owner policy decisions). Prerequisites in a fresh shell: `cd backend && npm ci`; Redis at `/projects/sandbox/.bmz-tools/redis-7.2.5/src/redis-server` (or `REDIS_SERVER_BIN`); `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin REQUIRE_PG_TOOLS=1` for the backup tests; put `backend/node_modules/.bin` on PATH.

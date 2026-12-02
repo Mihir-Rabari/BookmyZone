@@ -1,6 +1,6 @@
 # Test report
 
-Only results from commands that were actually run are recorded. Scope of this revision: **FEAT-001 (foundation), FEAT-002 (booking core), FEAT-003 (memberships, loyalty, payments, refunds, finance) and FEAT-004 (jobs, reports, exports, calendar, staff access, backups, CI/Docker verification)**. Date of runs: 2026-12-02. Environment: Node v22.23.4, npm 11.4.2, PostgreSQL 17.12 (embedded-postgres binaries, real server), Redis 7.2.5 (built from source), Linux x64, no container runtime (BLOCKERS B-001, B-002).
+Only results from commands that were actually run are recorded. Scope of this revision: **FEAT-001 to FEAT-005** (FEAT-005 adds the e2e suite and the final verification run). Date of runs: 2026-12-02. Environment: Node v22.23.4, npm 11.4.2, PostgreSQL 17.12 (embedded-postgres binaries, real server), Redis 7.2.5 (built from source), Linux x64, no container runtime (BLOCKERS B-001, B-002).
 
 ## Commands and results (run from `backend/`)
 
@@ -11,7 +11,7 @@ Only results from commands that were actually run are recorded. Scope of this re
 | Unit | `npm run test:unit` | 7 files, **79 tests passed**, 0 failed, about 1 s |
 | Integration | `npm run test:integration` | 10 files, **131 tests passed**, 0 failed (two consecutive full runs), about 40 s (real PostgreSQL + real Redis) |
 | Concurrency | `npm run test:concurrency` | 2 files, **32 tests passed** (FEAT-002: 8 scenarios x Redis up/down; FEAT-003: 8 scenarios x Redis up/down), about 34 s. Run 4 times on the final source (one full verification run plus three repeat runs): 4/4 green. Measured outcomes below. |
-| E2E | `npm run test:e2e` | **not implemented** (exits 1 by design until FEAT-005) |
+| E2E | `npm run test:e2e` | 1 file, **19 Playwright tests passed** (about 4.3 s of test time, 20 s including build and service start); API-level (APIRequestContext) against `dist/main.js`; see the FEAT-005 section |
 | Build | `npm run build` | pass (`nest build`) |
 | Compiled smoke | `npm run smoke:dist` | pass: migrations applied, `dist/main.js` booted, `GET /health/ready` returned `200 {"status":"ok","checks":{"postgres":"up","redis":"up"}}` |
 | OpenAPI drift | `npm run openapi:check` | pass (`contracts/openapi.json` current; OpenAPI 3.1.0, 122 operations, all implemented, 0 planned (FEAT-004 delivered the last 10: reports, exports, calendar, jobs/backups status, `/staff`)). The FEAT-002 swagger-parser validation was not re-run for this revision. |
@@ -165,6 +165,39 @@ Adding 23 more integration tests pushed the shared per-IP API rate limit (600/mi
 `test/integration/jobs-reports-staff.spec.ts` (19): queue semantics (5), scheduled maintenance of bookings/rewards/payments (4), reports and calendar (3), exports (5: permission, idempotency, formula safety with `unzip -t` OOXML validation, all 9 types, tenant scope and expiry), staff access (2).
 `test/integration/backup-restore.spec.ts` (4), described above. `test/unit/infra-and-export-format.spec.ts` (6): infra lint accepts the committed files and rejects broken ones, formula prefixing, CSV quoting, XLSX framing without formula cells, backoff.
 `test/integration/auth.spec.ts` was changed (not weakened): the RBAC test used `/reports` as its 501 example; it now asserts staff gets 200 for `report:read` and 403 for `/staff`.
+
+## FEAT-005 results (2026-12-02, same environment; PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin, REQUIRE_PG_TOOLS=1)
+
+Final full run on the committed source, from `backend/`:
+
+| Gate | Command | Result | Time |
+|---|---|---|---|
+| Typecheck | `npm run typecheck` | pass | 9 s |
+| Lint | `npm run lint` | pass | 3 s |
+| Build | `npm run build` | pass | 10 s |
+| Unit | `npm run test:unit` | 7 files, 79/79 | 1.3 s |
+| Integration | `npm run test:integration` | 10 files, 131/131 (includes the 4 backup/restore tests with real pg_dump/pg_restore) | 40.5 s |
+| Concurrency | `npm run test:concurrency` | 2 files, 32/32 | 16.2 s |
+| E2E | `npm run test:e2e` | 19/19 | 4.3 s test time |
+| Compiled smoke | `npm run smoke:dist` | pass (`/health/ready` 200, postgres up, redis up) | 4 s |
+| OpenAPI drift | `npm run openapi:check` | pass | 2 s |
+| Infra lint | `npm run lint:infra` | pass | <1 s |
+| Dependency audit | `npm audit --omit=dev` | 4 moderate (esbuild dev-server advisory via better-auth/drizzle-kit, B-006), 0 high/critical | |
+
+### E2E suite (`test/e2e/admin-journey.spec.ts`, `scripts/run-e2e.mjs`, `playwright.config.ts`)
+- This repository has no admin frontend, so no browser page is driven. The suite uses Playwright's `APIRequestContext` (`@playwright/test` 1.65.2). Chromium is installed in the sandbox cache but unused. A browser UI e2e remains for the frontend workstream.
+- `npm run test:e2e` flow: `nest build`; `with-services.mjs` starts real PostgreSQL 17 and Redis 7.2.5; `run-e2e.mjs` migrates and seeds (org, two venues, org admin, venue staff, one extra account) through the compiled bootstrap service, boots **`dist/main.js` as a separate process** with `REQUIRE_ADMIN_MFA=true`, mock gateway with known test secrets, the job scheduler on (`JOB_TICK_SECONDS=1`), then runs Playwright. The test process never imports application code except the TOTP helper.
+- Journey (serial, 19 tests): unauthenticated 401 with correlation id; enumeration-identical sign-in failures; public sign-up refused; MFA enrollment, second-factor sign-in, MFA cannot be disabled; untrusted-origin mutation 403; staff sign-in with MFA; catalog and pricing setup; cash booking, idempotent replay, overlapping reservation 409; one shift then SHIFT_LIMIT; cancel preview, cancel, idempotent replay; gateway booking pending, bad webhook signature 403, signed webhook confirms, duplicate event id and repeated payment leave one payment row; walk-in booking, check-in at start time, live floor, session completion; refund (staff 403, missing reason 400, over-amount rejected, partial refund 201); expense, closing preview, closing revision, stale revision 409; five report types; CSV export through the real job scheduler with SHA-256 equal to the stored checksum and a formula-injection cell not emitted raw; calendar range and 366-day bound; staff grant, role change, stale-version 409, deactivate; staff 403 on audit, sibling and unknown venue both 404; SQL/script payloads stored as data, mass-assignment 400, negative limit 400; 20-way booking race; contract probe.
+- Measured in the e2e run (from `reports/e2e-junit.xml`): 20 simultaneous bookings for one station and interval over HTTP to the compiled build gave **1 x 201, 19 x 409 STATION_CONFLICT in 184 ms**, and payment rows went from 3 to 4 (exactly one new payment). The webhook test recorded one payment row after three deliveries. The contract probe sent an unauthenticated request to **all 122 operations** in `contracts/openapi.json` and found **0 unrouted**; no path lies outside `/api/v1/admin`, `/api/v1/webhooks` and health. The probe was checked against a real miss (`GET .../nope` returns 404 `Cannot GET ...`).
+- Limits of the contract probe: it proves routing, not response schemas. Schema conformance of responses is not validated against the OpenAPI document.
+- Defects found while writing the suite were all test mistakes (quotes do not check conflicts, the booking does; check-in opens at the scheduled start; a signed webhook confirms the booking on its own because the signature authenticates the payload; PATCH requires `expectedVersion`; the audit route is `/audit`). No product code changed and no assertion was relaxed to make a test pass.
+
+### Acceptance mapping
+Acceptance IDs are tagged in e2e test titles and cited by name in REQUIREMENTS_TRACEABILITY.md. FEAT-005 moved SH-10, AU-02, B01 and S03 from Partial to Verified. The remaining Partial rows keep their stated gaps.
+
+### Not run
+- Docker build, compose stack, CI workflow (B-001; the workflow now includes `npm run test:e2e` but has never executed).
+- Load/performance targets, SAST, container and secret scans, coverage thresholds, Razorpay sandbox, AWS infrastructure.
 
 ## Not covered (see REQUIREMENTS_TRACEABILITY.md)
 - Not implemented: `included` membership effects (B-010), invoices/receipts/dues (B-012), autopay/auto-renew execution (B-013), notifications, persisted daily report revisions, scheduled backups, S3/KMS (B-014, B-005), e2e suite (FEAT-005), Docker/CI run (B-001).
