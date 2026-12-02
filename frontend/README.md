@@ -66,3 +66,9 @@ Button (variants primary, secondary, ghost, destructive, link; sizes sm, md, lg,
 ## Auth
 
 `/login`, `/mfa`, `/reset-password` are public. `(admin)/layout.tsx` guards (UX only), `safeNext` blocks open redirects. MFA enrollment (QR setup) is not built yet (DECISIONS D-007).
+
+## Backend contract and release checks
+* `contracts/openapi.json` is a read-only copy of the backend OpenAPI document. `npm run api:generate` writes `src/lib/api/generated/schema.d.ts`. The HTTP client goes through `src/lib/api/wire` (see `../DECISIONS.md` D-011 to D-013 and `../BLOCKERS.md`).
+* Run with a real backend: `BMZ_BACKEND_URL=http://localhost:3000 npm run dev` (no mock flag). Run with the mock: `NEXT_PUBLIC_API_MODE=mock npm run dev`, sign in with `admin@bookmyzone.test` / `demo-password`, MFA `123456` (dev and test only).
+* Release verification: `npm run lint && npm run typecheck && npm run test && npm run build && npm run check:bundle && npx playwright test`. Screenshots land in `e2e/screenshots`.
+* Figma status: only the two accent colors (`#00C853` light, `#00FF6E` dark) are verified. All other tokens are provisional and no Figma fidelity is claimed.

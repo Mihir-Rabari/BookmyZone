@@ -5,20 +5,20 @@ Specification requirement to code to test. Backend IDs (BK/AC/GM/PR/SU/SH/LY/CF/
 | ID | Requirement | Code | Test | Status |
 |---|---|---|---|---|
 | F01 | login/MFA/reset/logout/session expiry | frontend/src/features/auth, (admin)/layout.tsx | e2e/smoke.spec.ts authentication | foundation done |
-| F02 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F03 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F04 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F05 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F06 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F07 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F08 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F09 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F10 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F11 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F12 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
-| F13 | see docs/frontend/acceptance-tests.md | pending in screen features | pending | pending |
+| F02 | Operations screens: overview, live floor, calendar/kanban/gantt, attention, bookings, sessions | Section "Operations" below | Section "Operations" below, e2e/operations.spec.ts | done |
+| F03 | Customers, memberships, loyalty | Section "Customers, memberships and loyalty" below | e2e/customers-memberships.spec.ts | done |
+| F04 | Resources and configuration screens | Section "Resources and configuration" below | e2e/resources-config.spec.ts | done |
+| F05 | See acceptance-tests.md; covered by the feature sections below | Sections below | Per-section tests, e2e/release.spec.ts | done (see section for gaps) |
+| F06 | See acceptance-tests.md; covered by the feature sections below | Sections below | Per-section tests, e2e/release.spec.ts | done (see section for gaps) |
+| F07 | See acceptance-tests.md; covered by the feature sections below | Sections below | Per-section tests, e2e/release.spec.ts | done (see section for gaps) |
+| F08 | See acceptance-tests.md; covered by the feature sections below | Sections below | Per-section tests, e2e/release.spec.ts | done (see section for gaps) |
+| F09 | See acceptance-tests.md; covered by the feature sections below | Sections below | Per-section tests, e2e/release.spec.ts | done (see section for gaps) |
+| F10 | See acceptance-tests.md; covered by the feature sections below | Sections below | Per-section tests, e2e/release.spec.ts | done (see section for gaps) |
+| F11 | See acceptance-tests.md; covered by the feature sections below | Sections below | Per-section tests, e2e/release.spec.ts | done (see section for gaps) |
+| F12 | See acceptance-tests.md; covered by the feature sections below | Sections below | Per-section tests, e2e/release.spec.ts | done (see section for gaps) |
+| F13 | See acceptance-tests.md; covered by the feature sections below | Sections below | Per-section tests, e2e/release.spec.ts | done (see section for gaps) |
 | F14 | token/component propagation, both themes | frontend/src/design-system, src/styles | tokens.test.ts, theme.test.tsx, e2e theme | foundation done |
-| F15 | keyboard/contrast/responsive/states | frontend/src/components/ui | e2e accessibility and responsive | foundation done |
+| F15 | keyboard/contrast/responsive/states, every route x 2 themes x 3 widths | frontend/src/components/ui | e2e/release.spec.ts, e2e/smoke.spec.ts | done |
 | F16 | tenant isolation and cache clear | frontend/src/lib/auth/session.tsx, query/keys.ts | lib.test.ts query keys | foundation done |
 
 | Spec item | Code | Test |
@@ -28,4 +28,111 @@ Specification requirement to code to test. Backend IDs (BK/AC/GM/PR/SU/SH/LY/CF/
 | Idempotency and expectedVersion | src/lib/api/idempotency.ts, query/hooks.ts | idempotency.test.ts, mock.test.ts |
 | Money minor units | src/lib/formatting | lib.test.ts |
 | Status mapping | src/design-system/patterns/status.ts | status-badge.test.tsx |
-| Mock never in production | next.config.ts, src/lib/api/index.ts | build refusal verified manually |
+| Mock never in production | next.config.ts, src/lib/api/index.ts | `npm run check:bundle` after build, build refusal |
+| Published OpenAPI contract | frontend/contracts/openapi.json, src/lib/api/generated, src/lib/api/wire | src/lib/api/contract.test.ts, src/lib/api/wire/wire.test.ts |
+| Session expiry (401) | src/lib/query/client.ts markSessionAnonymous | session-expiry.test.ts, e2e/release.spec.ts |
+| Duplicate submission prevention | Button loading state, Idempotency-Key | e2e/release.spec.ts |
+| Dialog focus trap and restore | src/components/ui/dialog.tsx | e2e/release.spec.ts |
+
+## Operations
+
+| Requirement (spec) | Code | Tests |
+|---|---|---|
+| Overview: revenue, occupancy, live/upcoming, attention, membership and loyalty summaries, date filter, drilldowns (screen-specifications) | `src/features/overview/OverviewScreen.tsx` | `overview/__tests__/overview.test.tsx`, e2e `overview shows figures` |
+| Live floor: cards and list, status filter separate from live/attention indicators, server timers, no overtime, complete, new booking | `src/features/live-floor/LiveFloorScreen.tsx`, `bookings/use-server-clock.ts` | `live-floor/__tests__/live-floor.test.tsx`, e2e `live floor` |
+| Calendar day/week/month/custom, event checkboxes, resource and status filters, detail panel deep link | `src/features/calendar/CalendarScreen.tsx`, `CalendarGrid.tsx`, `EventPanel.tsx`, `range.ts` | `calendar/__tests__/calendar.test.tsx`, e2e `calendar ranges` |
+| Kanban Today / This week / Upcoming and status board (lazy) | `src/features/calendar/kanban/KanbanBoard.tsx` | `calendar.test.tsx` (groupOf, lazy load), e2e |
+| Gantt station timeline with zoom, drag or keyboard shift only through confirmation and server validation (lazy) | `src/features/calendar/gantt/GanttChart.tsx`, `layout.ts` | `calendar.test.tsx` (layout), e2e `gantt keyboard move` |
+| Attention: kinds, released allocation, shift allowance, correct / shift / wait / cancel-refund / no-show with reason | `src/features/attention/AttentionScreen.tsx`, `ResolveDialog.tsx` | `attention/__tests__/attention.test.tsx`, e2e `attention case` |
+| Bookings list with URL filters and cursor pagination | `src/features/bookings/BookingsListScreen.tsx` | `bookings/__tests__/bookings.test.tsx`, e2e |
+| Booking wizard (8 steps), itemized quote, payment, 10 minute hold countdown, no false confirmation | `BookingWizardScreen.tsx`, `HoldCountdown.tsx`, `use-expired.ts` | `bookings.test.tsx` (validation, countdown), e2e `booking wizard` |
+| Booking detail: original/current interval, shift history and UID, one-shift allowance, cancel preview, no-show, adjust arrival | `BookingDetailScreen.tsx`, `BookingActions.tsx`, `hooks.ts` | `bookings.test.tsx` (shift, 409, 422, cancel, zero grace), e2e `shift flow` |
+| Sessions: actual vs reserved, idempotent complete, no overtime | `src/features/sessions/SessionsScreen.tsx`, `CompleteSessionDialog.tsx` | `sessions/__tests__/sessions.test.tsx`, e2e `sessions complete once` |
+| Accessibility, responsive 1440/820/390, both themes | all of the above | e2e `operations accessibility and responsiveness` (axe, overflow, screenshots) |
+
+## Customers, memberships and loyalty
+
+| Requirement (source) | Code | Tests |
+|---|---|---|
+| Customer list, search, status filter, cursor pagination, URL filters (screen-specifications: Customers) | `src/features/customers/CustomersListScreen.tsx`, `use-cursor-pages.ts` | `e2e/customers-memberships.spec.ts` "list, validation, create..." |
+| Create and edit customer with local and server validation (screen-specifications: forms validate locally and server-side) | `customers/CustomerFormDialog.tsx`, `customer-form.ts` | `customers/customer-form.test.ts`, e2e customers |
+| Stable customer UID, default free plan, spend, contact (Customers) | `customers/CustomerProfileScreen.tsx` | e2e customers |
+| Additional memberships, included/redeemed/remaining hours (Customers, user-workflows: Membership) | `customers/CustomerProfileScreen.tsx` (MembershipsSection), `customers/AddMembershipDialog.tsx` | e2e "adds a membership from the profile" |
+| Reward balance, loyalty progress, ledger (Customers, Loyalty) | `customers/RewardsPanel.tsx`, `customers/hooks.ts` | e2e customers, e2e loyalty |
+| Booking history (Customers) | `customers/CustomerProfileScreen.tsx` (HistorySection) | e2e customers |
+| Archive and restore with confirmation, never hard delete (screen-specifications footer) | `CustomerProfileScreen.tsx`, `MembershipsListScreen.tsx`, `LoyaltyScreen.tsx` | e2e customers, "archives and restores a plan" |
+| Plan list, versioned plan terms, price, validity, no unlimited or freezing plans (membership-rule-engine, final-business-policies) | `memberships/MembershipsListScreen.tsx`, `plan-form.ts` (validity 1 to 3650) | `memberships/plan-form.test.ts` |
+| Compound rule builder: station/type, exact player count, game/accessory, inclusions and exclusions (membership-rule-engine predicates) | `memberships/PlanBuilder.tsx`, `MultiCheck.tsx`, `plan-form.ts` | `plan-form.test.ts`, `PlanBuilder.test.tsx`, e2e "builds a compound rule plan" |
+| Benefit effects: included minutes, fixed and percentage discount, special tariff, paid N earns M, repeatable, accumulation and expiry days | `plan-form.ts`, `PlanBuilder.tsx` | `plan-form.test.ts` |
+| Permitted days and times, exclusive premium access, renewal | `PlanBuilder.tsx`, `plan-form.ts` | `plan-form.test.ts` |
+| Payload validated by Zod and the API schema (`membershipRuleSchema`) | `plan-form.ts` `planFormSchema`, `toPlanPayload`, `src/lib/api/schemas.ts` | `plan-form.test.ts` |
+| Preview returns eligibility, explanation, applied and rejected rule reasons from the API | `memberships/PlanPreview.tsx`, `api.memberships.previewPlan` | `PlanBuilder.test.tsx`, e2e builds a compound rule plan |
+| Stackable toggle and priority shown as pending policy, not hardcoded (D-010) | `components/feedback/pending-policy-notice.tsx`, `PlanBuilder.tsx`, `LoyaltyScreen.tsx` | `PlanBuilder.test.tsx`, e2e |
+| Autopay consent display, explicit grant and revoke (user-workflows: Membership) | `memberships/ConsentPanel.tsx`, `MembershipDetailScreen.tsx` | `memberships/ConsentPanel.test.tsx`, e2e consent |
+| Renew and cancel renewal | `MembershipDetailScreen.tsx`, `memberships/hooks.ts` | e2e consent |
+| Loyalty program builder, window and expiry days, thresholds, reward coverage by game and accessory | `loyalty/LoyaltyScreen.tsx`, `loyalty/program-form.ts` | `loyalty/program-form.test.ts`, e2e loyalty |
+| Accessibility, both themes, responsive widths | all screens | e2e axe (light and dark, builder sheet), viewport overflow at 1440, 820, 390 |
+
+### API additions (hand typed, PROVISIONAL until the OpenAPI document is published)
+
+* `membershipPlanSchema`: `renewable`, `rules[]` (`membershipRuleSchema`).
+* `loyaltyProgramSchema`: `rewardGameIds`, `rewardAccessoryIds`.
+* `planPreviewSchema`: `rejectedRules[]`.
+* Plan create and update bodies send `priceMinor` as a digit string.
+
+### Known gaps
+
+* Paid hours per customer have no API field, so only included, redeemed and reward hours are shown.
+* Plan edit uses PATCH with `expectedVersion`; true plan version history needs a backend endpoint.
+
+## Resources and configuration
+
+Spec source: `docs/frontend/screen-specifications.md`, `docs/frontend/user-workflows.md`, backend `api-contracts.md` and `final-business-policies.md`.
+
+| Requirement | Code | Tests |
+|---|---|---|
+| Stations CRUD, capacity, type link, archive and restore with conflict preview | `features/stations/StationsScreen.tsx`, `features/resource-kit/ResourceCrudScreen.tsx` | `resource-kit/resources-config.test.tsx` (Stations), `e2e/resources-config.spec.ts` |
+| Station types, archive blocked while active stations use them | `features/station-types/StationTypesScreen.tsx` | unit (Station types), e2e |
+| Games with station type compatibility | `features/games/GamesScreen.tsx` | e2e (games) |
+| Accessories, invalid stock reduction prevented against allocated bookings | `features/accessories/AccessoriesScreen.tsx` | unit (Accessories), e2e |
+| Inventory: categories, serial, warranty, condition, stock total/allocated/maintenance/available by interval | `features/inventory/InventoryScreen.tsx`, `inventory/stock.ts` | `inventory/stock.test.ts`, e2e |
+| Maintenance with booking conflict preview | `features/maintenance/MaintenanceScreen.tsx`, `maintenance/conflicts.ts` | `inventory/stock.test.ts`, e2e |
+| Pricing: versioned tariffs, monotonic validation, quote preview | `features/pricing/model.ts`, `PricingScreen.tsx` | `pricing/model.test.ts`, unit, e2e |
+| Working hours: per day, overnight, holidays, closures, impact preview | `features/working-hours/model.ts`, `WorkingHoursScreen.tsx` | `working-hours/model.test.ts`, e2e |
+| Settings: grace incl. zero, grid, durations, horizon, hold, fee fixed or percent, theme, MFA state, job and backup status | `features/settings/model.ts`, `SettingsScreen.tsx` | `settings/model.test.ts`, unit, e2e |
+| Publish with expectedVersion, explicit resolution, version conflict handling, version history | `features/config-kit/ConfigPublishPanel.tsx` | unit (Pricing), e2e |
+| Data driven forms (no PC or PS5 specifics) | `features/resource-kit/fields.ts`, `ResourceForm.tsx` | `resource-kit/fields.test.ts` |
+
+### Notes and gaps
+
+* `GET /:kind/versions` (history) is not in api-contracts.md. Added to `ApiClient.config.versions` and the mock as PROVISIONAL.
+* Resolution options (`keep-existing`, `flag-for-attention`) are provisional; shown with a "pending policy decision" note.
+* Cancellation deadline and partial-payment fee basis are review items in the policy doc and are not configurable.
+* Grid, durations and horizon are never defaulted. Blank means not configured.
+* Inventory: the contract links accessories to bookings and assets to maintenance only, so other cells read "Not tracked".
+* MFA enrollment is not built (DECISIONS D-007); Settings shows verification state only.
+* Money inputs assume 2 minor-unit digits (same as `formatMoney`).
+
+## Finance and reports
+
+Spec source: `docs/frontend/screen-specifications.md` rows Payments/refunds, Expenses, Daily closing, Reports, Audit.
+
+| Requirement | Code | Tests |
+|---|---|---|
+| Payments list, cash/UPI/Razorpay, state, reconciliation totals | `src/features/payments/PaymentsScreen.tsx` | `payments/finance-screens.test.tsx`, `e2e/finance-reports.spec.ts` |
+| Refund request: exact minor-unit parsing, limit check, reason, idempotency key and expectedVersion | `payments/RefundForm.tsx`, `payments/lib.ts` | `payments/finance.test.ts`, `finance-screens.test.tsx` |
+| Razorpay verification only on the server, no client verify action, no secret | `PaymentDetail` in `PaymentsScreen.tsx` | `finance-screens.test.tsx` (no verify button) |
+| Refund progress with bounded polling | `refunds/RefundsScreen.tsx`, `refunds/polling.ts` | `refunds/refunds.test.tsx`, `finance.test.ts` |
+| Expenses: record, reversal (archive, never delete) | `expenses/ExpensesScreen.tsx`, `expenses/ExpenseForm.tsx` | `finance-screens.test.tsx`, e2e |
+| Daily closing: expected vs counted cash, exact difference, reason when different, unresolved cases, closing history | `daily-closing/DailyClosingScreen.tsx` | `finance-screens.test.tsx`, e2e |
+| Reports: revenue, occupancy, peak hours, popular games, memberships, loyalty; date filters in URL; themed charts with data table | `reports/ReportsScreen.tsx`, `reports/report-model.ts` | `reports/reports.test.tsx`, `finance.test.ts`, e2e (light and dark, axe) |
+| Async CSV/XLSX export: job status, bounded polling, same-origin download only | `reports/ExportPanel.tsx`, `reports/export-url.ts` | `reports/reports.test.tsx`, `finance.test.ts`, e2e |
+| Audit log: filters, read only, redacted free text | `audit/AuditScreen.tsx`, `audit/redact.ts` | `finance-screens.test.tsx`, `finance.test.ts`, e2e |
+
+### Open items
+
+* Invoice and receipt links and an outstanding-dues view have no endpoint in api-contracts.md, so they are not shown.
+* Report type names (`revenue`, `occupancy`, `peak_hours`, `popular_games`, `memberships`, `loyalty`) are PROVISIONAL until the OpenAPI document exists. Charts derive axes from the returned series (keys ending in `Minor` are money).
+* Expense reversal uses the generic archive endpoint, which carries no reason field.
+* Audit filters actor and action are not offered because the contract lists only entity type and time range.
+* The audit entity filter also lists `expenses`, `policies`, `pricing`, `schedule` as entity type names used by the mock; confirm against the backend.
