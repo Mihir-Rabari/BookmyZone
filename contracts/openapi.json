@@ -4521,7 +4521,7 @@
     },
     "/api/v1/admin/venues/{venueId}/backups/status": {
       "get": {
-        "description": "Planned in FEAT-005. Requires permission `jobs:read`.",
+        "description": "Planned in FEAT-004. Requires permission `jobs:read`.",
         "operationId": "getBackupStatus",
         "parameters": [
           {
@@ -5355,7 +5355,7 @@
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/cancel": {
       "post": {
-        "description": "Planned in FEAT-004. Requires permission `booking:write`.",
+        "description": "Planned in FEAT-002. Requires permission `booking:write`.",
         "operationId": "cancelBooking",
         "parameters": [
           {
@@ -5527,7 +5527,7 @@
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/cancel-preview": {
       "post": {
-        "description": "Planned in FEAT-004. Requires permission `booking:read`.",
+        "description": "Planned in FEAT-002. Requires permission `booking:read`.",
         "operationId": "previewBookingCancellation",
         "parameters": [
           {
@@ -5894,7 +5894,7 @@
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/no-show": {
       "post": {
-        "description": "Planned in FEAT-004. Requires permission `booking:write`.",
+        "description": "Planned in FEAT-002. Requires permission `booking:write`.",
         "operationId": "confirmBookingNoShow",
         "parameters": [
           {
@@ -8439,7 +8439,7 @@
     },
     "/api/v1/admin/venues/{venueId}/daily-closing/{date}": {
       "post": {
-        "description": "Planned in FEAT-004. Requires permission `finance:close`.",
+        "description": "Planned in FEAT-003. Requires permission `finance:close`.",
         "operationId": "closeBusinessDay",
         "parameters": [
           {
@@ -8624,7 +8624,7 @@
     },
     "/api/v1/admin/venues/{venueId}/daily-closing/{date}/preview": {
       "get": {
-        "description": "Planned in FEAT-004. Requires permission `finance:read`.",
+        "description": "Planned in FEAT-003. Requires permission `finance:read`.",
         "operationId": "previewDailyClosing",
         "parameters": [
           {
@@ -8756,7 +8756,7 @@
     },
     "/api/v1/admin/venues/{venueId}/expenses": {
       "get": {
-        "description": "Planned in FEAT-004. Requires permission `finance:read`.",
+        "description": "Planned in FEAT-003. Requires permission `finance:read`.",
         "operationId": "listExpenses",
         "parameters": [
           {
@@ -8999,7 +8999,7 @@
         "x-required-permission": "finance:read"
       },
       "post": {
-        "description": "Planned in FEAT-004. Requires permission `expense:write`.",
+        "description": "Planned in FEAT-003. Requires permission `expense:write`.",
         "operationId": "createExpenses",
         "parameters": [
           {
@@ -9241,7 +9241,7 @@
     },
     "/api/v1/admin/venues/{venueId}/expenses/{id}": {
       "get": {
-        "description": "Planned in FEAT-004. Requires permission `finance:read`.",
+        "description": "Planned in FEAT-003. Requires permission `finance:read`.",
         "operationId": "getExpenses",
         "parameters": [
           {
@@ -9433,7 +9433,7 @@
         "x-required-permission": "finance:read"
       },
       "patch": {
-        "description": "Planned in FEAT-004. Requires permission `expense:write`.",
+        "description": "Planned in FEAT-003. Requires permission `expense:write`.",
         "operationId": "updateExpenses",
         "parameters": [
           {
@@ -11681,7 +11681,7 @@
     },
     "/api/v1/admin/venues/{venueId}/jobs/status": {
       "get": {
-        "description": "Planned in FEAT-005. Requires permission `jobs:read`.",
+        "description": "Planned in FEAT-004. Requires permission `jobs:read`.",
         "operationId": "getJobStatus",
         "parameters": [
           {
@@ -16063,7 +16063,7 @@
     },
     "/api/v1/admin/venues/{venueId}/payments": {
       "get": {
-        "description": "Planned in FEAT-004. Requires permission `payment:read`.",
+        "description": "Planned in FEAT-003. Requires permission `payment:read`.",
         "operationId": "listPayments",
         "parameters": [
           {
@@ -16225,7 +16225,7 @@
     },
     "/api/v1/admin/venues/{venueId}/payments/{id}/refunds": {
       "post": {
-        "description": "Planned in FEAT-004. Requires permission `refund:create`.",
+        "description": "Planned in FEAT-003. Requires permission `refund:create`.",
         "operationId": "createRefund",
         "parameters": [
           {
@@ -16397,7 +16397,7 @@
     },
     "/api/v1/admin/venues/{venueId}/payments/{id}/verify": {
       "post": {
-        "description": "Planned in FEAT-004. Requires permission `payment:record`.",
+        "description": "Planned in FEAT-003. Requires permission `payment:record`.",
         "operationId": "verifyPayment",
         "parameters": [
           {
@@ -16565,7 +16565,7 @@
     },
     "/api/v1/admin/venues/{venueId}/payments/orders": {
       "post": {
-        "description": "Planned in FEAT-004. Requires permission `payment:record`.",
+        "description": "Planned in FEAT-003. Requires permission `payment:record`.",
         "operationId": "createPaymentOrder",
         "parameters": [
           {
@@ -17883,7 +17883,7 @@
     },
     "/api/v1/admin/venues/{venueId}/refunds": {
       "get": {
-        "description": "Planned in FEAT-004. Requires permission `payment:read`.",
+        "description": "Planned in FEAT-003. Requires permission `payment:read`.",
         "operationId": "listRefunds",
         "parameters": [
           {

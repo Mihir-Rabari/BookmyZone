@@ -4,7 +4,7 @@ import { runMigrations } from '../../src/db/migrate';
 import { createIsolatedDatabase } from '../helpers/test-app';
 
 const EXPECTED_TABLES = [
-  'organizations', 'venues', 'auth_user', 'auth_session', 'auth_account', 'auth_verification', 'auth_two_factor', 'admin_access',
+  'organizations', 'venues', 'auth_user', 'auth_session', 'auth_account', 'auth_verification', 'auth_two_factor', 'auth_step_up', 'admin_access',
   'customers', 'station_types', 'stations', 'games', 'accessories', 'game_station', 'accessory_station', 'asset_categories',
   'assets', 'asset_links', 'maintenance', 'policy_versions', 'weekly_hours', 'schedule_exceptions', 'tariff_versions',
   'tariff_lines', 'bookings', 'quotes', 'quote_lines', 'booking_holds', 'station_allocations', 'accessory_allocations',

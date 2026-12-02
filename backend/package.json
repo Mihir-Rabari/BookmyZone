@@ -25,7 +25,6 @@
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
-    "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
     "@nestjs/swagger": "^12.1.3",

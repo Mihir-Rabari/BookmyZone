@@ -18,7 +18,7 @@ export interface PlannedRoute {
   /** Financial/booking mutations require an Idempotency-Key header. */
   idempotent?: boolean;
   /** Which later feature delivers the behaviour. */
-  plannedIn: 'FEAT-002' | 'FEAT-003' | 'FEAT-004' | 'FEAT-005';
+  plannedIn: 'FEAT-002' | 'FEAT-003' | 'FEAT-004';
 }
 
 const V = 'venues/:venueId';
@@ -60,7 +60,7 @@ const RESOURCES: Resource[] = [
     fields: { name: { type: 'string' }, isDefault: { type: 'boolean' }, priceMinor: { type: 'string', pattern: '^\\d+$' }, validityDays: { type: 'integer', minimum: 1 }, stackable: { type: 'boolean' }, priority: { type: 'integer' }, rules: arr(anyObject('Declarative rule AST (membership-rule-engine.md)')) }, required: ['name'] },
   { slug: 'loyalty-programs', tag: 'loyalty', noun: 'loyalty program', read: 'loyalty:read', write: 'loyalty:write', plannedIn: 'FEAT-003',
     fields: { name: { type: 'string' }, thresholdMinutes: minutes, rewardMinutes: minutes, periodDays: { type: 'integer', minimum: 1 }, expiryDays: { type: 'integer', minimum: 1 }, repeatable: { type: 'boolean' }, predicate: anyObject('Eligibility predicate AST'), coverage: anyObject('Per game/accessory coverage') }, required: ['name', 'thresholdMinutes', 'rewardMinutes', 'periodDays', 'expiryDays'] },
-  { slug: 'expenses', tag: 'finance', noun: 'expense', read: 'finance:read', write: 'expense:write', plannedIn: 'FEAT-004', archivable: false,
+  { slug: 'expenses', tag: 'finance', noun: 'expense', read: 'finance:read', write: 'expense:write', plannedIn: 'FEAT-003', archivable: false,
     fields: { category: { type: 'string' }, businessDate: localDate, amount: money, method: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, receiptRef: { type: 'string' } }, required: ['category', 'businessDate', 'amount', 'method'] },
 ];
 
@@ -114,11 +114,11 @@ const bookingRoutes: PlannedRoute[] = [
     request: obj({ startAt: isoInstant, expectedVersion, reason: { type: 'string', minLength: 1 } }, ['startAt', 'expectedVersion', 'reason']), response: obj({ booking: bookingRef, shiftUid: uuid }) },
   { method: 'POST', path: `${V}/bookings/:id/adjust-arrival`, operationId: 'adjustBookingArrival', summary: 'Grant full original duration from actual late arrival (does not consume shift allowance)', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', idempotent: true,
     request: obj({ actualArrivalAt: isoInstant, expectedVersion, reason: { type: 'string', minLength: 1 } }, ['actualArrivalAt', 'expectedVersion', 'reason']), response: bookingRef },
-  { method: 'POST', path: `${V}/bookings/:id/cancel-preview`, operationId: 'previewBookingCancellation', summary: 'Preview refund, fee and reward impact', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-004', successStatus: 200,
+  { method: 'POST', path: `${V}/bookings/:id/cancel-preview`, operationId: 'previewBookingCancellation', summary: 'Preview refund, fee and reward impact', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', successStatus: 200,
     request: obj({ reason: { type: 'string' } }), response: obj({ previewId: uuid, fee: money, refund: money, rewardImpact: anyObject('Reward release/forfeiture') }) },
-  { method: 'POST', path: `${V}/bookings/:id/cancel`, operationId: 'cancelBooking', summary: 'Cancel booking using a preview', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-004', idempotent: true,
+  { method: 'POST', path: `${V}/bookings/:id/cancel`, operationId: 'cancelBooking', summary: 'Cancel booking using a preview', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', idempotent: true,
     request: obj({ expectedVersion, previewId: uuid, reason: { type: 'string', minLength: 1 } }, ['expectedVersion', 'previewId', 'reason']), response: anyObject('Booking and refund state') },
-  { method: 'POST', path: `${V}/bookings/:id/no-show`, operationId: 'confirmBookingNoShow', summary: 'Admin-confirmed no-show (payment forfeited, reserved reward forfeited)', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-004', idempotent: true,
+  { method: 'POST', path: `${V}/bookings/:id/no-show`, operationId: 'confirmBookingNoShow', summary: 'Admin-confirmed no-show (payment forfeited, reserved reward forfeited)', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', idempotent: true,
     request: obj({ expectedVersion, reason: { type: 'string', minLength: 1 } }, ['expectedVersion', 'reason']), response: anyObject('Booking and forfeiture') },
   { method: 'POST', path: `${V}/sessions/:id/complete`, operationId: 'completeSession', summary: 'Complete session (idempotent, no overtime charge)', tag: 'sessions', permission: 'session:write', plannedIn: 'FEAT-002', idempotent: true,
     request: obj({ actualEndAt: isoInstant, expectedVersion }, ['actualEndAt', 'expectedVersion']), response: anyObject('Session and ledger outcome') },
@@ -163,16 +163,16 @@ const memberRoutes: PlannedRoute[] = [
 ];
 
 const moneyRoutes: PlannedRoute[] = [
-  { method: 'POST', path: `${V}/payments/orders`, operationId: 'createPaymentOrder', summary: 'Create payment order from authoritative quote', tag: 'payments', permission: 'payment:record', plannedIn: 'FEAT-004', successStatus: 201, idempotent: true,
+  { method: 'POST', path: `${V}/payments/orders`, operationId: 'createPaymentOrder', summary: 'Create payment order from authoritative quote', tag: 'payments', permission: 'payment:record', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ bookingId: uuid, membershipId: uuid }), response: anyObject('Payment order') },
-  { method: 'POST', path: `${V}/payments/:id/verify`, operationId: 'verifyPayment', summary: 'Verify provider signature and captured state', tag: 'payments', permission: 'payment:record', plannedIn: 'FEAT-004', idempotent: true,
+  { method: 'POST', path: `${V}/payments/:id/verify`, operationId: 'verifyPayment', summary: 'Verify provider signature and captured state', tag: 'payments', permission: 'payment:record', plannedIn: 'FEAT-003', idempotent: true,
     request: obj({ providerOrderId: { type: 'string' }, providerPaymentId: { type: 'string' }, signature: { type: 'string' } }, ['providerOrderId', 'providerPaymentId', 'signature']), response: anyObject('Payment') },
-  { method: 'POST', path: `${V}/payments/:id/refunds`, operationId: 'createRefund', summary: 'Refund (step-up required, locks payment, caps at refundable amount)', tag: 'payments', permission: 'refund:create', plannedIn: 'FEAT-004', successStatus: 201, idempotent: true,
+  { method: 'POST', path: `${V}/payments/:id/refunds`, operationId: 'createRefund', summary: 'Refund (step-up required, locks payment, caps at refundable amount)', tag: 'payments', permission: 'refund:create', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ amountMinor: { type: 'string', pattern: '^\\d+$' }, reason: { type: 'string', minLength: 1 }, expectedVersion }, ['amountMinor', 'reason', 'expectedVersion']), response: anyObject('Refund') },
-  { method: 'GET', path: `${V}/payments`, operationId: 'listPayments', summary: 'List payments', tag: 'payments', permission: 'payment:read', plannedIn: 'FEAT-004', response: page(anyObject('Payment')), query: cursorQuery },
-  { method: 'GET', path: `${V}/refunds`, operationId: 'listRefunds', summary: 'List refunds', tag: 'payments', permission: 'payment:read', plannedIn: 'FEAT-004', response: page(anyObject('Refund')), query: cursorQuery },
-  { method: 'GET', path: `${V}/daily-closing/:date/preview`, operationId: 'previewDailyClosing', summary: 'Expected cash for a business date', tag: 'finance', permission: 'finance:read', plannedIn: 'FEAT-004', response: anyObject('Expected totals and unresolved sessions') },
-  { method: 'POST', path: `${V}/daily-closing/:date`, operationId: 'closeBusinessDay', summary: 'Close a business day (append-only revision)', tag: 'finance', permission: 'finance:close', plannedIn: 'FEAT-004', successStatus: 201, idempotent: true,
+  { method: 'GET', path: `${V}/payments`, operationId: 'listPayments', summary: 'List payments', tag: 'payments', permission: 'payment:read', plannedIn: 'FEAT-003', response: page(anyObject('Payment')), query: cursorQuery },
+  { method: 'GET', path: `${V}/refunds`, operationId: 'listRefunds', summary: 'List refunds', tag: 'payments', permission: 'payment:read', plannedIn: 'FEAT-003', response: page(anyObject('Refund')), query: cursorQuery },
+  { method: 'GET', path: `${V}/daily-closing/:date/preview`, operationId: 'previewDailyClosing', summary: 'Expected cash for a business date', tag: 'finance', permission: 'finance:read', plannedIn: 'FEAT-003', response: anyObject('Expected totals and unresolved sessions') },
+  { method: 'POST', path: `${V}/daily-closing/:date`, operationId: 'closeBusinessDay', summary: 'Close a business day (append-only revision)', tag: 'finance', permission: 'finance:close', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ actualCash: money, reason: { type: 'string' }, expectedVersion }, ['actualCash', 'expectedVersion']), response: anyObject('Daily closing revision') },
   { method: 'GET', path: `${V}/reports`, operationId: 'getReports', summary: 'Daily/period reports', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-004', response: anyObject('Report'),
     query: [{ name: 'from', schema: localDate, required: true }, { name: 'to', schema: localDate, required: true }, { name: 'type', schema: { type: 'string' }, required: true }] },
@@ -180,8 +180,8 @@ const moneyRoutes: PlannedRoute[] = [
     request: obj({ type: { type: 'string', enum: ['bookings', 'sessions', 'customers', 'memberships', 'loyalty', 'payments', 'expenses', 'occupancy', 'closings'] }, format: { type: 'string', enum: ['csv', 'xlsx'] }, filters: anyObject('Date and status filters') }, ['type', 'format']), response: anyObject('Export job') },
   { method: 'GET', path: `${V}/exports/:id`, operationId: 'getExport', summary: 'Export status', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-004', response: anyObject('Export job') },
   { method: 'GET', path: `${V}/exports/:id/download`, operationId: 'downloadExport', summary: 'Authorized short-lived download', tag: 'reporting', permission: 'export:create', plannedIn: 'FEAT-004', response: anyObject('Download descriptor') },
-  { method: 'GET', path: `${V}/jobs/status`, operationId: 'getJobStatus', summary: 'Background job health (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-005', response: anyObject('Job status') },
-  { method: 'GET', path: `${V}/backups/status`, operationId: 'getBackupStatus', summary: 'Last backup status (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-005', response: anyObject('Backup status') },
+  { method: 'GET', path: `${V}/jobs/status`, operationId: 'getJobStatus', summary: 'Background job health (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-004', response: anyObject('Job status') },
+  { method: 'GET', path: `${V}/backups/status`, operationId: 'getBackupStatus', summary: 'Last backup status (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-004', response: anyObject('Backup status') },
 ];
 
 const staffRoutes: PlannedRoute[] = [
