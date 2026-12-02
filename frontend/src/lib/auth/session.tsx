@@ -20,6 +20,7 @@ interface SessionContextValue {
   mfaRequired: boolean;
   session: Session | null;
   venueId: string | null;
+  noVenueAccess: boolean;
   setVenueId: (id: string) => void;
   can: (permission: Permission | undefined) => boolean;
   logout: () => Promise<void>;
@@ -48,7 +49,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const state = q.data;
   const session = state?.kind === "authenticated" ? state.session : null;
   const venueId =
-    session && (session.venues.some((v) => v.id === chosenVenue) ? chosenVenue : session.venues[0].id);
+    session && (session.venues.some((v) => v.id === chosenVenue) ? chosenVenue : (session.venues[0]?.id ?? null));
+  const role = session ? ((venueId && session.venueRoles?.[venueId]) || session.user.role) : undefined;
+  // Authenticated but without any venue: the UI shows a "no venue access" state.
+  const noVenueAccess = Boolean(session) && session!.venues.length === 0;
 
   const setVenueId = useCallback(
     (id: string) => {
@@ -60,12 +64,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    try {
-      await getApiClient().auth.logout();
-    } finally {
-      markSessionAnonymous(qc, ANONYMOUS);
-      router.replace("/login");
-    }
+    // Clear local state only after the server confirmed: on failure the cookie may still be valid.
+    await getApiClient().auth.logout();
+    markSessionAnonymous(qc, ANONYMOUS);
+    router.replace("/login");
   }, [qc, router]);
 
   const value = useMemo<SessionContextValue>(
@@ -74,11 +76,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       mfaRequired: state?.kind === "anonymous" && state.mfaRequired,
       session,
       venueId: venueId ?? null,
+      noVenueAccess,
       setVenueId,
-      can: (p) => can(session?.user.role, p),
+      can: (p) => can(role, p),
       logout,
     }),
-    [q.isPending, session, state, venueId, setVenueId, logout],
+    [q.isPending, session, state, venueId, role, noVenueAccess, setVenueId, logout],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

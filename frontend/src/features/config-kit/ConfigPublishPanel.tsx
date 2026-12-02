@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,6 +57,7 @@ export function ConfigPublishPanel({
   const venueId = useVenueId();
   const tz = useVenue().timezone;
   const { toast } = useToast();
+  const qc = useQueryClient();
   const draftKey = JSON.stringify(draft);
   const [storedPreview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -117,6 +118,11 @@ export function ConfigPublishPanel({
         } catch {
           setStale(doc);
         }
+      } else if (e instanceof ApiError && e.code === "CONFIG_PARTIAL_PUBLISH") {
+        // Some kinds are already live: show which, and refresh so the form reflects the server.
+        setPublishError({ key: draftKey, message: e.message });
+        void qc.invalidateQueries({ queryKey: queryKeys.venue(venueId).config(kind) });
+        void versions.refetch();
       } else if (e instanceof ApiError && e.code === "CONFIG_BOOKING_CONFLICT") {
         setForceResolution(true);
         setPublishError({ key: draftKey, message: "Existing bookings are affected. Choose how to resolve them, then publish again." });

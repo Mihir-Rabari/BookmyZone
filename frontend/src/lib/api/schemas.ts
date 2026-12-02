@@ -35,7 +35,10 @@ export type Role = z.infer<typeof roleSchema>;
 
 export const sessionSchema = z.object({
   user: z.object({ id: z.string(), name: z.string(), email: z.string(), role: roleSchema }),
-  venues: z.array(z.object({ id: z.string(), name: z.string(), timezone: z.string() })).min(1),
+  /** May be empty: an authenticated user without venue access gets a "no access" state. */
+  venues: z.array(z.object({ id: z.string(), name: z.string(), timezone: z.string() })),
+  /** Role per venue id. When absent (mock), `user.role` applies to every venue. */
+  venueRoles: z.record(z.string(), roleSchema).optional(),
   mfaVerified: z.boolean(),
 });
 export type Session = z.infer<typeof sessionSchema>;

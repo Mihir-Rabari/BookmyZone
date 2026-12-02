@@ -101,6 +101,37 @@ describe("wire adapter against contracts/openapi.json", () => {
     expect(sessionSchema.parse(s)).toMatchObject({ user: { role: "owner" }, mfaVerified: true, venues: [{ id: VENUE }] });
   });
 
+  const sessionWith = (grants: unknown[], venueIds: string[]) =>
+    recorder((r) => {
+      if (r.path === "/api/auth/get-session") return { session: {}, user: { id: "u1", name: "Asha", email: "a@example.test" } };
+      if (r.path.endsWith("/me")) return { userId: "u1", email: "a@example.test", mfaVerified: true, grants };
+      return { items: venueIds.map((id) => ({ id, orgId: ID, name: id, timezone: "Asia/Kolkata", currency: "INR" })), nextCursor: null };
+    }).wire.request({ method: "GET", path: "/api/auth/get-session" });
+
+  it("derives the role per venue from the grants scoped to that venue", async () => {
+    const A = "aaaaaaaa-1111-4222-8333-444455556666";
+    const B = "bbbbbbbb-1111-4222-8333-444455556666";
+    const s = sessionSchema.parse(
+      await sessionWith([{ orgId: ID, venueId: A, role: "venue_admin", permissions: [] }, { orgId: ID, venueId: B, role: "staff", permissions: [] }], [A, B]),
+    );
+    expect(s.venueRoles).toEqual({ [A]: "manager", [B]: "operator" });
+    expect(s.user.role).toBe("operator");
+  });
+
+  it("applies organization wide grants to every venue", async () => {
+    const A = "aaaaaaaa-1111-4222-8333-444455556666";
+    const B = "bbbbbbbb-1111-4222-8333-444455556666";
+    const s = sessionSchema.parse(
+      await sessionWith([{ orgId: ID, venueId: null, role: "staff", permissions: [] }, { orgId: ID, venueId: B, role: "venue_admin", permissions: [] }], [A, B]),
+    );
+    expect(s.venueRoles).toEqual({ [A]: "operator", [B]: "manager" });
+  });
+
+  it("accepts a session without venues", async () => {
+    const s = sessionSchema.parse(await sessionWith([{ orgId: ID, venueId: null, role: "org_admin", permissions: [] }], []));
+    expect(s.venues).toEqual([]);
+  });
+
   it("maps twoFactorRedirect to mfa_required and a missing session to 401", async () => {
     const mfa = recorder(() => ({ twoFactorRedirect: true }));
     expect(loginResultSchema.parse(await mfa.wire.request({ method: "POST", path: "/api/auth/sign-in/email", body: {} }))).toEqual({ status: "mfa_required" });
@@ -365,6 +396,31 @@ describe("config mapper against the published config endpoints", () => {
         expect(check(POLICY_SCHEMAS[body.payload.kind], body.payload), JSON.stringify(body.payload)).toBeNull();
       }
       expect(posts[1].body).toMatchObject({ payload: { mode: "fixed", fixedMinor: "5000", freeUntilMinutesBefore: 60 } });
+    });
+
+    it("reports which kinds were published when a later kind fails", async () => {
+      const posts: TransportRequest[] = [];
+      const { wire } = recorder((r) => {
+        if (r.method === "GET") return POLICIES_FX;
+        posts.push(r);
+        if (posts.length === 2) throw new ApiError({ status: 503, code: "UNAVAILABLE", message: "down" });
+        return { id: ID, area: "x", kind: "x", versionNo: 1, effectiveAt: T, affectedBookingIds: [] };
+      });
+      const doc = (await wire.request({ method: "GET", path: ui("policies") })) as { values: Record<string, unknown> };
+      const values = { ...doc.values, showUpGraceMinutes: 20, cancellationFeeMode: "fixed", cancellationFeeFixedMinor: 5000, cancellationFeePercent: null };
+      const err = (await wire.request({ method: "POST", path: ui("policies", "/versions"), body: { values, expectedVersion: 4 }, idempotencyKey: "k" }).catch((e) => e)) as ApiError;
+      expect(err).toMatchObject({ code: "CONFIG_PARTIAL_PUBLISH", status: 503, details: { published: ["showup"], notPublished: ["cancellation"], cause: "UNAVAILABLE" } });
+      expect(err.message).toContain("Published: show-up grace");
+      expect(err.message).toContain("Not published: cancellation fee");
+    });
+
+    it("a failure of the first kind is passed through unchanged", async () => {
+      const { wire } = recorder((r) => {
+        if (r.method === "GET") return POLICIES_FX;
+        throw new ApiError({ status: 503, code: "UNAVAILABLE", message: "down" });
+      });
+      const err = await wire.request({ method: "POST", path: ui("policies", "/versions"), body: { values: { showUpGraceMinutes: 20 }, expectedVersion: 4 }, idempotencyKey: "k" }).catch((e) => e);
+      expect(err).toMatchObject({ code: "UNAVAILABLE" });
     });
 
     it("every kind payload built from the form satisfies its backend schema", async () => {

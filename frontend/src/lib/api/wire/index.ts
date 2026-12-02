@@ -118,21 +118,33 @@ export function toUiItem(kind: WireKind, w: Json, status: Status, typeOfStation?
 
 const ROLE: Record<string, "owner" | "manager" | "operator"> = { org_admin: "owner", venue_admin: "manager", staff: "operator" };
 const RANK = ["operator", "manager", "owner"] as const;
+type UiRole = (typeof RANK)[number];
+
+/** Strongest role among the grants that apply to `venueId`: its own grants plus organization wide ones (venueId null). */
+function roleFor(grants: Json[], venueId: string): UiRole {
+  let role: UiRole = "operator";
+  for (const g of grants) {
+    if (g.venueId != null && String(g.venueId) !== venueId) continue;
+    const r = ROLE[String(g.role)];
+    if (r && RANK.indexOf(r) > RANK.indexOf(role)) role = r;
+  }
+  return role;
+}
 
 export function composeSession(auth: unknown, me: unknown, venues: unknown) {
   const a = isObj(auth) ? auth : null;
   const user = a && isObj(a.user) ? a.user : null;
   if (!user || !isObj(me)) throw new ApiError({ status: 401, code: "AUTH_REQUIRED", message: "Not signed in" });
   const grants = Array.isArray(me.grants) ? me.grants.filter(isObj) : [];
-  let role: (typeof RANK)[number] = "operator";
-  for (const g of grants) {
-    const r = ROLE[String(g.role)];
-    if (r && RANK.indexOf(r) > RANK.indexOf(role)) role = r;
-  }
   const items = isObj(venues) && Array.isArray(venues.items) ? venues.items.filter(isObj) : [];
+  const venueRoles = Object.fromEntries(items.map((v) => [String(v.id), roleFor(grants, String(v.id))]));
+  // `user.role` is the fallback for callers that do not know the active venue: the weakest role the user holds anywhere.
+  const roles = Object.values(venueRoles);
+  const role: UiRole = roles.length ? roles.reduce((m, r) => (RANK.indexOf(r) < RANK.indexOf(m) ? r : m)) : "operator";
   return {
     user: { id: String(me.userId ?? user.id), name: String(user.name ?? me.email ?? ""), email: String(me.email ?? user.email ?? ""), role },
     venues: items.map((v) => ({ id: String(v.id), name: String(v.name ?? v.id), timezone: String(v.timezone) })),
+    venueRoles,
     mfaVerified: me.mfaVerified === true,
   };
 }
@@ -146,6 +158,7 @@ function renameFieldErrors(kind: WireKind, e: unknown): unknown {
   return new ApiError({ status: e.status, code: e.code, message: e.message, fieldErrors, correlationId: e.correlationId, retryAfterSeconds: e.retryAfterSeconds, details: e.details });
 }
 
+const POLICY_LABEL: Record<string, string> = { booking_rules: "booking rules", showup: "show-up grace", hold: "payment hold", shift: "shift search", cancellation: "cancellation fee" };
 const ACTIVE_KINDS = new Set<WireKind>(["station-types", "stations", "games", "accessories", "asset-categories"]);
 const CONFIG_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(pricing|policies|schedule)(?:/(versions|preview))?$`);
 const RESOURCE_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(${WIRE_KINDS.join("|")})(?:/([^/]+?)(?:/(archive|restore))?)?$`);
@@ -319,7 +332,24 @@ export function createWireTransport(inner: Transport): Transport {
       const current = policyVersion(raw);
       if (current !== expectedVersion) throw new ApiError({ status: 409, code: "VERSION_CONFLICT", message: "A newer configuration version exists; reload and retry", details: { currentVersion: current } });
       const latest = isObj(raw.latestVersionNo) ? raw.latestVersionNo : {};
-      for (const { unit, payload } of c) await publish(payload, typeof latest[unit] === "number" ? (latest[unit] as number) : 0, unit);
+      const done: string[] = [];
+      for (const { unit, payload } of c) {
+        try {
+          await publish(payload, typeof latest[unit] === "number" ? (latest[unit] as number) : 0, unit);
+          done.push(unit);
+        } catch (e) {
+          if (done.length === 0 || !(e instanceof ApiError)) throw e;
+          const rest = c.map((x) => x.unit).filter((u) => !done.includes(u));
+          const name = (u: string) => POLICY_LABEL[u] ?? u;
+          throw new ApiError({
+            status: e.status,
+            code: "CONFIG_PARTIAL_PUBLISH",
+            message: `Only part of the settings was published. Published: ${done.map(name).join(", ")}. Not published: ${rest.map(name).join(", ")}. Reload the latest version and publish the remaining changes again.`,
+            correlationId: e.correlationId,
+            details: { published: done, notPublished: rest, cause: e.code },
+          });
+        }
+      }
     } else {
       await publish(c[0].payload, expectedVersion, area);
     }
