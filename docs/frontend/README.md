@@ -1,5 +1,18 @@
 # BookMyZone — Admin Dashboard Frontend Specification
 
+## Final specification index (2026-12-02)
+Latest approved business policies are authoritative over earlier pending-policy text. Backend final-business-policies.md governs both workstreams; proposed defaults remain explicitly subject to review. Logical schema/API are design contracts, not generated DDL/OpenAPI. Read all linked documents before implementation.
+- [design-system](design-system.md)
+- [component-catalog](component-catalog.md)
+- [routes-and-navigation](routes-and-navigation.md)
+- [screen-specifications](screen-specifications.md)
+- [user-workflows](user-workflows.md)
+- [api-integration](api-integration.md)
+- [state-management](state-management.md)
+- [error-and-loading-states](error-and-loading-states.md)
+- [accessibility](accessibility.md)
+- [acceptance-tests](acceptance-tests.md)
+
 **Engineering requirements (2026-12-02):** [Engineering standards](engineering-standards.md) defines the latest confirmed stack, quality gates and technical requirements; it supersedes conflicting earlier technical proposals.
 
 **Required reading:** [Admin v1 amendment](admin-v1-amendment.md) supersedes conflicting scope and design proposals below, including staff roles, memberships, calendar views, Hugeicons and both themes.
