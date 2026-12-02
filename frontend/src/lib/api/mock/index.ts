@@ -1,0 +1,629 @@
+/**
+ * In-memory mock Transport for DEV and TESTS ONLY (NEXT_PUBLIC_API_MODE=mock).
+ * It enforces the same contract rules as the real API where practical:
+ * Idempotency-Key, expectedVersion, state transitions, error envelope and codes.
+ * It is never reachable from a production build (see src/lib/api/index.ts).
+ */
+import { stableStringify } from "../idempotency";
+import { ApiError } from "../errors";
+import type { Transport, TransportRequest } from "../transport";
+import { money } from "@/lib/formatting";
+import type * as S from "../schemas";
+import { RESOURCE_KINDS } from "../schemas";
+import { createSeed, type MockDb } from "./seed";
+
+export const MOCK_CREDENTIALS = { email: "admin@bookmyzone.test", password: "demo-password", mfaCode: "123456" } as const;
+const SESSION_KEY = "bmz-mock-session";
+
+const err = (status: number, code: string, message: string, fieldErrors?: Record<string, string[]>) =>
+  new ApiError({ status, code, message, fieldErrors, correlationId: `mock-${Math.random().toString(36).slice(2, 10)}` });
+
+type Ctx = { db: MockDb; params: Record<string, string>; query: Record<string, string>; body: Record<string, unknown>; req: TransportRequest };
+type Handler = (c: Ctx) => unknown;
+interface Route { method: string; re: RegExp; keys: string[]; handler: Handler }
+
+const iso = (d: Date) => d.toISOString();
+const addMin = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
+
+function compile(method: string, pattern: string, handler: Handler): Route {
+  const keys: string[] = [];
+  const re = new RegExp("^" + pattern.replace(/:([A-Za-z]+)/g, (_m, k) => (keys.push(k), "([^/]+)")) + "$");
+  return { method, re, keys, handler };
+}
+
+export interface MockOptions {
+  now?: () => Date;
+  /** Artificial latency in ms (default 0). */
+  latencyMs?: number;
+  /** Start authenticated (tests). Defaults to reading sessionStorage. */
+  authenticated?: boolean;
+}
+
+export function createMockTransport(opts: MockOptions = {}): Transport {
+  const now = opts.now ?? (() => new Date());
+  const db = createSeed(now);
+  const storage = typeof window !== "undefined" ? window.sessionStorage : undefined;
+  let authState: "none" | "mfa" | "ok" =
+    opts.authenticated ? "ok" : ((storage?.getItem(SESSION_KEY) as "mfa" | "ok" | null) ?? "none");
+  const setAuth = (s: typeof authState) => {
+    authState = s;
+    if (!storage) return;
+    if (s === "none") storage.removeItem(SESSION_KEY);
+    else storage.setItem(SESSION_KEY, s);
+  };
+  const id = (p: string) => `${p}-${++db.seq}`;
+  const session: S.Session = {
+    user: { id: "u-1", name: "Demo Admin", email: MOCK_CREDENTIALS.email, role: "owner" },
+    venues: [{ id: "v-1", name: "BookMyZone Demo Venue", timezone: "Asia/Kolkata" }],
+    mfaVerified: true,
+  };
+  const audit = (action: string, entityType: string, entityId: string, reason: string | null = null) =>
+    db.audit.unshift({ id: id("aud"), at: iso(now()), actor: session.user.name, action, entityType, entityId, reason, correlationId: id("corr") });
+
+  const page = <T,>(items: T[], c: Ctx): S.Page<T> => {
+    const limit = Math.min(Number(c.query.limit ?? 50) || 50, 100);
+    const start = Number(c.query.cursor ?? 0) || 0;
+    const slice = items.slice(start, start + limit);
+    return { items: slice, nextCursor: start + limit < items.length ? String(start + limit) : null };
+  };
+  const reqStr = (c: Ctx, k: string): string => {
+    const v = c.body[k];
+    if (typeof v !== "string" || v.trim() === "") throw err(400, "INVALID_INPUT", "Invalid input", { [k]: ["This field is required"] });
+    return v;
+  };
+  const checkVersion = (c: Ctx, entity: { version: number }) => {
+    const ev = c.body.expectedVersion;
+    if (typeof ev !== "number") throw err(400, "INVALID_INPUT", "expectedVersion is required", { expectedVersion: ["Required"] });
+    if (ev !== entity.version) throw err(409, "VERSION_CONFLICT", "The record was changed by someone else");
+  };
+  const bump = (e: { version: number }) => { e.version += 1; };
+  const find = <T extends { id: string }>(list: T[], itemId: string): T => {
+    const f = list.find((x) => x.id === itemId);
+    if (!f) throw err(404, "NOT_FOUND", "Not found");
+    return f;
+  };
+
+  const actionsFor = (b: S.Booking): string[] =>
+    ({
+      pending_payment: ["cancel"],
+      confirmed: ["check_in", "shift", "cancel", "no_show"],
+      live: ["complete_session"],
+      released_attention: ["adjust_arrival", "shift", "cancel", "no_show"],
+      completed: [],
+      cancelled: [],
+      no_show: [],
+      expired: [],
+    })[b.state];
+  const refreshActions = (b: S.Booking) => { b.permittedActions = actionsFor(b); return b; };
+  db.bookings.forEach(refreshActions);
+
+  const overlaps = (stationId: string, start: Date, end: Date, ignoreId?: string) =>
+    db.bookings.some(
+      (b) =>
+        b.id !== ignoreId &&
+        b.stationId === stationId &&
+        ["confirmed", "live", "pending_payment"].includes(b.state) &&
+        new Date(b.currentStartAt) < end &&
+        new Date(b.currentEndAt) > start,
+    ) ||
+    db.collections.maintenance.some(
+      (m) => m.status === "active" && m.stationId === stationId && new Date(m.startAt) < end && new Date(m.endAt) > start,
+    );
+
+  const startSession = (b: S.Booking, at: Date) => {
+    db.sessions.push({
+      id: id("se"), version: 1, bookingId: b.id, stationId: b.stationId, stationName: b.stationName,
+      customerName: b.customerName, state: "live", startedAt: iso(at), endedAt: null, reservedMinutes: b.durationMinutes, actualMinutes: null,
+    });
+  };
+  const bookingResult = (b: S.Booking, extra: Record<string, unknown> = {}) => ({ booking: refreshActions(b), ...extra });
+
+  const V = "/api/v1/venues/:venueId";
+  const routes: Route[] = [];
+  const r = (method: string, p: string, h: Handler) => routes.push(compile(method, p, h));
+
+  // ---- auth ----
+  r("GET", "/api/auth/get-session", () => {
+    if (authState !== "ok") throw err(401, authState === "mfa" ? "MFA_REQUIRED" : "AUTH_REQUIRED", "Not signed in");
+    return session;
+  });
+  r("POST", "/api/auth/sign-in/email", (c) => {
+    if (c.body.email !== MOCK_CREDENTIALS.email || c.body.password !== MOCK_CREDENTIALS.password)
+      throw err(401, "AUTH_REQUIRED", "Invalid email or password");
+    setAuth("mfa");
+    return { status: "mfa_required" };
+  });
+  r("POST", "/api/auth/two-factor/verify-totp", (c) => {
+    if (authState === "none") throw err(401, "AUTH_REQUIRED", "Sign in first");
+    if (c.body.code !== MOCK_CREDENTIALS.mfaCode) throw err(422, "INVALID_INPUT", "Invalid code", { code: ["The code is not correct"] });
+    setAuth("ok");
+    return session;
+  });
+  r("POST", "/api/auth/sign-out", () => { setAuth("none"); return { ok: true }; });
+  r("POST", "/api/auth/request-password-reset", () => ({ ok: true }));
+  r("POST", "/api/auth/reset-password", (c) => {
+    if (typeof c.body.newPassword !== "string" || c.body.newPassword.length < 8)
+      throw err(400, "INVALID_INPUT", "Invalid input", { password: ["Use at least 8 characters"] });
+    return { ok: true };
+  });
+
+  // ---- generic resources ----
+  const defaultsFor = (kind: S.ResourceKind, input: Record<string, unknown>) => {
+    const num = (k: string, d: number) => (typeof input[k] === "number" ? (input[k] as number) : d);
+    const str = (k: string, d: string | null) => (typeof input[k] === "string" ? (input[k] as string) : d);
+    switch (kind) {
+      case "customers": return { uid: `BMZ-C${String(db.seq).padStart(4, "0")}`, phone: str("phone", "") ?? "", email: str("email", null), defaultPlanName: "Standard (free)", totalSpend: money(0), bookingCount: 0 };
+      case "station-types": return { capacity: num("capacity", 1), description: str("description", null) };
+      case "stations": return { stationTypeId: str("stationTypeId", "") ?? "", capacity: num("capacity", 1), online: input.online !== false };
+      case "games": return { compatibleStationTypeIds: Array.isArray(input.compatibleStationTypeIds) ? input.compatibleStationTypeIds : [] };
+      case "accessories": return { stockTotal: num("stockTotal", 0), pricingMode: input.pricingMode === "per_hour" ? "per_hour" : "flat" };
+      case "assets": return { categoryId: str("categoryId", "") ?? "", serialNumber: str("serialNumber", null), condition: str("condition", "new"), warrantyUntil: str("warrantyUntil", null) };
+      case "maintenance": return { stationId: str("stationId", null), assetId: str("assetId", null), startAt: str("startAt", iso(now())), endAt: str("endAt", iso(addMin(now(), 60))), note: str("note", null) };
+      case "membership-plans": return { price: money(num("priceMinor", 0)), validityDays: num("validityDays", 30), includedMinutes: num("includedMinutes", 0), exclusiveAccess: input.exclusiveAccess === true, stackable: input.stackable === true, priority: num("priority", 0), ruleCount: 0 };
+      case "loyalty-programs": return { periodDays: num("periodDays", 90), expiryDays: num("expiryDays", 60), paidMinutesThreshold: num("paidMinutesThreshold", 600), rewardMinutes: num("rewardMinutes", 60) };
+      case "expenses": return { category: str("category", "general") ?? "general", amount: money(num("amountMinor", 0)), incurredOn: str("incurredOn", iso(now()).slice(0, 10)), note: str("note", null) };
+      default: return {};
+    }
+  };
+  for (const kind of RESOURCE_KINDS) {
+    const list = () => db.collections[kind] as unknown as Array<{ id: string; version: number; name: string; status: string; updatedAt: string }>;
+    r("GET", `${V}/${kind}`, (c) => {
+      const q = (c.query.q ?? "").toLowerCase();
+      const items = list().filter((x) => (!c.query.status || x.status === c.query.status) && (!q || x.name.toLowerCase().includes(q)));
+      return page(items, c);
+    });
+    r("GET", `${V}/${kind}/:id`, (c) => find(list(), c.params.id));
+    r("POST", `${V}/${kind}`, (c) => {
+      const name = reqStr(c, "name");
+      const t = iso(now());
+      const entity = { id: id(kind.slice(0, 3)), version: 1, name, status: "active", createdAt: t, updatedAt: t, ...defaultsFor(kind, c.body) };
+      list().push(entity);
+      audit("create", kind, entity.id);
+      return entity;
+    });
+    r("PATCH", `${V}/${kind}/:id`, (c) => {
+      const e = find(list(), c.params.id);
+      checkVersion(c, e);
+      if (e.status === "archived") throw err(422, "RESOURCE_INACTIVE", "Archived records cannot be edited");
+      const { expectedVersion: _ev, ...patch } = c.body;
+      void _ev;
+      if ("name" in patch && (typeof patch.name !== "string" || !patch.name.trim())) throw err(400, "INVALID_INPUT", "Invalid input", { name: ["Name is required"] });
+      Object.assign(e, patch, { updatedAt: iso(now()) });
+      bump(e);
+      audit("update", kind, e.id);
+      return e;
+    });
+    for (const [verb, to] of [["archive", "archived"], ["restore", "active"]] as const) {
+      r("POST", `${V}/${kind}/:id/${verb}`, (c) => {
+        const e = find(list(), c.params.id);
+        checkVersion(c, e);
+        e.status = to;
+        e.updatedAt = iso(now());
+        bump(e);
+        audit(verb, kind, e.id);
+        return e;
+      });
+    }
+  }
+
+  // ---- availability, quotes ----
+  r("POST", `${V}/availability/search`, (c) => {
+    const from = new Date(String(c.body.from));
+    const duration = Number(c.body.durationMinutes);
+    const stations = db.collections.stations.filter((s) => s.status === "active" && (!c.body.stationId || s.id === c.body.stationId) && (!c.body.stationTypeId || s.stationTypeId === c.body.stationTypeId));
+    const slots = stations.map((s) => {
+      const end = addMin(from, duration);
+      const free = s.online && !overlaps(s.id, from, end);
+      return {
+        stationId: s.id, startAt: iso(from), endAt: iso(end),
+        availability: free ? "full" : "unavailable",
+        availableMinutes: free ? duration : 0,
+        reasons: free ? [] : [s.online ? "STATION_CONFLICT" : "RESOURCE_INACTIVE"],
+      };
+    });
+    return { slots };
+  });
+  r("POST", `${V}/quotes`, (c) => {
+    const input = c.body as unknown as S.QuoteInput;
+    const station = find(db.collections.stations, input.stationId);
+    const game = find(db.collections.games, input.gameId);
+    if (!game.compatibleStationTypeIds.includes(station.stationTypeId)) throw err(422, "INCOMPATIBLE_GAME", "Game not supported on this station");
+    if (input.players > station.capacity) throw err(400, "INVALID_PLAYER_COUNT", "Too many players");
+    const rate = Number((db.config.pricing.values as { ratePerHourMinor: number }).ratePerHourMinor);
+    const lines = [{ label: `Station time (${input.durationMinutes} min)`, amount: money(Math.round((rate * input.durationMinutes) / 60)) }];
+    if (input.accessoryId) lines.push({ label: "Accessory", amount: money(5000) });
+    const total = money(lines.reduce((a, l) => a + Number(l.amount.amountMinor), 0));
+    const q = { quoteId: id("q"), expiresAt: iso(addMin(now(), 10)), lines, total, eligibleBenefits: [], policyVersions: { pricing: String(db.config.pricing.version) } };
+    db.quotes.set(q.quoteId, { ...q, input });
+    return q;
+  });
+
+  // ---- bookings ----
+  r("GET", `${V}/bookings`, (c) => {
+    let items = db.bookings.slice().sort((a, b) => a.currentStartAt.localeCompare(b.currentStartAt));
+    if (c.query.state) items = items.filter((b) => b.state === c.query.state);
+    if (c.query.customerId) items = items.filter((b) => b.customerId === c.query.customerId);
+    if (c.query.stationId) items = items.filter((b) => b.stationId === c.query.stationId);
+    if (c.query.from) items = items.filter((b) => b.currentEndAt >= c.query.from);
+    if (c.query.to) items = items.filter((b) => b.currentStartAt <= c.query.to);
+    return page(items.map(refreshActions), c);
+  });
+  r("GET", `${V}/bookings/:id`, (c) => {
+    const b = refreshActions(find(db.bookings, c.params.id));
+    const q = [...db.quotes.values()].find((x) => x.quoteId === (b as S.Booking & { quoteId?: string }).quoteId) ?? null;
+    return {
+      booking: b,
+      quote: q ? { quoteId: q.quoteId, expiresAt: q.expiresAt, lines: q.lines, total: q.total, eligibleBenefits: q.eligibleBenefits, policyVersions: q.policyVersions } : null,
+      allocations: [{ id: `al-${b.id}`, stationId: b.stationId, startAt: b.currentStartAt, endAt: b.currentEndAt, active: ["confirmed", "live", "pending_payment"].includes(b.state) }],
+      session: db.sessions.find((s) => s.bookingId === b.id) ?? null,
+      payments: db.payments.filter((p) => p.bookingId === b.id),
+      shifts: db.shifts.get(b.id) ?? [],
+    };
+  });
+  r("POST", `${V}/bookings`, (c) => {
+    const quote = db.quotes.get(reqStr(c, "quoteId"));
+    if (!quote) throw err(404, "NOT_FOUND", "Quote not found");
+    if (new Date(quote.expiresAt) < now()) throw err(409, "HOLD_EXPIRED", "Quote expired");
+    const expected = c.body.expectedQuoteTotal as S.Money | undefined;
+    if (!expected || expected.amountMinor !== quote.total.amountMinor) throw err(409, "REWARD_BALANCE_CONFLICT", "The quoted total changed");
+    const i = quote.input;
+    const start = new Date(i.startAt);
+    const end = addMin(start, i.durationMinutes);
+    if (overlaps(i.stationId, start, end)) throw err(409, "STATION_CONFLICT", "Station is no longer available");
+    const station = find(db.collections.stations, i.stationId);
+    const cust = find(db.collections.customers, i.customerId);
+    const game = find(db.collections.games, i.gameId);
+    const method = c.body.paymentMethod as S.PaymentMethod;
+    const razor = method === "razorpay";
+    const b: S.Booking & { quoteId?: string } = {
+      id: id("bk"), version: 1, state: razor ? "pending_payment" : "confirmed", customerId: cust.id, customerName: cust.name,
+      stationId: station.id, stationName: station.name, gameId: game.id, gameName: game.name, accessoryId: i.accessoryId ?? null,
+      players: i.players, originalStartAt: iso(start), originalEndAt: iso(end), currentStartAt: iso(start), currentEndAt: iso(end),
+      durationMinutes: i.durationMinutes, total: quote.total, paymentMethod: method, shiftUid: null, permittedActions: [], quoteId: quote.quoteId,
+    };
+    db.bookings.push(b);
+    const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method, status: razor ? "pending" : "captured", amount: quote.total, refunded: money(0), createdAt: iso(now()) };
+    db.payments.push(pay);
+    audit("create", "booking", b.id);
+    return {
+      booking: refreshActions(b),
+      hold: razor ? { id: id("hold"), expiresAt: iso(addMin(now(), 10)) } : null,
+      paymentOrder: razor ? { id: pay.id, providerOrderId: `order_mock_${pay.id}` } : null,
+    };
+  });
+  const bookingAction = (suffix: string, fn: (c: Ctx, b: S.Booking) => unknown) =>
+    r("POST", `${V}/bookings/:id/${suffix}`, (c) => {
+      const b = find(db.bookings, c.params.id);
+      checkVersion(c, b);
+      const res = fn(c, b);
+      bump(b);
+      audit(suffix, "booking", b.id, typeof c.body.reason === "string" ? c.body.reason : null);
+      return res;
+    });
+  bookingAction("check-in", (c, b) => {
+    if (b.state === "released_attention") throw err(422, "SHOWUP_EXPIRED", "The arrival grace period has passed");
+    if (b.state !== "confirmed") throw err(422, "INVALID_TRANSITION", "Booking cannot be checked in now");
+    b.state = "live";
+    startSession(b, new Date(String(c.body.actualArrivalAt)));
+    return bookingResult(b);
+  });
+  r("POST", `${V}/bookings/:id/shift-search`, (c) => {
+    const b = find(db.bookings, c.params.id);
+    const from = new Date(String(c.body.from));
+    const to = new Date(String(c.body.to));
+    const alternatives = [];
+    for (let t = from; t < to; t = addMin(t, 30)) {
+      const end = addMin(t, b.durationMinutes);
+      if (!overlaps(b.stationId, t, end, b.id)) alternatives.push({ startAt: iso(t), endAt: iso(end), availability: "full", availableMinutes: b.durationMinutes });
+    }
+    return { originalDurationMinutes: b.durationMinutes, alternatives };
+  });
+  bookingAction("shift", (c, b) => {
+    if (b.shiftUid) throw err(409, "SHIFT_LIMIT", "Shift already used");
+    if (!["confirmed", "released_attention"].includes(b.state)) throw err(422, "INVALID_TRANSITION", "Booking cannot be shifted now");
+    const start = new Date(reqStr(c, "startAt"));
+    const end = addMin(start, b.durationMinutes);
+    if (overlaps(b.stationId, start, end, b.id)) throw err(409, "STATION_CONFLICT", "Station is not free at that time");
+    const uid = id("shift");
+    db.shifts.set(b.id, [...(db.shifts.get(b.id) ?? []), { shiftUid: uid, fromStartAt: b.currentStartAt, toStartAt: iso(start), reason: reqStr(c, "reason"), at: iso(now()) }]);
+    b.currentStartAt = iso(start);
+    b.currentEndAt = iso(end);
+    b.shiftUid = uid;
+    b.state = "confirmed";
+    return bookingResult(b, { shiftUid: uid });
+  });
+  bookingAction("adjust-arrival", (c, b) => {
+    if (b.state !== "released_attention") throw err(422, "INVALID_TRANSITION", "Only released bookings can be corrected");
+    reqStr(c, "reason");
+    b.state = "live";
+    startSession(b, new Date(String(c.body.actualArrivalAt)));
+    return bookingResult(b);
+  });
+  r("POST", `${V}/bookings/:id/cancel-preview`, (c) => {
+    const b = find(db.bookings, c.params.id);
+    reqStr(c, "reason");
+    const previewId = id("prev");
+    db.previews.set(previewId, b.id);
+    return { previewId, refund: b.total, fee: money(0), rewardImpact: null };
+  });
+  bookingAction("cancel", (c, b) => {
+    if (db.previews.get(reqStr(c, "previewId")) !== b.id) throw err(422, "INVALID_TRANSITION", "Preview does not match this booking");
+    if (!["confirmed", "pending_payment", "released_attention"].includes(b.state)) throw err(422, "INVALID_TRANSITION", "Booking cannot be cancelled now");
+    b.state = "cancelled";
+    const pay = db.payments.find((p) => p.bookingId === b.id && p.status === "captured");
+    let refund = null;
+    if (pay) {
+      const rf: S.Refund = { id: id("rf"), version: 1, paymentId: pay.id, status: "requested", amount: pay.amount, reason: reqStr(c, "reason"), createdAt: iso(now()) };
+      db.refunds.push(rf);
+      refund = { id: rf.id, status: rf.status };
+    }
+    return bookingResult(b, { refund });
+  });
+  bookingAction("no-show", (c, b) => {
+    if (!["confirmed", "released_attention"].includes(b.state)) throw err(422, "INVALID_TRANSITION", "Booking cannot be marked no-show now");
+    reqStr(c, "reason");
+    b.state = "no_show";
+    return bookingResult(b, { forfeiture: b.total });
+  });
+
+  // ---- sessions ----
+  r("GET", `${V}/sessions`, (c) => page(db.sessions.filter((s) => !c.query.state || s.state === c.query.state), c));
+  r("POST", `${V}/sessions/:id/complete`, (c) => {
+    const s = find(db.sessions, c.params.id);
+    checkVersion(c, s);
+    if (s.state !== "live") throw err(422, "INVALID_TRANSITION", "Session is already completed");
+    const end = new Date(reqStr(c, "actualEndAt"));
+    s.state = "completed";
+    s.endedAt = iso(end);
+    s.actualMinutes = Math.max(0, Math.round((end.getTime() - new Date(s.startedAt).getTime()) / 60_000));
+    bump(s);
+    const b = db.bookings.find((x) => x.id === s.bookingId);
+    if (b) { b.state = "completed"; bump(b); }
+    audit("complete", "session", s.id);
+    return { session: s, ledgerOutcome: "No overtime charge applied" };
+  });
+
+  // ---- attention ----
+  r("GET", `${V}/attention`, (c) => page(db.attention.filter((a) => (!c.query.state || a.state === c.query.state) && (!c.query.kind || a.kind === c.query.kind)), c));
+  r("POST", `${V}/attention/:id/resolve`, (c) => {
+    const a = find(db.attention, c.params.id);
+    checkVersion(c, a);
+    const action = reqStr(c, "action");
+    const reason = reqStr(c, "reason");
+    const b = a.bookingId ? db.bookings.find((x) => x.id === a.bookingId) ?? null : null;
+    const payload = (c.body.actionPayload ?? {}) as Record<string, unknown>;
+    if (b && action === "correct_check_in") { b.state = "live"; startSession(b, new Date(String(payload.actualArrivalAt ?? iso(now())))); }
+    else if (b && action === "shift") {
+      const start = new Date(String(payload.startAt));
+      const end = addMin(start, b.durationMinutes);
+      if (b.shiftUid) throw err(409, "SHIFT_LIMIT", "Shift already used");
+      if (overlaps(b.stationId, start, end, b.id)) throw err(409, "STATION_CONFLICT", "Station is not free at that time");
+      b.currentStartAt = iso(start); b.currentEndAt = iso(end); b.shiftUid = id("shift"); b.state = "confirmed";
+    } else if (b && action === "no_show") b.state = "no_show";
+    else if (b && action === "cancel_refund") b.state = "cancelled";
+    else if (action !== "wait") throw err(400, "INVALID_INPUT", "Unknown action", { action: ["Unsupported action"] });
+    if (action !== "wait") a.state = "resolved";
+    bump(a);
+    if (b) bump(b);
+    audit(`attention.${action}`, "attention", a.id, reason);
+    return { case: a, booking: b ? refreshActions(b) : null };
+  });
+
+  // ---- live floor, calendar ----
+  r("GET", `${V}/live-floor`, (c) => {
+    const at = c.query.at ? new Date(c.query.at) : now();
+    const stations = db.collections.stations.filter((s) => s.status === "active").map((s) => {
+      const type = db.collections["station-types"].find((t) => t.id === s.stationTypeId);
+      const mine = db.bookings.filter((b) => b.stationId === s.id);
+      const live = mine.find((b) => b.state === "live") ?? null;
+      const held = mine.find((b) => b.state === "pending_payment" && new Date(b.currentStartAt) <= addMin(at, 15)) ?? null;
+      const upcoming = mine.filter((b) => b.state === "confirmed" && new Date(b.currentStartAt) > at).sort((a, b) => a.currentStartAt.localeCompare(b.currentStartAt))[0] ?? null;
+      const attention = mine.some((b) => b.state === "released_attention");
+      const status = !s.online ? "offline" : live ? "live" : held ? "hold" : upcoming && new Date(upcoming.currentStartAt) <= addMin(at, 15) ? "booked" : "available";
+      return {
+        stationId: s.id, stationName: s.name, stationTypeName: type?.name ?? "", floorStatus: status, attention,
+        currentBooking: live ? refreshActions(live) : null, upcomingBooking: upcoming ? refreshActions(upcoming) : null,
+        sessionEndsAt: live?.currentEndAt ?? null, serverNow: iso(at), billTotal: live?.total ?? null,
+      };
+    });
+    return { at: iso(at), stations };
+  });
+  r("GET", `${V}/calendar`, (c) => {
+    const from = new Date(c.query.from);
+    const to = new Date(c.query.to);
+    if (isNaN(+from) || isNaN(+to) || to <= from) throw err(400, "INVALID_INTERVAL", "Invalid range");
+    if ((+to - +from) / 86_400_000 > 366) throw err(400, "INVALID_INTERVAL", "Range too large");
+    const types = c.query.types ? c.query.types.split(",") : null;
+    const stationIds = c.query.stationIds ? c.query.stationIds.split(",") : null;
+    const events: S.CalendarEvent[] = [];
+    for (const b of db.bookings)
+      if (new Date(b.currentStartAt) < to && new Date(b.currentEndAt) > from && (!stationIds || stationIds.includes(b.stationId)))
+        events.push({ id: `ev-${b.id}`, type: b.state === "pending_payment" ? "hold" : "booking", start: b.currentStartAt, end: b.currentEndAt, resourceId: b.stationId, status: b.state, entityId: b.id, title: `${b.customerName} on ${b.stationName}` });
+    for (const m of db.collections.maintenance)
+      if (m.status === "active" && new Date(m.startAt) < to && new Date(m.endAt) > from)
+        events.push({ id: `ev-${m.id}`, type: "maintenance", start: m.startAt, end: m.endAt, resourceId: m.stationId, status: "scheduled", entityId: m.id, title: m.name });
+    for (const m of db.memberships)
+      if (new Date(m.endAt) >= from && new Date(m.endAt) <= to)
+        events.push({ id: `ev-exp-${m.id}`, type: "membership_expiry", start: m.endAt, end: m.endAt, resourceId: null, status: m.status, entityId: m.id, title: `${m.planName} expires` });
+    return { events: events.filter((e) => !types || types.includes(e.type)) };
+  });
+
+  // ---- customers & memberships ----
+  r("GET", `${V}/customers/:id/memberships`, (c) => db.memberships.filter((m) => m.customerId === c.params.id));
+  r("GET", `${V}/customers/:id/rewards`, () => ({ availableMinutes: 60, reservedMinutes: 0, expiringMinutes: 0, progressMinutes: 240, thresholdMinutes: 600 }));
+  r("GET", `${V}/customers/:id/ledger`, (c) => page([{ id: "led-1", at: iso(addMin(now(), -1440)), kind: "earned", minutes: 60, bookingId: "bk-3", note: null }], c));
+  r("POST", `${V}/customers/:id/memberships`, (c) => {
+    const plan = find(db.collections["membership-plans"], reqStr(c, "planVersionId"));
+    const start = new Date(reqStr(c, "startAt"));
+    const m: S.CustomerMembership = { id: id("cm"), version: 1, customerId: c.params.id, planVersionId: plan.id, planName: plan.name, status: start > now() ? "upcoming" : "active", startAt: iso(start), endAt: iso(addMin(start, plan.validityDays * 1440)), includedMinutes: plan.includedMinutes, redeemedMinutes: 0, autopayConsent: "none", renewalCancelled: false };
+    db.memberships.push(m);
+    audit("create", "membership", m.id);
+    return m;
+  });
+  r("GET", `${V}/memberships`, (c) => page(db.memberships, c));
+  r("GET", `${V}/memberships/:id`, (c) => find(db.memberships, c.params.id));
+  const mAction = (suffix: string, fn: (m: S.CustomerMembership, c: Ctx) => void) =>
+    r("POST", `${V}/memberships/:id/${suffix}`, (c) => {
+      const m = find(db.memberships, c.params.id);
+      checkVersion(c, m);
+      fn(m, c);
+      bump(m);
+      audit(suffix, "membership", m.id);
+      return m;
+    });
+  mAction("renew", (m) => { m.endAt = iso(addMin(new Date(m.endAt), 30 * 1440)); m.renewalCancelled = false; });
+  mAction("cancel-renewal", (m) => { m.renewalCancelled = true; });
+  mAction("consent", (m, c) => { m.autopayConsent = c.body.granted === true ? "granted" : "revoked"; });
+  r("POST", `${V}/membership-plans/:id/preview`, (c) => {
+    const plan = find(db.collections["membership-plans"], c.params.id);
+    const ctx = (c.body.bookingContext ?? {}) as Record<string, unknown>;
+    const pc = ctx.stationTypeId === "stype-2" && !plan.exclusiveAccess;
+    return { eligible: !pc, explanation: pc ? "This plan does not include PC stations." : "Eligible for included hours.", appliedRuleIds: pc ? [] : ["rule-1"] };
+  });
+
+  // ---- payments, refunds ----
+  r("GET", `${V}/payments`, (c) => page(db.payments.filter((p) => !c.query.status || p.status === c.query.status), c));
+  r("POST", `${V}/payments/orders`, (c) => {
+    const bookingId = typeof c.body.bookingId === "string" ? c.body.bookingId : null;
+    const membershipId = typeof c.body.membershipId === "string" ? c.body.membershipId : null;
+    if (!bookingId && !membershipId) throw err(400, "INVALID_INPUT", "bookingId or membershipId is required");
+    const total = bookingId ? find(db.bookings, bookingId).total : money(0);
+    const p: S.Payment = { id: id("pay"), version: 1, bookingId, membershipId, method: "razorpay", status: "created", amount: total, refunded: money(0), createdAt: iso(now()) };
+    db.payments.push(p);
+    return { payment: p, providerOrderId: `order_mock_${p.id}` };
+  });
+  r("POST", `${V}/payments/:id/verify`, (c) => {
+    const p = find(db.payments, c.params.id);
+    if (p.status === "captured") return p;
+    if (!["created", "pending"].includes(p.status)) throw err(409, "PAYMENT_STATE_CONFLICT", "Payment cannot be verified in this state");
+    if (c.body.signature !== "valid-signature") { p.status = "failed"; bump(p); throw err(422, "INVALID_TRANSITION", "Signature verification failed"); }
+    p.status = "captured";
+    const b = db.bookings.find((x) => x.id === p.bookingId);
+    if (b && b.state === "pending_payment") b.state = "confirmed";
+    bump(p);
+    audit("verify", "payment", p.id);
+    return p;
+  });
+  r("POST", `${V}/payments/:id/refunds`, (c) => {
+    const p = find(db.payments, c.params.id);
+    checkVersion(c, p);
+    const amt = BigInt(reqStr(c, "amountMinor"));
+    if (!["captured", "partial_refund"].includes(p.status) || amt + BigInt(p.refunded.amountMinor) > BigInt(p.amount.amountMinor) || amt <= 0n)
+      throw err(422, "REFUND_LIMIT", "Refund exceeds the amount paid");
+    const rf: S.Refund = { id: id("rf"), version: 1, paymentId: p.id, status: "requested", amount: money(amt, p.amount.currency), reason: reqStr(c, "reason"), createdAt: iso(now()) };
+    db.refunds.push(rf);
+    p.refunded = money(BigInt(p.refunded.amountMinor) + amt, p.amount.currency);
+    p.status = BigInt(p.refunded.amountMinor) === BigInt(p.amount.amountMinor) ? "refunded" : "partial_refund";
+    bump(p);
+    audit("refund", "payment", p.id, rf.reason);
+    return rf;
+  });
+  r("GET", `${V}/refunds`, (c) => page(db.refunds.filter((x) => !c.query.status || x.status === c.query.status), c));
+
+  // ---- daily closing, reports, exports ----
+  const cashFor = (date: string, method: S.PaymentMethod) =>
+    db.payments.filter((p) => p.method === method && p.status !== "failed" && p.createdAt.startsWith(date)).reduce((a, p) => a + BigInt(p.amount.amountMinor) - BigInt(p.refunded.amountMinor), 0n);
+  r("GET", `${V}/daily-closing/:date/preview`, (c) => ({
+    date: c.params.date, expectedCash: money(cashFor(c.params.date, "cash")), expectedUpi: money(cashFor(c.params.date, "upi")), expectedRazorpay: money(cashFor(c.params.date, "razorpay")),
+    unresolvedCases: db.attention.filter((a) => a.state === "open").length, closed: db.closings.has(c.params.date), version: 1,
+  }));
+  r("POST", `${V}/daily-closing/:date`, (c) => {
+    if (db.closings.has(c.params.date)) throw err(409, "VERSION_CONFLICT", "This day is already closed");
+    const actual = c.body.actualCash as S.Money | undefined;
+    if (!actual || !/^-?\d+$/.test(actual.amountMinor)) throw err(400, "INVALID_INPUT", "Invalid input", { actualCash: ["Enter the counted cash"] });
+    const expected = cashFor(c.params.date, "cash");
+    const diff = BigInt(actual.amountMinor) - expected;
+    if (diff !== 0n && !(typeof c.body.reason === "string" && c.body.reason.trim())) throw err(400, "INVALID_INPUT", "Invalid input", { reason: ["A reason is required when counted cash differs"] });
+    db.closings.set(c.params.date, actual);
+    audit("close", "daily-closing", c.params.date, typeof c.body.reason === "string" ? c.body.reason : null);
+    return { date: c.params.date, expectedCash: money(expected), actualCash: actual, difference: money(diff), version: 2 };
+  });
+  r("GET", `${V}/reports`, (c) => {
+    const from = c.query.from, to = c.query.to;
+    if (!from || !to || to < from) throw err(400, "INVALID_INTERVAL", "Invalid range");
+    const series: Array<Record<string, string | number>> = [];
+    let total = 0n;
+    for (let d = new Date(`${from}T00:00:00Z`); iso(d).slice(0, 10) <= to && series.length < 366; d = addMin(d, 1440)) {
+      const day = iso(d).slice(0, 10);
+      const rev = db.payments.filter((p) => p.status !== "failed" && p.createdAt.startsWith(day)).reduce((a, p) => a + BigInt(p.amount.amountMinor), 0n);
+      const count = db.bookings.filter((b) => b.currentStartAt.startsWith(day)).length;
+      total += rev;
+      series.push({ date: day, revenueMinor: Number(rev), bookings: count });
+    }
+    return { type: c.query.type ?? "revenue", from, to, summary: { totalRevenue: money(total), bookings: db.bookings.length }, series };
+  });
+  r("POST", `${V}/exports`, (c) => {
+    const j = { id: id("exp"), type: reqStr(c, "type"), format: c.body.format === "xlsx" ? ("xlsx" as const) : ("csv" as const), status: "queued" as const, downloadUrl: null, expiresAt: null, polls: 0 };
+    db.exports.set(j.id, j);
+    audit("export", "export", j.id);
+    return j;
+  });
+  r("GET", `${V}/exports/:id`, (c) => {
+    const j = db.exports.get(c.params.id);
+    if (!j) throw err(404, "NOT_FOUND", "Not found");
+    j.polls += 1;
+    if (j.polls >= 2) { j.status = "succeeded"; j.downloadUrl = `/api/v1/venues/v-1/exports/${j.id}/download`; j.expiresAt = iso(addMin(now(), 15)); }
+    return j;
+  });
+
+  // ---- audit, ops, config ----
+  r("GET", `${V}/audit`, (c) => page(db.audit.filter((a) => !c.query.entityType || a.entityType === c.query.entityType), c));
+  r("GET", `${V}/jobs/status`, () => ({ jobs: [{ name: "hold-expiry", state: "succeeded", lastRunAt: iso(addMin(now(), -1)) }, { name: "attention-scan", state: "running", lastRunAt: iso(now()) }] }));
+  r("GET", `${V}/backups/status`, () => ({ lastBackupAt: iso(addMin(now(), -600)), state: "ok" }));
+  for (const kind of ["policies", "pricing", "schedule"] as const) {
+    r("GET", `${V}/${kind}`, () => db.config[kind]);
+    r("POST", `${V}/${kind}/preview`, (c) => {
+      const values = (c.body.values ?? {}) as Record<string, unknown>;
+      const errors = Object.entries(values).filter(([, v]) => typeof v === "number" && v < 0).map(([k]) => ({ path: k, message: "Must not be negative" }));
+      return { affectedBookingIds: errors.length ? [] : db.bookings.filter((b) => b.state === "confirmed").map((b) => b.id), validationErrors: errors };
+    });
+    r("POST", `${V}/${kind}/versions`, (c) => {
+      const cur = db.config[kind];
+      if (c.body.expectedVersion !== cur.version) throw err(409, "VERSION_CONFLICT", "Configuration changed since you loaded it");
+      const values = (c.body.values ?? {}) as Record<string, unknown>;
+      if (Object.values(values).some((v) => typeof v === "number" && v < 0)) throw err(400, "INVALID_CONFIG", "Invalid configuration");
+      const hasConflicts = db.bookings.some((b) => b.state === "confirmed") && kind === "schedule" && !c.body.resolution;
+      if (hasConflicts) throw err(409, "CONFIG_BOOKING_CONFLICT", "Existing bookings are affected. Provide a resolution.");
+      db.config[kind] = { kind, version: cur.version + 1, publishedAt: iso(now()), values };
+      audit("publish", kind, String(cur.version + 1));
+      return db.config[kind];
+    });
+  }
+
+  const NO_KEY = /\/(availability\/search|quotes|shift-search|cancel-preview|preview)$/;
+
+  return {
+    async request(req) {
+      if (opts.latencyMs) await new Promise((res) => setTimeout(res, opts.latencyMs));
+      const url = req.path;
+      const route = routes.find((x) => x.method === req.method && x.re.test(url));
+      if (!route) throw err(404, "NOT_FOUND", `No mock route for ${req.method} ${url}`);
+      const m = route.re.exec(url)!;
+      const params: Record<string, string> = {};
+      route.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1])));
+      const query: Record<string, string> = {};
+      for (const [k, v] of Object.entries(req.query ?? {})) if (v !== undefined && v !== "") query[k] = String(v);
+      const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+      const isAuth = url.startsWith("/api/auth");
+      if (!isAuth && authState !== "ok") throw err(401, authState === "mfa" ? "MFA_REQUIRED" : "AUTH_REQUIRED", "Not signed in");
+      if (!isAuth && params.venueId && params.venueId !== "v-1") throw err(404, "NOT_FOUND", "Not found");
+
+      const mutating = req.method !== "GET" && !isAuth && !NO_KEY.test(url);
+      let replayKey: string | null = null;
+      if (mutating) {
+        if (!req.idempotencyKey) throw err(400, "INVALID_INPUT", "Idempotency-Key header is required");
+        replayKey = `${req.method} ${url} ${req.idempotencyKey}`;
+        const fp = stableStringify(body);
+        const prior = db.idempotency.get(replayKey);
+        if (prior) {
+          if (prior.fingerprint !== fp) throw err(409, "IDEMPOTENCY_MISMATCH", "Idempotency key reused with a different payload");
+          return structuredClone(prior.response);
+        }
+      }
+      const out = route.handler({ db, params, query, body, req });
+      const cloned = out === undefined ? undefined : structuredClone(out);
+      if (replayKey) db.idempotency.set(replayKey, { fingerprint: stableStringify(body), response: cloned });
+      return cloned;
+    },
+  };
+}

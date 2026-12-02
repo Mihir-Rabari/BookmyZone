@@ -1,0 +1,105 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { ApiError, getApiClient } from "@/lib/api";
+import type { Session } from "@/lib/api";
+import { queryKeys } from "@/lib/query/keys";
+import { can, type Permission } from "@/lib/permissions";
+
+export type SessionState =
+  | { kind: "authenticated"; session: Session }
+  | { kind: "anonymous"; mfaRequired: boolean };
+
+export const ANONYMOUS: SessionState = { kind: "anonymous", mfaRequired: false };
+
+interface SessionContextValue {
+  status: "loading" | "authenticated" | "anonymous";
+  mfaRequired: boolean;
+  session: Session | null;
+  venueId: string | null;
+  setVenueId: (id: string) => void;
+  can: (permission: Permission | undefined) => boolean;
+  logout: () => Promise<void>;
+}
+
+const SessionContext = createContext<SessionContextValue | null>(null);
+
+/** Fetches the session. 401 is a normal "anonymous" outcome, not an error. */
+export async function fetchSessionState(): Promise<SessionState> {
+  try {
+    return { kind: "authenticated", session: await getApiClient().auth.session() };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) {
+      return { kind: "anonymous", mfaRequired: e.code === "MFA_REQUIRED" };
+    }
+    throw e;
+  }
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const router = useRouter();
+  const [chosenVenue, setChosenVenue] = useState<string | null>(null);
+  const q = useQuery({ queryKey: queryKeys.session, queryFn: fetchSessionState, staleTime: 60_000 });
+
+  const state = q.data;
+  const session = state?.kind === "authenticated" ? state.session : null;
+  const venueId =
+    session && (session.venues.some((v) => v.id === chosenVenue) ? chosenVenue : session.venues[0].id);
+
+  const setVenueId = useCallback(
+    (id: string) => {
+      // Tenant switch: drop everything tied to the previous venue.
+      qc.removeQueries({ queryKey: ["venue"] });
+      setChosenVenue(id);
+    },
+    [qc],
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await getApiClient().auth.logout();
+    } finally {
+      qc.clear();
+      qc.setQueryData(queryKeys.session, ANONYMOUS);
+      router.replace("/login");
+    }
+  }, [qc, router]);
+
+  const value = useMemo<SessionContextValue>(
+    () => ({
+      status: q.isPending ? "loading" : session ? "authenticated" : "anonymous",
+      mfaRequired: state?.kind === "anonymous" && state.mfaRequired,
+      session,
+      venueId: venueId ?? null,
+      setVenueId,
+      can: (p) => can(session?.user.role, p),
+      logout,
+    }),
+    [q.isPending, session, state, venueId, setVenueId, logout],
+  );
+
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): SessionContextValue {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error("useSession must be used inside <SessionProvider>");
+  return ctx;
+}
+
+/** Current venue id. Only call under the protected (admin) layout. */
+export function useVenueId(): string {
+  const { venueId } = useSession();
+  if (!venueId) throw new Error("useVenueId requires an authenticated session");
+  return venueId;
+}
+
+export function useVenue() {
+  const { session, venueId } = useSession();
+  const venue = session?.venues.find((v) => v.id === venueId);
+  if (!venue) throw new Error("useVenue requires an authenticated session");
+  return venue;
+}
