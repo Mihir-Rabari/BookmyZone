@@ -161,7 +161,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       case "maintenance": return { stationId: str("stationId", null), assetId: str("assetId", null), startAt: str("startAt", iso(now())), endAt: str("endAt", iso(addMin(now(), 60))), note: str("note", null) };
       case "membership-plans": return { price: money(num("priceMinor", 0)), validityDays: num("validityDays", 30), includedMinutes: num("includedMinutes", 0), exclusiveAccess: input.exclusiveAccess === true, stackable: input.stackable === true, priority: num("priority", 0), ruleCount: 0 };
       case "loyalty-programs": return { periodDays: num("periodDays", 90), expiryDays: num("expiryDays", 60), paidMinutesThreshold: num("paidMinutesThreshold", 600), rewardMinutes: num("rewardMinutes", 60) };
-      case "expenses": return { category: str("category", "general") ?? "general", amount: money(num("amountMinor", 0)), incurredOn: str("incurredOn", iso(now()).slice(0, 10)), note: str("note", null) };
+      case "expenses": return { category: str("category", "general") ?? "general", amount: money(typeof input.amountMinor === "string" && /^\d+$/.test(input.amountMinor) ? input.amountMinor : num("amountMinor", 0)), incurredOn: str("incurredOn", iso(now()).slice(0, 10)), note: str("note", null) };
       default: return {};
     }
   };

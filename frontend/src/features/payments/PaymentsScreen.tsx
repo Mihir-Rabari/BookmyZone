@@ -1,8 +1,180 @@
 "use client";
 
+import type { ColumnDef } from "@tanstack/react-table";
+import { useMemo } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
+import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
+import { DetailPanel } from "@/components/ui/detail-panel";
+import { FilterBar } from "@/components/ui/filter-bar";
+import { FormField } from "@/components/ui/form-field";
+import { Select } from "@/components/ui/select";
+import { StatCard } from "@/components/ui/stat-card";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Icon } from "@/design-system/icons";
+import type { Payment } from "@/lib/api/schemas";
+import { useSession, useVenue } from "@/lib/auth/session";
+import { formatInstant, formatMoney } from "@/lib/formatting";
+import { usePayments } from "@/lib/query/hooks";
+import { useUrlState } from "@/lib/url-state";
+import { RefundForm } from "./RefundForm";
+import { ALL, subtractMoney, useCursorPager } from "./lib";
 
-/** Owned by the payments feature. Replace the body; keep the ScreenFrame. */
+const STATUS_OPTIONS = [
+  { value: ALL, label: "All statuses" },
+  { value: "created", label: "Created" },
+  { value: "pending", label: "Pending" },
+  { value: "captured", label: "Captured" },
+  { value: "failed", label: "Failed" },
+  { value: "partial_refund", label: "Partly refunded" },
+  { value: "refunded", label: "Refunded" },
+];
+const METHOD_LABEL: Record<string, string> = { cash: "Cash", upi: "UPI", razorpay: "Razorpay" };
+
 export function PaymentsScreen() {
-  return <ScreenFrame path="/payments" />;
+  const venue = useVenue();
+  const [f, setF, reset] = useUrlState({ status: ALL, detail: "" });
+  const pager = useCursorPager();
+  const query = usePayments({ status: f.status === ALL ? undefined : f.status, cursor: pager.cursor });
+  const items = useMemo(() => query.data?.items ?? [], [query.data]);
+  const selected = items.find((p) => p.id === f.detail);
+
+  const columns = useMemo<ColumnDef<Payment, unknown>[]>(
+    () => [
+      { accessorKey: "id", header: "Payment" },
+      {
+        id: "source",
+        header: "For",
+        cell: ({ row }) =>
+          row.original.bookingId ? `Booking ${row.original.bookingId}` : row.original.membershipId ? `Membership ${row.original.membershipId}` : "Unlinked",
+      },
+      { id: "method", header: "Method", cell: ({ row }) => METHOD_LABEL[row.original.method] ?? row.original.method },
+      { id: "status", header: "Status", cell: ({ row }) => <StatusBadge kind="payment" value={row.original.status} /> },
+      { id: "amount", header: "Amount", cell: ({ row }) => <span className="tabular-nums">{formatMoney(row.original.amount)}</span> },
+      { id: "refunded", header: "Refunded", cell: ({ row }) => <span className="tabular-nums">{formatMoney(row.original.refunded)}</span> },
+      { id: "created", header: "Created", cell: ({ row }) => formatInstant(row.original.createdAt, venue.timezone) },
+      {
+        id: "actions",
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => (
+          <Button variant="link" size="sm" onClick={() => setF({ detail: row.original.id })} aria-label={`View payment ${row.original.id}`}>
+            Details
+          </Button>
+        ),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [venue.timezone, f.detail],
+  );
+
+  const pageTotals = useMemo(() => {
+    const currency = items[0]?.amount.currency ?? "INR";
+    let captured = 0n;
+    let refunded = 0n;
+    for (const p of items) {
+      if (p.status === "failed" || p.status === "created" || p.status === "pending") continue;
+      captured += BigInt(p.amount.amountMinor);
+      refunded += BigInt(p.refunded.amountMinor);
+    }
+    return { captured: { amountMinor: captured.toString(), currency }, refunded: { amountMinor: refunded.toString(), currency } };
+  }, [items]);
+  const awaiting = items.filter((p) => p.status === "created" || p.status === "pending").length;
+
+  return (
+    <ScreenFrame path="/payments">
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <StatCard label="Captured on this page" value={formatMoney(pageTotals.captured)} icon="payments" loading={query.isPending} />
+          <StatCard label="Refunded on this page" value={formatMoney(pageTotals.refunded)} icon="refunds" loading={query.isPending} />
+          <StatCard label="Awaiting confirmation" value={awaiting} hint="Created or pending payments" icon="clock" loading={query.isPending} />
+        </div>
+        <FilterBar
+          label="Payment filters"
+          onReset={() => {
+            reset();
+            pager.reset();
+          }}
+        >
+          <FormField label="Status">
+            <Select
+              options={STATUS_OPTIONS}
+              value={f.status}
+              onValueChange={(v) => {
+                pager.reset();
+                setF({ status: v });
+              }}
+            />
+          </FormField>
+          <Button variant="secondary" size="sm" onClick={() => query.refetch()} loading={query.isFetching && !query.isPending}>
+            <Icon name="refresh" /> Refresh
+          </Button>
+        </FilterBar>
+        <DataTable
+          caption="Payments"
+          columns={columns}
+          data={items}
+          getRowId={(p) => p.id}
+          loading={query.isPending}
+          error={query.error}
+          onRetry={() => query.refetch()}
+          emptyTitle="No payments found"
+          emptyDescription="Payments appear here once bookings or memberships are paid."
+          pagination={{
+            hasNext: Boolean(query.data?.nextCursor),
+            hasPrevious: pager.hasPrevious,
+            onNext: () => query.data?.nextCursor && pager.next(query.data.nextCursor),
+            onPrevious: pager.previous,
+          }}
+        />
+      </div>
+      <DetailPanel
+        open={Boolean(f.detail)}
+        onOpenChange={(o) => !o && setF({ detail: "" })}
+        title={`Payment ${f.detail}`}
+        description="Payment state is read from the server. Records are append-only."
+      >
+        {selected ? <PaymentDetail payment={selected} timezone={venue.timezone} /> : <p className="text-sm text-foreground-muted">This payment is not on the current page. Clear filters or page back to find it.</p>}
+      </DetailPanel>
+    </ScreenFrame>
+  );
+}
+
+function PaymentDetail({ payment: p, timezone }: { payment: Payment; timezone: string }) {
+  const { can } = useSession();
+  const remaining = subtractMoney(p.amount, p.refunded);
+  const refundable = (p.status === "captured" || p.status === "partial_refund") && BigInt(remaining.amountMinor) > 0n;
+  return (
+    <div className="flex flex-col gap-4">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        <dt className="text-foreground-muted">Status</dt>
+        <dd><StatusBadge kind="payment" value={p.status} /></dd>
+        <dt className="text-foreground-muted">Method</dt>
+        <dd>{METHOD_LABEL[p.method] ?? p.method}</dd>
+        <dt className="text-foreground-muted">Amount</dt>
+        <dd className="tabular-nums">{formatMoney(p.amount)}</dd>
+        <dt className="text-foreground-muted">Refunded</dt>
+        <dd className="tabular-nums">{formatMoney(p.refunded)}</dd>
+        <dt className="text-foreground-muted">Net received</dt>
+        <dd className="tabular-nums">{formatMoney(remaining)}</dd>
+        <dt className="text-foreground-muted">For</dt>
+        <dd>{p.bookingId ? `Booking ${p.bookingId}` : p.membershipId ? `Membership ${p.membershipId}` : "Unlinked"}</dd>
+        <dt className="text-foreground-muted">Created</dt>
+        <dd>{formatInstant(p.createdAt, timezone)}</dd>
+      </dl>
+      {p.method === "razorpay" && (p.status === "created" || p.status === "pending") ? (
+        <p role="status" className="rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm text-tone-warning-fg">
+          Waiting for Razorpay. The server verifies the payment signature; this screen never marks a payment as paid.
+        </p>
+      ) : null}
+      {p.status === "failed" ? (
+        <p role="status" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">
+          This payment failed verification or capture. The booking stays unpaid until a new payment is captured.
+        </p>
+      ) : null}
+      {refundable && can("finance.manage") ? <RefundForm payment={p} remaining={remaining} /> : null}
+      {refundable && !can("finance.manage") ? (
+        <p className="text-sm text-foreground-muted">Refunds need the finance manager permission.</p>
+      ) : null}
+    </div>
+  );
 }

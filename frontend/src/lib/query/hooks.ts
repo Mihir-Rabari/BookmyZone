@@ -182,12 +182,13 @@ export function useRefunds(params?: ListParams) {
   });
 }
 
-export function useReport(params: { from: string; to: string; type: string }) {
+export function useReport(params: { from: string; to: string; type: string }, enabled = true) {
   const api = useApi();
   const venueId = useVenueId();
   return useQuery({
     queryKey: queryKeys.venue(venueId).reports(params),
     queryFn: ({ signal }) => api.reports.get(venueId, params, { signal }),
+    enabled,
   });
 }
 
