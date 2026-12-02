@@ -94,6 +94,58 @@ export const maintenanceSchema = resourceBase.extend({
   endAt: isoInstant,
   note: z.string().nullable(),
 });
+// ---------- membership rule AST (membership-rule-engine.md) ----------
+const idList = z.array(z.string());
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const minorString = z.string().regex(/^\d+$/);
+
+export const ruleEffectSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("included_minutes"), minutes: z.number().int().min(1) }),
+  z.object({ type: z.literal("fixed_discount"), amountMinor: minorString }),
+  z.object({ type: z.literal("percentage_discount"), percent: z.number().int().min(1).max(100) }),
+  z.object({ type: z.literal("special_tariff"), hourlyRateMinor: minorString }),
+  z.object({
+    type: z.literal("earn_reward"),
+    paidMinutes: z.number().int().min(1),
+    rewardMinutes: z.number().int().min(1),
+    accumulationDays: z.number().int().min(1).nullable(),
+    expiryDays: z.number().int().min(1).nullable(),
+  }),
+]);
+export type RuleEffect = z.infer<typeof ruleEffectSchema>;
+export type RuleEffectType = RuleEffect["type"];
+
+/** Compound resource predicate: every non-empty field must match (AND); lists match any member (OR). */
+export const rulePredicateSchema = z.object({
+  stationTypeIds: idList,
+  stationIds: idList,
+  gameIds: idList,
+  accessoryIds: idList,
+  excludeStationIds: idList,
+  excludeGameIds: idList,
+  excludeAccessoryIds: idList,
+  /** Exact player count, null for any. */
+  players: z.number().int().min(1).nullable(),
+});
+export type RulePredicate = z.infer<typeof rulePredicateSchema>;
+
+export const ruleScheduleSchema = z.object({
+  /** 0 = Sunday ... 6 = Saturday. Empty means every day. */
+  days: z.array(z.number().int().min(0).max(6)),
+  startTime: hhmm.nullable(),
+  endTime: hhmm.nullable(),
+});
+
+export const membershipRuleSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().trim().min(1),
+  predicate: rulePredicateSchema,
+  schedule: ruleScheduleSchema,
+  effect: ruleEffectSchema,
+  repeatable: z.boolean(),
+});
+export type MembershipRule = z.infer<typeof membershipRuleSchema>;
+
 export const membershipPlanSchema = resourceBase.extend({
   price: moneySchema,
   validityDays: z.number().int(),
@@ -102,12 +154,16 @@ export const membershipPlanSchema = resourceBase.extend({
   stackable: z.boolean(),
   priority: z.number().int(),
   ruleCount: z.number().int(),
+  renewable: z.boolean().default(false),
+  rules: z.array(membershipRuleSchema).default([]),
 });
 export const loyaltyProgramSchema = resourceBase.extend({
   periodDays: z.number().int(),
   expiryDays: z.number().int(),
   paidMinutesThreshold: z.number().int(),
   rewardMinutes: z.number().int(),
+  rewardGameIds: idList.default([]),
+  rewardAccessoryIds: idList.default([]),
 });
 export const expenseSchema = resourceBase.extend({
   category: z.string(),
@@ -423,6 +479,7 @@ export const planPreviewSchema = z.object({
   eligible: z.boolean(),
   explanation: z.string(),
   appliedRuleIds: z.array(z.string()),
+  rejectedRules: z.array(z.object({ ruleId: z.string(), reason: z.string() })).default([]),
 });
 
 // ---------- payments, refunds, closing, reports ----------

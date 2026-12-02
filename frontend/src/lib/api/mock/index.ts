@@ -11,6 +11,7 @@ import { money } from "@/lib/formatting";
 import type * as S from "../schemas";
 import { RESOURCE_KINDS } from "../schemas";
 import { createSeed, type MockDb } from "./seed";
+import { previewPlan, validatePlanInput } from "./membership-eval";
 
 export const MOCK_CREDENTIALS = { email: "admin@bookmyzone.test", password: "demo-password", mfaCode: "123456" } as const;
 const SESSION_KEY = "bmz-mock-session";
@@ -159,8 +160,11 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       case "accessories": return { stockTotal: num("stockTotal", 0), pricingMode: input.pricingMode === "per_hour" ? "per_hour" : "flat" };
       case "assets": return { categoryId: str("categoryId", "") ?? "", serialNumber: str("serialNumber", null), condition: str("condition", "new"), warrantyUntil: str("warrantyUntil", null) };
       case "maintenance": return { stationId: str("stationId", null), assetId: str("assetId", null), startAt: str("startAt", iso(now())), endAt: str("endAt", iso(addMin(now(), 60))), note: str("note", null) };
-      case "membership-plans": return { price: money(num("priceMinor", 0)), validityDays: num("validityDays", 30), includedMinutes: num("includedMinutes", 0), exclusiveAccess: input.exclusiveAccess === true, stackable: input.stackable === true, priority: num("priority", 0), ruleCount: 0 };
-      case "loyalty-programs": return { periodDays: num("periodDays", 90), expiryDays: num("expiryDays", 60), paidMinutesThreshold: num("paidMinutesThreshold", 600), rewardMinutes: num("rewardMinutes", 60) };
+      case "membership-plans": {
+        const rules = Array.isArray(input.rules) ? (input.rules as S.MembershipRule[]).map((x, i) => ({ ...x, id: x.id ?? `rule-${db.seq}-${i + 1}` })) : [];
+        return { price: money(String(input.priceMinor ?? 0)), validityDays: num("validityDays", 30), includedMinutes: num("includedMinutes", 0), exclusiveAccess: input.exclusiveAccess === true, stackable: input.stackable === true, priority: num("priority", 0), ruleCount: rules.length, renewable: input.renewable === true, rules };
+      }
+      case "loyalty-programs": return { periodDays: num("periodDays", 90), expiryDays: num("expiryDays", 60), paidMinutesThreshold: num("paidMinutesThreshold", 600), rewardMinutes: num("rewardMinutes", 60), rewardGameIds: Array.isArray(input.rewardGameIds) ? input.rewardGameIds : [], rewardAccessoryIds: Array.isArray(input.rewardAccessoryIds) ? input.rewardAccessoryIds : [] };
       case "expenses": return { category: str("category", "general") ?? "general", amount: money(typeof input.amountMinor === "string" && /^\d+$/.test(input.amountMinor) ? input.amountMinor : num("amountMinor", 0)), incurredOn: str("incurredOn", iso(now()).slice(0, 10)), note: str("note", null) };
       default: return {};
     }
@@ -175,6 +179,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     r("GET", `${V}/${kind}/:id`, (c) => find(list(), c.params.id));
     r("POST", `${V}/${kind}`, (c) => {
       const name = reqStr(c, "name");
+      if (kind === "membership-plans") { const fe = validatePlanInput(c.body); if (fe) throw err(422, "INVALID_INPUT", "Invalid input", fe); }
       const t = iso(now());
       const entity = { id: id(kind.slice(0, 3)), version: 1, name, status: "active", createdAt: t, updatedAt: t, ...defaultsFor(kind, c.body) };
       list().push(entity);
@@ -188,6 +193,15 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       const { expectedVersion: _ev, ...patch } = c.body;
       void _ev;
       if ("name" in patch && (typeof patch.name !== "string" || !patch.name.trim())) throw err(400, "INVALID_INPUT", "Invalid input", { name: ["Name is required"] });
+      if (kind === "membership-plans") {
+        const fe = validatePlanInput(patch);
+        if (fe) throw err(422, "INVALID_INPUT", "Invalid input", fe);
+        if (Array.isArray(patch.rules)) {
+          const rules = (patch.rules as S.MembershipRule[]).map((x, i) => ({ ...x, id: x.id ?? `rule-${db.seq}-${i + 1}` }));
+          Object.assign(patch, { rules, ruleCount: rules.length });
+        }
+        if (patch.priceMinor !== undefined) { Object.assign(patch, { price: money(String(patch.priceMinor)) }); delete patch.priceMinor; }
+      }
       Object.assign(e, patch, { updatedAt: iso(now()) });
       bump(e);
       audit("update", kind, e.id);
@@ -477,8 +491,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   r("POST", `${V}/membership-plans/:id/preview`, (c) => {
     const plan = find(db.collections["membership-plans"], c.params.id);
     const ctx = (c.body.bookingContext ?? {}) as Record<string, unknown>;
-    const pc = ctx.stationTypeId === "stype-2" && !plan.exclusiveAccess;
-    return { eligible: !pc, explanation: pc ? "This plan does not include PC stations." : "Eligible for included hours.", appliedRuleIds: pc ? [] : ["rule-1"] };
+    const label = (rid: string) => [...db.collections["station-types"], ...db.collections.stations, ...db.collections.games, ...db.collections.accessories].find((x) => x.id === rid)?.name ?? rid;
+    return previewPlan(plan, ctx, label);
   });
 
   // ---- payments, refunds ----

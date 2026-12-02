@@ -94,12 +94,30 @@ export function createSeed(now: () => Date): MockDb {
       note: "Fan replacement",
     },
   ];
+  const noPredicate: S.RulePredicate = {
+    stationTypeIds: [], stationIds: [], gameIds: [], accessoryIds: [],
+    excludeStationIds: [], excludeGameIds: [], excludeAccessoryIds: [], players: null,
+  };
+  const anyTime: S.MembershipRule["schedule"] = { days: [], startTime: null, endTime: null };
   const plans: S.MembershipPlan[] = [
-    { ...base("Gold monthly", "plan-1"), price: money(99_900), validityDays: 30, includedMinutes: 600, exclusiveAccess: false, stackable: false, priority: 10, ruleCount: 2 },
-    { ...base("Premium PC pass", "plan-2"), price: money(199_900), validityDays: 30, includedMinutes: 1200, exclusiveAccess: true, stackable: false, priority: 20, ruleCount: 3 },
+    {
+      ...base("Gold monthly", "plan-1"), price: money(99_900), validityDays: 30, includedMinutes: 600, exclusiveAccess: false, stackable: false, priority: 10, ruleCount: 2, renewable: true,
+      rules: [
+        { id: "rule-1", name: "Console hours", predicate: { ...noPredicate, stationTypeIds: ["stype-1"] }, schedule: anyTime, effect: { type: "included_minutes", minutes: 600 }, repeatable: true },
+        { id: "rule-2", name: "Weekday 10% off", predicate: { ...noPredicate, stationTypeIds: ["stype-1"] }, schedule: { days: [1, 2, 3, 4, 5], startTime: "10:00", endTime: "17:00" }, effect: { type: "percentage_discount", percent: 10 }, repeatable: true },
+      ],
+    },
+    {
+      ...base("Premium PC pass", "plan-2"), price: money(199_900), validityDays: 30, includedMinutes: 1200, exclusiveAccess: true, stackable: false, priority: 20, ruleCount: 3, renewable: false,
+      rules: [
+        { id: "rule-3", name: "PC hours", predicate: { ...noPredicate, stationTypeIds: ["stype-2"] }, schedule: anyTime, effect: { type: "included_minutes", minutes: 1200 }, repeatable: true },
+        { id: "rule-4", name: "Solo GTA6 special tariff", predicate: { ...noPredicate, stationTypeIds: ["stype-2"], players: 1, gameIds: ["g-3"] }, schedule: anyTime, effect: { type: "special_tariff", hourlyRateMinor: "5000" }, repeatable: true },
+        { id: "rule-5", name: "Earn 1 h per 10 h", predicate: { ...noPredicate, stationTypeIds: ["stype-2"] }, schedule: anyTime, effect: { type: "earn_reward", paidMinutes: 600, rewardMinutes: 60, accumulationDays: 90, expiryDays: 60 }, repeatable: true },
+      ],
+    },
   ];
   const loyalty: S.LoyaltyProgram[] = [
-    { ...base("Play 10 get 1", "loy-1"), periodDays: 90, expiryDays: 60, paidMinutesThreshold: 600, rewardMinutes: 60 },
+    { ...base("Play 10 get 1", "loy-1"), periodDays: 90, expiryDays: 60, paidMinutesThreshold: 600, rewardMinutes: 60, rewardGameIds: [], rewardAccessoryIds: [] },
   ];
   const expenses: S.Expense[] = [
     { ...base("Electricity", "ex-1"), category: "utilities", amount: money(1_250_000), incurredOn: iso(hour).slice(0, 10), note: null },
