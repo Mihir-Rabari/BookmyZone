@@ -21,7 +21,10 @@
     "bootstrap:admin": "node -r @swc-node/register scripts/bootstrap-admin.ts",
     "db:migrate": "node -r @swc-node/register scripts/migrate.ts",
     "openapi:generate": "node -r @swc-node/register scripts/generate-openapi.ts",
-    "openapi:check": "node -r @swc-node/register scripts/generate-openapi.ts --check"
+    "openapi:check": "node -r @swc-node/register scripts/generate-openapi.ts --check",
+    "backup": "node scripts/backup.mjs",
+    "backup:rehearse": "node scripts/restore-rehearsal.mjs",
+    "lint:infra": "node scripts/lint-yaml.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
@@ -57,6 +60,7 @@
     "drizzle-kit": "^0.31.11",
     "embedded-postgres": "^17.12.0-beta.19",
     "eslint": "^10.16.0",
+    "js-yaml": "^5.5.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",

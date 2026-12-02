@@ -23,12 +23,13 @@ describe('Redis coordination and fail-safe behaviour', () => {
   });
 
   it('shares the API rate limit counter in Redis and returns the 429 envelope', async () => {
-    // Counters live in the shared real Redis; clear leftovers from other test files in the same minute.
-    const admin = new Redis(process.env.REDIS_URL!);
+    // Counters live in Redis; use a separate logical database (/1) so other test files running in parallel cannot touch these counters.
+    const isolated = `${process.env.REDIS_URL!.replace(/\/\d*$/, '')}/1`;
+    const admin = new Redis(isolated);
     const keys = await admin.keys('rl:*');
     if (keys.length) await admin.del(...keys);
     await avoidMinuteBoundary();
-    const h = await startHarness({ API_RATE_LIMIT_PER_MINUTE: '5' });
+    const h = await startHarness({ API_RATE_LIMIT_PER_MINUTE: '5', REDIS_URL: isolated });
     open.push(h);
     const c = new Client(h.url);
     const statuses: number[] = [];

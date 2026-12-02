@@ -92,7 +92,7 @@ export class FinanceService {
   }
 
   /** Expected cash = cash captured that local day - cash refunds created that day - cash expenses of that business date. */
-  private async totals(r: Pick<Database, 'select'>, venue: VenueScope, d: string) {
+  async totals(r: Pick<Database, 'select'>, venue: VenueScope, d: string) {
     const from = zonedToUtc(d, 0, venue.timezone);
     const to = zonedToUtc(addDays(d, 1), 0, venue.timezone);
     const sum = (x: AnyPgColumn) => sql<string>`coalesce(sum(${x}), 0)::text`;
@@ -110,6 +110,9 @@ export class FinanceService {
       expectedCashMinor: cash - refundedCash - expense, liveSessions: Number(live?.n), openAttentionCases: Number(att?.n), latestRevision: Number(rev?.n),
     };
   }
+
+  /** Read-only day totals for reports (same computation as the closing preview). */
+  dayTotals(venue: VenueScope, d: string) { return this.totals(this.db, venue, d); }
 
   async preview(venue: VenueScope, rawDate: string) {
     const d = this.checkDate(venue, rawDate);

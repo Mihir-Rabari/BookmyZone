@@ -124,15 +124,14 @@ describe('authentication, authorization and tenant isolation (real PostgreSQL)',
   });
 
   describe('RBAC', () => {
-    it('staff lacks audit:read and refund/config permissions (403) but can reach permitted routes (200 implemented, 501 still planned)', async () => {
+    it('staff lacks audit:read and refund/config permissions (403) but can reach permitted routes (200), and cannot manage staff (403)', async () => {
       const c = await login(a.users[2]!.email);
       expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/audit`)).status).toBe(403);
       const refund = await c.post(`${ADMIN}/venues/${a.venue1.id}/payments/00000000-0000-4000-8000-000000000001/refunds`, {}, { 'idempotency-key': 'k1' });
       expect(refund.status).toBe(403);
       expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/payments`)).status).toBe(200); // payments are implemented (FEAT-003)
-      const planned = await c.get(`${ADMIN}/venues/${a.venue1.id}/reports?from=2030-01-01&to=2030-01-02&type=daily`); // FEAT-004 route, still a 501 placeholder
-      expect(planned.status).toBe(501);
-      expect(planned.json).toMatchObject({ code: 'NOT_IMPLEMENTED' });
+      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/reports?from=2030-01-01&to=2030-01-02&type=sales`)).status).toBe(200); // report:read (FEAT-004)
+      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/staff`)).status).toBe(403); // staff:manage is not granted to staff
     });
 
     it('deactivated access grants take effect immediately', async () => {

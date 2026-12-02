@@ -1,15 +1,20 @@
-# NOT EXECUTED in the authoring sandbox (no CI runner; see BLOCKERS.md B-001).
+# NOT EXECUTED in the authoring sandbox (no CI runner; see BLOCKERS.md B-001). Structure is linted locally with
+# `node backend/scripts/lint-yaml.mjs`, and each `run:` command was executed on the host where possible (TEST_REPORT.md).
 name: backend-ci
 on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
+    env:
+      REQUIRE_PG_TOOLS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,10 +22,19 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: sudo apt-get update && sudo apt-get install -y redis-server && sudo systemctl stop redis-server
+      # Redis server for the test harness; PostgreSQL 17 client tools for the backup/restore rehearsal.
+      - run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y redis-server postgresql-client-17
+          sudo systemctl stop redis-server
+          echo "PG_BIN_DIR=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run lint:infra
       - run: npm run test:unit
       - run: npm run test:integration
       - run: npm run test:concurrency
@@ -33,3 +47,32 @@ jobs:
         with:
           name: test-reports
           path: backend/reports
+  docker-smoke:
+    runs-on: ubuntu-latest
+    needs: verify
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: bmz
+          POSTGRES_PASSWORD: bmz
+          POSTGRES_DB: bmz
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U bmz" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f backend/Dockerfile -t bmz-backend:ci .
+      - name: Migrate and boot the image, then probe readiness
+        run: |
+          set -euo pipefail
+          ENVS="-e DATABASE_URL=postgres://bmz:bmz@localhost:5432/bmz -e NODE_ENV=development -e APP_ORIGIN=http://localhost:3000 -e API_BASE_URL=http://localhost:3001 -e BETTER_AUTH_URL=http://localhost:3001 -e BETTER_AUTH_SECRET=ci-secret-ci-secret-ci-secret-ci-secret-1"
+          docker run --rm --network host $ENVS bmz-backend:ci node scripts/migrate-dist.cjs
+          docker run -d --name api --network host $ENVS bmz-backend:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3001/health/ready && exit 0; sleep 1; done
+          docker logs api
+          exit 1
+      - name: Image runs as non-root and has pg_dump 17
+        run: |
+          test "$(docker run --rm bmz-backend:ci id -u)" != "0"
+          docker run --rm bmz-backend:ci pg_dump --version | grep -q "17\."

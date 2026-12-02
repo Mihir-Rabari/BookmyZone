@@ -1,9 +1,9 @@
 # Implementation progress
 
-Last updated: 2026-12-02 (end of FEAT-003). Branch: `docs/backend-architecture-and-rules` (worktree `/projects/sandbox/bmz-backend`). Nothing is pushed.
+Last updated: 2026-12-02 (end of FEAT-004). Branch: `docs/backend-architecture-and-rules` (worktree `/projects/sandbox/bmz-backend`). Nothing is pushed.
 
 ## Published contract
-**OpenAPI: `contracts/openapi.json`** (OpenAPI 3.1.0, committed). Regenerate with `cd backend && npm run openapi:generate`; CI drift check: `npm run openapi:check`. It lists 122 operations: 112 implemented (including the signed `POST /api/v1/webhooks/razorpay`, which sits outside `/api/v1/admin`) and 10 planned (marked `x-implementation-status: planned`, `x-required-permission`; each answers 501 `NOT_IMPLEMENTED` after authorization): reports, exports, calendar, jobs/backups status and `/staff` (FEAT-004). Better Auth endpoints under `/api/auth/*` are not duplicated in the file (use the Better Auth client). Error envelope schema is `ErrorEnvelopeDto`.
+**OpenAPI: `contracts/openapi.json`** (OpenAPI 3.1.0, committed). Regenerate with `cd backend && npm run openapi:generate`; CI drift check: `npm run openapi:check`. It lists 122 operations, all implemented (including the signed `POST /api/v1/webhooks/razorpay`, which sits outside `/api/v1/admin`). The 501 placeholder controller is now empty; the manifest rows delivered by FEAT-004 carry `plannedIn: 'FEAT-003'` meaning "delivered". Better Auth endpoints under `/api/auth/*` are not duplicated in the file (use the Better Auth client). Error envelope schema is `ErrorEnvelopeDto`.
 
 ## Feature status
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-02 (end of FEAT-003). Branch: `docs/backend-architecture-a
 | FEAT-001 Foundation | **Completed.** Verification evidence in TEST_REPORT.md |
 | FEAT-002 Booking core | **Completed.** Evidence and measured concurrency results in TEST_REPORT.md; traceability rows updated only where a named test passed |
 | FEAT-003 Memberships, loyalty, payments, refunds, finance | **Completed.** Evidence in TEST_REPORT.md; known gaps listed below and in BLOCKERS B-010..B-013 |
-| FEAT-004 Jobs, reports, backups, CI/Docker verification | Not started (Dockerfile, compose, CI workflow already drafted, unexecuted) |
+| FEAT-004 Jobs, reports, backups, CI/Docker verification | **Completed.** Evidence in TEST_REPORT.md; gaps in BLOCKERS B-014/B-015 |
 | FEAT-005 E2E, acceptance, final verification | Not started |
 
 ## What FEAT-001 delivered
@@ -66,15 +66,28 @@ Last updated: 2026-12-02 (end of FEAT-003). Branch: `docs/backend-architecture-a
 - Reward grants are restricted to one reservation set per booking (a booking cannot be topped up with more reward minutes after creation).
 - Untested at HTTP level: accessory coverage, cross-station reward pricing, exact-instant hold-expiry vs capture race (traceability L04, L05, P01 Partial).
 
-## Continuation checkpoint (exact next steps for FEAT-004)
-Prerequisites in a fresh shell: `cd backend && npm ci`; Redis binary at `/projects/sandbox/.bmz-tools/redis-7.2.5/src/redis-server` (rebuild with `scripts/build-redis.sh` or set `REDIS_SERVER_BIN`); run suites with `npm run test:unit | test:integration | test:concurrency` (they start real PostgreSQL as uid 1000 when root). Always run a suite in the foreground with a long timeout; do not `pkill -f` patterns that match your own shell.
+## What FEAT-004 delivered
+- **Durable jobs** (`src/modules/jobs/`): Postgres queue on `job_runs` (dedupe key, `SKIP LOCKED`, lease, backoff, dead letter), an in-process scheduler (`JOBS_ENABLED`, `JOB_TICK_SECONDS`) and handlers for hold expiry, show-up sweep, payment reconciliation, reward expiry, export generation/cleanup and job GC. ADR-015. `GET /jobs/status` and `GET /backups/status` (redacted).
+- **Reports** (`sales`, `bookings`, `occupancy`, `loyalty`, `cash`), **calendar**, **exports** (9 types, CSV/XLSX, formula-safe, job-based, checksum-verified download, expiry and cleanup, audit) in `src/modules/reports/`. `FinanceService.dayTotals` exposes the existing expected-cash computation.
+- **Staff access** (`src/modules/staff/`): list, grant to an existing account, change role, deactivate/reactivate; self-change and org-wide changes refused.
+- **Backups**: `scripts/backup.mjs`, `scripts/restore-rehearsal.mjs` (npm `backup`, `backup:rehearse`), `scripts/build-pgtools.sh`; rehearsal measured against real PostgreSQL (TEST_REPORT.md).
+- **Infra**: `scripts/lint-yaml.mjs` (`npm run lint:infra`), CI workflow with `verify` and `docker-smoke` jobs, Dockerfile now ships the migrate/backup scripts and `postgresql17-client`, compose has an optional `api` service. `SECURITY_CONTROLS.md` maps threats to controls and evidence.
+- Config: `JOBS_ENABLED`, `JOB_TICK_SECONDS`, `EXPORT_DIR`, `EXPORT_TTL_HOURS`; `.env.example` updated. `contracts/openapi.json` regenerated.
+- Tests: 79 unit, 131 integration, 32 concurrency, all passing.
 
-1. Remaining 501 routes are in `src/contracts/planned-routes.ts` with `plannedIn: 'FEAT-004'` (`getReports`, `createExport`, `getExport`, `downloadExport`, `getJobStatus`, `getBackupStatus`, `getCalendar`, staff routes). Implement a route, switch its controller to `@Doc('<operationId>')`, then change nothing else: `PLANNED_ROUTES` is `ALL_ROUTES.filter(plannedIn === 'FEAT-004')`, so set the manifest row's `plannedIn` to `'FEAT-003'` (meaning "delivered") when it ships so it is no longer served twice. Run `npm run openapi:generate` and `npm run openapi:check`.
-2. Jobs/scheduler (background-jobs.md): wire existing callable methods to the `job_runs` table with dedupe keys: `BookingsService.expireDueHolds(tx, null)`, `BookingChangesService.sweepShowups()`, `PaymentsService.reconcile({olderThanMs})`, and a reward-expiry sweep over customers with unexpired balances using `LoyaltyLedgerService.lockGrants` + `expireDue`. Auto-renewal (B-013) would call `MembershipsService.renew` for memberships whose `renewalConsentId` is set and not revoked, creating a gateway order; it needs a mandate-capable provider method that does not exist yet.
-3. Reports must use `payments`, `refunds`, `expenses`, `daily_closings`, `benefit_ledger`; expected-cash logic lives in `FinanceService.totals` (reuse it, do not re-derive).
-4. Exports need `export:create` step-up (already in `STEP_UP_PERMISSIONS`) and formula-injection safe cells.
-5. Docker/CI (B-001) remain unexecuted; do not claim them verified.
-6. Update REQUIREMENTS_TRACEABILITY.md only with passing tests, append measured results to TEST_REPORT.md, regenerate `contracts/openapi.json`, commit.
+## Not done in FEAT-004 (explicit gaps, BLOCKERS B-014)
+- Docker image build, compose stack and the CI workflow have still never run (B-001); only their structure was linted and the Dockerfile steps were replayed on the host.
+- No notifications, no persisted daily report revisions, no scheduled backup or rehearsal, no S3/KMS, no alert on dead-lettered jobs, no session overrun alert job, no autopay (B-013), no invoices/receipts/dues (B-012), no email invitations (B-003/B-008).
+- `export:create` and `staff:manage` step-up is enforced by the shared guard but only the refund path is exercised over HTTP.
+- Reports are live queries; large venues may need indexes or materialization (not measured).
+
+## Continuation checkpoint (exact next steps for FEAT-005)
+Prerequisites in a fresh shell: `cd backend && npm ci`; Redis at `/projects/sandbox/.bmz-tools/redis-7.2.5/src/redis-server` (or `REDIS_SERVER_BIN`); for the backup tests set `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin` (rebuild with `scripts/build-pgtools.sh`). Put `backend/node_modules/.bin` on PATH when calling `node scripts/with-services.mjs vitest ...` directly. Run suites in the foreground with long timeouts.
+
+1. FEAT-005 is E2E, acceptance and final verification. `npm run test:e2e` still exits 1 on purpose; replace it with an API-level suite (no admin frontend exists in this repo) that drives login with MFA, catalog and pricing setup, booking, payment webhook, check-in, session, cancellation/refund, closing, report, export and staff flows through HTTP only, against `with-services.mjs`.
+2. Walk REQUIREMENTS_TRACEABILITY.md: every Partial/Blocked/Planned row needs either a passing named test or an honest note. Rows still Partial after FEAT-004: O04, O06, O07, O08, A-20, A-24, A-27, A-38 and the ones listed under FEAT-003.
+3. Fill FINAL_VERIFICATION.md only with commands that were run. Docker, CI and AWS remain unexecuted unless a runtime appears.
+4. Do not touch Gamezone or bmz-frontend.
 
 Facts a continuing engineer needs:
 - Venue-scoped routes always receive `req.venue` (id, orgId, timezone, currency) and `req.principal` from `AdminAuthGuard`; never read `venueId` from request bodies.

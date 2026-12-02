@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Pool } from 'pg';
@@ -46,6 +48,10 @@ export function testConfig(databaseUrl: string, overrides: Record<string, string
     ...(process.env.REDIS_URL ? { REDIS_URL: process.env.REDIS_URL } : {}),
     AUTH_RATE_LIMIT_ENABLED: 'false',
     LOG_LEVEL: 'silent',
+    // Test files share one Redis and one client IP; keep the shared API limit out of the way (the rate-limit specs set their own).
+    API_RATE_LIMIT_PER_MINUTE: '100000',
+    JOBS_ENABLED: 'false',
+    EXPORT_DIR: process.env.EXPORT_DIR ?? join(tmpdir(), `bmz-exports-test-${process.pid}`),
     ...overrides,
   } as NodeJS.ProcessEnv);
 }

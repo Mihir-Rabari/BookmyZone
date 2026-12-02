@@ -25,6 +25,10 @@ const envSchema = z
     RAZORPAY_KEY_SECRET: z.string().optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
     API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(600),
+    JOBS_ENABLED: bool.default(true),
+    JOB_TICK_SECONDS: z.coerce.number().int().min(1).max(3600).default(30),
+    EXPORT_DIR: z.string().min(1).optional(),
+    EXPORT_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
@@ -74,6 +78,12 @@ export interface AppConfig {
   razorpayKeySecret: string | undefined;
   razorpayWebhookSecret: string | undefined;
   apiRateLimitPerMinute: number;
+  /** Starts the in-process job worker. The queue is durable in PostgreSQL either way. */
+  jobsEnabled: boolean;
+  jobTickSeconds: number;
+  /** Private directory for generated export files (an S3 adapter replaces it in production). */
+  exportDir: string | undefined;
+  exportTtlHours: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -106,5 +116,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     razorpayKeySecret: e.RAZORPAY_KEY_SECRET || undefined,
     razorpayWebhookSecret: e.RAZORPAY_WEBHOOK_SECRET || undefined,
     apiRateLimitPerMinute: e.API_RATE_LIMIT_PER_MINUTE,
+    jobsEnabled: e.JOBS_ENABLED,
+    jobTickSeconds: e.JOB_TICK_SECONDS,
+    exportDir: e.EXPORT_DIR,
+    exportTtlHours: e.EXPORT_TTL_HOURS,
   };
 }

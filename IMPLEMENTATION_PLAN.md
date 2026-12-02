@@ -20,7 +20,7 @@ docs/backend/           Specifications (unchanged)
 | FEAT-001 | Read all specs; real PostgreSQL/Redis; docs; scaffold; full-domain Drizzle schema and migrations; Better Auth + RBAC + venue scoping + production MFA + step-up; audit; error catalog; OpenAPI of all planned routes | Done (see IMPLEMENTATION_PROGRESS.md) |
 | FEAT-002 | Catalog/config CRUD (station types, stations, games, accessories, assets, maintenance, policies, schedule, pricing versions); pricing engine; availability; quotes; bookings and holds with PostgreSQL allocation; manual shift; check-in, sessions, show-up expiry, attention cases; cancellation preview/cancel and no-show; idempotency keys; live floor | Done (staff access management moved to FEAT-004, BLOCKERS B-008) |
 | FEAT-003 | Membership and loyalty rule engine, ledgers, rewards; payments (provider interface, mock Razorpay, signed webhook), refunds with step-up, cancellation fees, expenses, invoices, daily closing | Planned |
-| FEAT-004 | Durable jobs and outbox worker; reports and exports; calendar; backups and restore rehearsal; Dockerfile/compose/CI verification; observability; threat-model mapping | Planned |
+| FEAT-004 | Durable jobs and outbox worker; reports and exports; calendar; backups and restore rehearsal; Dockerfile/compose/CI verification; observability; threat-model mapping | Done (gaps in BLOCKERS B-014; Docker and CI still unexecuted) |
 | FEAT-005 | Playwright (API-level) e2e; acceptance suite tagged by requirement ID; run and record all suites; FINAL_VERIFICATION.md | Planned |
 
 ## Architecture rules in force

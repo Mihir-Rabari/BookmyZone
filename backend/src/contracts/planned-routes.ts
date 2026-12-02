@@ -132,7 +132,7 @@ const bookingRoutes: PlannedRoute[] = [
     response: anyObject('Case and resulting entity') },
   { method: 'GET', path: `${V}/live-floor`, operationId: 'getLiveFloor', summary: 'Live floor: allocation status, sessions and attention shown separately', tag: 'operations', permission: 'booking:read', plannedIn: 'FEAT-002', response: anyObject('Stations with status, live session, upcoming reservations and bill'),
     query: [{ name: 'at', schema: isoInstant }] },
-  { method: 'GET', path: `${V}/calendar`, operationId: 'getCalendar', summary: 'Unified calendar events (range bounded to 366 days)', tag: 'operations', permission: 'booking:read', plannedIn: 'FEAT-004',
+  { method: 'GET', path: `${V}/calendar`, operationId: 'getCalendar', summary: 'Unified calendar events (range bounded to 366 days)', tag: 'operations', permission: 'booking:read', plannedIn: 'FEAT-003',
     response: obj({ events: arr(obj({ id: uuid, type: { type: 'string' }, start: isoInstant, end: isoInstant, resourceId: uuid, status: { type: 'string' }, entityId: uuid })) }),
     query: [{ name: 'from', schema: isoInstant, required: true }, { name: 'to', schema: isoInstant, required: true }, { name: 'types', schema: { type: 'string' } }, { name: 'stationIds', schema: { type: 'string' } }] },
 ];
@@ -178,21 +178,21 @@ const moneyRoutes: PlannedRoute[] = [
   { method: 'GET', path: `${V}/daily-closing/:date/preview`, operationId: 'previewDailyClosing', summary: 'Expected cash for a business date', tag: 'finance', permission: 'finance:read', plannedIn: 'FEAT-003', response: anyObject('Expected totals and unresolved sessions') },
   { method: 'POST', path: `${V}/daily-closing/:date`, operationId: 'closeBusinessDay', summary: 'Close a business day (append-only revision)', tag: 'finance', permission: 'finance:close', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ actualCash: money, reason: { type: 'string' }, expectedVersion }, ['actualCash', 'expectedVersion']), response: anyObject('Daily closing revision') },
-  { method: 'GET', path: `${V}/reports`, operationId: 'getReports', summary: 'Daily/period reports', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-004', response: anyObject('Report'),
-    query: [{ name: 'from', schema: localDate, required: true }, { name: 'to', schema: localDate, required: true }, { name: 'type', schema: { type: 'string' }, required: true }] },
-  { method: 'POST', path: `${V}/exports`, operationId: 'createExport', summary: 'Create CSV/XLSX export job (step-up required, formula-injection safe)', tag: 'reporting', permission: 'export:create', plannedIn: 'FEAT-004', successStatus: 202, idempotent: true,
+  { method: 'GET', path: `${V}/reports`, operationId: 'getReports', summary: 'Daily/period reports', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-003', response: anyObject('Report'),
+    query: [{ name: 'from', schema: localDate, required: true }, { name: 'to', schema: localDate, required: true }, { name: 'type', schema: { type: 'string', enum: ['sales', 'bookings', 'occupancy', 'loyalty', 'cash'] }, required: true }] },
+  { method: 'POST', path: `${V}/exports`, operationId: 'createExport', summary: 'Create CSV/XLSX export job (step-up required, formula-injection safe)', tag: 'reporting', permission: 'export:create', plannedIn: 'FEAT-003', successStatus: 202, idempotent: true,
     request: obj({ type: { type: 'string', enum: ['bookings', 'sessions', 'customers', 'memberships', 'loyalty', 'payments', 'expenses', 'occupancy', 'closings'] }, format: { type: 'string', enum: ['csv', 'xlsx'] }, filters: anyObject('Date and status filters') }, ['type', 'format']), response: anyObject('Export job') },
-  { method: 'GET', path: `${V}/exports/:id`, operationId: 'getExport', summary: 'Export status', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-004', response: anyObject('Export job') },
-  { method: 'GET', path: `${V}/exports/:id/download`, operationId: 'downloadExport', summary: 'Authorized short-lived download', tag: 'reporting', permission: 'export:create', plannedIn: 'FEAT-004', response: anyObject('Download descriptor') },
-  { method: 'GET', path: `${V}/jobs/status`, operationId: 'getJobStatus', summary: 'Background job health (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-004', response: anyObject('Job status') },
-  { method: 'GET', path: `${V}/backups/status`, operationId: 'getBackupStatus', summary: 'Last backup status (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-004', response: anyObject('Backup status') },
+  { method: 'GET', path: `${V}/exports/:id`, operationId: 'getExport', summary: 'Export status', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-003', response: anyObject('Export job') },
+  { method: 'GET', path: `${V}/exports/:id/download`, operationId: 'downloadExport', summary: 'Authorized short-lived download', tag: 'reporting', permission: 'export:create', plannedIn: 'FEAT-003', response: anyObject('Download descriptor: filename, contentType, sizeBytes, checksumSha256, expiresAt, contentBase64') },
+  { method: 'GET', path: `${V}/jobs/status`, operationId: 'getJobStatus', summary: 'Background job health (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-003', response: anyObject('Job status') },
+  { method: 'GET', path: `${V}/backups/status`, operationId: 'getBackupStatus', summary: 'Last backup status (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-003', response: anyObject('Backup status') },
 ];
 
 const staffRoutes: PlannedRoute[] = [
-  { method: 'GET', path: `${V}/staff`, operationId: 'listStaffAccess', summary: 'Admin access grants for the venue', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-004', response: page(anyObject('Access grant')), query: cursorQuery },
-  { method: 'POST', path: `${V}/staff`, operationId: 'inviteStaffAccess', summary: 'Grant admin access (controlled invitation; step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-004', successStatus: 201, idempotent: true,
+  { method: 'GET', path: `${V}/staff`, operationId: 'listStaffAccess', summary: 'Admin access grants for the venue', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-003', response: page(anyObject('Access grant')), query: cursorQuery },
+  { method: 'POST', path: `${V}/staff`, operationId: 'inviteStaffAccess', summary: 'Grant admin access (controlled invitation; step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ email: { type: 'string', format: 'email' }, role: { type: 'string', enum: ['venue_admin', 'staff'] } }, ['email', 'role']), response: anyObject('Access grant') },
-  { method: 'PATCH', path: `${V}/staff/:id`, operationId: 'updateStaffAccess', summary: 'Change role or deactivate access (step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-004',
+  { method: 'PATCH', path: `${V}/staff/:id`, operationId: 'updateStaffAccess', summary: 'Change role or deactivate access (step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-003',
     request: obj({ expectedVersion, role: { type: 'string', enum: ['venue_admin', 'staff'] }, active: { type: 'boolean' } }, ['expectedVersion']), response: anyObject('Access grant') },
 ];
 
