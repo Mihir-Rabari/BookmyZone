@@ -5,7 +5,7 @@ import { authUser } from './auth';
 import { bookings } from './booking';
 import { customers, venues } from './core';
 
-export const membershipState = pgEnum('membership_state', ['upcoming', 'active', 'expired', 'cancelled']);
+export const membershipState = pgEnum('membership_state', ['upcoming', 'active', 'expired', 'cancelled', 'pending_payment']);
 export const reservationState = pgEnum('reservation_state', ['reserved', 'consumed', 'forfeited', 'released']);
 export const ledgerKind = pgEnum('ledger_kind', ['earn', 'reserve', 'release', 'consume', 'forfeit', 'expire', 'adjust']);
 

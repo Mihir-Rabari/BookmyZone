@@ -15,6 +15,9 @@ import { ConfigService } from '../config/config.service';
 import { BookingContextService } from './booking-context.service';
 import { BookingsService } from './bookings.service';
 import { peakUsage } from './stock';
+import { quotes } from '../../db/schema';
+import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
+import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
 
 type BookingRow = typeof bookings.$inferSelect;
 const CLOCK_SKEW_MS = 60_000;
@@ -35,7 +38,21 @@ export class BookingChangesService {
     private readonly config: ConfigService,
     private readonly clock: ClockService,
     private readonly audit: AuditService,
+    private readonly memberships: MembershipEvalService,
+    private readonly loyalty: LoyaltyLedgerService,
   ) {}
+
+  /**
+   * Policy 9 and shift/adjust rules: the quote and duration are preserved, but access, membership coverage of the WHOLE new
+   * interval and reward validity are revalidated; an ineligible change is rejected (admin resolves with refund/cancel), never repriced.
+   */
+  private async revalidateBenefits(tx: Tx, venue: VenueScope, b: BookingRow, typeId: string, start: Date, end: Date): Promise<void> {
+    const rc: ResourceContext = { stationId: b.stationId, stationTypeId: typeId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: start, durationMinutes: b.reservedMinutes };
+    await this.memberships.assertAccess(tx, venue, b.customerId, rc);
+    const [q] = await tx.select({ pv: quotes.policyVersions }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
+    await this.memberships.assertBenefitsCover(tx, venue, b.customerId, (q?.pv as { benefitVersionIds?: string[] } | undefined)?.benefitVersionIds ?? [], rc);
+    await this.loyalty.assertReservationsCover(tx, venue.id, b.id, end);
+  }
 
   // ------------------------------------------------------------ show-up expiry
 
@@ -168,6 +185,7 @@ export class BookingChangesService {
     const duration = b.reservedMinutes; // full original duration only, never shortened
     const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: newStart, durationMinutes: duration }, { admin: true });
     if (Math.floor(newStart.getTime() / 60_000) % rules.booking_rules.slotIntervalMinutes !== 0) throw new AppException('INVALID_INTERVAL', 'Start must fall on a slot boundary', { details: { reason: 'slot_alignment' } });
+    await this.revalidateBenefits(tx, venue, b, v.station.typeId, newStart, v.endAt);
     const busy = await this.ctx.stationBusy(tx, b.stationId, newStart, v.endAt, b.id);
     const free = BookingContextService.freeMinutesFrom(busy, newStart, duration);
     if (free === 0) throw new AppException('STATION_CONFLICT', 'The station is not free at the selected start');
@@ -202,7 +220,8 @@ export class BookingChangesService {
     if (arrival <= b.scheduledStartAt) throw new AppException('INVALID_INTERVAL', 'Adjustment only applies to arrivals later than the scheduled start');
     const end = new Date(arrival.getTime() + b.reservedMinutes * 60_000);
     // Full original duration from the actual arrival; the whole new interval is revalidated.
-    await this.ctx.validate(tx, venue, { stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: arrival, durationMinutes: b.reservedMinutes }, { admin: true });
+    const av = await this.ctx.validate(tx, venue, { stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: arrival, durationMinutes: b.reservedMinutes }, { admin: true });
+    await this.revalidateBenefits(tx, venue, b, av.station.typeId, arrival, end);
     await this.ctx.releaseAllocations(tx, b.id);
     await this.ctx.allocate(tx, venue.id, b.id, b.stationId, b.accessoryId, arrival, end);
     await tx.insert(bookingAdjustments).values({ venueId: venue.id, bookingId: b.id, oldStartAt: b.scheduledStartAt, oldEndAt: b.scheduledEndAt, newStartAt: arrival, newEndAt: end, actorUserId: actor, reason: body.reason });
@@ -219,7 +238,7 @@ export class BookingChangesService {
     const [s] = await tx.select().from(sessions).where(and(eq(sessions.venueId, venue.id), eq(sessions.id, sessionId))).limit(1).for('update');
     if (!s) throw new AppException('NOT_FOUND', 'Session not found');
     const b = await this.bookingsSvc.lockBooking(tx, venue.id, s.bookingId);
-    if (s.state === 'completed') return { session: this.sessionOut(s), booking: await this.bookingsSvc.serialize(tx, venue, b), ledger: { note: 'Earning and consumption entries are written by FEAT-003' } };
+    if (s.state === 'completed') return { session: this.sessionOut(s), booking: await this.bookingsSvc.serialize(tx, venue, b), ledger: await this.ledgerSummary(tx, venue, b.id) };
     assertVersion(Number(s.version), body.expectedVersion, 'session');
     const now = this.clock.now();
     const end = new Date(body.actualEndAt);
@@ -231,8 +250,18 @@ export class BookingChangesService {
     if (end > b.scheduledEndAt) {
       await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: b.id, sessionId: s.id, kind: 'overrun', dedupeKey: `overrun:${s.id}`, reason: `Session ran ${Math.round((end.getTime() - b.scheduledEndAt.getTime()) / 60_000)} min past the booked end` }).onConflictDoNothing();
     }
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'session.completed', entityType: 'session', entityId: s.id, after: { actualEndAt: end } }, tx);
-    return { session: this.sessionOut(us!), booking: await this.bookingsSvc.serialize(tx, venue, ub!), ledger: { note: 'Earning and consumption entries are written by FEAT-003' } };
+    // Reservation is consumed (not a new redemption) and paid RESERVED minutes earn exactly once; overrun never earns.
+    const consumedMinutes = await this.loyalty.consume(tx, venue, b.customerId, b.id);
+    const [q] = await tx.select({ pv: quotes.policyVersions }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
+    const pv = (q?.pv ?? {}) as { loyaltyVersionIds?: string[]; membershipVersionIds?: string[] };
+    const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes }, consumedMinutes,
+      { loyaltyVersionIds: pv.loyaltyVersionIds ?? [], membershipVersions: await this.memberships.loadVersions(tx, venue.id, pv.membershipVersionIds ?? []) }, end);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'session.completed', entityType: 'session', entityId: s.id, after: { actualEndAt: end, consumedRewardMinutes: consumedMinutes, earnedGrants: earned.grants } }, tx);
+    return { session: this.sessionOut(us!), booking: await this.bookingsSvc.serialize(tx, venue, ub!), ledger: { consumedRewardMinutes: consumedMinutes, creditedPaidMinutes: earned.credited, earnedGrants: earned.grants } };
+  }
+
+  private async ledgerSummary(tx: Tx, venue: VenueScope, bookingId: string) {
+    return { consumedRewardMinutes: await this.loyalty.reservedMinutes(tx, venue.id, bookingId), replayed: true };
   }
 
   private sessionOut(s: typeof sessions.$inferSelect) {

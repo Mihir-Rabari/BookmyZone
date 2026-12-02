@@ -6,6 +6,11 @@ import { DbCommonModule } from './common/db/db-common.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { VenueConfigModule } from './modules/config/config.module';
+import { BillingCoreModule } from './modules/billing/billing-core.module';
+import { FinanceModule } from './modules/finance/finance.module';
+import { LoyaltyModule } from './modules/loyalty/loyalty.module';
+import { MembershipsModule } from './modules/memberships/memberships.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 import { PlannedRoutesModule } from './contracts/planned.module';
 import { ConfigModule } from './config/configuration';
@@ -51,9 +56,14 @@ export class AppModule {
         HealthModule,
         VenuesModule,
         VenueConfigModule,
+        BillingCoreModule,
         CatalogModule,
         BookingsModule,
         MaintenanceModule,
+        MembershipsModule,
+        LoyaltyModule,
+        PaymentsModule,
+        FinanceModule,
         PlannedRoutesModule,
       ],
     };

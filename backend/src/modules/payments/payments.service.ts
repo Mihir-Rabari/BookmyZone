@@ -1,0 +1,276 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { VenueScope } from '../../common/auth/principal';
+import { ClockService } from '../../common/clock';
+import { TxService, type Tx } from '../../common/db/tx';
+import { AppException } from '../../common/errors/app-exception';
+import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
+import { assertVersion } from '../../common/version';
+import { parseInput } from '../../common/zod-body';
+import { APP_CONFIG, type AppConfig } from '../../config/configuration';
+import { DB, type Database } from '../../db/db.module';
+import {
+  attentionCases, bookingHolds, customerMemberships, membershipVersions, paymentOrders, payments, quotes, refunds, venues, webhookEvents,
+} from '../../db/schema';
+import { AuditService } from '../audit/audit.service';
+import { BookingsService } from '../bookings/bookings.service';
+import { moneyOut } from '../bookings/quotes.service';
+import { MembershipsService } from '../memberships/memberships.service';
+import { paymentOut, PaymentsCoreService, refundOut, type PaymentRow } from './payments-core.service';
+import { assertGatewayUsable, PAYMENT_PROVIDER, type PaymentProvider, type ProviderPayment } from './provider';
+
+const orderBody = z.strictObject({ bookingId: z.uuid().optional(), membershipId: z.uuid().optional() })
+  .refine((v) => (v.bookingId ? 1 : 0) + (v.membershipId ? 1 : 0) === 1, { message: 'exactly one of bookingId or membershipId is required' });
+const verifyBody = z.strictObject({ providerOrderId: z.string().min(1).max(200), providerPaymentId: z.string().min(1).max(200), signature: z.string().min(1).max(256) });
+const refundBody = z.strictObject({ amountMinor: z.string().regex(/^\d{1,15}$/), reason: z.string().trim().min(1).max(500), expectedVersion: z.number().int().min(1) });
+
+const entity = z.looseObject({ id: z.string(), order_id: z.string().optional(), payment_id: z.string().optional(), amount: z.number().int().optional(), currency: z.string().optional(), status: z.string().optional(), method: z.string().optional() });
+const webhookBody = z.looseObject({ event: z.string().min(1), payload: z.looseObject({ payment: z.looseObject({ entity }).optional(), refund: z.looseObject({ entity }).optional() }).default({}) });
+
+type OrderRow = typeof paymentOrders.$inferSelect;
+export type WebhookOutcome = 'processed' | 'duplicate' | 'ignored' | 'rejected_mismatch' | 'unknown_order';
+
+@Injectable()
+export class PaymentsService {
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly core: PaymentsCoreService,
+    private readonly bookings: BookingsService,
+    private readonly memberships: MembershipsService,
+    private readonly clock: ClockService,
+    private readonly audit: AuditService,
+    private readonly txs: TxService,
+  ) {}
+
+  private assertGateway(): void {
+    assertGatewayUsable(this.provider, this.config.nodeEnv);
+  }
+
+  private orderOut(o: OrderRow) {
+    return {
+      id: o.id, bookingId: o.bookingId, membershipId: o.membershipId, amount: moneyOut(Number(o.expectedAmountMinor), o.currency.trim()), method: o.method, state: o.state,
+      provider: this.provider.name, providerOrderId: o.providerOrderId, ...(this.provider.name === 'razorpay' ? { keyId: this.config.razorpayKeyId } : {}), version: Number(o.version), createdAt: o.createdAt.toISOString(),
+    };
+  }
+
+  // ------------------------------------------------------------ orders
+
+  async createOrder(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
+    this.assertGateway();
+    const b = parseInput(orderBody, raw);
+    const now = this.clock.now();
+    let amount: number;
+    let target: { bookingId?: string; membershipId?: string };
+    if (b.bookingId) {
+      const booking = await this.bookings.lockBooking(tx, venue.id, b.bookingId);
+      if (booking.state === 'confirmed') throw new AppException('PAYMENT_STATE_CONFLICT', 'This booking is already paid');
+      if (booking.state !== 'pending_payment') throw new AppException('INVALID_TRANSITION', `A ${booking.state} booking cannot be paid`);
+      const [hold] = await tx.select().from(bookingHolds).where(and(eq(bookingHolds.bookingId, booking.id), eq(bookingHolds.state, 'active'))).limit(1);
+      if (!hold || hold.expiresAt <= now) throw new AppException('HOLD_EXPIRED', 'The booking hold has expired');
+      const [q] = await tx.select({ total: quotes.totalMinor }).from(quotes).where(eq(quotes.id, booking.quoteId)).limit(1);
+      amount = Number(q!.total); // the authoritative quote, never a client-supplied amount
+      target = { bookingId: booking.id };
+    } else {
+      const [m] = await tx.select({ m: customerMemberships, price: membershipVersions.priceMinor }).from(customerMemberships)
+        .innerJoin(membershipVersions, eq(membershipVersions.id, customerMemberships.versionId))
+        .where(and(eq(customerMemberships.venueId, venue.id), eq(customerMemberships.id, b.membershipId!))).limit(1).for('no key update', { of: customerMemberships });
+      if (!m) throw new AppException('NOT_FOUND', 'Membership not found');
+      if (m.m.state !== 'pending_payment') throw new AppException('PAYMENT_STATE_CONFLICT', `Membership is ${m.m.state}; there is nothing to pay`);
+      amount = Number(m.price);
+      target = { membershipId: m.m.id };
+    }
+    if (amount <= 0) throw new AppException('INVALID_TRANSITION', 'Nothing is payable for this target');
+    const [open] = await tx.select().from(paymentOrders).where(and(eq(paymentOrders.venueId, venue.id), target.bookingId ? eq(paymentOrders.bookingId, target.bookingId) : eq(paymentOrders.membershipId, target.membershipId!), inArray(paymentOrders.state, ['created', 'pending']))).orderBy(desc(paymentOrders.createdAt)).limit(1);
+    if (open && Number(open.expectedAmountMinor) === amount) return this.orderOut(open);
+    const po = await this.provider.createOrder({ amountMinor: amount, currency: venue.currency, receipt: (target.bookingId ?? target.membershipId!).slice(0, 40) });
+    const [o] = await tx.insert(paymentOrders).values({ orgId: venue.orgId, venueId: venue.id, ...target, expectedAmountMinor: amount, currency: venue.currency, method: 'razorpay', providerOrderId: po.providerOrderId, state: 'pending' }).returning();
+    if (target.bookingId) await tx.update(bookingHolds).set({ paymentOrderId: o!.id, updatedAt: now }).where(and(eq(bookingHolds.bookingId, target.bookingId), eq(bookingHolds.state, 'active')));
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment_order.created', entityType: 'payment_order', entityId: o!.id, after: { amountMinor: amount, ...target, provider: this.provider.name } }, tx);
+    return this.orderOut(o!);
+  }
+
+  private async lockOrder(tx: Tx, venueId: string, id: string): Promise<OrderRow> {
+    const [o] = await tx.select().from(paymentOrders).where(and(eq(paymentOrders.venueId, venueId), eq(paymentOrders.id, id))).limit(1).for('no key update');
+    if (!o) throw new AppException('NOT_FOUND', 'Payment order not found');
+    return o;
+  }
+
+  // ------------------------------------------------------------ capture (shared by verify, webhook and reconciliation)
+
+  private async openAttention(tx: Tx, venueId: string, o: { bookingId?: string | null; paymentId?: string | null }, dedupe: string, reason: string) {
+    if (!o.bookingId && !o.paymentId) return;
+    await tx.insert(attentionCases).values({ venueId, bookingId: o.bookingId ?? null, paymentId: o.paymentId ?? null, kind: 'payment_mismatch', dedupeKey: dedupe, reason }).onConflictDoNothing();
+  }
+
+  /** Exactly-once effect: a provider payment id can be captured once (unique index), later deliveries return the same payment. */
+  private async capture(tx: Tx, venue: VenueScope, order: OrderRow, pp: ProviderPayment, actor: string | null, source: string): Promise<{ payment: PaymentRow; created: boolean }> {
+    const [existing] = await tx.select().from(payments).where(eq(payments.providerPaymentId, pp.providerPaymentId)).limit(1);
+    if (existing) {
+      if (existing.orderId !== order.id) throw new AppException('PAYMENT_STATE_CONFLICT', 'This provider payment belongs to another order');
+      return { payment: existing, created: false };
+    }
+    const now = this.clock.now();
+    const alreadyPaid = order.state === 'captured';
+    const [p] = await tx.insert(payments).values({
+      venueId: venue.id, orderId: order.id, bookingId: order.bookingId, membershipId: order.membershipId, amountMinor: pp.amountMinor, currency: pp.currency, method: pp.method === 'upi' ? 'upi' : 'razorpay',
+      providerPaymentId: pp.providerPaymentId, state: 'captured', capturedAt: now, recordedBy: actor,
+    }).returning();
+    await tx.update(paymentOrders).set({ state: 'captured', version: sql`${paymentOrders.version} + 1`, updatedAt: now }).where(eq(paymentOrders.id, order.id));
+    if (alreadyPaid) {
+      // A second payment for an order that was already paid: the customer was charged twice. Keep the record, ask staff to refund.
+      await this.openAttention(tx, venue.id, { bookingId: order.bookingId, paymentId: p!.id }, `payment_duplicate:${p!.id}`, 'A second payment was captured for an already paid order; refund the duplicate');
+    } else if (order.bookingId) {
+      try {
+        await this.bookings.confirmPendingPayment(tx, venue, order.bookingId);
+      } catch (e) {
+        // Late capture after the hold expired or the booking was cancelled: the money is recorded, never silently confirmed.
+        if (e instanceof AppException && (e.code === 'HOLD_EXPIRED' || e.code === 'PAYMENT_STATE_CONFLICT')) {
+          await this.openAttention(tx, venue.id, { bookingId: order.bookingId, paymentId: p!.id }, `payment_late:${p!.id}`, `Payment captured but the booking could not be confirmed (${e.code}); re-allocate or refund`);
+        } else throw e;
+      }
+    } else if (order.membershipId) {
+      await this.memberships.activateAfterPayment(tx, venue.id, order.membershipId);
+    }
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, actorLabel: actor ? null : `system:${source}`, action: 'payment.captured', entityType: 'payment', entityId: p!.id, after: { orderId: order.id, amountMinor: pp.amountMinor, source } }, tx);
+    return { payment: p!, created: true };
+  }
+
+  private mismatch(order: OrderRow, pp: ProviderPayment): string | null {
+    if (pp.providerOrderId !== order.providerOrderId) return 'order mismatch';
+    if (pp.currency !== order.currency.trim()) return 'currency mismatch';
+    if (pp.amountMinor !== Number(order.expectedAmountMinor)) return 'amount mismatch';
+    return null;
+  }
+
+  /** Browser-return verification: signature, provider-side amount/status/ownership, then capture. */
+  async verify(tx: Tx, venue: VenueScope, actor: string, orderId: string, raw: unknown) {
+    this.assertGateway();
+    const b = parseInput(verifyBody, raw);
+    const order = await this.lockOrder(tx, venue.id, orderId);
+    if (!order.providerOrderId || b.providerOrderId !== order.providerOrderId) throw new AppException('INVALID_INPUT', 'The provider order does not belong to this payment order', { fieldErrors: [{ path: 'providerOrderId', message: 'does not match the payment order', code: 'ownership' }] });
+    if (!this.provider.verifyPaymentSignature(b.providerOrderId, b.providerPaymentId, b.signature)) throw new AppException('INVALID_INPUT', 'Invalid payment signature', { fieldErrors: [{ path: 'signature', message: 'invalid', code: 'invalid_signature' }] });
+    const pp = await this.provider.fetchPayment(b.providerPaymentId);
+    if (!pp || pp.status !== 'captured') throw new AppException('PAYMENT_STATE_CONFLICT', 'The gateway does not report this payment as captured', { details: { gatewayStatus: pp?.status ?? 'unknown' } });
+    const bad = this.mismatch(order, pp);
+    if (bad) throw new AppException('PAYMENT_STATE_CONFLICT', `The gateway payment does not match the order (${bad}); it was not applied`, { details: { reason: bad } });
+    const { payment, created } = await this.capture(tx, venue, order, pp, actor, 'verify');
+    const [o] = await tx.select().from(paymentOrders).where(eq(paymentOrders.id, order.id)).limit(1);
+    return { payment: paymentOut(payment), order: this.orderOut(o!), applied: created };
+  }
+
+  // ------------------------------------------------------------ webhook
+
+  /**
+   * Signed provider callback. Always answers 200 for authentic events (so the gateway stops retrying) and records exactly one
+   * effect per event id; duplicate deliveries, even concurrent ones, are serialized on the webhook_events unique index.
+   */
+  async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined, eventId: string | undefined): Promise<{ status: WebhookOutcome }> {
+    this.assertGateway();
+    if (!rawBody || !this.provider.verifyWebhookSignature(rawBody, signature)) throw new AppException('FORBIDDEN', 'Invalid webhook signature');
+    if (!eventId || eventId.length > 200) throw new AppException('INVALID_INPUT', 'x-razorpay-event-id header is required', { fieldErrors: [{ path: 'x-razorpay-event-id', message: 'required', code: 'required' }] });
+    let json: unknown;
+    try { json = JSON.parse(rawBody.toString('utf8')); } catch { throw new AppException('INVALID_INPUT', 'Malformed webhook body'); }
+    const ev = parseInput(webhookBody, json);
+    const pay = ev.payload.payment?.entity;
+    const ref = ev.payload.refund?.entity;
+    const redacted = { event: ev.event, paymentId: pay?.id, orderId: pay?.order_id, refundId: ref?.id, amount: pay?.amount ?? null, status: pay?.status ?? ref?.status ?? null };
+
+    return this.txs.run(async (tx) => {
+      const [row] = await tx.insert(webhookEvents).values({ provider: this.provider.name, eventId, signatureVerified: true, payloadRedacted: redacted }).onConflictDoNothing().returning({ id: webhookEvents.id });
+      if (!row) return { status: 'duplicate' as const };
+      const finish = async (status: WebhookOutcome) => {
+        await tx.update(webhookEvents).set({ processingStatus: status, processedAt: this.clock.now() }).where(eq(webhookEvents.id, row.id));
+        return { status };
+      };
+      if (ev.event === 'payment.captured' && pay?.order_id) {
+        const [o] = await tx.select({ id: paymentOrders.id, venueId: paymentOrders.venueId }).from(paymentOrders).where(eq(paymentOrders.providerOrderId, pay.order_id)).limit(1);
+        if (!o) return finish('unknown_order');
+        const [v] = await tx.select().from(venues).where(eq(venues.id, o.venueId)).limit(1);
+        const venue: VenueScope = { id: v!.id, orgId: v!.orgId, timezone: v!.timezone, currency: v!.currency.trim() };
+        const order = await this.lockOrder(tx, venue.id, o.id);
+        const pp: ProviderPayment = { providerPaymentId: pay.id, providerOrderId: pay.order_id, amountMinor: pay.amount ?? -1, currency: pay.currency ?? '', status: pay.status === 'captured' ? 'captured' : 'authorized', method: pay.method ?? 'unknown' };
+        const bad = pp.status !== 'captured' ? 'not captured' : this.mismatch(order, pp);
+        if (bad) {
+          await this.openAttention(tx, venue.id, { bookingId: order.bookingId }, `payment_mismatch:${pay.id}`, `Webhook payment ${pay.id} rejected: ${bad}`);
+          await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorLabel: 'system:webhook', action: 'payment.webhook_rejected', entityType: 'payment_order', entityId: order.id, reason: bad }, tx);
+          return finish('rejected_mismatch');
+        }
+        await this.capture(tx, venue, order, pp, null, 'webhook');
+        return finish('processed');
+      }
+      if ((ev.event === 'refund.processed' || ev.event === 'refund.failed') && ref?.id) {
+        const state = ev.event === 'refund.processed' ? 'processed' : 'failed';
+        const [r] = await tx.select().from(refunds).where(eq(refunds.providerRefundId, ref.id)).limit(1).for('no key update');
+        if (!r) return finish('unknown_order');
+        if (r.state === 'requested' || r.state === 'processing') {
+          await tx.update(refunds).set({ state, version: sql`${refunds.version} + 1`, updatedAt: this.clock.now() }).where(eq(refunds.id, r.id));
+        }
+        return finish('processed');
+      }
+      return finish('ignored');
+    });
+  }
+
+  // ------------------------------------------------------------ reconciliation
+
+  /** Settles orders whose callback never arrived by asking the gateway. Safe to run repeatedly (job entry point). */
+  async reconcile(opts: { olderThanMs?: number; limit?: number } = {}): Promise<{ checked: number; captured: number; mismatched: number }> {
+    this.assertGateway();
+    const cutoff = new Date(this.clock.now().getTime() - (opts.olderThanMs ?? 60_000));
+    const due = await this.db.select({ id: paymentOrders.id, venueId: paymentOrders.venueId }).from(paymentOrders)
+      .where(and(inArray(paymentOrders.state, ['created', 'pending']), lt(paymentOrders.createdAt, cutoff))).orderBy(asc(paymentOrders.createdAt)).limit(opts.limit ?? 100);
+    let captured = 0;
+    let mismatched = 0;
+    for (const d of due) {
+      await this.txs.run(async (tx) => {
+        const [v] = await tx.select().from(venues).where(eq(venues.id, d.venueId)).limit(1);
+        const venue: VenueScope = { id: v!.id, orgId: v!.orgId, timezone: v!.timezone, currency: v!.currency.trim() };
+        const order = await this.lockOrder(tx, d.venueId, d.id);
+        if (!order.providerOrderId || (order.state !== 'created' && order.state !== 'pending')) return;
+        for (const pp of (await this.provider.listOrderPayments(order.providerOrderId)).filter((x) => x.status === 'captured')) {
+          const bad = this.mismatch(order, pp);
+          if (bad) {
+            mismatched++;
+            await this.openAttention(tx, venue.id, { bookingId: order.bookingId }, `payment_mismatch:${pp.providerPaymentId}`, `Reconciliation: payment ${pp.providerPaymentId} rejected: ${bad}`);
+          } else if ((await this.capture(tx, venue, order, pp, null, 'reconcile')).created) captured++;
+        }
+      });
+    }
+    return { checked: due.length, captured, mismatched };
+  }
+
+  // ------------------------------------------------------------ refunds and lists
+
+  async createRefund(tx: Tx, venue: VenueScope, actor: string, paymentId: string, headerKey: string, raw: unknown) {
+    const b = parseInput(refundBody, raw);
+    const [p] = await tx.select().from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.id, paymentId))).limit(1).for('no key update');
+    if (!p) throw new AppException('NOT_FOUND', 'Payment not found');
+    assertVersion(Number(p.version), b.expectedVersion, 'payment');
+    const r = await this.core.refundLocked(tx, venue, actor, p, Number(b.amountMinor), b.reason, `admin:${p.id}:${headerKey}`, { source: 'admin_override' });
+    const [u] = await tx.select({ v: payments.version }).from(payments).where(eq(payments.id, p.id)).limit(1);
+    return { ...refundOut(r, venue.currency), paymentVersion: Number(u!.v) };
+  }
+
+  async listPayments(venue: VenueScope, q: { cursor?: string; limit?: unknown }) {
+    const limit = parseLimit(q.limit);
+    const cursor = decodeCursor(q.cursor);
+    const rows = await this.db.select().from(payments).where(and(eq(payments.venueId, venue.id), cursor ? or(lt(payments.createdAt, new Date(cursor.t)), and(eq(payments.createdAt, new Date(cursor.t)), lt(payments.id, cursor.id))) : undefined))
+      .orderBy(desc(payments.createdAt), desc(payments.id)).limit(limit + 1);
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    return { items: items.map(paymentOut), nextCursor: rows.length > limit && last ? encodeCursor({ t: last.createdAt.toISOString(), id: last.id }) : null };
+  }
+
+  async listRefunds(venue: VenueScope, q: { cursor?: string; limit?: unknown }) {
+    const limit = parseLimit(q.limit);
+    const cursor = decodeCursor(q.cursor);
+    const rows = await this.db.select().from(refunds).where(and(eq(refunds.venueId, venue.id), cursor ? or(lt(refunds.createdAt, new Date(cursor.t)), and(eq(refunds.createdAt, new Date(cursor.t)), lt(refunds.id, cursor.id))) : undefined))
+      .orderBy(desc(refunds.createdAt), desc(refunds.id)).limit(limit + 1);
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    return { items: items.map((r) => refundOut(r, venue.currency)), nextCursor: rows.length > limit && last ? encodeCursor({ t: last.createdAt.toISOString(), id: last.id }) : null };
+  }
+}

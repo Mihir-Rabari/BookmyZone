@@ -13,6 +13,7 @@ import { DB, type Database } from '../../db/db.module';
 import { accessoryAllocations, accessoryStation, assetCategories, assets, bookings, gameStation, stationTypes, stations } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { peakUsage } from '../bookings/stock';
+import { MembershipEvalService } from '../memberships/membership-eval.service';
 import { column, RESOURCES, type ResourceDef } from './resources';
 
 type Row = Record<string, unknown>;
@@ -29,7 +30,7 @@ const constraintField = (c: string | undefined) => (c ?? 'body').replace(/_(uq|f
 
 @Injectable()
 export class CatalogService {
-  constructor(@Inject(DB) private readonly db: Database, private readonly audit: AuditService, private readonly clock: ClockService) {}
+  constructor(@Inject(DB) private readonly db: Database, private readonly audit: AuditService, private readonly clock: ClockService, private readonly memberships: MembershipEvalService) {}
 
   def(slug: string): ResourceDef {
     const d = RESOURCES[slug];
@@ -154,6 +155,8 @@ export class CatalogService {
       const [row] = (await tx.insert(d.table as never).values({ ...vals, orgId: venue.orgId, venueId: venue.id } as never).returning()) as Row[];
       const compat = (body['compatibleStationIds'] as string[] | undefined) ?? [];
       if (d.compat) await this.setCompat(tx, d, venue.id, row!['id'] as string, compat);
+      // Default (free) membership plan is assigned transactionally with the customer.
+      if (slug === 'customers') await this.memberships.ensureDefault(tx, venue, row!['id'] as string);
       await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `${slug}.created`, entityType: slug, entityId: row!['id'] as string, after: this.toApi(d, row!, compat) }, tx);
       return this.toApi(d, row!, compat);
     } catch (e) {

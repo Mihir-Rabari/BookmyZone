@@ -238,9 +238,10 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       const b = await book(s, t0);
       const prev = await f.post(`/bookings/${b.id}/cancel-preview`, { reason: 'plans changed' });
       expect(prev.status).toBe(200);
-      // no payment has been captured yet (payments arrive with FEAT-003), so there is nothing to charge or refund
-      expect(prev.json.captured.amountMinor).toBe('0');
-      expect(prev.json.fee.amountMinor).toBe('0');
+      // the cash booking captured 60 min x 250 = 15000 paise; 10% fee (half-up) = 1500, refund = 13500
+      expect(prev.json.captured.amountMinor).toBe('15000');
+      expect(prev.json.fee.amountMinor).toBe('1500');
+      expect(prev.json.refund.amountMinor).toBe('13500');
       const noPreview = await f.post(`/bookings/${b.id}/cancel`, { expectedVersion: b.version, previewId: '00000000-0000-4000-8000-000000000000', reason: 'x' }, f.admin, idem());
       expect(noPreview.status).toBe(404);
       const stale = await f.post(`/bookings/${b.id}/cancel`, { expectedVersion: b.version + 3, previewId: prev.json.previewId, reason: 'x' }, f.admin, idem());
@@ -249,6 +250,9 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       const c = await f.post(`/bookings/${b.id}/cancel`, { expectedVersion: b.version, previewId: prev.json.previewId, reason: 'plans changed' }, f.admin, key);
       expect(c.status, JSON.stringify(c.json)).toBe(200);
       expect(c.json.booking.state).toBe('cancelled');
+      expect(c.json.refund).toMatchObject({ requiredMinor: '13500', feeMinor: '1500', state: 'processed' });
+      expect(c.json.refund.refunds).toHaveLength(1);
+      expect((await f.get('/refunds')).json.items.map((r: { amount: { amountMinor: string } }) => r.amount.amountMinor)).toEqual(['13500']);
       expect((await f.post(`/bookings/${b.id}/cancel`, { expectedVersion: b.version, previewId: prev.json.previewId, reason: 'plans changed' }, f.admin, key)).json.booking.id).toBe(b.id);
       expect((await f.bookAt({ stationId: s, startAt: t0 })).status).toBe(201);
       const again = await f.post(`/bookings/${b.id}/cancel-preview`, {});
@@ -280,6 +284,9 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       expect(ok.status, JSON.stringify(ok.json)).toBe(200);
       expect(ok.json.booking.state).toBe('no_show');
       expect(ok.json.forfeiture.payment).toBe('forfeited');
+      // forfeiture is real: the captured payment is kept and no refund is created automatically
+      const money = await pool.query(`select (select count(*)::int from payments where booking_id = $1 and state = 'captured') p, (select count(*)::int from refunds r join payments x on x.id = r.payment_id where x.booking_id = $1) r`, [b.id]);
+      expect(money.rows[0]).toEqual({ p: 1, r: 0 });
       const alloc = await pool.query(`select count(*)::int n from station_allocations where booking_id = $1 and active`, [b.id]);
       expect(alloc.rows[0].n).toBe(0);
       const live = await f.post(`/bookings/${b.id}/cancel-preview`, {});

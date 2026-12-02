@@ -41,6 +41,9 @@ const envSchema = z
         ctx.addIssue({ code: 'custom', path: ['PAYMENT_PROVIDER'], message: 'razorpay credentials missing' });
       }
     }
+    if (env.PAYMENT_PROVIDER === 'razorpay' && env.RAZORPAY_KEY_ID && !env.RAZORPAY_KEY_ID.startsWith('rzp_test_')) {
+      ctx.addIssue({ code: 'custom', path: ['RAZORPAY_KEY_ID'], message: 'only Razorpay test-mode keys (rzp_test_...) are accepted; this build never moves real money' });
+    }
     const origins = [env.APP_ORIGIN, ...(env.TRUSTED_ORIGINS?.split(',') ?? [])].map((o) => o.trim()).filter(Boolean);
     for (const origin of origins) {
       if (origin.includes('*')) ctx.addIssue({ code: 'custom', path: ['TRUSTED_ORIGINS'], message: 'wildcard origins are forbidden' });
@@ -67,6 +70,9 @@ export interface AppConfig {
   sessionTtlSeconds: number;
   logLevel: string;
   paymentProvider: 'mock' | 'razorpay';
+  razorpayKeyId: string | undefined;
+  razorpayKeySecret: string | undefined;
+  razorpayWebhookSecret: string | undefined;
   apiRateLimitPerMinute: number;
 }
 
@@ -96,6 +102,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     sessionTtlSeconds: e.SESSION_TTL_SECONDS,
     logLevel: e.LOG_LEVEL,
     paymentProvider: e.PAYMENT_PROVIDER,
+    razorpayKeyId: e.RAZORPAY_KEY_ID || undefined,
+    razorpayKeySecret: e.RAZORPAY_KEY_SECRET || undefined,
+    razorpayWebhookSecret: e.RAZORPAY_WEBHOOK_SECRET || undefined,
     apiRateLimitPerMinute: e.API_RATE_LIMIT_PER_MINUTE,
   };
 }

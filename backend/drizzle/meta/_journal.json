@@ -29,6 +29,20 @@
       "when": 1796238913445,
       "tag": "0003_cancellation_previews",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796240773230,
+      "tag": "0004_memberships_payments_finance",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796240781493,
+      "tag": "0005_benefit_ledger_guard",
+      "breakpoints": true
     }
   ]
 }

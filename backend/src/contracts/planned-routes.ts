@@ -155,8 +155,10 @@ const memberRoutes: PlannedRoute[] = [
   { method: 'POST', path: `${V}/customers/:id/memberships`, operationId: 'createCustomerMembership', summary: 'Sell/assign a membership', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ planVersionId: uuid, startAt: isoInstant, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] } }, ['planVersionId', 'startAt', 'paymentMethod']), response: anyObject('Customer membership') },
   { method: 'GET', path: `${V}/customers/:id/rewards`, operationId: 'listCustomerRewards', summary: 'Reward grants and balances', tag: 'loyalty', permission: 'loyalty:read', plannedIn: 'FEAT-003', response: anyObject('Grants and balances') },
+  { method: 'POST', path: `${V}/customers/:id/rewards/adjust`, operationId: 'adjustCustomerRewards', summary: 'Manual reward adjustment (append-only ledger entry, never below zero)', tag: 'loyalty', permission: 'loyalty:write', plannedIn: 'FEAT-003', idempotent: true, successStatus: 201,
+    request: obj({ grantId: uuid, minutesDelta: { type: 'integer', description: 'Non-zero signed minutes' }, reason: { type: 'string', minLength: 1 } }, ['grantId', 'minutesDelta', 'reason']), response: anyObject('Applied flag and resulting grant balance') },
   { method: 'GET', path: `${V}/customers/:id/ledger`, operationId: 'listCustomerLedger', summary: 'Benefit ledger (append-only)', tag: 'loyalty', permission: 'loyalty:read', plannedIn: 'FEAT-003', response: page(anyObject('Ledger entry')), query: cursorQuery },
-  { method: 'POST', path: `${V}/memberships/:id/renew`, operationId: 'renewMembership', summary: 'Renew membership (new term)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', idempotent: true, request: obj({ expectedVersion }, ['expectedVersion']), response: anyObject('Customer membership') },
+  { method: 'POST', path: `${V}/memberships/:id/renew`, operationId: 'renewMembership', summary: 'Renew membership (new term on the latest plan version; cash by default)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', idempotent: true, successStatus: 201, request: obj({ expectedVersion, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] } }, ['expectedVersion']), response: anyObject('Customer membership') },
   { method: 'POST', path: `${V}/memberships/:id/cancel-renewal`, operationId: 'cancelMembershipRenewal', summary: 'Cancel future renewal (paid term continues)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', request: obj({ expectedVersion }, ['expectedVersion']), response: anyObject('Customer membership') },
   { method: 'POST', path: `${V}/memberships/:id/consent`, operationId: 'recordRenewalConsent', summary: 'Record or revoke renewal consent (provider mandate required)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ providerMandateId: { type: 'string' }, scope: { type: 'string' }, evidenceRef: { type: 'string' }, revoke: { type: 'boolean' } }, ['providerMandateId', 'scope', 'evidenceRef']), response: anyObject('Consent') },
@@ -204,8 +206,8 @@ export const ALL_ROUTES: PlannedRoute[] = [
   ...staffRoutes,
 ];
 
-/** Routes still answering 501: everything not delivered by FEAT-002. */
-export const PLANNED_ROUTES: PlannedRoute[] = ALL_ROUTES.filter((r) => r.plannedIn !== 'FEAT-002');
+/** Routes still answering 501: everything not delivered by FEAT-002 or FEAT-003. */
+export const PLANNED_ROUTES: PlannedRoute[] = ALL_ROUTES.filter((r) => r.plannedIn === 'FEAT-004');
 
 /** Signed provider callback; outside admin auth, raw-body signature mandatory (FEAT-004). */
 export const RAZORPAY_WEBHOOK_PATH = 'api/v1/webhooks/razorpay';

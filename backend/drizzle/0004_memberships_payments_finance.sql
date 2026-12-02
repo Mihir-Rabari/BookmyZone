@@ -1,0 +1,3 @@
+ALTER TYPE "public"."membership_state" ADD VALUE 'pending_payment';--> statement-breakpoint
+ALTER TABLE "daily_closings" DROP CONSTRAINT "daily_closings_cash_chk";--> statement-breakpoint
+ALTER TABLE "daily_closings" ADD CONSTRAINT "daily_closings_cash_chk" CHECK ("daily_closings"."actual_cash_minor" >= 0 and "daily_closings"."difference_minor" = "daily_closings"."actual_cash_minor" - "daily_closings"."expected_cash_minor");

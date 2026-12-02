@@ -196,6 +196,6 @@ export const dailyClosings = pgTable(
   (t) => [
     tenantFk('daily_closings_venue_fk', [t.orgId, t.venueId], [venues.orgId, venues.id]),
     uniqueIndex('daily_closings_rev_uq').on(t.venueId, t.businessDate, t.revision),
-    check('daily_closings_cash_chk', sql`${t.expectedCashMinor} >= 0 and ${t.actualCashMinor} >= 0 and ${t.differenceMinor} = ${t.actualCashMinor} - ${t.expectedCashMinor}`),
+    check('daily_closings_cash_chk', sql`${t.actualCashMinor} >= 0 and ${t.differenceMinor} = ${t.actualCashMinor} - ${t.expectedCashMinor}`),
   ],
 );

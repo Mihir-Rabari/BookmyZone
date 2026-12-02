@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import type { Response } from 'express';
 import { and, eq } from 'drizzle-orm';
 import { idempotencyKeys } from '../../db/schema';
 import type { AdminRequest } from '../auth/principal';
@@ -78,5 +79,13 @@ export class IdempotencyService {
         .where(eq(idempotencyKeys.id, inserted[0]!.id));
       return { ...result, replayed: false };
     });
+  }
+
+  /** Controller helper: runs `work` idempotently and applies the first execution's HTTP status (replays add Idempotency-Replayed). */
+  async respond<T>(req: AdminRequest, res: Response, body: unknown, status: number, work: (tx: Tx) => Promise<T>): Promise<T> {
+    const r = await this.run(req, body, async (tx): Promise<IdempotentResult<T>> => ({ status, body: await work(tx) }));
+    res.status(r.status);
+    if (r.replayed) res.setHeader('Idempotency-Replayed', 'true');
+    return r.body;
   }
 }

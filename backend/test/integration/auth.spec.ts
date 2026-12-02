@@ -124,14 +124,15 @@ describe('authentication, authorization and tenant isolation (real PostgreSQL)',
   });
 
   describe('RBAC', () => {
-    it('staff lacks audit:read and refund/config permissions (403) but can reach permitted planned routes (501)', async () => {
+    it('staff lacks audit:read and refund/config permissions (403) but can reach permitted routes (200 implemented, 501 still planned)', async () => {
       const c = await login(a.users[2]!.email);
       expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/audit`)).status).toBe(403);
       const refund = await c.post(`${ADMIN}/venues/${a.venue1.id}/payments/00000000-0000-4000-8000-000000000001/refunds`, {}, { 'idempotency-key': 'k1' });
       expect(refund.status).toBe(403);
-      const list = await c.get(`${ADMIN}/venues/${a.venue1.id}/payments`); // FEAT-003 route, still a 501 placeholder
-      expect(list.status).toBe(501);
-      expect(list.json).toMatchObject({ code: 'NOT_IMPLEMENTED' });
+      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/payments`)).status).toBe(200); // payments are implemented (FEAT-003)
+      const planned = await c.get(`${ADMIN}/venues/${a.venue1.id}/reports?from=2030-01-01&to=2030-01-02&type=daily`); // FEAT-004 route, still a 501 placeholder
+      expect(planned.status).toBe(501);
+      expect(planned.json).toMatchObject({ code: 'NOT_IMPLEMENTED' });
     });
 
     it('deactivated access grants take effect immediately', async () => {
@@ -185,8 +186,8 @@ describe('authentication, authorization and tenant isolation (real PostgreSQL)',
         method: 'POST', headers: { 'content-type': 'application/json', cookie: c.cookieNames().map((n) => `${n}=${(c as unknown as { cookies: Map<string, string> }).cookies.get(n)}`).join('; ') }, body: '{"displayName":"x"}',
       });
       expect(noOrigin.status).toBe(403);
-      const ok = await c.request('POST', url, { displayName: 'x' }, { origin: ORIGIN });
-      expect(ok.status).toBe(501); // authorized, behaviour planned
+      const ok = await c.request('POST', url, { bookingId: '00000000-0000-4000-8000-000000000002' }, { origin: ORIGIN, 'idempotency-key': 'csrf-ok-key-1' });
+      expect(ok.status).toBe(404); // origin and authorization pass; the handler reports the unknown booking
     });
   });
 
@@ -279,22 +280,24 @@ describe('mandatory MFA when NODE_ENV=production', () => {
     expect((await c2.get(`${ADMIN}/venues`)).status).toBe(200);
 
     // Step-up: completing the second-factor sign-in counts as a fresh TOTP verification, so a sensitive
-    // action is allowed right away (authorized, behaviour planned => 501) ...
+    // action is allowed right away (authorized; the handler answers 404 for the unknown payment) ...
     const payId = '00000000-0000-4000-8000-000000000001';
     const refundUrl = `${ADMIN}/venues/${t.venue1.id}/payments/${payId}/refunds`;
-    expect((await c2.post(refundUrl, {}, { 'idempotency-key': 'k' })).status).toBe(501);
+    const refundBody = { amountMinor: '100', reason: 'step-up probe', expectedVersion: 1 };
+    const refundKey = { 'idempotency-key': 'step-up-key-1' };
+    expect((await c2.post(refundUrl, refundBody, refundKey)).status).toBe(404);
 
     // ... but the evidence expires: after the TTL the same action demands a new TOTP verification.
     await pool.query(`update auth_step_up set verified_at = now() - interval '1 hour'`);
-    const needsStepUp = await c2.post(refundUrl, {}, { 'idempotency-key': 'k' });
+    const needsStepUp = await c2.post(refundUrl, refundBody, refundKey);
     expect(needsStepUp.status).toBe(401);
     expect(needsStepUp.json).toMatchObject({ code: 'MFA_REQUIRED', details: { reason: 'step_up_required' } });
     // A wrong code does not restore access.
     expect((await c2.post('/api/auth/two-factor/verify-totp', { code: '000000' })).status).toBeGreaterThanOrEqual(400);
-    expect((await c2.post(refundUrl, {}, { 'idempotency-key': 'k' })).status).toBe(401);
+    expect((await c2.post(refundUrl, refundBody, refundKey)).status).toBe(401);
     // A correct code on the existing session records step-up and re-allows the action.
     expect((await c2.post('/api/auth/two-factor/verify-totp', { code: totp(secret) })).status).toBe(200);
-    expect((await c2.post(refundUrl, {}, { 'idempotency-key': 'k' })).status).toBe(501);
+    expect((await c2.post(refundUrl, refundBody, refundKey)).status).toBe(404);
   });
 
   it('staff without MFA cannot use roles to bypass; production auth rate limiting is on (5 sign-in attempts / minute)', async () => {
