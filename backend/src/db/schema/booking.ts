@@ -260,3 +260,27 @@ export const attentionCases = pgTable(
     check('attention_target_chk', sql`${t.bookingId} is not null or ${t.sessionId} is not null or ${t.paymentId} is not null`),
   ],
 );
+
+/** Server-side record of a cancellation preview; cancel must reference an unexpired preview made against the current booking version. */
+export const cancellationPreviews = pgTable(
+  'cancellation_previews',
+  {
+    id: pk(),
+    venueId: uuid('venue_id').notNull(),
+    bookingId: uuid('booking_id').notNull(),
+    bookingVersion: integer('booking_version').notNull(),
+    capturedMinor: minor('captured_minor').notNull(),
+    feeMinor: minor('fee_minor').notNull(),
+    refundMinor: minor('refund_minor').notNull(),
+    policyVersionId: uuid('policy_version_id'),
+    reason: text('reason'),
+    expiresAt: tz('expires_at').notNull(),
+    createdBy: uuid('created_by').references(() => authUser.id),
+    createdAt: tz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    tenantFk('cancellation_previews_booking_fk', [t.venueId, t.bookingId], [bookings.venueId, bookings.id]),
+    index('cancellation_previews_booking_idx').on(t.bookingId),
+    check('cancellation_previews_amounts_chk', sql`${t.capturedMinor} >= 0 and ${t.feeMinor} >= 0 and ${t.refundMinor} >= 0 and ${t.feeMinor} <= ${t.capturedMinor}`),
+  ],
+);

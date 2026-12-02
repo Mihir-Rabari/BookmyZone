@@ -55,7 +55,7 @@ const RESOURCES: Resource[] = [
   { slug: 'assets', tag: 'inventory', noun: 'asset', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
     fields: { categoryId: uuid, name: { type: 'string' }, serial: { type: 'string' }, purchaseDate: localDate, costMinor: { type: 'string', pattern: '^\\d+$' }, warrantyEnd: localDate, condition: { type: 'string' }, status: { type: 'string', enum: ['in_service', 'maintenance', 'retired'] } }, required: ['categoryId', 'name'] },
   { slug: 'maintenance', tag: 'inventory', noun: 'maintenance window', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002', archivable: false,
-    fields: { stationId: uuid, accessoryId: uuid, assetId: uuid, startAt: isoInstant, endAt: isoInstant, qty: { type: 'integer', minimum: 1 }, reason: { type: 'string' } }, required: ['startAt', 'endAt', 'reason'] },
+    fields: { stationId: uuid, accessoryId: uuid, assetId: uuid, startAt: isoInstant, endAt: isoInstant, qty: { type: 'integer', minimum: 1 }, reason: { type: 'string' }, status: { type: 'string', enum: ['scheduled', 'active', 'completed', 'cancelled'] } }, required: ['startAt', 'endAt', 'reason'] },
   { slug: 'membership-plans', tag: 'memberships', noun: 'membership plan', read: 'membership:read', write: 'membership:write', plannedIn: 'FEAT-003',
     fields: { name: { type: 'string' }, isDefault: { type: 'boolean' }, priceMinor: { type: 'string', pattern: '^\\d+$' }, validityDays: { type: 'integer', minimum: 1 }, stackable: { type: 'boolean' }, priority: { type: 'integer' }, rules: arr(anyObject('Declarative rule AST (membership-rule-engine.md)')) }, required: ['name'] },
   { slug: 'loyalty-programs', tag: 'loyalty', noun: 'loyalty program', read: 'loyalty:read', write: 'loyalty:write', plannedIn: 'FEAT-003',
@@ -88,7 +88,7 @@ function crud(r: Resource): PlannedRoute[] {
   return routes;
 }
 
-const slot = obj({ startAt: isoInstant, endAt: isoInstant, status: { type: 'string', enum: ['full', 'partial', 'unavailable'] }, availableMinutes: { type: 'integer' }, reasons: arr({ type: 'string' }) });
+const slot = obj({ stationId: uuid, startAt: isoInstant, endAt: isoInstant, status: { type: 'string', enum: ['full', 'partial', 'unavailable'] }, availableMinutes: { type: 'integer' }, reasons: arr({ type: 'string' }) });
 const bookingRef = anyObject('Booking with original/current interval, quote, allocations, session, payments, shifts and permittedActions');
 const lineItem = obj({ kind: { type: 'string' }, description: { type: 'string' }, paidMinutes: { type: 'integer' }, rewardMinutes: { type: 'integer' }, amount: money, discount: money });
 const quote = obj({ quoteId: uuid, expiresAt: isoInstant, lines: arr(lineItem), total: money, eligibleBenefits: arr(anyObject('Benefit preview')), policyVersions: anyObject('Policy version ids used') });
@@ -98,7 +98,7 @@ const bookingRoutes: PlannedRoute[] = [
     request: obj({ stationId: uuid, stationTypeId: uuid, players: { type: 'integer', minimum: 1 }, gameId: uuid, accessoryId: uuid, from: isoInstant, to: isoInstant, durationMinutes: minutes }, ['from', 'to', 'durationMinutes']),
     response: obj({ slots: arr(slot) }) },
   { method: 'POST', path: `${V}/quotes`, operationId: 'createQuote', summary: 'Create an immutable itemized quote', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', successStatus: 201,
-    request: obj({ customerId: uuid, stationId: uuid, players: { type: 'integer', minimum: 1 }, gameId: uuid, accessoryId: uuid, startAt: isoInstant, durationMinutes: minutes, rewardSelection: anyObject('Optional reward reservation selection') }, ['customerId', 'stationId', 'players', 'startAt', 'durationMinutes']),
+    request: obj({ customerId: uuid, stationId: uuid, players: { type: 'integer', minimum: 1 }, gameId: uuid, accessoryId: uuid, startAt: isoInstant, durationMinutes: minutes, walkIn: { type: 'boolean', description: 'Staff walk-in: skips online lead time and slot alignment' }, rewardSelection: anyObject('Optional reward reservation selection (FEAT-003)') }, ['customerId', 'stationId', 'players', 'startAt', 'durationMinutes']),
     response: quote },
   { method: 'POST', path: `${V}/bookings`, operationId: 'createBooking', summary: 'Create booking from a quote (atomic revalidation and allocation)', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', successStatus: 201, idempotent: true,
     request: obj({ quoteId: uuid, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, expectedQuoteTotal: money, walkIn: { type: 'boolean' } }, ['quoteId', 'paymentMethod', 'expectedQuoteTotal']),
@@ -137,6 +137,8 @@ const bookingRoutes: PlannedRoute[] = [
     query: [{ name: 'from', schema: isoInstant, required: true }, { name: 'to', schema: isoInstant, required: true }, { name: 'types', schema: { type: 'string' } }, { name: 'stationIds', schema: { type: 'string' } }] },
 ];
 
+const configVersion: Schema = { type: 'integer', minimum: 0, description: 'Latest published versionNo (0 when nothing is published yet)' };
+
 const configRoutes: PlannedRoute[] = ['policies', 'pricing', 'schedule'].flatMap((slug): PlannedRoute[] => {
   const P = slug.charAt(0).toUpperCase() + slug.slice(1);
   return [
@@ -144,7 +146,7 @@ const configRoutes: PlannedRoute[] = ['policies', 'pricing', 'schedule'].flatMap
     { method: 'POST', path: `${V}/${slug}/preview`, operationId: `preview${P}Change`, summary: `Preview a ${slug} change: affected booking ids and validation errors`, tag: 'configuration', permission: 'config:read', plannedIn: 'FEAT-002', successStatus: 200,
       request: anyObject('Candidate configuration'), response: obj({ affectedBookingIds: arr(uuid), validationErrors: arr(anyObject('Field error')) }) },
     { method: 'POST', path: `${V}/${slug}/versions`, operationId: `publish${P}Version`, summary: `Publish a new immutable ${slug} version (step-up required)`, tag: 'configuration', permission: 'config:write', plannedIn: 'FEAT-002', successStatus: 201, idempotent: true,
-      request: obj({ expectedVersion, payload: anyObject('Validated configuration'), effectiveAt: isoInstant, resolution: anyObject('Explicit resolution of conflicting bookings') }, ['expectedVersion', 'payload']), response: anyObject('Published version') },
+      request: obj({ expectedVersion: configVersion, payload: anyObject('Validated configuration'), effectiveAt: isoInstant, resolution: anyObject('Explicit resolution of conflicting bookings') }, ['expectedVersion', 'payload']), response: anyObject('Published version') },
   ];
 });
 
@@ -185,14 +187,15 @@ const moneyRoutes: PlannedRoute[] = [
 ];
 
 const staffRoutes: PlannedRoute[] = [
-  { method: 'GET', path: `${V}/staff`, operationId: 'listStaffAccess', summary: 'Admin access grants for the venue', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-002', response: page(anyObject('Access grant')), query: cursorQuery },
-  { method: 'POST', path: `${V}/staff`, operationId: 'inviteStaffAccess', summary: 'Grant admin access (controlled invitation; step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-002', successStatus: 201, idempotent: true,
+  { method: 'GET', path: `${V}/staff`, operationId: 'listStaffAccess', summary: 'Admin access grants for the venue', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-004', response: page(anyObject('Access grant')), query: cursorQuery },
+  { method: 'POST', path: `${V}/staff`, operationId: 'inviteStaffAccess', summary: 'Grant admin access (controlled invitation; step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-004', successStatus: 201, idempotent: true,
     request: obj({ email: { type: 'string', format: 'email' }, role: { type: 'string', enum: ['venue_admin', 'staff'] } }, ['email', 'role']), response: anyObject('Access grant') },
-  { method: 'PATCH', path: `${V}/staff/:id`, operationId: 'updateStaffAccess', summary: 'Change role or deactivate access (step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-002',
+  { method: 'PATCH', path: `${V}/staff/:id`, operationId: 'updateStaffAccess', summary: 'Change role or deactivate access (step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-004',
     request: obj({ expectedVersion, role: { type: 'string', enum: ['venue_admin', 'staff'] }, active: { type: 'boolean' } }, ['expectedVersion']), response: anyObject('Access grant') },
 ];
 
-export const PLANNED_ROUTES: PlannedRoute[] = [
+/** Complete contract manifest. Routes whose behaviour has shipped are documented from here (see common/http/doc.ts). */
+export const ALL_ROUTES: PlannedRoute[] = [
   ...RESOURCES.flatMap(crud),
   ...configRoutes,
   ...bookingRoutes,
@@ -200,6 +203,9 @@ export const PLANNED_ROUTES: PlannedRoute[] = [
   ...moneyRoutes,
   ...staffRoutes,
 ];
+
+/** Routes still answering 501: everything not delivered by FEAT-002. */
+export const PLANNED_ROUTES: PlannedRoute[] = ALL_ROUTES.filter((r) => r.plannedIn !== 'FEAT-002');
 
 /** Signed provider callback; outside admin auth, raw-body signature mandatory (FEAT-004). */
 export const RAZORPAY_WEBHOOK_PATH = 'api/v1/webhooks/razorpay';

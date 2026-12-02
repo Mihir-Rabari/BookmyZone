@@ -129,7 +129,7 @@ describe('authentication, authorization and tenant isolation (real PostgreSQL)',
       expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/audit`)).status).toBe(403);
       const refund = await c.post(`${ADMIN}/venues/${a.venue1.id}/payments/00000000-0000-4000-8000-000000000001/refunds`, {}, { 'idempotency-key': 'k1' });
       expect(refund.status).toBe(403);
-      const list = await c.get(`${ADMIN}/venues/${a.venue1.id}/customers`);
+      const list = await c.get(`${ADMIN}/venues/${a.venue1.id}/payments`); // FEAT-003 route, still a 501 placeholder
       expect(list.status).toBe(501);
       expect(list.json).toMatchObject({ code: 'NOT_IMPLEMENTED' });
     });
@@ -176,7 +176,7 @@ describe('authentication, authorization and tenant isolation (real PostgreSQL)',
   describe('CSRF / origin protection', () => {
     it('rejects cookie-authenticated mutations from untrusted or missing origins', async () => {
       const c = await login(a.users[0]!.email);
-      const url = `${ADMIN}/venues/${a.venue1.id}/customers`;
+      const url = `${ADMIN}/venues/${a.venue1.id}/payments/orders`;
       const evil = await c.request('POST', url, { displayName: 'x' }, { origin: 'https://evil.example' });
       expect(evil.status).toBe(403);
       const refererEvil = await c.request('POST', url, { displayName: 'x' }, { origin: '', referer: 'https://evil.example/x' });

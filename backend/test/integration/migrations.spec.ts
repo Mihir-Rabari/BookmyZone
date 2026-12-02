@@ -48,7 +48,7 @@ describe('migrations on real PostgreSQL', () => {
     await runMigrations(db.url);
     expect(await schemaFingerprint()).toBe(before);
     expect((await pool.query('select count(*)::int as n from drizzle.__drizzle_migrations')).rows[0].n).toBe(journalBefore);
-    expect(journalBefore).toBe(3);
+    expect(journalBefore).toBe(4);
   });
 
   it('serializes concurrent migrators with the advisory lock', async () => {
@@ -58,7 +58,7 @@ describe('migrations on real PostgreSQL', () => {
       const p = new Pool({ connectionString: fresh.url });
       const n = (await p.query('select count(*)::int as n from drizzle.__drizzle_migrations')).rows[0].n;
       await p.end();
-      expect(n).toBe(3);
+      expect(n).toBe(4);
     } finally {
       await fresh.drop();
     }

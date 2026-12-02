@@ -179,7 +179,7 @@
     },
     "/api/v1/admin/venues/{venueId}/accessories": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "listAccessories",
         "parameters": [
           {
@@ -384,16 +384,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -403,14 +393,12 @@
         ],
         "summary": "List accessorys",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "createAccessories",
         "parameters": [
           {
@@ -598,16 +586,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -617,16 +595,14 @@
         ],
         "summary": "Create accessory",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/accessories/{id}": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "getAccessories",
         "parameters": [
           {
@@ -780,16 +756,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -799,14 +765,12 @@
         ],
         "summary": "Get accessory",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "patch": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "updateAccessories",
         "parameters": [
           {
@@ -1007,16 +971,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -1026,16 +980,14 @@
         ],
         "summary": "Update accessory (allowlisted fields, optimistic concurrency)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/accessories/{id}/archive": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "archiveAccessories",
         "parameters": [
           {
@@ -1213,16 +1165,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -1232,16 +1174,14 @@
         ],
         "summary": "Archive accessory after conflict preview",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/accessories/{id}/restore": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "restoreAccessories",
         "parameters": [
           {
@@ -1416,16 +1356,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -1435,16 +1365,14 @@
         ],
         "summary": "Restore accessory (revalidates uniqueness and compatibility)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/asset-categories": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "listAssetCategories",
         "parameters": [
           {
@@ -1630,16 +1558,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -1649,14 +1567,12 @@
         ],
         "summary": "List asset categorys",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "createAssetCategories",
         "parameters": [
           {
@@ -1805,16 +1721,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -1824,16 +1730,14 @@
         ],
         "summary": "Create asset category",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/asset-categories/{id}": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "getAssetCategories",
         "parameters": [
           {
@@ -1968,16 +1872,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -1987,14 +1881,12 @@
         ],
         "summary": "Get asset category",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "patch": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "updateAssetCategories",
         "parameters": [
           {
@@ -2157,16 +2049,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -2176,16 +2058,14 @@
         ],
         "summary": "Update asset category (allowlisted fields, optimistic concurrency)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/asset-categories/{id}/archive": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "archiveAssetCategories",
         "parameters": [
           {
@@ -2344,16 +2224,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -2363,16 +2233,14 @@
         ],
         "summary": "Archive asset category after conflict preview",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/asset-categories/{id}/restore": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "restoreAssetCategories",
         "parameters": [
           {
@@ -2528,16 +2396,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -2547,16 +2405,14 @@
         ],
         "summary": "Restore asset category (revalidates uniqueness and compatibility)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/assets": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "listAssets",
         "parameters": [
           {
@@ -2770,16 +2626,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -2789,14 +2635,12 @@
         ],
         "summary": "List assets",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "createAssets",
         "parameters": [
           {
@@ -3002,16 +2846,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -3021,16 +2855,14 @@
         ],
         "summary": "Create asset",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/assets/{id}": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "getAssets",
         "parameters": [
           {
@@ -3193,16 +3025,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -3212,14 +3034,12 @@
         ],
         "summary": "Get asset",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "patch": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "updateAssets",
         "parameters": [
           {
@@ -3438,16 +3258,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -3457,16 +3267,14 @@
         ],
         "summary": "Update asset (allowlisted fields, optimistic concurrency)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/assets/{id}/archive": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "archiveAssets",
         "parameters": [
           {
@@ -3653,16 +3461,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -3672,16 +3470,14 @@
         ],
         "summary": "Archive asset after conflict preview",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/assets/{id}/restore": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "restoreAssets",
         "parameters": [
           {
@@ -3865,16 +3661,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -3884,16 +3670,14 @@
         ],
         "summary": "Restore asset (revalidates uniqueness and compatibility)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/attention": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `attention:read`.",
+        "description": "Requires permission `attention:read`.",
         "operationId": "listAttentionCases",
         "parameters": [
           {
@@ -4047,16 +3831,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -4066,21 +3840,19 @@
         ],
         "summary": "List attention cases",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "attention"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "attention:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/attention/{id}/resolve": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `attention:write`.",
+        "description": "Requires permission `attention:write`.",
         "operationId": "resolveAttentionCase",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -4089,7 +3861,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -4230,16 +4002,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -4249,11 +4011,9 @@
         ],
         "summary": "Resolve an attention case with an explicit action",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "attention"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "attention:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/audit": {
@@ -4308,7 +4068,7 @@
     },
     "/api/v1/admin/venues/{venueId}/availability/search": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:read`.",
+        "description": "Requires permission `booking:read`.",
         "operationId": "searchAvailability",
         "parameters": [
           {
@@ -4404,6 +4164,10 @@
                             "format": "date-time",
                             "type": "string"
                           },
+                          "stationId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
                           "status": {
                             "enum": [
                               "full",
@@ -4493,16 +4257,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -4512,11 +4266,9 @@
         ],
         "summary": "Availability search (display only, never an allocation)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/backups/status": {
@@ -4644,7 +4396,7 @@
     },
     "/api/v1/admin/venues/{venueId}/bookings": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `booking:read`.",
+        "description": "Requires permission `booking:read`.",
         "operationId": "listBookings",
         "parameters": [
           {
@@ -4824,16 +4576,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -4843,14 +4585,12 @@
         ],
         "summary": "List bookings",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:read"
+        ]
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:write`.",
+        "description": "Requires permission `booking:write`.",
         "operationId": "createBooking",
         "parameters": [
           {
@@ -5022,16 +4762,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -5041,21 +4771,19 @@
         ],
         "summary": "Create booking from a quote (atomic revalidation and allocation)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `booking:read`.",
+        "description": "Requires permission `booking:read`.",
         "operationId": "getBooking",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5064,7 +4792,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5154,16 +4882,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -5173,21 +4891,19 @@
         ],
         "summary": "Booking detail with permitted actions",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/adjust-arrival": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:write`.",
+        "description": "Requires permission `booking:write`.",
         "operationId": "adjustBookingArrival",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5196,7 +4912,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5327,16 +5043,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -5346,21 +5052,19 @@
         ],
         "summary": "Grant full original duration from actual late arrival (does not consume shift allowance)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/cancel": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:write`.",
+        "description": "Requires permission `booking:write`.",
         "operationId": "cancelBooking",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5369,7 +5073,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5499,16 +5203,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -5518,21 +5212,19 @@
         ],
         "summary": "Cancel booking using a preview",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/cancel-preview": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:read`.",
+        "description": "Requires permission `booking:read`.",
         "operationId": "previewBookingCancellation",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5541,7 +5233,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5695,16 +5387,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -5714,21 +5396,19 @@
         ],
         "summary": "Preview refund, fee and reward impact",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/check-in": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `session:write`.",
+        "description": "Requires permission `session:write`.",
         "operationId": "checkInBooking",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5737,7 +5417,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5866,16 +5546,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -5885,21 +5555,19 @@
         ],
         "summary": "Check in (idempotent; serialized with show-up expiry)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "sessions"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "session:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/no-show": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:write`.",
+        "description": "Requires permission `booking:write`.",
         "operationId": "confirmBookingNoShow",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -5908,7 +5576,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -6033,16 +5701,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -6052,21 +5710,19 @@
         ],
         "summary": "Admin-confirmed no-show (payment forfeited, reserved reward forfeited)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/shift": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:write`.",
+        "description": "Requires permission `booking:write`.",
         "operationId": "shiftBooking",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -6075,7 +5731,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -6216,16 +5872,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -6235,21 +5881,19 @@
         ],
         "summary": "Confirm the single allowed manual shift",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/shift-search": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:read`.",
+        "description": "Requires permission `booking:read`.",
         "operationId": "searchBookingShift",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -6258,7 +5902,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -6326,6 +5970,10 @@
                           "startAt": {
                             "description": "UTC instant (ISO 8601)",
                             "format": "date-time",
+                            "type": "string"
+                          },
+                          "stationId": {
+                            "format": "uuid",
                             "type": "string"
                           },
                           "status": {
@@ -6417,16 +6065,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -6436,11 +6074,9 @@
         ],
         "summary": "Search later full-duration slots (no state change)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/calendar": {
@@ -6642,7 +6278,7 @@
     },
     "/api/v1/admin/venues/{venueId}/customers": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `customer:read`.",
+        "description": "Requires permission `customer:read`.",
         "operationId": "listCustomers",
         "parameters": [
           {
@@ -6835,16 +6471,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -6854,14 +6480,12 @@
         ],
         "summary": "List customers",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "customers"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "customer:read"
+        ]
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `customer:write`.",
+        "description": "Requires permission `customer:write`.",
         "operationId": "createCustomers",
         "parameters": [
           {
@@ -7024,16 +6648,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -7043,16 +6657,14 @@
         ],
         "summary": "Create customer",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "customers"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "customer:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/customers/{id}": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `customer:read`.",
+        "description": "Requires permission `customer:read`.",
         "operationId": "getCustomers",
         "parameters": [
           {
@@ -7194,16 +6806,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -7213,14 +6815,12 @@
         ],
         "summary": "Get customer",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "customers"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "customer:read"
+        ]
       },
       "patch": {
-        "description": "Planned in FEAT-002. Requires permission `customer:write`.",
+        "description": "Requires permission `customer:write`.",
         "operationId": "updateCustomers",
         "parameters": [
           {
@@ -7397,16 +6997,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -7416,16 +7006,14 @@
         ],
         "summary": "Update customer (allowlisted fields, optimistic concurrency)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "customers"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "customer:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/customers/{id}/archive": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `customer:write`.",
+        "description": "Requires permission `customer:write`.",
         "operationId": "archiveCustomers",
         "parameters": [
           {
@@ -7591,16 +7179,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -7610,11 +7188,9 @@
         ],
         "summary": "Archive customer after conflict preview",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "customers"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "customer:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/customers/{id}/ledger": {
@@ -8116,7 +7692,7 @@
     },
     "/api/v1/admin/venues/{venueId}/customers/{id}/restore": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `customer:write`.",
+        "description": "Requires permission `customer:write`.",
         "operationId": "restoreCustomers",
         "parameters": [
           {
@@ -8279,16 +7855,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -8298,11 +7864,9 @@
         ],
         "summary": "Restore customer (revalidates uniqueness and compatibility)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "customers"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "customer:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/customers/{id}/rewards": {
@@ -10125,7 +9689,7 @@
     },
     "/api/v1/admin/venues/{venueId}/games": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "listGames",
         "parameters": [
           {
@@ -10326,16 +9890,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -10345,14 +9899,12 @@
         ],
         "summary": "List games",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "createGames",
         "parameters": [
           {
@@ -10531,16 +10083,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -10550,16 +10092,14 @@
         ],
         "summary": "Create game",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/games/{id}": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "getGames",
         "parameters": [
           {
@@ -10709,16 +10249,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -10728,14 +10258,12 @@
         ],
         "summary": "Get game",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "patch": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "updateGames",
         "parameters": [
           {
@@ -10928,16 +10456,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -10947,16 +10465,14 @@
         ],
         "summary": "Update game (allowlisted fields, optimistic concurrency)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/games/{id}/archive": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "archiveGames",
         "parameters": [
           {
@@ -11130,16 +10646,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -11149,16 +10655,14 @@
         ],
         "summary": "Archive game after conflict preview",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/games/{id}/restore": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "restoreGames",
         "parameters": [
           {
@@ -11329,16 +10833,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -11348,16 +10842,14 @@
         ],
         "summary": "Restore game (revalidates uniqueness and compatibility)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "catalog"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/holds": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `booking:read`.",
+        "description": "Requires permission `booking:read`.",
         "operationId": "listBookingHolds",
         "parameters": [
           {
@@ -11491,16 +10983,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -11510,21 +10992,19 @@
         ],
         "summary": "List active booking holds",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/holds/{id}/release": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:write`.",
+        "description": "Requires permission `booking:write`.",
         "operationId": "releaseBookingHold",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -11533,7 +11013,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -11653,16 +11133,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -11672,11 +11142,9 @@
         ],
         "summary": "Release an active hold",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/jobs/status": {
@@ -11804,18 +11272,9 @@
     },
     "/api/v1/admin/venues/{venueId}/live-floor": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `booking:read`.",
+        "description": "Requires permission `booking:read`.",
         "operationId": "getLiveFloor",
         "parameters": [
-          {
-            "in": "path",
-            "name": "venueId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
           {
             "in": "query",
             "name": "at",
@@ -11823,6 +11282,15 @@
             "schema": {
               "description": "UTC instant (ISO 8601)",
               "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -11909,16 +11377,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -11928,11 +11386,9 @@
         ],
         "summary": "Live floor: allocation status, sessions and attention shown separately",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "operations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/loyalty-programs": {
@@ -13269,7 +12725,7 @@
     },
     "/api/v1/admin/venues/{venueId}/maintenance": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "listMaintenance",
         "parameters": [
           {
@@ -13369,6 +12825,15 @@
                           },
                           "stationId": {
                             "format": "uuid",
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "scheduled",
+                              "active",
+                              "completed",
+                              "cancelled"
+                            ],
                             "type": "string"
                           },
                           "updatedAt": {
@@ -13477,16 +12942,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -13496,14 +12951,12 @@
         ],
         "summary": "List maintenance windows",
         "tags": [
-          "PlannedAdminRoutes",
+          "Maintenance",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "createMaintenance",
         "parameters": [
           {
@@ -13549,6 +13002,15 @@
                   },
                   "stationId": {
                     "format": "uuid",
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": [
+                      "scheduled",
+                      "active",
+                      "completed",
+                      "cancelled"
+                    ],
                     "type": "string"
                   }
                 },
@@ -13608,6 +13070,15 @@
                       "format": "uuid",
                       "type": "string"
                     },
+                    "status": {
+                      "enum": [
+                        "scheduled",
+                        "active",
+                        "completed",
+                        "cancelled"
+                      ],
+                      "type": "string"
+                    },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
@@ -13698,16 +13169,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -13717,21 +13178,19 @@
         ],
         "summary": "Create maintenance window",
         "tags": [
-          "PlannedAdminRoutes",
+          "Maintenance",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/maintenance/{id}": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "getMaintenance",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -13740,7 +13199,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -13793,6 +13252,15 @@
                       "format": "uuid",
                       "type": "string"
                     },
+                    "status": {
+                      "enum": [
+                        "scheduled",
+                        "active",
+                        "completed",
+                        "cancelled"
+                      ],
+                      "type": "string"
+                    },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
@@ -13883,16 +13351,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -13902,19 +13360,17 @@
         ],
         "summary": "Get maintenance window",
         "tags": [
-          "PlannedAdminRoutes",
+          "Maintenance",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "patch": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "updateMaintenance",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -13923,7 +13379,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -13969,6 +13425,15 @@
                   },
                   "stationId": {
                     "format": "uuid",
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": [
+                      "scheduled",
+                      "active",
+                      "completed",
+                      "cancelled"
+                    ],
                     "type": "string"
                   }
                 },
@@ -14026,6 +13491,15 @@
                       "format": "uuid",
                       "type": "string"
                     },
+                    "status": {
+                      "enum": [
+                        "scheduled",
+                        "active",
+                        "completed",
+                        "cancelled"
+                      ],
+                      "type": "string"
+                    },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
@@ -14116,16 +13590,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -14135,11 +13599,9 @@
         ],
         "summary": "Update maintenance window (allowlisted fields, optimistic concurrency)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Maintenance",
           "inventory"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/membership-plans": {
@@ -16718,7 +16180,7 @@
     },
     "/api/v1/admin/venues/{venueId}/policies": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `config:read`.",
+        "description": "Requires permission `config:read`.",
         "operationId": "getPolicies",
         "parameters": [
           {
@@ -16813,16 +16275,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -16832,16 +16284,14 @@
         ],
         "summary": "Current and historical policies versions",
         "tags": [
-          "PlannedAdminRoutes",
+          "Config",
           "configuration"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "config:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/policies/preview": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `config:read`.",
+        "description": "Requires permission `config:read`.",
         "operationId": "previewPoliciesChange",
         "parameters": [
           {
@@ -16964,16 +16414,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -16983,16 +16423,14 @@
         ],
         "summary": "Preview a policies change: affected booking ids and validation errors",
         "tags": [
-          "PlannedAdminRoutes",
+          "Config",
           "configuration"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "config:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/policies/versions": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `config:write`.",
+        "description": "Requires permission `config:write`.",
         "operationId": "publishPoliciesVersion",
         "parameters": [
           {
@@ -17026,8 +16464,8 @@
                     "type": "string"
                   },
                   "expectedVersion": {
-                    "description": "Optimistic concurrency token from the last read",
-                    "minimum": 1,
+                    "description": "Latest published versionNo (0 when nothing is published yet)",
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "payload": {
@@ -17133,16 +16571,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -17152,16 +16580,14 @@
         ],
         "summary": "Publish a new immutable policies version (step-up required)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Config",
           "configuration"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "config:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/pricing": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `config:read`.",
+        "description": "Requires permission `config:read`.",
         "operationId": "getPricing",
         "parameters": [
           {
@@ -17256,16 +16682,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -17275,16 +16691,14 @@
         ],
         "summary": "Current and historical pricing versions",
         "tags": [
-          "PlannedAdminRoutes",
+          "Config",
           "configuration"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "config:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/pricing/preview": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `config:read`.",
+        "description": "Requires permission `config:read`.",
         "operationId": "previewPricingChange",
         "parameters": [
           {
@@ -17407,16 +16821,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -17426,16 +16830,14 @@
         ],
         "summary": "Preview a pricing change: affected booking ids and validation errors",
         "tags": [
-          "PlannedAdminRoutes",
+          "Config",
           "configuration"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "config:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/pricing/versions": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `config:write`.",
+        "description": "Requires permission `config:write`.",
         "operationId": "publishPricingVersion",
         "parameters": [
           {
@@ -17469,8 +16871,8 @@
                     "type": "string"
                   },
                   "expectedVersion": {
-                    "description": "Optimistic concurrency token from the last read",
-                    "minimum": 1,
+                    "description": "Latest published versionNo (0 when nothing is published yet)",
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "payload": {
@@ -17576,16 +16978,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -17595,16 +16987,14 @@
         ],
         "summary": "Publish a new immutable pricing version (step-up required)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Config",
           "configuration"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "config:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/quotes": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `booking:write`.",
+        "description": "Requires permission `booking:write`.",
         "operationId": "createQuote",
         "parameters": [
           {
@@ -17646,7 +17036,7 @@
                   },
                   "rewardSelection": {
                     "additionalProperties": true,
-                    "description": "Optional reward reservation selection",
+                    "description": "Optional reward reservation selection (FEAT-003)",
                     "type": "object"
                   },
                   "startAt": {
@@ -17657,6 +17047,10 @@
                   "stationId": {
                     "format": "uuid",
                     "type": "string"
+                  },
+                  "walkIn": {
+                    "description": "Staff walk-in: skips online lead time and slot alignment",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -17855,16 +17249,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -17874,11 +17258,9 @@
         ],
         "summary": "Create an immutable itemized quote",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "bookings"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "booking:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/refunds": {
@@ -18196,7 +17578,7 @@
     },
     "/api/v1/admin/venues/{venueId}/schedule": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `config:read`.",
+        "description": "Requires permission `config:read`.",
         "operationId": "getSchedule",
         "parameters": [
           {
@@ -18291,16 +17673,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -18310,16 +17682,14 @@
         ],
         "summary": "Current and historical schedule versions",
         "tags": [
-          "PlannedAdminRoutes",
+          "Config",
           "configuration"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "config:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/schedule/preview": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `config:read`.",
+        "description": "Requires permission `config:read`.",
         "operationId": "previewScheduleChange",
         "parameters": [
           {
@@ -18442,16 +17812,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -18461,16 +17821,14 @@
         ],
         "summary": "Preview a schedule change: affected booking ids and validation errors",
         "tags": [
-          "PlannedAdminRoutes",
+          "Config",
           "configuration"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "config:read"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/schedule/versions": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `config:write`.",
+        "description": "Requires permission `config:write`.",
         "operationId": "publishScheduleVersion",
         "parameters": [
           {
@@ -18504,8 +17862,8 @@
                     "type": "string"
                   },
                   "expectedVersion": {
-                    "description": "Optimistic concurrency token from the last read",
-                    "minimum": 1,
+                    "description": "Latest published versionNo (0 when nothing is published yet)",
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "payload": {
@@ -18611,16 +17969,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -18630,21 +17978,19 @@
         ],
         "summary": "Publish a new immutable schedule version (step-up required)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Config",
           "configuration"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "config:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/sessions/{id}/complete": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `session:write`.",
+        "description": "Requires permission `session:write`.",
         "operationId": "completeSession",
         "parameters": [
           {
             "in": "path",
-            "name": "venueId",
+            "name": "id",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -18653,7 +17999,7 @@
           },
           {
             "in": "path",
-            "name": "id",
+            "name": "venueId",
             "required": true,
             "schema": {
               "format": "uuid",
@@ -18779,16 +18125,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -18798,16 +18134,14 @@
         ],
         "summary": "Complete session (idempotent, no overtime charge)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Bookings",
           "sessions"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "session:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/staff": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `staff:manage`.",
+        "description": "Planned in FEAT-004. Requires permission `staff:manage`.",
         "operationId": "listStaffAccess",
         "parameters": [
           {
@@ -18967,7 +18301,7 @@
         "x-required-permission": "staff:manage"
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `staff:manage`.",
+        "description": "Planned in FEAT-004. Requires permission `staff:manage`.",
         "operationId": "inviteStaffAccess",
         "parameters": [
           {
@@ -19127,7 +18461,7 @@
     },
     "/api/v1/admin/venues/{venueId}/staff/{id}": {
       "patch": {
-        "description": "Planned in FEAT-002. Requires permission `staff:manage`.",
+        "description": "Planned in FEAT-004. Requires permission `staff:manage`.",
         "operationId": "updateStaffAccess",
         "parameters": [
           {
@@ -19290,7 +18624,7 @@
     },
     "/api/v1/admin/venues/{venueId}/station-types": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "listStationTypes",
         "parameters": [
           {
@@ -19479,16 +18813,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -19498,14 +18822,12 @@
         ],
         "summary": "List station types",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "createStationTypes",
         "parameters": [
           {
@@ -19660,16 +18982,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -19679,16 +18991,14 @@
         ],
         "summary": "Create station type",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/station-types/{id}": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "getStationTypes",
         "parameters": [
           {
@@ -19826,16 +19136,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -19845,14 +19145,12 @@
         ],
         "summary": "Get station type",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "patch": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "updateStationTypes",
         "parameters": [
           {
@@ -20021,16 +19319,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -20040,16 +19328,14 @@
         ],
         "summary": "Update station type (allowlisted fields, optimistic concurrency)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/station-types/{id}/archive": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "archiveStationTypes",
         "parameters": [
           {
@@ -20211,16 +19497,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -20230,16 +19506,14 @@
         ],
         "summary": "Archive station type after conflict preview",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/station-types/{id}/restore": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "restoreStationTypes",
         "parameters": [
           {
@@ -20398,16 +19672,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -20417,16 +19681,14 @@
         ],
         "summary": "Restore station type (revalidates uniqueness and compatibility)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/stations": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "listStations",
         "parameters": [
           {
@@ -20624,16 +19886,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -20643,14 +19895,12 @@
         ],
         "summary": "List stations",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "createStations",
         "parameters": [
           {
@@ -20825,16 +20075,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -20844,16 +20084,14 @@
         ],
         "summary": "Create station",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/stations/{id}": {
       "get": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:read`.",
+        "description": "Requires permission `catalog:read`.",
         "operationId": "getStations",
         "parameters": [
           {
@@ -21000,16 +20238,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -21019,14 +20247,12 @@
         ],
         "summary": "Get station",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:read"
+        ]
       },
       "patch": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "updateStations",
         "parameters": [
           {
@@ -21213,16 +20439,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -21232,16 +20448,14 @@
         ],
         "summary": "Update station (allowlisted fields, optimistic concurrency)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/stations/{id}/archive": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "archiveStations",
         "parameters": [
           {
@@ -21412,16 +20626,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -21431,16 +20635,14 @@
         ],
         "summary": "Archive station after conflict preview",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/api/v1/admin/venues/{venueId}/stations/{id}/restore": {
       "post": {
-        "description": "Planned in FEAT-002. Requires permission `catalog:write`.",
+        "description": "Requires permission `catalog:write`.",
         "operationId": "restoreStations",
         "parameters": [
           {
@@ -21608,16 +20810,6 @@
               }
             },
             "description": "Error envelope (see error catalog)"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
           }
         },
         "security": [
@@ -21627,11 +20819,9 @@
         ],
         "summary": "Restore station (revalidates uniqueness and compatibility)",
         "tags": [
-          "PlannedAdminRoutes",
+          "Resource",
           "stations"
-        ],
-        "x-implementation-status": "planned",
-        "x-required-permission": "catalog:write"
+        ]
       }
     },
     "/health/live": {

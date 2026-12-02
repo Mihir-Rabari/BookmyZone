@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ERROR_CATALOG } from '../../src/common/errors/catalog';
 import { redact } from '../../src/modules/audit/redact';
-import { PLANNED_ROUTES } from '../../src/contracts/planned-routes';
+import { ALL_ROUTES, PLANNED_ROUTES } from '../../src/contracts/planned-routes';
 import { PERMISSIONS } from '../../src/modules/auth/rbac';
 
 describe('audit redaction', () => {
@@ -38,7 +38,7 @@ describe('planned route manifest', () => {
   it('has unique operation ids and unique method+path pairs', () => {
     const ops = new Set<string>();
     const keys = new Set<string>();
-    for (const r of PLANNED_ROUTES) {
+    for (const r of ALL_ROUTES) {
       expect(ops.has(r.operationId), r.operationId).toBe(false);
       ops.add(r.operationId);
       const k = `${r.method} ${r.path}`;
@@ -47,8 +47,13 @@ describe('planned route manifest', () => {
     }
   });
 
+  it('routes delivered by FEAT-002 are no longer answered by the 501 placeholder controller', () => {
+    expect(PLANNED_ROUTES.every((r) => r.plannedIn !== 'FEAT-002')).toBe(true);
+    expect(ALL_ROUTES.length - PLANNED_ROUTES.length).toBeGreaterThan(60);
+  });
+
   it('every route declares a known permission and venue scope', () => {
-    for (const r of PLANNED_ROUTES) {
+    for (const r of ALL_ROUTES) {
       expect(PERMISSIONS).toContain(r.permission);
       expect(r.path.startsWith('venues/:venueId/'), r.path).toBe(true);
     }
@@ -56,12 +61,12 @@ describe('planned route manifest', () => {
 
   it('financial and booking mutations require an idempotency key', () => {
     const mustBeIdempotent = ['createBooking', 'shiftBooking', 'cancelBooking', 'createRefund', 'createPaymentOrder', 'verifyPayment', 'completeSession', 'checkInBooking'];
-    for (const op of mustBeIdempotent) expect(PLANNED_ROUTES.find((r) => r.operationId === op)?.idempotent, op).toBe(true);
+    for (const op of mustBeIdempotent) expect(ALL_ROUTES.find((r) => r.operationId === op)?.idempotent, op).toBe(true);
   });
 
   it('sensitive actions are flagged for step-up through their permission', () => {
-    expect(PLANNED_ROUTES.find((r) => r.operationId === 'createRefund')?.permission).toBe('refund:create');
-    expect(PLANNED_ROUTES.find((r) => r.operationId === 'createExport')?.permission).toBe('export:create');
-    expect(PLANNED_ROUTES.find((r) => r.operationId === 'publishPoliciesVersion')?.permission).toBe('config:write');
+    expect(ALL_ROUTES.find((r) => r.operationId === 'createRefund')?.permission).toBe('refund:create');
+    expect(ALL_ROUTES.find((r) => r.operationId === 'createExport')?.permission).toBe('export:create');
+    expect(ALL_ROUTES.find((r) => r.operationId === 'publishPoliciesVersion')?.permission).toBe('config:write');
   });
 });

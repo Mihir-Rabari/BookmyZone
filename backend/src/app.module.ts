@@ -1,6 +1,12 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
+import { ClockModule } from './common/clock';
+import { DbCommonModule } from './common/db/db-common.module';
+import { BookingsModule } from './modules/bookings/bookings.module';
+import { CatalogModule } from './modules/catalog/catalog.module';
+import { VenueConfigModule } from './modules/config/config.module';
+import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 import { PlannedRoutesModule } from './contracts/planned.module';
 import { ConfigModule } from './config/configuration';
 import type { AppConfig } from './config/validation';
@@ -37,11 +43,17 @@ export class AppModule {
           },
         }),
         DbModule,
+        DbCommonModule,
+        ClockModule,
         RedisModule,
         AuditModule,
         AuthModule,
         HealthModule,
         VenuesModule,
+        VenueConfigModule,
+        CatalogModule,
+        BookingsModule,
+        MaintenanceModule,
         PlannedRoutesModule,
       ],
     };
