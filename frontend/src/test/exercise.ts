@@ -73,6 +73,7 @@ export async function exerciseAllEndpoints(api: ApiClient): Promise<void> {
   await api.ops.backupsStatus(v);
   for (const kind of ["policies", "pricing", "schedule"] as const) {
     const cfg = await api.config.get(v, kind);
+    await api.config.versions(v, kind);
     await api.config.preview(v, kind, cfg.values);
     await api.config.publish(v, kind, { values: cfg.values, resolution: "keep-existing" }, { idempotencyKey: key(), expectedVersion: cfg.version });
   }

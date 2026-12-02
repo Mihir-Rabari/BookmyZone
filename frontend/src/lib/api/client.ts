@@ -102,6 +102,8 @@ export interface ApiClient {
   config: {
     get(v: V, kind: S.ConfigKind, o?: ReadOptions): Promise<S.ConfigDoc>;
     preview(v: V, kind: S.ConfigKind, values: Record<string, unknown>): Promise<z.infer<typeof S.configPreviewSchema>>;
+    /** Published versions, newest first. PROVISIONAL: GET /:kind/versions is not yet in api-contracts.md. */
+    versions(v: V, kind: S.ConfigKind, o?: ReadOptions): Promise<S.ConfigDoc[]>;
     publish(v: V, kind: S.ConfigKind, input: { values: Record<string, unknown>; resolution?: string }, m: MutationOptions): Promise<S.ConfigDoc>;
   };
 }
@@ -234,6 +236,7 @@ export function createApiClient(t: Transport): ApiClient {
       get: (venue, kind, o) => get(S.configDocSchema, `${v(venue)}/${kind}`, undefined, o),
       preview: (venue, kind, values) =>
         call(S.configPreviewSchema, { method: "POST", path: `${v(venue)}/${kind}/preview`, body: { values } }),
+      versions: (venue, kind, o) => get(z.array(S.configDocSchema), `${v(venue)}/${kind}/versions`, undefined, o),
       publish: (venue, kind, input, m) => mutate(S.configDocSchema, `${v(venue)}/${kind}/versions`, input, m),
     },
   };

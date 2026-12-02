@@ -585,7 +585,9 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   r("GET", `${V}/jobs/status`, () => ({ jobs: [{ name: "hold-expiry", state: "succeeded", lastRunAt: iso(addMin(now(), -1)) }, { name: "attention-scan", state: "running", lastRunAt: iso(now()) }] }));
   r("GET", `${V}/backups/status`, () => ({ lastBackupAt: iso(addMin(now(), -600)), state: "ok" }));
   for (const kind of ["policies", "pricing", "schedule"] as const) {
+    const history: S.ConfigDoc[] = [structuredClone(db.config[kind])];
     r("GET", `${V}/${kind}`, () => db.config[kind]);
+    r("GET", `${V}/${kind}/versions`, () => [...history].reverse());
     r("POST", `${V}/${kind}/preview`, (c) => {
       const values = (c.body.values ?? {}) as Record<string, unknown>;
       const errors = Object.entries(values).filter(([, v]) => typeof v === "number" && v < 0).map(([k]) => ({ path: k, message: "Must not be negative" }));
@@ -599,6 +601,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       const hasConflicts = db.bookings.some((b) => b.state === "confirmed") && kind === "schedule" && !c.body.resolution;
       if (hasConflicts) throw err(409, "CONFIG_BOOKING_CONFLICT", "Existing bookings are affected. Provide a resolution.");
       db.config[kind] = { kind, version: cur.version + 1, publishedAt: iso(now()), values };
+      history.push(structuredClone(db.config[kind]));
       audit("publish", kind, String(cur.version + 1));
       return db.config[kind];
     });

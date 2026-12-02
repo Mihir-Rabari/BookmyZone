@@ -44,5 +44,6 @@ export const queryKeys = {
     audit: (params?: object) => [...root(venueId), "audit", params ?? {}] as const,
     ops: [...root(venueId), "ops"] as const,
     config: (kind: string) => [...root(venueId), "config", kind] as const,
+    configVersions: (kind: string) => [...root(venueId), "config", kind, "versions"] as const,
   }),
 };

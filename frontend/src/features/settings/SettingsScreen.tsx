@@ -1,8 +1,190 @@
 "use client";
 
-import { ScreenFrame } from "@/components/layout/screen-frame";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { ErrorState, LoadingState } from "@/components/ui/states";
+import { ConfigPublishPanel } from "@/features/config-kit/ConfigPublishPanel";
+import { ConfigScreenShell } from "@/features/config-kit/ConfigScreenShell";
+import { Icon } from "@/design-system/icons";
+import { ThemeToggle } from "@/design-system/theme/theme-toggle";
+import type { ConfigDoc } from "@/lib/api/schemas";
+import { useSession, useVenue, useVenueId } from "@/lib/auth/session";
+import { formatInstant } from "@/lib/formatting";
+import { useApi } from "@/lib/query/hooks";
+import { queryKeys } from "@/lib/query/keys";
+import { draftFromValues, validatePolicies, type PolicyDraft } from "./model";
 
-/** Owned by the settings feature. Replace the body; keep the ScreenFrame. */
 export function SettingsScreen() {
-  return <ScreenFrame path="/settings" />;
+  return (
+    <ConfigScreenShell path="/settings" kind="policies">
+      {(doc, reload) => (
+        <div className="flex flex-col gap-4">
+          <PolicyEditor key={doc.version} doc={doc} reload={reload} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <AppearanceAndSecurity />
+            <SystemStatus />
+          </div>
+        </div>
+      )}
+    </ConfigScreenShell>
+  );
+}
+
+function PolicyEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<unknown> }) {
+  const initial = useMemo(() => draftFromValues(doc.values), [doc]);
+  const [draft, setDraft] = useState<PolicyDraft>(initial);
+  const [touched, setTouched] = useState(false);
+  const { errors, values } = useMemo(() => validatePolicies(draft), [draft]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const set = <K extends keyof PolicyDraft>(k: K, v: PolicyDraft[K]) => {
+    setTouched(true);
+    setDraft((d) => ({ ...d, [k]: v }));
+  };
+  const show = (k: string) => (touched ? errors[k] : undefined);
+  const merged = values ? { ...doc.values, ...values } : null;
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="flex flex-col gap-4">
+        <Card>
+          <CardHeader><CardTitle>Check-in and holds</CardTitle></CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <FormField label="Show-up grace (minutes)" error={show("showUpGraceMinutes")} required help="Zero allows check-in at the start time only.">
+              <Input inputMode="numeric" value={draft.showUpGraceMinutes} onChange={(e) => set("showUpGraceMinutes", e.target.value)} />
+            </FormField>
+            <FormField label="Shifts allowed per booking" error={show("shiftAllowance")} required>
+              <Input inputMode="numeric" value={draft.shiftAllowance} onChange={(e) => set("shiftAllowance", e.target.value)} />
+            </FormField>
+            <FormField label="Payment hold (minutes)" error={show("holdMinutes")} required help="A hold ends at the earlier of this time after creation and the booking start.">
+              <Input inputMode="numeric" value={draft.holdMinutes} onChange={(e) => set("holdMinutes", e.target.value)} />
+            </FormField>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Booking grid</CardTitle></CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <FormField label="Grid (minutes)" error={show("gridMinutes")} help="Leave empty while this is not decided. It is not defaulted.">
+              <Input inputMode="numeric" value={draft.gridMinutes} onChange={(e) => set("gridMinutes", e.target.value)} />
+            </FormField>
+            <FormField label="Booking horizon (days)" error={show("bookingHorizonDays")} help="How far ahead bookings are allowed. Empty means not configured.">
+              <Input inputMode="numeric" value={draft.bookingHorizonDays} onChange={(e) => set("bookingHorizonDays", e.target.value)} />
+            </FormField>
+            <div className="sm:col-span-2">
+              <FormField label="Allowed durations (minutes)" error={show("allowedDurations")} help="Comma separated, for example 30, 60, 90, 120. Empty means not configured.">
+                <Input value={draft.allowedDurations} onChange={(e) => set("allowedDurations", e.target.value)} />
+              </FormField>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Cancellation fee</CardTitle></CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <FormField label="Fee type" help="A policy uses either a fixed amount or a percentage, never both.">
+              <Select
+                options={[{ value: "percent", label: "Percentage of captured amount" }, { value: "fixed", label: "Fixed amount" }]}
+                value={draft.feeMode}
+                onValueChange={(v) => set("feeMode", v as PolicyDraft["feeMode"])}
+              />
+            </FormField>
+            {draft.feeMode === "percent" ? (
+              <FormField label="Fee percentage" error={show("feePercent")} required>
+                <Input inputMode="numeric" value={draft.feePercent} onChange={(e) => set("feePercent", e.target.value)} />
+              </FormField>
+            ) : (
+              <FormField label="Fixed fee amount" error={show("feeFixed")} required>
+                <Input inputMode="decimal" value={draft.feeFixed} onChange={(e) => set("feeFixed", e.target.value)} />
+              </FormField>
+            )}
+            <p className="text-xs text-foreground-muted sm:col-span-2">Pending policy decision: the cancellation deadline and the fee basis for partly paid bookings are not final, so they are not configurable here yet.</p>
+          </CardContent>
+        </Card>
+      </div>
+      <ConfigPublishPanel
+        kind="policies"
+        doc={doc}
+        draft={merged}
+        dirty={dirty}
+        invalidReason={Object.keys(errors).length ? "Fix the highlighted fields before publishing." : undefined}
+        onReload={() => void reload()}
+        onUseAsDraft={(v) => { setTouched(true); setDraft(draftFromValues(v)); }}
+      />
+    </div>
+  );
+}
+
+function AppearanceAndSecurity() {
+  const { session } = useSession();
+  return (
+    <Card>
+      <CardHeader><CardTitle>Appearance and security</CardTitle></CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium">Theme</p>
+          <ThemeToggle />
+          <p className="text-xs text-foreground-muted">Saved in this browser only.</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium">Multi-factor authentication</p>
+          <div>
+            {session?.mfaVerified ? (
+              <Badge tone="success"><Icon name="shield" className="h-3.5 w-3.5" />Verified for this session</Badge>
+            ) : (
+              <Badge tone="warning"><Icon name="warning" className="h-3.5 w-3.5" />Not verified for this session</Badge>
+            )}
+          </div>
+          <p className="text-xs text-foreground-muted">Setting up or resetting an authenticator app is not available in this version. Ask a venue owner or support.</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+const JOB_TONE = { succeeded: "success", running: "info", queued: "neutral", retry: "warning", dead: "danger" } as const;
+const BACKUP_TONE = { ok: "success", stale: "warning", failed: "danger" } as const;
+
+function SystemStatus() {
+  const api = useApi();
+  const venueId = useVenueId();
+  const tz = useVenue().timezone;
+  const jobs = useQuery({ queryKey: [...queryKeys.venue(venueId).ops, "jobs"], queryFn: ({ signal }) => api.ops.jobsStatus(venueId, { signal }) });
+  const backups = useQuery({ queryKey: [...queryKeys.venue(venueId).ops, "backups"], queryFn: ({ signal }) => api.ops.backupsStatus(venueId, { signal }) });
+  return (
+    <Card>
+      <CardHeader><CardTitle>System status</CardTitle></CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <section aria-label="Background jobs" className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Background jobs</h3>
+          {jobs.isPending ? <LoadingState label="Loading jobs" rows={2} /> : jobs.error ? <ErrorState error={jobs.error} onRetry={() => void jobs.refetch()} /> : jobs.data.jobs.length === 0 ? (
+            <p className="text-sm text-foreground-muted">No jobs reported.</p>
+          ) : (
+            <ul className="flex flex-col gap-1 text-sm">
+              {jobs.data.jobs.map((j) => (
+                <li key={j.name} className="flex items-center justify-between gap-2">
+                  <span>{j.name}</span>
+                  <span className="flex items-center gap-2">
+                    <Badge tone={JOB_TONE[j.state]}>{j.state}</Badge>
+                    <span className="text-xs text-foreground-muted">{j.lastRunAt ? formatInstant(j.lastRunAt, tz) : "Never run"}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section aria-label="Backups" className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Backups</h3>
+          {backups.isPending ? <LoadingState label="Loading backups" rows={1} /> : backups.error ? <ErrorState error={backups.error} onRetry={() => void backups.refetch()} /> : (
+            <p className="flex items-center gap-2 text-sm">
+              <Badge tone={BACKUP_TONE[backups.data.state]}>{backups.data.state}</Badge>
+              <span className="text-foreground-muted">Last backup: {backups.data.lastBackupAt ? formatInstant(backups.data.lastBackupAt, tz) : "none yet"}</span>
+            </p>
+          )}
+        </section>
+      </CardContent>
+    </Card>
+  );
 }
