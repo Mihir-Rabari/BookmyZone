@@ -9,7 +9,7 @@ Only results from commands that were actually run are recorded. Scope of this re
 | Typecheck | `npm run typecheck` | pass (0 errors, TypeScript 6.0.3 strict) |
 | Lint | `npm run lint` | pass (0 errors, 0 warnings) |
 | Unit | `npm run test:unit` | 7 files, **79 tests passed**, 0 failed, about 1 s |
-| Integration | `npm run test:integration` | 10 files, **133 tests passed**, 0 failed (two consecutive full runs), about 40 s (real PostgreSQL + real Redis) |
+| Integration | `npm run test:integration` | 10 files, **134 tests passed**, 0 failed (one full run after the second review fixes), about 38 s (real PostgreSQL + real Redis) |
 | Concurrency | `npm run test:concurrency` | 2 files, **32 tests passed** (FEAT-002: 8 scenarios x Redis up/down; FEAT-003: 8 scenarios x Redis up/down), about 34 s. Run 4 times on the final source (one full verification run plus three repeat runs): 4/4 green. Measured outcomes below. |
 | E2E | `npm run test:e2e` | 1 file, **19 Playwright tests passed** (about 4.3 s of test time, 20 s including build and service start); API-level (APIRequestContext) against `dist/main.js`; see the FEAT-005 section |
 | Build | `npm run build` | pass (`nest build`) |
@@ -124,7 +124,7 @@ Existing FEAT-001/FEAT-002 integration tests were adjusted, not weakened: `auth.
 
 ## FEAT-004 results (real PostgreSQL 17.12 and Redis 7.2.5, 2026-12-02)
 
-Gates after the final source change: typecheck pass, lint pass, unit 79/79, integration 133/133, concurrency 32/32, `npm run build` pass, `npm run smoke:dist` pass, `npm run openapi:check` up to date, `npm audit --omit=dev --audit-level=high` exit clean (4 moderate, B-006).
+Gates after the final source change: typecheck pass, lint pass, unit 79/79, integration 134/134, concurrency 32/32, `npm run build` pass, `npm run smoke:dist` pass, `npm run openapi:check` up to date, `npm audit --omit=dev --audit-level=high` exit clean (4 moderate, B-006).
 
 ### Backup and restore rehearsal (`test/integration/backup-restore.spec.ts`, 4 tests, pg_dump/pg_restore 17.5 built from source, B-015)
 Measured in the sandbox on the test database (tiny: 63 tables, 66 rows, 171 indexes, 18 triggers, 252 constraints; extensions btree_gist and plpgsql). These numbers show the mechanism works. They are not RPO/RTO evidence for production data volumes.
@@ -176,7 +176,7 @@ Final full run on the committed source, from `backend/`:
 | Lint | `npm run lint` | pass | 3 s |
 | Build | `npm run build` | pass | 10 s |
 | Unit | `npm run test:unit` | 7 files, 79/79 | 1.3 s |
-| Integration | `npm run test:integration` | 10 files, 133/133 (includes the 4 backup/restore tests with real pg_dump/pg_restore) | 40.5 s |
+| Integration | `npm run test:integration` | 10 files, 134/134 (includes the 4 backup/restore tests with real pg_dump/pg_restore) | 38 s |
 | Concurrency | `npm run test:concurrency` | 2 files, 32/32 | 16.2 s |
 | E2E | `npm run test:e2e` | 19/19 | 4.3 s test time |
 | Compiled smoke | `npm run smoke:dist` | pass (`/health/ready` 200, postgres up, redis up) | 4 s |
@@ -208,8 +208,15 @@ Acceptance IDs are tagged in e2e test titles and cited by name in REQUIREMENTS_T
 
 ## Review fixes (post-review round)
 
-Gates after the fixes: typecheck pass, lint pass, unit 79/79, integration 133/133 (was 131; +2 failed-refund tests), concurrency 32/32, e2e 19/19, `openapi:check` up to date. Existing assertions were not weakened.
+Gates after the fixes: typecheck pass, lint pass, unit 79/79, integration 133/133 (was 131; +2 failed-refund tests; later 134/134, see the second review fixes), concurrency 32/32, e2e 19/19, `openapi:check` up to date. Existing assertions were not weakened.
 
 - `payments-finance.spec.ts`: a gateway refund reported as `failed` during cancellation is returned as `failed`, opens an attention case and can be retried; a `refund.failed` callback opens exactly one attention case (two deliveries).
 - `jobs-reports-staff.spec.ts`: an email belonging to another organization gets the same 404 code and message as an unknown email.
 - `auth.spec.ts`: the step-up test now also probes `config:write` (publish policy), `export:create` and `staff:manage` (grant staff) over HTTP: 401 `step_up_required` after the evidence expires, not 401 after a fresh TOTP. The production-mode sign-in limit test (5 per minute, 429) now runs against the Redis-backed limiter.
+
+## Second review fixes
+
+- `refundedMinor` in the cancellation response now excludes `failed` refund rows (matching `PaymentsCoreService.refundedMinor`); the failed-refund cancellation test asserts it is `'0'`.
+- New integration test: a webhook that replays a provider payment id owned by another order returns 200 `rejected_mismatch`, opens exactly one `payment_mismatch` case (also on a second delivery), and creates no payment.
+- The refund-failed case text now says to retry from the payment and to resolve the case from the attention list once a retry succeeds (the existing resolve endpoint is the closure path; no automatic closure was added).
+- Gates: typecheck pass, lint pass, unit 79/79, integration 134/134 (38 s, one run), concurrency 32/32, e2e 19/19, `openapi:check` up to date, build pass.

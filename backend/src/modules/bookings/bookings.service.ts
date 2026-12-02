@@ -336,7 +336,7 @@ export class BookingsService {
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.cancelled', entityType: 'booking', entityId: b.id, reason: body.reason, after: { feeMinor: Number(p.feeMinor), refundMinor: Number(p.refundMinor), rewards } }, tx);
     return {
       booking: await this.serialize(tx, venue, u!),
-      refund: { requiredMinor: String(p.refundMinor), refundedMinor: String(refundRows.reduce((n, x) => n + Number(x.amountMinor), 0)), feeMinor: String(p.feeMinor), state: refundRows.length === 0 ? 'none' : refundRows.some((x) => x.state === 'failed') ? 'failed' : refundRows.every((x) => x.state === 'processed') ? 'processed' : 'processing', refunds: refundRows.map((x) => refundOut(x, venue.currency)) },
+      refund: { requiredMinor: String(p.refundMinor), refundedMinor: String(refundRows.filter((x) => x.state !== 'failed').reduce((n, x) => n + Number(x.amountMinor), 0)), feeMinor: String(p.feeMinor), state: refundRows.length === 0 ? 'none' : refundRows.some((x) => x.state === 'failed') ? 'failed' : refundRows.every((x) => x.state === 'processed') ? 'processed' : 'processing', refunds: refundRows.map((x) => refundOut(x, venue.currency)) },
       rewards,
     };
   }

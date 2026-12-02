@@ -164,6 +164,21 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       expect((await webhook({ event: 'payment.failed', payload: {} })).json).toEqual({ status: 'ignored' });
     });
 
+    it('a provider payment id already owned by another order is rejected with 200 and one attention case', async () => {
+      const a = await pendingBooking();
+      const payA = gw.simulatePayment(a.order.providerOrderId);
+      expect((await webhook(capturedEvent({ providerPaymentId: payA.providerPaymentId, providerOrderId: a.order.providerOrderId, amountMinor: payA.amountMinor }))).json).toEqual({ status: 'processed' });
+      const b = await pendingBooking();
+      const replay = capturedEvent({ providerPaymentId: payA.providerPaymentId, providerOrderId: b.order.providerOrderId, amountMinor: Number(b.booking.total.amountMinor) });
+      expect(await webhook(replay)).toMatchObject({ status: 200, json: { status: 'rejected_mismatch' } });
+      expect((await webhook(replay)).status).toBe(200);
+      expect(await paymentRows(b.booking.id)).toHaveLength(0);
+      expect(await stateOf(b.booking.id)).toBe('pending_payment');
+      const cases = await pool.query(`select reason from attention_cases where booking_id = $1 and dedupe_key = $2`, [b.booking.id, `payment_mismatch:${payA.providerPaymentId}`]);
+      expect(cases.rows).toHaveLength(1);
+      expect(cases.rows[0].reason).toMatch(/another order/);
+    });
+
     it('a capture that arrives after the hold expired is recorded for reconciliation, never silently confirmed', async () => {
       const { booking, order } = await pendingBooking();
       const pay = gw.simulatePayment(order.providerOrderId);
@@ -211,6 +226,7 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       gw.refundState = 'processed';
       expect(c.status, JSON.stringify(c.json)).toBe(200);
       expect(c.json.refund.state).toBe('failed');
+      expect(c.json.refund.refundedMinor).toBe('0'); // a failed refund is not money returned
       const p = (await paymentRows(booking.id))[0];
       expect(await refundFailedCases(p.id)).toHaveLength(1);
       // the money is refundable again through the normal refund endpoint

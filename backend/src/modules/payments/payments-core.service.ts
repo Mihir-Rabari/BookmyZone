@@ -44,7 +44,7 @@ export class PaymentsCoreService {
   async openRefundFailedCase(tx: Tx, venueId: string, refund: Pick<RefundRow, 'id' | 'paymentId'>, bookingId: string | null): Promise<void> {
     await tx.insert(attentionCases).values({
       venueId, bookingId, paymentId: refund.paymentId, kind: 'other', dedupeKey: `refund_failed:${refund.id}`,
-      reason: 'The gateway refund failed; the customer has not been refunded. Retry from the payment or refund at the desk',
+      reason: 'The gateway refund failed; the customer has not been refunded. Retry the refund from the payment; once a retry succeeds, resolve this case from the attention list',
     }).onConflictDoNothing();
   }
 
