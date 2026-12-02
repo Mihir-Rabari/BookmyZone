@@ -1,5 +1,19 @@
 # BookMyZone — Backend Architecture & Business Rules (Admin-first)
 
+## Final specification index (2026-12-02)
+Latest approved business policies are authoritative over earlier pending-policy text. Backend final-business-policies.md governs both workstreams; proposed defaults remain explicitly subject to review. Logical schema/API are design contracts, not generated DDL/OpenAPI. Read all linked documents before implementation.
+- [final-business-policies](final-business-policies.md)
+- [database-schema](database-schema.md)
+- [database-erd](database-erd.md)
+- [api-contracts](api-contracts.md)
+- [state-machines](state-machines.md)
+- [membership-rule-engine](membership-rule-engine.md)
+- [background-jobs](background-jobs.md)
+- [security-threat-model](security-threat-model.md)
+- [deployment](deployment.md)
+- [error-catalog](error-catalog.md)
+- [acceptance-tests](acceptance-tests.md)
+
 **Engineering requirements (2026-12-02):** [Engineering standards](engineering-standards.md) defines the latest confirmed stack, quality gates and technical requirements; it supersedes conflicting earlier technical proposals.
 
 **Required reading:** [Admin v1 amendment](admin-v1-amendment.md) supersedes conflicting policies below. [Complete original functional specification](functional-requirements-v1.md) preserves all baseline requirements and acceptance tests. Customer-facing flows are deferred.
