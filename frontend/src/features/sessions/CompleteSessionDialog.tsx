@@ -1,0 +1,74 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { ActionError } from "@/features/bookings/action-error";
+import { isoToZonedLocal, zonedLocalToIso } from "@/features/bookings/time";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
+import { useVenue } from "@/lib/auth/session";
+import type { SessionRecord } from "@/lib/api/schemas";
+import { useVenueMutation } from "@/lib/query/hooks";
+
+const schema = z.object({ end: z.string().min(1, "Choose the actual end time") });
+
+/** Completes a live session. The actual time is stored separately from the booked time; no overtime is charged. */
+export function CompleteSessionDialog({
+  session,
+  open,
+  onOpenChange,
+}: {
+  session: Pick<SessionRecord, "id" | "version" | "startedAt" | "stationName" | "customerName" | "reservedMinutes">;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
+  const venue = useVenue();
+  const { toast } = useToast();
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { end: isoToZonedLocal(new Date().toISOString(), venue.timezone) } });
+  const complete = useVenueMutation({
+    intent: "session.complete",
+    mutationFn: (c, v: { actualEndAt: string }) =>
+      c.api.sessions.complete(c.venueId, session.id, { actualEndAt: v.actualEndAt }, { idempotencyKey: c.idempotencyKey, expectedVersion: session.version }),
+  });
+  const submit = form.handleSubmit((v) => {
+    const actualEndAt = zonedLocalToIso(v.end, venue.timezone);
+    if (!actualEndAt) return form.setError("end", { message: "Enter a valid date and time" });
+    if (new Date(actualEndAt) < new Date(session.startedAt)) return form.setError("end", { message: "The end cannot be before the session start" });
+    complete.mutate(
+      { actualEndAt },
+      {
+        onSuccess: (r) => {
+          toast({ title: "Session completed", description: r.ledgerOutcome, tone: "success" });
+          onOpenChange(false);
+        },
+      },
+    );
+  });
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        title="Complete session"
+        description={`${session.customerName} on ${session.stationName}. Reserved ${session.reservedMinutes} minutes. Time played beyond the booking is not charged; book extra time separately.`}
+      >
+        <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+          <FormField label="Actual end" error={form.formState.errors.end?.message} required>
+            <Input type="datetime-local" {...form.register("end")} />
+          </FormField>
+          <ActionError error={complete.error} />
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+              Keep running
+            </Button>
+            <Button type="submit" loading={complete.isPending}>
+              Complete session
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
