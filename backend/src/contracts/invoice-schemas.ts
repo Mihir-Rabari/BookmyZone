@@ -62,7 +62,8 @@ export const invoiceSettings: Schema = obj({
   taxHsnSacMembership: { type: ['string', 'null'], description: 'Optional separate HSN/SAC code for membership lines' },
   yearStartMonth: { type: 'integer', minimum: 1, maximum: 12, description: 'First month of the business year used in document numbers; 1 = calendar year' },
   version: { type: 'integer', minimum: 1 },
-}, ['taxRateBps', 'taxRegistrationNumber', 'taxInclusive', 'taxPlaceOfSupply', 'taxHsnSac', 'taxHsnSacMembership', 'yearStartMonth', 'version']);
+  taxWarnings: { type: 'array', items: { type: 'string' }, description: 'Fields still missing while a tax rate is set (GSTIN, place of supply, HSN/SAC). Informational: documents are still issued, without the missing fields' },
+}, ['taxRateBps', 'taxRegistrationNumber', 'taxInclusive', 'taxPlaceOfSupply', 'taxHsnSac', 'taxHsnSacMembership', 'yearStartMonth', 'version', 'taxWarnings']);
 
 export const cashDueResult: Schema = obj({
   payment: obj({

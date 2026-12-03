@@ -94,6 +94,49 @@ describe('round 3 policies: holds (U-4), autopay consent price (U-3), grace defa
       expect((await pool.query(`select count(*)::int n from customer_memberships where customer_id = $1 and not is_default_plan`, [a.c])).rows[0].n).toBe(1);
     });
 
+    it('a membership renewed by hand after a price increase is skipped as already renewed, with no attention case and no payment row', async () => {
+      const a = await enroll('Manual', 'mandate_r3_manual');
+      const plan = (await f.get(`/membership-plans/${a.plan.id}`)).json;
+      const upd = await f.patch(`/membership-plans/${a.plan.id}`, { expectedVersion: plan.version, priceMinor: '25000' });
+      expect(upd.status, JSON.stringify(upd.json)).toBe(200);
+      const renewed = await f.post(`/customers/${a.c}/memberships`, { planVersionId: upd.json.planVersionId, startAt: a.membership.endsAt, paymentMethod: 'cash' }, f.admin, idem());
+      expect(renewed.status, JSON.stringify(renewed.json)).toBe(201);
+      clock.freeze(dueAt(a.membership));
+      const calls = gw.calls.chargeMandate;
+      await autopay.runDue();
+      clock.freeze(null);
+      expect(gw.calls.chargeMandate).toBe(calls);
+      expect((await pool.query(`select state, failure_reason from autopay_charges where source_membership_id = $1`, [a.membership.id])).rows).toEqual([{ state: 'skipped', failure_reason: 'already renewed' }]);
+      expect((await pool.query(`select count(*)::int n from attention_cases where membership_id = $1`, [a.membership.id])).rows[0].n).toBe(0);
+    });
+
+    it('a price block hangs its attention case on the membership and creates no payment row', async () => {
+      const a = await enroll('NoPay', 'mandate_r3_nopay');
+      const plan = (await f.get(`/membership-plans/${a.plan.id}`)).json;
+      await f.patch(`/membership-plans/${a.plan.id}`, { expectedVersion: plan.version, priceMinor: '25000' });
+      clock.freeze(dueAt(a.membership));
+      await autopay.runDue();
+      clock.freeze(null);
+      expect((await pool.query(`select count(*)::int n from attention_cases where membership_id = $1 and payment_id is null`, [a.membership.id])).rows[0].n).toBe(1);
+      expect((await pool.query(`select count(*)::int n from payments where membership_id = $1 and state = 'failed'`, [a.membership.id])).rows[0].n).toBe(0);
+    });
+
+    it('a plan made non-renewable after consent records a skip and an attention case instead of lapsing silently', async () => {
+      const a = await enroll('Once', 'mandate_r3_once');
+      const plan = (await f.get(`/membership-plans/${a.plan.id}`)).json;
+      const upd = await f.patch(`/membership-plans/${a.plan.id}`, { expectedVersion: plan.version, renewable: false });
+      expect(upd.status, JSON.stringify(upd.json)).toBe(200);
+      clock.freeze(dueAt(a.membership));
+      const calls = gw.calls.chargeMandate;
+      await autopay.runDue();
+      clock.freeze(null);
+      expect(gw.calls.chargeMandate).toBe(calls);
+      expect((await pool.query(`select state, failure_reason from autopay_charges where source_membership_id = $1`, [a.membership.id])).rows).toEqual([{ state: 'skipped', failure_reason: 'plan is not renewable' }]);
+      const att = (await pool.query(`select kind, state, reason from attention_cases where membership_id = $1`, [a.membership.id])).rows;
+      expect(att).toHaveLength(1);
+      expect(att[0].reason).toContain('no longer renewable');
+    });
+
     it('a price decrease needs no new consent', async () => {
       const a = await enroll('Lower', 'mandate_r3_lower');
       const plan = (await f.get(`/membership-plans/${a.plan.id}`)).json;

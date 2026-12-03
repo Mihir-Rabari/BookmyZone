@@ -211,3 +211,10 @@ The published response schemas were stricter than the services (`additionalPrope
 - `POST /quotes` (`createQuote`): each line declares `includedMinutes`.
 - `POST /bookings` (`createBooking`): `hold` and `paymentOrder` are `null` when absent (documented as nullable).
 - All CRUD resources: optional string, uuid and date properties are nullable in responses (for example customer `phone`, `notes`, `email`), `archivedAt` is declared on archivable resources. No request schema changed except the plan fields above.
+
+### Round 3 review follow-up changes
+- Migration 0013 `attention_membership_target`: `attention_cases.membership_id` (nullable, no FK) and the target CHECK accepts it. Autopay price and non-renewable skips attach their case to the membership; no failed `payments` row is created. The already-renewed check now precedes the price check.
+
+### Round 3 contract changes (review follow-up)
+- `GET/PATCH /invoice-settings` response gains `taxWarnings` (array of strings, empty unless a rate is set and GSTIN, place of supply or HSN/SAC is missing).
+- No other shape changes. Tests: `round3-policies.spec.ts` (manual renewal, no payment row, non-renewable), `concurrency/dues-collect-concurrency.spec.ts`, `response-contract.spec.ts` (consent, dues collect, reset), `invoices-dues.spec.ts` (taxWarnings).

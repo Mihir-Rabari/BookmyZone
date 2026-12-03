@@ -1,0 +1,3 @@
+ALTER TABLE "attention_cases" DROP CONSTRAINT "attention_target_chk";--> statement-breakpoint
+ALTER TABLE "attention_cases" ADD COLUMN "membership_id" uuid;--> statement-breakpoint
+ALTER TABLE "attention_cases" ADD CONSTRAINT "attention_target_chk" CHECK ("attention_cases"."booking_id" is not null or "attention_cases"."session_id" is not null or "attention_cases"."payment_id" is not null or "attention_cases"."membership_id" is not null);

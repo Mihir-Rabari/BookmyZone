@@ -310,10 +310,17 @@ describe('invoices, receipts, credit notes and dues (real PostgreSQL, mock gatew
     expect(ex.status).toBe(400);
     expect(ex.json.fieldErrors[0]).toMatchObject({ path: 'taxInclusive', code: 'exclusive_unsupported' });
     expect((await f.get('/invoice-settings')).json.taxRateBps).toBeNull(); // nothing was half applied
+    expect(s0.json.taxWarnings).toEqual([]);
+    const rateOnly = await patch({ taxRateBps: 500 }, s0.json.version);
+    expect(rateOnly.status, JSON.stringify(rateOnly.json)).toBe(200);
+    expect(rateOnly.json.taxWarnings).toHaveLength(3);
+    expect(rateOnly.json.taxWarnings.join(' ')).toMatch(/taxRegistrationNumber.*taxPlaceOfSupply.*taxHsnSac/);
+    s0.json.version = rateOnly.json.version;
 
     // The rate is whatever the venue configures; 500 bps is a test value, not a statement about any real GST slab.
     const u = await patch({ taxRateBps: 500, taxRegistrationNumber: '27abcde1234f1z5', taxPlaceOfSupply: '27', taxHsnSac: '997212', taxHsnSacMembership: '999699' }, s0.json.version);
     expect(u.status, JSON.stringify(u.json)).toBe(200);
+    expect(u.json.taxWarnings).toEqual([]);
     expect(u.json).toMatchObject({ taxRateBps: 500, taxRegistrationNumber: '27ABCDE1234F1Z5', taxInclusive: true, taxPlaceOfSupply: '27', taxHsnSac: '997212', taxHsnSacMembership: '999699' });
 
     const b = await cashBooking({ stationId: f.stationIds[0]!, startAt: nextSlot() });

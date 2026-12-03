@@ -115,7 +115,7 @@ export class AutopayService {
       const [plan] = await tx.select().from(membershipPlans).where(eq(membershipPlans.id, cur!.planId)).limit(1);
       const [latest] = await tx.select().from(membershipVersions).where(eq(membershipVersions.planId, cur!.planId)).orderBy(desc(membershipVersions.versionNo)).limit(1);
       const amount = Number(latest!.priceMinor);
-      if (amount <= 0 || !latest!.validityDays || !latest!.renewable) return null;
+      if (amount <= 0 || !latest!.validityDays) return null;
       const startsAt = m.endsAt > now ? m.endsAt : now;
       const base = { venueId: m.venueId, customerId: m.customerId, sourceMembershipId: m.id, consentId: consent.id, periodStart: m.endsAt, amountMinor: amount };
       const skip = async (reason: string) => {
@@ -124,22 +124,26 @@ export class AutopayService {
         return c!;
       };
       if (plan!.deletedAt || !plan!.active) { await skip('plan archived'); return null; }
-      // U-3: a renewal price increase needs a fresh consent. The consent is bound to the price it was given at (null = legacy row, fail closed).
-      if (consent.consentedPriceMinor === null || amount > Number(consent.consentedPriceMinor)) {
-        const c = await skip('price increased since consent; fresh consent required');
-        const [pay] = await tx.insert(payments).values({
-          venueId: m.venueId, orderId: null, membershipId: m.id, amountMinor: amount, currency: await this.currency(tx, m.venueId), method: 'razorpay', providerPaymentId: null, state: 'failed', recordedBy: null,
-        }).returning();
-        await tx.insert(attentionCases).values({
-          venueId: m.venueId, paymentId: pay!.id, kind: 'other', dedupeKey: `autopay_consent_price:${c.id}`,
-          reason: `Autopay renewal of membership ${m.id} was not charged: the renewal price (${amount} minor units) is higher than the price the customer consented to (${consent.consentedPriceMinor ?? 'unknown'}). No charge was attempted. The current term ends as scheduled; record a fresh consent for the new price or renew explicitly.`,
-        }).onConflictDoNothing();
-        return null;
-      }
       // Already renewed (manually or by an earlier run under another key): never charge the same period twice.
       const successors = await tx.select({ id: customerMemberships.id }).from(customerMemberships).innerJoin(membershipVersions, eq(membershipVersions.id, customerMemberships.versionId))
         .where(and(eq(customerMemberships.venueId, m.venueId), eq(customerMemberships.customerId, m.customerId), eq(membershipVersions.planId, cur!.planId), ne(customerMemberships.id, m.id), inArray(customerMemberships.state, ['upcoming', 'active', 'pending_payment']), gt(customerMemberships.endsAt, m.endsAt)));
       if (successors.length) { await skip('already renewed'); return null; }
+
+      // Not charged and no successor term: the case hangs off the membership, so no payment row exists for a charge that never happened.
+      const flag = async (key: string, reason: string) => {
+        await tx.insert(attentionCases).values({ venueId: m.venueId, membershipId: m.id, kind: 'other', dedupeKey: key, reason }).onConflictDoNothing();
+      };
+      if (!latest!.renewable) {
+        const c = await skip('plan is not renewable');
+        await flag(`autopay_not_renewable:${c.id}`, `Autopay renewal of membership ${m.id} was not charged: the plan is no longer renewable. No charge was attempted. The current term ends as scheduled.`);
+        return null;
+      }
+      // U-3: a renewal price increase needs a fresh consent. The consent is bound to the price it was given at (null = legacy row, fail closed).
+      if (consent.consentedPriceMinor === null || amount > Number(consent.consentedPriceMinor)) {
+        const c = await skip('price increased since consent; fresh consent required');
+        await flag(`autopay_consent_price:${c.id}`, `Autopay renewal of membership ${m.id} was not charged: the renewal price (${amount} minor units) is higher than the price the customer consented to (${consent.consentedPriceMinor ?? 'unknown'}). No charge was attempted. The current term ends as scheduled; record a fresh consent for the new price or renew explicitly.`);
+        return null;
+      }
 
       const endsAt = new Date(startsAt.getTime() + latest!.validityDays * DAY_MS);
       const [next] = await tx.insert(customerMemberships).values({ venueId: m.venueId, customerId: m.customerId, versionId: latest!.id, isDefaultPlan: false, startsAt, endsAt, state: 'pending_payment', renewalConsentId: consent.id }).returning();

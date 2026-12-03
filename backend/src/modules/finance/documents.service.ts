@@ -156,6 +156,7 @@ export class DocumentsService {
     return {
       taxRateBps: v.taxRateBps, taxRegistrationNumber: v.taxRegistrationNumber, taxInclusive: v.taxInclusive, taxPlaceOfSupply: v.taxPlaceOfSupply, taxHsnSac: v.taxHsnSac, taxHsnSacMembership: v.taxHsnSacMembership,
       yearStartMonth: v.invoiceYearStartMonth, version: Number(v.version),
+      taxWarnings: v.taxRateBps === null ? [] : ([['taxRegistrationNumber', v.taxRegistrationNumber], ['taxPlaceOfSupply', v.taxPlaceOfSupply], ['taxHsnSac', v.taxHsnSac]] as const).filter(([, x]) => !x).map(([k]) => `${k} is not set; tax invoices are issued without it`),
     };
   }
 

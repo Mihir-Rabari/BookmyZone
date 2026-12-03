@@ -242,6 +242,8 @@ export const attentionCases = pgTable(
     bookingId: uuid('booking_id'),
     sessionId: uuid('session_id'),
     paymentId: uuid('payment_id'),
+    /** Membership the case is about when no booking, session or payment exists (an uncharged autopay renewal). */
+    membershipId: uuid('membership_id'),
     kind: attentionKind('kind').notNull(),
     state: attentionState('state').notNull().default('open'),
     dedupeKey: text('dedupe_key').notNull(),
@@ -257,7 +259,7 @@ export const attentionCases = pgTable(
     tenantFk('attention_session_fk', [t.venueId, t.sessionId], [sessions.venueId, sessions.id]),
     uniqueIndex('attention_open_dedupe_uq').on(t.venueId, t.dedupeKey).where(sql`${t.state} = 'open'`),
     index('attention_state_idx').on(t.venueId, t.state, t.kind),
-    check('attention_target_chk', sql`${t.bookingId} is not null or ${t.sessionId} is not null or ${t.paymentId} is not null`),
+    check('attention_target_chk', sql`${t.bookingId} is not null or ${t.sessionId} is not null or ${t.paymentId} is not null or ${t.membershipId} is not null`),
   ],
 );
 

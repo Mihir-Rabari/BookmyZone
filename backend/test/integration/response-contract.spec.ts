@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
+import { ClockService } from '../../src/common/clock';
 import { buildOpenApiDocument } from '../../src/contracts/openapi';
 import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
 import { startHarness, type TestHarness } from '../helpers/test-app';
@@ -167,6 +168,33 @@ describe('response bodies validate against the declared OpenAPI response schemas
     expectContract('listMemberships', ok(await f.get('/memberships')));
     expectContract('listCustomerMemberships', ok(await f.get(`/customers/${f.customerId}/memberships`)));
     expectContract('listReportRuns', ok(await f.get('/report-runs')));
+  });
+
+  it('Round 3 reshaped responses: consent, customer dues collection, admin password reset', async () => {
+    const plan = ok(await f.post('/membership-plans', { name: 'Auto', priceMinor: '1000', validityDays: 30 }), 201);
+    const m = ok(await f.post(`/customers/${f.customerId}/memberships`, { planVersionId: plan.planVersionId, startAt: new Date().toISOString(), paymentMethod: 'cash' }, f.admin, idem()), 201);
+    const consent = ok(await f.post(`/memberships/${m.id}/consent`, { providerMandateId: 'mandate-contract' }, f.admin, idem()), 201);
+    expect(consent).toMatchObject({ consentedPrice: '1000', planVersionId: plan.planVersionId });
+    expectContract('recordRenewalConsent', consent);
+
+    const clock = h.app.get(ClockService);
+    const cust = await f.createCustomer('Dues Contract');
+    const quote = ok(await f.quote({ stationId: f.stationIds[0]!, startAt: slot(70), customerId: cust }), 201);
+    const booked = ok(await f.post('/bookings', { quoteId: quote.quoteId, paymentMethod: 'cash', expectedQuoteTotal: quote.total, amountPaidMinor: '0' }, f.admin, idem()), 201).booking;
+    const t0 = new Date(booked.current.startAt);
+    clock.freeze(new Date(t0.getTime() + 60_000));
+    const ci = ok(await f.post(`/bookings/${booked.id}/check-in`, { actualArrivalAt: new Date(t0.getTime() + 60_000).toISOString(), expectedVersion: booked.version }, f.admin, idem()));
+    clock.freeze(new Date(t0.getTime() + 3_600_000));
+    ok(await f.post(`/sessions/${ci.session.id}/complete`, { actualEndAt: new Date(t0.getTime() + 3_600_000).toISOString(), expectedVersion: ci.session.version }, f.admin, idem()));
+    clock.freeze(null);
+    const collected = ok(await f.post(`/customers/${cust}/dues/collect`, { amountMinor: '100' }, f.admin, idem()), 201);
+    expect(collected.allocations).toHaveLength(1);
+    expectContract('collectCustomerDuesCash', collected);
+
+    const target = f.tenant.users[1]!;
+    const reset = ok(await f.post(`/admins/${target.userId}/password-reset`, { reason: 'contract check' }), 201);
+    expect(reset.temporaryPassword).toBeTruthy();
+    expectContract('resetAdminPassword', reset);
   });
 
   it('covered a broad set of operations', () => {

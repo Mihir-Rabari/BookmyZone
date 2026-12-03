@@ -16591,6 +16591,13 @@
                         "null"
                       ]
                     },
+                    "taxWarnings": {
+                      "description": "Fields still missing while a tax rate is set (GSTIN, place of supply, HSN/SAC). Informational: documents are still issued, without the missing fields",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "version": {
                       "minimum": 1,
                       "type": "integer"
@@ -16610,7 +16617,8 @@
                     "taxHsnSac",
                     "taxHsnSacMembership",
                     "yearStartMonth",
-                    "version"
+                    "version",
+                    "taxWarnings"
                   ],
                   "type": "object"
                 }
@@ -16829,6 +16837,13 @@
                         "null"
                       ]
                     },
+                    "taxWarnings": {
+                      "description": "Fields still missing while a tax rate is set (GSTIN, place of supply, HSN/SAC). Informational: documents are still issued, without the missing fields",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "version": {
                       "minimum": 1,
                       "type": "integer"
@@ -16848,7 +16863,8 @@
                     "taxHsnSac",
                     "taxHsnSacMembership",
                     "yearStartMonth",
-                    "version"
+                    "version",
+                    "taxWarnings"
                   ],
                   "type": "object"
                 }
