@@ -48,7 +48,7 @@ export async function exerciseAllEndpoints(api: ApiClient): Promise<void> {
   await api.customers.rewards(v, "c-1");
   await api.customers.ledger(v, "c-1");
   const cm = await api.customers.addMembership(v, "c-2", { planVersionId: "plan-1", startAt: now.toISOString(), paymentMethod: "cash" }, { idempotencyKey: key() });
-  const m1 = await api.memberships.consent(v, cm.id, { granted: true }, { idempotencyKey: key(), expectedVersion: cm.version });
+  const m1 = await api.memberships.consent(v, cm.id, { granted: true, providerMandateId: "mandate-ex", scope: "Renewal", evidenceRef: "form-ex" }, { idempotencyKey: key(), expectedVersion: cm.version });
   const m2 = await api.memberships.renew(v, cm.id, { idempotencyKey: key(), expectedVersion: m1.version });
   await api.memberships.cancelRenewal(v, cm.id, { idempotencyKey: key(), expectedVersion: m2.version });
   await api.memberships.get(v, cm.id);

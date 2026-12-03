@@ -288,7 +288,15 @@ export function quoteToUi(w: Json, currency: string): Json {
   const lines = arr(w.lines).map((l) => ({
     label: str(l.description) || str(l.kind) || "Line",
     amount: isObj(l.amount) ? l.amount : { amountMinor: "0", currency },
+    ...(typeof l.paidMinutes === "number" ? { paidMinutes: l.paidMinutes } : {}),
+    ...(typeof l.rewardMinutes === "number" ? { rewardMinutes: l.rewardMinutes } : {}),
+    ...(isObj(l.discount) ? { discount: l.discount } : {}),
   }));
+  let includedMinutes = 0;
+  for (const b of arr(w.eligibleBenefits)) {
+    const inc = isObj(b.included) ? b.included : null;
+    if (inc) includedMinutes += num(inc.includedMinutes ?? inc.minutes);
+  }
   const benefits: string[] = [];
   for (const b of arr(w.eligibleBenefits)) {
     const disc = isObj(b.membershipDiscount) ? b.membershipDiscount : null;
@@ -296,9 +304,9 @@ export function quoteToUi(w: Json, currency: string): Json {
     const reward = isObj(b.reward) ? b.reward : null;
     if (reward && num(reward.minutes) > 0) benefits.push(`${num(reward.minutes)} reward minutes`);
     const inc = isObj(b.included) ? b.included : null;
-    if (inc && num(inc.minutes) > 0) benefits.push(`${num(inc.minutes)} included membership minutes`);
+    if (inc && num(inc.includedMinutes ?? inc.minutes) > 0) benefits.push(`${num(inc.includedMinutes ?? inc.minutes)} included membership minutes`);
   }
   const versions: Record<string, string> = {};
   for (const [k, v] of Object.entries(isObj(w.policyVersions) ? w.policyVersions : {})) versions[k] = typeof v === "string" ? v : JSON.stringify(v);
-  return { quoteId: w.quoteId, expiresAt: w.expiresAt, lines, total: w.total, eligibleBenefits: benefits, policyVersions: versions };
+  return { quoteId: w.quoteId, expiresAt: w.expiresAt, lines, total: w.total, eligibleBenefits: benefits, policyVersions: versions, ...(includedMinutes > 0 ? { includedMinutes } : {}) };
 }

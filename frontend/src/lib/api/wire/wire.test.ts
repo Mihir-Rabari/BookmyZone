@@ -772,7 +772,7 @@ describe("operations mappers against the published DTOs", () => {
     expect(calls.at(-1)!.path).toBe(`/api/v1/admin/venues/${VENUE}/customers/${ID}/memberships`);
   });
 
-  it("renew and cancel renewal send expectedVersion and map the membership response; consent is refused with the reason", async () => {
+  it("renew and cancel renewal send expectedVersion and map the membership response; consent sends the mandate details and reads the membership again", async () => {
     expect(check(bodySchema("post", "memberships/{id}/renew"), { expectedVersion: 3 })).toBeNull();
     expect(check(bodySchema("post", "memberships/{id}/cancel-renewal"), { expectedVersion: 3 })).toBeNull();
     const { wire, calls } = recorder(() => MEMBERSHIP);
@@ -780,9 +780,13 @@ describe("operations mappers against the published DTOs", () => {
     expect(customerMembershipSchema.safeParse(r).success).toBe(true);
     expect(calls[0].body).toEqual({ expectedVersion: 3 });
     const before = calls.length;
-    await expect(wire.request({ method: "POST", path: ui("memberships", `/${ID}/consent`), body: { granted: true, expectedVersion: 3 }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "CONSENT_DETAILS_REQUIRED" });
-    expect(calls).toHaveLength(before);
-    // what the contract needs for consent, so the refusal is not a silent gap
+    const details = { providerMandateId: "mandate-1", scope: "Renewal of Gold", evidenceRef: "form-77" };
+    const granted = await wire.request({ method: "POST", path: ui("memberships", `/${ID}/consent`), body: { granted: true, expectedVersion: 3, ...details }, idempotencyKey: "k" });
+    expect(customerMembershipSchema.safeParse(granted).success).toBe(true);
+    expect(calls[before].body).toEqual(details);
+    await wire.request({ method: "POST", path: ui("memberships", `/${ID}/consent`), body: { granted: false, ...details }, idempotencyKey: "k2" });
+    expect(calls[before + 2].body).toEqual({ ...details, revoke: true });
+    expect(check(bodySchema("post", "memberships/{id}/consent"), { ...details, revoke: true })).toBeNull();
     expect((bodySchema("post", "memberships/{id}/consent") as { required: string[] }).required.sort()).toEqual(["evidenceRef", "providerMandateId", "scope"]);
   });
 

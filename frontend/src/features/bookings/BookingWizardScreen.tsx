@@ -22,6 +22,9 @@ import { formatInstant, formatMoney } from "@/lib/formatting";
 import type { PaymentMethod, Quote } from "@/lib/api/schemas";
 import { useApi, useBooking, useResourceList, useVenueMutation } from "@/lib/query/hooks";
 import { CustomerDuesPanel } from "@/features/documents/DuesPanel";
+import { useCustomerRewards } from "@/features/customers/hooks";
+import { QuoteBenefits } from "./QuoteBenefits";
+import { parseRewardMinutes } from "@/features/loyalty/reward-rules";
 import { useCustomerDues } from "@/features/documents/hooks";
 import { parseMajorToMinor } from "@/features/payments/lib";
 import { ActionError } from "./action-error";
@@ -46,6 +49,8 @@ const schema = z.object({
   paymentMethod: z.enum(["cash", "upi", "razorpay"], { message: "Choose a payment method" }),
   /** Blank means pay the full total now. Otherwise a part payment, and the rest stays as a due. */
   paidNow: z.string(),
+  /** Reward minutes to apply to the quote. Blank means none. The server decides what is eligible. */
+  rewardMinutes: z.string().refine((x) => parseRewardMinutes(x).error === undefined, "Use whole minutes, at least 1"),
 });
 
 /** Returns the part payment in minor units, null for the full total, or an error message. */
@@ -70,7 +75,7 @@ function WizardDues({ customerId }: { customerId: string }) {
 type Values = z.input<typeof schema>;
 type Out = z.output<typeof schema>;
 
-const STEP_FIELDS: (keyof Values)[][] = [["customerId"], ["stationId"], ["players"], ["gameId"], ["accessoryId"], ["start", "duration"], [], ["paymentMethod"]];
+const STEP_FIELDS: (keyof Values)[][] = [["customerId"], ["stationId"], ["players"], ["gameId"], ["accessoryId"], ["start", "duration"], ["rewardMinutes"], ["paymentMethod"]];
 
 export function BookingWizardScreen() {
   const { can } = useSession();
@@ -113,11 +118,12 @@ function Wizard() {
 
   const form = useForm<Values, unknown, Out>({
     resolver: zodResolver(schema),
-    defaultValues: { customerId: "", stationId: "", players: 1, gameId: "", accessoryId: NONE, start: isoToZonedLocal(defaultStartIso(DEFAULT_LEAD_MINUTES), venue.timezone), walkIn: false, duration: 60, paymentMethod: "cash", paidNow: "" },
+    defaultValues: { customerId: "", stationId: "", players: 1, gameId: "", accessoryId: NONE, start: isoToZonedLocal(defaultStartIso(DEFAULT_LEAD_MINUTES), venue.timezone), walkIn: false, duration: 60, paymentMethod: "cash", paidNow: "", rewardMinutes: "" },
   });
   const v = useWatch({ control: form.control }) as Values;
   const { errors } = form.formState;
 
+  const rewards = useCustomerRewards(v.customerId || undefined);
   const station = stations.data?.items.find((s) => s.id === v.stationId);
   const stationOptions = (stations.data?.items ?? []).filter((s) => s.status === "active");
   const compatibleGames = (games.data?.items ?? []).filter((g) => g.status === "active" && (!station || g.compatibleStationTypeIds.includes(station.stationTypeId)));
@@ -145,6 +151,7 @@ function Wizard() {
         accessoryId: v.accessoryId === NONE ? undefined : v.accessoryId,
         startAt: startIso!,
         durationMinutes: Number(v.duration),
+        ...(parseRewardMinutes(v.rewardMinutes ?? "").minutes ? { rewardSelection: String(parseRewardMinutes(v.rewardMinutes ?? "").minutes) } : {}),
         ...(v.walkIn ? { walkIn: true } : {}),
       }),
     onSuccess: setQuote,
@@ -358,6 +365,13 @@ function Wizard() {
 
           {step === 6 ? (
             <>
+              <FormField
+                label="Reward minutes to use"
+                error={errors.rewardMinutes?.message}
+                help={rewards.data ? `Available: ${rewards.data.availableMinutes} min. Leave blank to use none. The server applies them earliest-expiring first and shows the result in the quote.` : "Leave blank to use none. The server shows the result in the quote."}
+              >
+                <Input type="number" inputMode="numeric" min={1} step={1} {...form.register("rewardMinutes")} />
+              </FormField>
               {quoteMutation.isPending ? <p role="status">Getting the price from the server</p> : null}
               <ActionError error={quoteMutation.error} />
               {quote ? (
@@ -375,6 +389,7 @@ function Wizard() {
                     <span>{formatMoney(quote.total)}</span>
                   </p>
                   {quote.eligibleBenefits.length ? <p className="text-sm">Benefits applied: {quote.eligibleBenefits.join(", ")}</p> : null}
+                  <QuoteBenefits quote={quote} rewardRequested={Boolean(parseRewardMinutes(v.rewardMinutes ?? "").minutes)} />
                   <p className="text-xs text-foreground-muted">
                     {station?.name}, {formatInstant(startIso ?? "", venue.timezone)}, {String(v.duration)} min. Quote valid until {formatInstant(quote.expiresAt, venue.timezone, { timeStyle: "short" })}.
                   </p>

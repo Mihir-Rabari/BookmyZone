@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConsentDetails } from "./autopay-policy";
 import { useQuery } from "@tanstack/react-query";
 import type { ListParams } from "@/lib/api/schemas";
 import { useVenueId } from "@/lib/auth/session";
@@ -39,8 +40,8 @@ export function useMembershipActions() {
   });
   const consent = useVenueMutation({
     intent: "membership.consent",
-    mutationFn: (c, v: { id: string; granted: boolean; expectedVersion: number }) =>
-      c.api.memberships.consent(c.venueId, v.id, { granted: v.granted }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),
+    mutationFn: (c, v: { id: string; granted: boolean; expectedVersion: number } & ConsentDetails) =>
+      c.api.memberships.consent(c.venueId, v.id, { granted: v.granted, providerMandateId: v.providerMandateId, scope: v.scope, evidenceRef: v.evidenceRef }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),
     invalidate: inv,
   });
   return { renew, cancelRenewal, consent };

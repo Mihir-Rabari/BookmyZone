@@ -7,15 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ErrorState, LoadingState } from "@/components/ui/states";
-import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { describeError } from "@/lib/api";
 import { useVenue } from "@/lib/auth/session";
-import { formatDuration, formatInstant } from "@/lib/formatting";
+import { formatInstant } from "@/lib/formatting";
 import { useResource } from "@/lib/query/hooks";
 import { AutopayPanel } from "@/features/documents/AutopayPanel";
 import { ConsentPanel } from "./ConsentPanel";
+import { IncludedMinutesPanel } from "./IncludedMinutesPanel";
 import { useMembership, useMembershipActions } from "./hooks";
 
 /** One customer membership term: usage, renewal and autopay consent. */
@@ -66,11 +66,7 @@ export function MembershipDetailScreen({ id }: { id: string }) {
             </dl>
           </Card>
           {m.includedMinutes === undefined || m.redeemedMinutes === undefined ? null : (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <StatCard label="Included" value={formatDuration(m.includedMinutes)} icon="clock" />
-              <StatCard label="Redeemed" value={formatDuration(m.redeemedMinutes)} icon="sessions" />
-              <StatCard label="Remaining" value={formatDuration(Math.max(0, m.includedMinutes - m.redeemedMinutes))} icon="memberships" />
-            </div>
+            <IncludedMinutesPanel includedMinutes={m.includedMinutes} reservedMinutes={m.reservedMinutes} redeemedMinutes={m.redeemedMinutes} />
           )}
           {actionError ? <p role="alert" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">{actionError}</p> : null}
           <div className="flex flex-wrap gap-2">
@@ -82,14 +78,14 @@ export function MembershipDetailScreen({ id }: { id: string }) {
           <ConsentPanel
             membership={m}
             busy={actions.consent.isPending}
-            onChange={(granted) => void run(() => actions.consent.mutateAsync({ id: m.id, granted, expectedVersion: m.version }), granted ? "Autopay consent recorded" : "Autopay consent revoked")}
+            onChange={(granted, details) => void run(() => actions.consent.mutateAsync({ id: m.id, granted, expectedVersion: m.version, ...details }), granted ? "Autopay consent recorded" : "Autopay consent revoked")}
           />
           <AutopayPanel membershipId={m.id} />
           <ConfirmDialog
             open={confirm === "renew"}
             onOpenChange={(o) => !o && setConfirm(null)}
             title="Renew this membership?"
-            description="Renewal creates a new term. Autopay is only used when the customer has granted consent."
+            description="Renewal creates a new term. Autopay is only used when the customer has granted consent. A failed autopay charge is not retried and the membership expires at the end of its term."
             confirmLabel="Renew"
             onConfirm={() => { setConfirm(null); void run(() => actions.renew.mutateAsync({ id: m.id, expectedVersion: m.version }), "Membership renewed"); }}
           />

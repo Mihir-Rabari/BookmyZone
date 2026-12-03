@@ -272,10 +272,26 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (!game.compatibleStationTypeIds.includes(station.stationTypeId)) throw err(422, "INCOMPATIBLE_GAME", "Game not supported on this station");
     if (input.players > station.capacity) throw err(400, "INVALID_PLAYER_COUNT", "Too many players");
     const rate = Number((db.config.pricing.values as { ratePerHourMinor: number }).ratePerHourMinor);
-    const lines = [{ label: `Station time (${input.durationMinutes} min)`, amount: money(Math.round((rate * input.durationMinutes) / 60)) }];
+    // U-1: the reserved duration is priced at the configured tariff exactly. A duration the tariff cannot price exactly is refused, never rounded.
+    const exact = (minutes: number) => {
+      if ((rate * minutes) % 60 !== 0) throw err(400, "INVALID_DURATION", "The tariff has no exact price for this duration", { durationMinutes: ["Choose a duration the tariff prices exactly"] });
+      return (rate * minutes) / 60;
+    };
+    const station_time = exact(input.durationMinutes);
+    const lines: S.Quote["lines"] = [{ label: `Station time (${input.durationMinutes} min)`, amount: money(station_time), paidMinutes: input.durationMinutes }];
+    // U-6/U-7 mock: reward minutes are applied to the station time line only (the eligible line), at the same tariff.
+    const sel = input.rewardSelection === undefined ? 0 : Number(input.rewardSelection);
+    let discount = 0;
+    if (sel > 0) {
+      if (!Number.isInteger(sel) || sel > 60 || sel > input.durationMinutes) throw err(409, "REWARD_BALANCE_CONFLICT", "Not enough reward minutes");
+      discount = exact(sel);
+      lines[0].paidMinutes = input.durationMinutes - sel;
+      lines[0].rewardMinutes = sel;
+      lines[0].discount = money(discount);
+    }
     if (input.accessoryId) lines.push({ label: "Accessory", amount: money(5000) });
-    const total = money(lines.reduce((a, l) => a + Number(l.amount.amountMinor), 0));
-    const q = { quoteId: id("q"), expiresAt: iso(addMin(now(), 10)), lines, total, eligibleBenefits: [], policyVersions: { pricing: String(db.config.pricing.version) } };
+    const total = money(lines.reduce((a, l) => a + Number(l.amount.amountMinor), 0) - discount);
+    const q = { quoteId: id("q"), expiresAt: iso(addMin(now(), 10)), lines, total, eligibleBenefits: sel > 0 ? [`${sel} reward minutes`] : [], policyVersions: { pricing: String(db.config.pricing.version) } };
     db.quotes.set(q.quoteId, { ...q, input });
     return q;
   });
@@ -499,7 +515,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   r("POST", `${V}/customers/:id/memberships`, (c) => {
     const plan = find(db.collections["membership-plans"], reqStr(c, "planVersionId"));
     const start = new Date(reqStr(c, "startAt"));
-    const m: S.CustomerMembership = { id: id("cm"), version: 1, customerId: c.params.id, planVersionId: plan.id, planName: plan.name, status: start > now() ? "upcoming" : "active", startAt: iso(start), endAt: plan.validityDays === null ? null : iso(addMin(start, plan.validityDays * 1440)), includedMinutes: plan.includedMinutes ?? 0, redeemedMinutes: 0, autopayConsent: "none", renewalCancelled: false };
+    const m: S.CustomerMembership = { id: id("cm"), version: 1, customerId: c.params.id, planVersionId: plan.id, planName: plan.name, status: start > now() ? "upcoming" : "active", startAt: iso(start), endAt: plan.validityDays === null ? null : iso(addMin(start, plan.validityDays * 1440)), includedMinutes: plan.includedMinutes ?? 0, redeemedMinutes: 0, reservedMinutes: 0, autopayConsent: "none", renewalCancelled: false };
     db.memberships.push(m);
     audit("create", "membership", m.id);
     return m;
@@ -517,7 +533,11 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     });
   mAction("renew", (m) => { m.endAt = iso(addMin(new Date(m.endAt ?? now()), 30 * 1440)); m.renewalCancelled = false; });
   mAction("cancel-renewal", (m) => { m.renewalCancelled = true; });
-  mAction("consent", (m, c) => { m.autopayConsent = c.body.granted === true ? "granted" : "revoked"; });
+  mAction("consent", (m, c) => {
+    if (c.body.granted === true && ["providerMandateId", "scope", "evidenceRef"].some((k) => typeof c.body[k] !== "string" || String(c.body[k]).trim() === "")) throw err(400, "INVALID_INPUT", "Invalid input", { providerMandateId: ["Mandate details are required"] });
+    m.autopayConsent = c.body.granted === true ? "granted" : "revoked";
+    if (m.renewalPrice) m.consentedRenewalPrice = m.autopayConsent === "granted" ? m.renewalPrice : undefined;
+  });
   r("POST", `${V}/membership-plans/:id/preview`, (c) => {
     const plan = find(db.collections["membership-plans"], c.params.id);
     const ctx = (c.body.bookingContext ?? {}) as Record<string, unknown>;

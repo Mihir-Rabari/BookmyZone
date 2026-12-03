@@ -81,7 +81,7 @@ export interface ApiClient {
   memberships: {
     renew(v: V, id: string, m: MutationOptions): Promise<S.CustomerMembership>;
     cancelRenewal(v: V, id: string, m: MutationOptions): Promise<S.CustomerMembership>;
-    consent(v: V, id: string, input: { granted: boolean }, m: MutationOptions): Promise<S.CustomerMembership>;
+    consent(v: V, id: string, input: { granted: boolean; providerMandateId: string; scope: string; evidenceRef: string }, m: MutationOptions): Promise<S.CustomerMembership>;
     get(v: V, id: string, o?: ReadOptions): Promise<S.CustomerMembership>;
     list(v: V, params?: ListParams, o?: ReadOptions): Promise<Page<S.CustomerMembership>>;
     previewPlan(v: V, planId: string, bookingContext: Record<string, unknown>): Promise<z.infer<typeof S.planPreviewSchema>>;

@@ -23,7 +23,7 @@ import {
   resolutionToWire, scheduleToUi, scheduleToWire, type ConfigArea, type ConfigProblem, type UiConfigDoc,
 } from "./config";
 import { createDomainRoutes, NOT_HANDLED } from "./routes";
-import { auditQuery, auditToUi, consentUnsupported, membershipToUi, sessionQuery, sessionToUi } from "./ops";
+import { auditQuery, auditToUi, consentToWire, membershipToUi, sessionQuery, sessionToUi } from "./ops";
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -456,7 +456,12 @@ export function createWireTransport(inner: Transport): Transport {
           const page = (await inner.request(out)) as { items: Json[]; nextCursor: string | null };
           return { items: page.items.map(membershipToUi), nextCursor: page.nextCursor ?? null };
         }
-        if (rest.endsWith("/consent")) throw consentUnsupported();
+        if (rest.endsWith("/consent")) {
+          // The response is the consent record, not the membership: send it, then read the membership again.
+          const mid = rest.split("/")[1];
+          await inner.request({ ...out, body: consentToWire(req.body) });
+          return membershipToUi((await get(`/venues/${venue}/memberships/${mid}`)) as Json);
+        }
         if (rest.startsWith("customers/") && req.method === "POST") {
           // The UI picks a plan (its field is named planVersionId for the mock). The backend sells an immutable plan
           // version, so resolve the plan's current version first. Sending the plan id answers 404 "Plan version not found".

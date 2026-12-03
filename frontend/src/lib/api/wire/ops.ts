@@ -4,7 +4,6 @@
  * membership mutations and `GET /audit`. UI model on one side, published DTO on the other
  * (BLOCKERS.md B-005, B-007). Fields the DTO does not carry stay absent; nothing is invented.
  */
-import { ApiError } from "../errors";
 import { zonedDateStartIso, addDays } from "@/features/bookings/time";
 
 export type Json = Record<string, unknown>;
@@ -46,7 +45,7 @@ export function sessionQuery(q: Record<string, unknown> | undefined): Record<str
 
 /** CustomerMembershipDto, MembershipListItemDto or MembershipDetailDto to the UI membership. */
 /** Included and redeemed minutes of a MembershipDetailDto: capacity from the plan's included rules, usage from `benefitUsage.included`. */
-export function includedMinutesOf(w: Json): { includedMinutes: number; redeemedMinutes: number } | null {
+export function includedMinutesOf(w: Json): { includedMinutes: number; redeemedMinutes: number; reservedMinutes: number } | null {
   const plan = isObj(w.plan) ? w.plan : null;
   const usage = isObj(w.benefitUsage) ? w.benefitUsage : null;
   if (!plan || !usage || !Array.isArray(plan.rules) || !Array.isArray(usage.included)) return null;
@@ -56,8 +55,13 @@ export function includedMinutesOf(w: Json): { includedMinutes: number; redeemedM
   }
   if (capacity.size === 0) return null;
   let redeemed = 0;
-  for (const u of usage.included) if (isObj(u) && u.unit === "minutes" && typeof u.used === "number") redeemed += u.used;
-  return { includedMinutes: [...capacity.values()].reduce((a, b) => a + b, 0), redeemedMinutes: redeemed };
+  let reserved = 0;
+  for (const u of usage.included) {
+    if (!isObj(u) || u.unit !== "minutes") continue;
+    if (typeof u.used === "number") redeemed += u.used;
+    if (typeof u.reserved === "number") reserved += u.reserved;
+  }
+  return { includedMinutes: [...capacity.values()].reduce((a, b) => a + b, 0), redeemedMinutes: redeemed, reservedMinutes: reserved };
 }
 
 export function membershipToUi(w: Json): Json {
@@ -77,13 +81,12 @@ export function membershipToUi(w: Json): Json {
   };
 }
 
-/** The contract records consent with provider mandate details the UI cannot collect, so it is refused instead of faked. */
-export function consentUnsupported(): ApiError {
-  return new ApiError({
-    status: 422,
-    code: "CONSENT_DETAILS_REQUIRED",
-    message: "Recording autopay consent needs the provider mandate id, scope and evidence reference. This screen cannot collect them yet. Nothing was changed.",
-  });
+/** UI consent input to the RenewalConsent request. The three details are required by the contract for grant and revoke. */
+export function consentToWire(body: unknown): Json {
+  const b = isObj(body) ? body : {};
+  const out: Json = { providerMandateId: str(b.providerMandateId).trim(), scope: str(b.scope).trim(), evidenceRef: str(b.evidenceRef).trim() };
+  if (b.granted === false) out.revoke = true;
+  return out;
 }
 
 /** AuditEventDto to the UI audit entry. */

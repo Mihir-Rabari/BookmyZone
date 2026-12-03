@@ -283,8 +283,19 @@ export type QuoteInput = z.infer<typeof quoteInputSchema>;
 export const quoteSchema = z.object({
   quoteId: z.string(),
   expiresAt: isoInstant,
-  lines: z.array(z.object({ label: z.string(), amount: moneySchema })),
+  lines: z.array(
+    z.object({
+      label: z.string(),
+      amount: moneySchema,
+      /** Published quote line fields (server computed). Absent when the server does not send them. */
+      paidMinutes: z.number().int().optional(),
+      rewardMinutes: z.number().int().optional(),
+      discount: moneySchema.optional(),
+    }),
+  ),
   total: moneySchema,
+  /** Server-computed minutes the quote covers with membership included minutes (published `eligibleBenefits[].included`). */
+  includedMinutes: z.number().int().optional(),
   eligibleBenefits: z.array(z.string()),
   policyVersions: z.record(z.string(), z.string()),
 });
@@ -519,9 +530,17 @@ export const customerMembershipSchema = z.object({
   /** Not in the published membership DTOs (included minutes are not supported by the backend, B-010): only the mock provides them. */
   includedMinutes: z.number().int().optional(),
   redeemedMinutes: z.number().int().optional(),
+  /** Held by bookings that have not ended yet (published `benefitUsage.included[].reserved`). */
+  reservedMinutes: z.number().int().optional(),
   autopayConsent: z.enum(["none", "granted", "revoked"]),
   /** Not in the published DTOs: only the mock provides it. */
   renewalCancelled: z.boolean().optional(),
+  /**
+   * PROPOSED, not published: the price the customer agreed to for autopay and the price the next renewal would charge.
+   * When the renewal price is higher, autopay needs fresh consent (U-3).
+   */
+  consentedRenewalPrice: moneySchema.optional(),
+  renewalPrice: moneySchema.optional(),
 });
 export type CustomerMembership = z.infer<typeof customerMembershipSchema>;
 

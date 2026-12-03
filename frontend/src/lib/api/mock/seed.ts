@@ -218,7 +218,9 @@ export function createSeed(now: () => Date): MockDb {
       endAt: iso(addMin(hour, 60 * 24 * 25)),
       includedMinutes: 600,
       redeemedMinutes: 120,
+      reservedMinutes: 60,
       autopayConsent: "none",
+      renewalPrice: { amountMinor: "99900", currency: "INR" },
       renewalCancelled: false,
     },
   ];

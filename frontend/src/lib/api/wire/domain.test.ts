@@ -293,7 +293,7 @@ describe("attention, live floor and calendar", () => {
     const sent = b.calls.find((c) => c.path.endsWith("/quotes"))!.body;
     expect(check(reqSchema("post", "quotes"), sent)).toBeNull();
     expect((sent as { rewardSelection: unknown }).rewardSelection).toEqual({ minutes: 15 });
-    expect(q.lines[0]).toEqual({ label: "Console 1, 60 min", amount: inr(30000) });
+    expect(q.lines[0]).toEqual({ label: "Console 1, 60 min", amount: inr(30000), discount: inr(5000), paidMinutes: 60, rewardMinutes: 0 });
     expect(q.eligibleBenefits.join(" ")).toMatch(/15 reward minutes.*30 included membership minutes/);
     expect(q.policyVersions).toEqual({ pricing: ID, cancellation: "2" });
     // Walk-in (starts now, no grid or lead time rule) is sent unchanged on both the quote and the booking.

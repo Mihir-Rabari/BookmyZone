@@ -1,5 +1,6 @@
 "use client";
 
+import { REWARD_RULES } from "@/features/loyalty/reward-rules";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/data-table";
@@ -78,6 +79,12 @@ export function RewardsPanel({ customerId }: { customerId: string }) {
           ) : null}
         </>
       ) : null}
+      <ul className="list-disc pl-5 text-xs text-foreground-muted" aria-label="Reward rules">
+        {REWARD_RULES.map((rule) => (
+          <li key={rule}>{rule}</li>
+        ))}
+        <li>Loyalty progress starts from the first eligible credit.</li>
+      </ul>
       <h3 className="text-base font-semibold">Reward ledger</h3>
       <DataTable
         caption="Reward ledger"

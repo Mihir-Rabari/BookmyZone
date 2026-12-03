@@ -66,4 +66,27 @@ test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
     await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
     expect(d.consoleErrors).toEqual([]);
   });
+
+  test("quote shows the exact tariff note and a server reward preview with its rules", async ({ page }) => {
+    const d = watch(page);
+    await login(page, "/bookings/new");
+    await pick(page, "Customer", /Asha Kulkarni/);
+    await nextBtn(page).click();
+    await pick(page, "Station", /PC 3/);
+    await nextBtn(page).click();
+    await nextBtn(page).click();
+    await pick(page, "Game", "Tactical Squad");
+    await nextBtn(page).click();
+    await nextBtn(page).click();
+    await page.getByLabel("Duration (minutes)").fill("60");
+    await nextBtn(page).click();
+    const benefits = page.getByTestId("quote-benefits");
+    await expect(benefits).toContainText("Nothing is rounded or prorated");
+    await expect(page.getByRole("list", { name: "Reward rules" })).toContainText("Earliest-expiring reward minutes are redeemed first");
+    await page.getByLabel("Reward minutes to use").fill("30");
+    await page.getByRole("button", { name: "Refresh quote" }).click();
+    await expect(benefits).toContainText("30 min of reward minutes");
+    await expect(benefits).toContainText("Reward minutes applied");
+    expect(d.consoleErrors).toEqual([]);
+  });
 });
