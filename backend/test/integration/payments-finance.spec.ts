@@ -115,6 +115,28 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
     });
   });
 
+  describe('capture lock order', () => {
+    it('[R2-review] verify takes the booking lock before the order row, so a writer holding the booking can still update the order', async () => {
+      const { booking, order } = await pendingBooking();
+      const pay = gw.simulatePayment(order.providerOrderId);
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        await client.query(`set local lock_timeout = '3s'`);
+        await client.query(`select 1 from bookings where id = $1 for no key update`, [booking.id]);
+        const verify = f.post(`/payments/${order.id}/verify`, { providerOrderId: order.providerOrderId, providerPaymentId: pay.providerPaymentId, signature: pay.signature }, f.admin, idem());
+        await new Promise((r) => setTimeout(r, 500)); // verify is now waiting on the booking lock
+        await client.query(`update payment_orders set updated_at = updated_at where id = $1`, [order.id]); // would block (and time out) if verify held the order row
+        await client.query('commit');
+        const r = await verify;
+        expect(r.status, JSON.stringify(r.json)).toBe(200);
+      } finally {
+        await client.query('rollback').catch(() => undefined);
+        client.release();
+      }
+    });
+  });
+
   describe('signed webhook', () => {
     it('refuses unsigned, wrongly signed and tampered bodies and requires an event id', async () => {
       const { order } = await pendingBooking();

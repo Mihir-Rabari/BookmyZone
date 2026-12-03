@@ -40,7 +40,7 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
       ? await db.select({ orgId: venues.orgId, venueId: venues.id }).from(adminAccess).innerJoin(venues, and(eq(venues.orgId, adminAccess.orgId), sql`(${adminAccess.venueId} is null or ${adminAccess.venueId} = ${venues.id})`))
         .where(and(eq(adminAccess.userId, userId), eq(adminAccess.active, true))).catch(() => [])
       : [];
-    const base = { actorUserId: userId, action, entityType: 'auth_user', entityId: userId, after: extra };
+    const base = { actorUserId: action === 'auth.password_reset_requested' ? null : userId, action, entityType: 'auth_user', entityId: userId, after: extra };
     if (scopes.length === 0) {
       await audit.record(base).catch(() => undefined);
       return;
@@ -165,9 +165,13 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
         if (!action) return;
         const email = typeof (ctx.body as { email?: unknown } | undefined)?.email === 'string' ? (ctx.body as { email: string }).email : null;
         if (ctx.path === '/request-password-reset') {
-          // Scoped to the account's venues when the address belongs to an admin; the reply to the caller is the same either way.
-          const [u] = email ? await db.select({ id: authUser.id }).from(authUser).where(eq(authUser.email, email.trim().toLowerCase())).limit(1).catch(() => []) : [];
-          await recordResetEvent(action, u?.id ?? null, { emailHash: createHash('sha256').update((email ?? '').toLowerCase()).digest('hex').slice(0, 16) });
+          // Scoped to the account's venues when the address belongs to an admin. Recorded without awaiting it, so the response time does
+          // not depend on whether the address exists; the actor is null because the caller is unauthenticated.
+          const emailHash = createHash('sha256').update((email ?? '').toLowerCase()).digest('hex').slice(0, 16);
+          void (async () => {
+            const [u] = email ? await db.select({ id: authUser.id }).from(authUser).where(eq(authUser.email, email.trim().toLowerCase())).limit(1).catch(() => []) : [];
+            await recordResetEvent(action, u?.id ?? null, { emailHash });
+          })().catch(() => undefined);
           return;
         }
         await audit

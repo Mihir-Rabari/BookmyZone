@@ -49,17 +49,19 @@ test.afterAll(async () => { await admin.dispose(); await staff.dispose(); });
 test.describe('authentication and MFA', () => {
   test('[S03][AU-02] unauthenticated and cross-origin requests are rejected, errors carry a correlation id', async () => {
     const anon = await newClient();
+    // Every assertion carries the response, so an intermittent failure leaves its status, body and headers in the report.
+    const why = (label: string, x: { status: number; json: unknown; headers: Record<string, string> }) => `${label}: ${x.status} ${JSON.stringify(x.json)} ${JSON.stringify(x.headers)}`;
     const r = await call(anon, 'get', `${ADMIN}/stations`);
-    expect(r.status).toBe(401);
-    expect(r.json.code).toBe('AUTH_REQUIRED');
-    expect(r.headers['x-correlation-id']).toBe(r.json.correlationId);
+    expect(r.status, why('anonymous stations', r)).toBe(401);
+    expect(r.json?.code, why('anonymous stations', r)).toBe('AUTH_REQUIRED');
+    expect(r.headers['x-correlation-id'], why('anonymous stations', r)).toBe(r.json?.correlationId);
     const wrong = await signIn(anon, 'owner@e2e.test', 'definitely-wrong-password');
     const unknown = await signIn(anon, 'nobody@e2e.test', 'definitely-wrong-password');
-    expect(wrong.status).toBe(401);
-    expect(unknown.status).toBe(401);
-    expect(wrong.json.message).toBe(unknown.json.message);
+    expect(wrong.status, why('wrong password', wrong)).toBe(401);
+    expect(unknown.status, why('unknown user', unknown)).toBe(401);
+    expect(wrong.json?.message, `${why('wrong password', wrong)} | ${why('unknown user', unknown)}`).toBe(unknown.json?.message);
     const signup = await call(anon, 'post', '/api/auth/sign-up/email', { email: 'x@e2e.test', password: PASSWORD, name: 'x' });
-    expect(signup.status).toBeGreaterThanOrEqual(400);
+    expect(signup.status, why('sign-up', signup)).toBeGreaterThanOrEqual(400);
     await anon.dispose();
   });
 

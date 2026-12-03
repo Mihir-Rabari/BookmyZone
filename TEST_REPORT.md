@@ -231,3 +231,15 @@ Gates after the fixes: typecheck pass, lint pass, unit 79/79, integration 133/13
 - New integration test: a webhook that replays a provider payment id owned by another order returns 200 `rejected_mismatch`, opens exactly one `payment_mismatch` case (also on a second delivery), and creates no payment.
 - The refund-failed case text now says to retry from the payment and to resolve the case from the attention list once a retry succeeds (the existing resolve endpoint is the closure path; no automatic closure was added).
 - Gates: typecheck pass, lint pass, unit 79/79, integration 134/134 (38 s, one run), concurrency 32/32, e2e 19/19, `openapi:check` up to date, build pass.
+
+## Round 2 review fixes, pass 2 (review 2026-12-03-094329)
+
+Gates: typecheck pass, lint pass, build pass, unit 148/148, integration 203/203 (+3 tests), concurrency 37/37 (one run), `openapi:check` up to date. E2e: 19/19 in 8 of 9 runs. The first run after the change failed `[S03][AU-02] unauthenticated and cross-origin requests are rejected` once; the failure detail was not kept, the next 7 runs with the change and 4 runs on the base commit were all green. That test touches sign-in and anonymous requests, not the changed reset, report or capture code; the cause is not identified.
+
+New tests:
+- `password-reset.spec.ts`: reset request audit rows, one per venue for a known org admin and one unscoped for an unknown address, actor null, visible in the venue audit list.
+- `password-reset.spec.ts`: a failing SMTP send logs a warning per recipient and the report run is stored.
+- `payments-finance.spec.ts`: verify locks the booking before the order (another transaction holding the booking can still update the order row).
+
+## Intermittent e2e failure: [S03][AU-02]
+The test failed once in about 9 e2e runs earlier and the output was not kept. 15 isolated runs and 16 full e2e runs afterwards all passed, so the cause is unknown and no product change was made. The AU-02 assertions now put the response status, body and headers in the failure message (`test/e2e/admin-journey.spec.ts`). If it fails again, the message identifies which request deviated. No retries are used.

@@ -151,7 +151,7 @@ export class DailyReportsService implements OnApplicationBootstrap {
       'Open the admin app for the full report.',
     ].join('\n');
     // One message per recipient so admins do not see each other's addresses; a failure for one does not stop the rest.
-    for (const addr of to) await this.mail.send({ to: addr, subject: `Daily report ${run.businessDate} (revision ${run.revision})`, text }).catch(() => undefined);
+    for (const addr of to) await this.mail.send({ to: addr, subject: `Daily report ${run.businessDate} (revision ${run.revision})`, text }).catch((err) => this.logger.warn(`daily report email to a recipient failed: ${err instanceof Error ? err.message : String(err)}`));
   }
 
   // ---------------------------------------------------------------- read API

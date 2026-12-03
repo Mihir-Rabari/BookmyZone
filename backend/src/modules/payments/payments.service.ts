@@ -119,6 +119,13 @@ export class PaymentsService {
     return this.orderOut(o);
   }
 
+  /** Lock order for every path that ends in `capture`: the booking row first (as createOrder and cash collection do), then the order row. */
+  private async lockOrderForCapture(tx: Tx, venueId: string, id: string): Promise<OrderRow> {
+    const [peek] = await tx.select({ bookingId: paymentOrders.bookingId }).from(paymentOrders).where(and(eq(paymentOrders.venueId, venueId), eq(paymentOrders.id, id))).limit(1);
+    if (peek?.bookingId) await this.bookings.lockBooking(tx, venueId, peek.bookingId);
+    return this.lockOrder(tx, venueId, id);
+  }
+
   private async lockOrder(tx: Tx, venueId: string, id: string): Promise<OrderRow> {
     const [o] = await tx.select().from(paymentOrders).where(and(eq(paymentOrders.venueId, venueId), eq(paymentOrders.id, id))).limit(1).for('no key update');
     if (!o) throw new AppException('NOT_FOUND', 'Payment order not found');
@@ -209,7 +216,7 @@ export class PaymentsService {
   async verify(tx: Tx, venue: VenueScope, actor: string, orderId: string, raw: unknown, pp: ProviderPayment | null) {
     this.assertGateway();
     const b = parseInput(verifyBody, raw);
-    const order = await this.lockOrder(tx, venue.id, orderId);
+    const order = await this.lockOrderForCapture(tx, venue.id, orderId);
     this.checkVerifyInput(order, b);
     if (!pp || pp.providerPaymentId !== b.providerPaymentId || pp.status !== 'captured') throw new AppException('PAYMENT_STATE_CONFLICT', 'The gateway does not report this payment as captured', { details: { gatewayStatus: pp?.status ?? 'unknown' } });
     const bad = this.mismatch(order, pp);
@@ -248,7 +255,7 @@ export class PaymentsService {
         if (!o) return finish('unknown_order');
         const [v] = await tx.select().from(venues).where(eq(venues.id, o.venueId)).limit(1);
         const venue: VenueScope = { id: v!.id, orgId: v!.orgId, timezone: v!.timezone, currency: v!.currency.trim() };
-        const order = await this.lockOrder(tx, venue.id, o.id);
+        const order = await this.lockOrderForCapture(tx, venue.id, o.id);
         const pp: ProviderPayment = { providerPaymentId: pay.id, providerOrderId: pay.order_id, amountMinor: pay.amount ?? -1, currency: pay.currency ?? '', status: pay.status === 'captured' ? 'captured' : 'authorized', method: pay.method ?? 'unknown' };
         const bad = pp.status !== 'captured' ? 'not captured' : this.mismatch(order, pp);
         if (bad) {
@@ -317,7 +324,7 @@ export class PaymentsService {
       await this.txs.run(async (tx) => {
         const [v] = await tx.select().from(venues).where(eq(venues.id, d.venueId)).limit(1);
         const venue: VenueScope = { id: v!.id, orgId: v!.orgId, timezone: v!.timezone, currency: v!.currency.trim() };
-        const order = await this.lockOrder(tx, d.venueId, d.id);
+        const order = await this.lockOrderForCapture(tx, d.venueId, d.id);
         if (!order.providerOrderId || (order.state !== 'created' && order.state !== 'pending')) return;
         for (const pp of gatewayPayments) {
           const bad = this.mismatch(order, pp);
@@ -345,7 +352,7 @@ export class PaymentsService {
     return this.txs.run(async (tx) => {
       const [v] = await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1);
       const venue: VenueScope = { id: v!.id, orgId: v!.orgId, timezone: v!.timezone, currency: v!.currency.trim() };
-      const order = await this.lockOrder(tx, venueId, orderId);
+      const order = await this.lockOrderForCapture(tx, venueId, orderId);
       for (const pp of gatewayPayments) {
         const bad = this.mismatch(order, pp);
         if (bad) {

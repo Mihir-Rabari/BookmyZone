@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { Pool } from 'pg';
 import { ClockService } from '../../src/common/clock';
 import { DailyReportsService } from '../../src/modules/reports/daily-reports.service';
@@ -6,6 +7,7 @@ import { createFixture, type Fixture } from '../helpers/fixture';
 import { SmtpCapture } from '../helpers/smtp-capture';
 import { Client, ORIGIN, PASSWORD, seedTenant, startHarness, type TestHarness } from '../helpers/test-app';
 
+const ADMIN = '/api/v1/admin';
 const REDIRECT = `${ORIGIN}/reset-password`;
 const NEW_PASSWORD = 'brand-new-password-987';
 const request = (c: Client, email: string) => c.post('/api/auth/request-password-reset', { email, redirectTo: REDIRECT });
@@ -57,6 +59,32 @@ describe('password reset through Better Auth with the mail port (real PostgreSQL
     expect(l.subject).toBe('Reset your BookMyZone password');
     expect(l.text).toContain('works once');
     expect(smtp.mails[0]!.from).toBe('noreply@bookmyzone.test');
+  });
+
+  it('[R2-review] request events are recorded after the reply: one per venue for a known admin, one unscoped row for an unknown address, never with an actor', async () => {
+    const t = await seedTenant(h, 'pra', [{ role: 'org_admin', scope: 'org' }]);
+    const user = t.users[0]!;
+    expect((await request(new Client(h.url), user.email)).status).toBe(200);
+    expect((await request(new Client(h.url), 'ghost-audit@example.test')).status).toBe(200);
+    const rowsFor = async () => (await pool.query(`select venue_id, org_id, actor_user_id, entity_id from audit_events where action = 'auth.password_reset_requested' and (entity_id = $1 or after_redacted->>'emailHash' = $2)`,
+      [user.userId, createHash('sha256').update('ghost-audit@example.test').digest('hex').slice(0, 16)])).rows;
+    const end = Date.now() + 4000;
+    while ((await rowsFor()).length < 3 && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+    const rows = await rowsFor();
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r) => r.actor_user_id === null)).toBe(true);
+    const scoped = rows.filter((r) => r.entity_id === user.userId);
+    expect(scoped.map((r) => r.venue_id).sort()).toEqual([t.venue1.id, t.venue2.id].sort());
+    expect(scoped.every((r) => r.org_id === t.org.id)).toBe(true);
+    const unscoped = rows.filter((r) => r.entity_id === null);
+    expect(unscoped).toHaveLength(1);
+    expect(unscoped[0]!.venue_id).toBeNull();
+    // the venue audit list shows the scoped events
+    const c = new Client(h.url);
+    expect((await c.post('/api/auth/sign-in/email', { email: user.email, password: PASSWORD })).status).toBe(200);
+    const list = await c.get(`${ADMIN}/venues/${t.venue1.id}/audit?limit=100`);
+    expect(list.status, list.text).toBe(200);
+    expect(JSON.stringify(list.json)).toContain('auth.password_reset_requested');
   });
 
   it('[A-31] rejects redirect targets outside the trusted origins', async () => {
@@ -122,6 +150,25 @@ describe('password reset through Better Auth with the mail port (real PostgreSQL
       clock = h.app.get(ClockService);
     });
     afterAll(() => clock.freeze(null));
+
+    it('[R2-review] logs a warning for every recipient whose report mail fails and still stores the run', async () => {
+      const daily = h.app.get(DailyReportsService) as unknown as { mail: { send: (m: unknown) => Promise<unknown> }; logger: { warn: (m: string) => void }; runVenue: (v: unknown) => Promise<unknown> };
+      const venue = { id: f.v, orgId: f.tenant.org.id, timezone: 'Asia/Kolkata', currency: 'INR' };
+      const realSend = daily.mail.send.bind(daily.mail);
+      const realWarn = daily.logger.warn.bind(daily.logger);
+      const warnings: string[] = [];
+      daily.mail.send = async () => { throw new Error('smtp down'); };
+      daily.logger.warn = (m: string) => { warnings.push(m); };
+      try {
+        clock.freeze(new Date(Date.now() + 50 * 3_600_000));
+        await daily.runVenue(venue);
+      } finally {
+        daily.mail.send = realSend;
+        daily.logger.warn = realWarn;
+      }
+      expect(warnings.some((w) => /report email.*failed.*smtp down/.test(w))).toBe(true);
+      expect((await pool.query(`select count(*)::int n from report_runs where venue_id = $1`, [f.v])).rows[0].n).toBeGreaterThanOrEqual(1);
+    });
 
     it('emails the venue admins once per new run or revision and not for an unchanged re-run', async () => {
       const daily = h.app.get(DailyReportsService);

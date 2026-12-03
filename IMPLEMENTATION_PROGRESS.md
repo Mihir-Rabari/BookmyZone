@@ -139,3 +139,18 @@ All five features are done. What remains is the gap list in FINAL_VERIFICATION.m
 - Invoice year start: `PATCH /invoice-settings` rejects a changed `yearStartMonth` once the venue has any document (400, field `yearStartMonth`, code `documents_issued`). Test in `invoices-dues.spec.ts`.
 - Not fixed, owner decision: autopay price versus consent (see DECISIONS.md). Not changed: a tax-rate change between booking and payment applies the new rate (documented in "Issuance points").
 - Not tested: mid-year change racing with issuing, refund webhook racing `record()`, SMTP per-recipient failure.
+
+## Round 2 review fixes, pass 2 (review 2026-12-03-094329)
+- Reset timing: the `/request-password-reset` after-hook no longer awaits the user lookup, the venue-scope join or the audit inserts. They run detached (like the reset mail), so the reply does the same work for known and unknown addresses. Audit rows may appear a few milliseconds after the response.
+- Reset actor: `auth.password_reset_requested` is recorded with `actorUserId` null (the caller is unauthenticated); the account stays in `entityId`. `auth.password_reset` keeps the user as actor (the token holder completed it).
+- Reset audit test: `password-reset.spec.ts` "[R2-review] request events are recorded after the reply..." checks one row per venue (both venues of an org-wide grant) for a known admin, one unscoped row for an unknown address, null actors, and that the event shows in `GET /venues/{venueId}/audit`.
+- Report mail: each failed recipient send now logs `daily report email to a recipient failed: <error>`; the run is still stored. Test: `password-reset.spec.ts` "[R2-review] logs a warning for every recipient whose report mail fails...". Sends stay sequential (bounded by the venue admin count).
+- Capture lock order: every path into `capture` (verify, payment webhook, reconciliation, `settleOrder`) now goes through `lockOrderForCapture`, which locks the booking row before the order row, the same order as `createOrder` and cash collection. Checked: `createOrder` reads the open order for the booking without a lock and only inserts new order rows, and the intent and autopay order updates take no booking lock, so no deadlock cycle existed; the change makes the order consistent so a future booking-then-order path cannot create one. Test: `payments-finance.spec.ts` "[R2-review] verify takes the booking lock before the order row..." holds the booking lock from another connection, then updates the order row with a 3 s lock timeout while verify waits.
+- Gates: typecheck, lint, build pass; unit 148/148; integration 203/203; concurrency 37/37; `openapi:check` current; e2e 19/19 in 8 of 9 runs (see FINAL_VERIFICATION.md).
+
+## Intermittent e2e failure: [S03][AU-02] (investigation)
+- Status: not reproduced, cause unknown. The failing output from the earlier run was not kept.
+- Loops run: 15 runs of the single test and 15 full `node scripts/with-services.mjs node scripts/run-e2e.mjs` runs plus one `npm run test:e2e`, all green (19/19).
+- Ruled out by reading the code: the auth rate limiter (`AUTH_RATE_LIMIT_ENABLED=false` and `API_RATE_LIMIT_PER_MINUTE=100000` in `run-e2e.mjs`), and the detached password reset audit work (the test never calls `/request-password-reset`, so that path does not run in it). This is reasoning plus the green loops, not a proven cause.
+- Diagnostics added: `test/e2e/admin-journey.spec.ts` AU-02 assertions now include status, body and headers of the response in the failure message, so the next failure names the cause. No retries were added.
+- Note for loops: logs written under `/tmp` do not survive between sandbox commands; write them inside the workspace.
