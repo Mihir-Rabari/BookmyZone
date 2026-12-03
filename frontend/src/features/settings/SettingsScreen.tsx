@@ -8,23 +8,25 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/states";
+import { MfaEnrollment } from "@/features/auth/mfa-enrollment";
 import { ConfigPublishPanel } from "@/features/config-kit/ConfigPublishPanel";
 import { ConfigScreenShell } from "@/features/config-kit/ConfigScreenShell";
-import { Icon } from "@/design-system/icons";
 import { ThemeToggle } from "@/design-system/theme/theme-toggle";
 import type { ConfigDoc } from "@/lib/api/schemas";
-import { useSession, useVenue, useVenueId } from "@/lib/auth/session";
+import { useVenue, useVenueId } from "@/lib/auth/session";
 import { formatInstant } from "@/lib/formatting";
 import { useApi } from "@/lib/query/hooks";
 import { queryKeys } from "@/lib/query/keys";
 import { draftFromValues, validatePolicies, type PolicyDraft } from "./model";
 
 export function SettingsScreen() {
+  // Held here, above PolicyEditor, because a partial publish bumps doc.version and remounts the editor.
+  const [partialNotice, setPartialNotice] = useState<string | null>(null);
   return (
     <ConfigScreenShell path="/settings" kind="policies">
       {(doc, reload) => (
         <div className="flex flex-col gap-4">
-          <PolicyEditor key={doc.version} doc={doc} reload={reload} />
+          <PolicyEditor key={doc.version} doc={doc} reload={reload} partialNotice={partialNotice} onPartialPublish={setPartialNotice} />
           <div className="grid gap-4 lg:grid-cols-2">
             <AppearanceAndSecurity />
             <SystemStatus />
@@ -35,7 +37,7 @@ export function SettingsScreen() {
   );
 }
 
-function PolicyEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<unknown> }) {
+function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: ConfigDoc; reload: () => Promise<unknown>; partialNotice: string | null; onPartialPublish: (m: string | null) => void }) {
   const unsupported = useMemo(() => doc.unsupported ?? [], [doc]);
   const initial = useMemo(() => draftFromValues(doc.values), [doc]);
   const [draft, setDraft] = useState<PolicyDraft>(initial);
@@ -117,13 +119,14 @@ function PolicyEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<u
         invalidReason={Object.keys(errors).length ? "Fix the highlighted fields before publishing." : undefined}
         onReload={() => void reload()}
         onUseAsDraft={(v) => { setTouched(true); setDraft(draftFromValues(v)); }}
+        partialNotice={partialNotice}
+        onPartialPublish={onPartialPublish}
       />
     </div>
   );
 }
 
 function AppearanceAndSecurity() {
-  const { session } = useSession();
   return (
     <Card>
       <CardHeader><CardTitle>Appearance and security</CardTitle></CardHeader>
@@ -135,14 +138,7 @@ function AppearanceAndSecurity() {
         </div>
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">Multi-factor authentication</p>
-          <div>
-            {session?.mfaVerified ? (
-              <Badge tone="success"><Icon name="shield" className="h-3.5 w-3.5" />Verified for this session</Badge>
-            ) : (
-              <Badge tone="warning"><Icon name="warning" className="h-3.5 w-3.5" />Not verified for this session</Badge>
-            )}
-          </div>
-          <p className="text-xs text-foreground-muted">Setting up or resetting an authenticator app is not available in this version. Ask a venue owner or support.</p>
+          <MfaEnrollment />
         </div>
       </CardContent>
     </Card>

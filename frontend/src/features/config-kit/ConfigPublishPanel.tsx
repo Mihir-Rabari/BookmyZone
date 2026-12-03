@@ -40,6 +40,8 @@ export function ConfigPublishPanel({
   invalidReason,
   onReload,
   onUseAsDraft,
+  partialNotice,
+  onPartialPublish,
 }: {
   kind: ConfigKind;
   doc: ConfigDoc;
@@ -52,6 +54,13 @@ export function ConfigPublishPanel({
   onReload: () => void;
   /** Copy an older version into the form as a new draft. */
   onUseAsDraft: (values: Record<string, unknown>) => void;
+  /**
+   * A partial publish changes the document version, which remounts the screen that owns this
+   * panel and would drop local state. The owner keeps the message above the remount boundary
+   * and passes it back here. Omit both props to keep the message in the panel.
+   */
+  partialNotice?: string | null;
+  onPartialPublish?: (message: string | null) => void;
 }) {
   const api = useApi();
   const venueId = useVenueId();
@@ -104,6 +113,7 @@ export function ConfigPublishPanel({
   const doPublish = async () => {
     if (!draft) return;
     setPublishError(null);
+    onPartialPublish?.(null);
     try {
       const next = await publish.mutateAsync({ values: draft, resolution: needsResolution ? resolution : undefined, expectedVersion: doc.version });
       toast({ title: `Version ${next.version} published`, tone: "success" });
@@ -120,7 +130,8 @@ export function ConfigPublishPanel({
         }
       } else if (e instanceof ApiError && e.code === "CONFIG_PARTIAL_PUBLISH") {
         // Some kinds are already live: show which, and refresh so the form reflects the server.
-        setPublishError({ key: draftKey, message: e.message });
+        if (onPartialPublish) onPartialPublish(e.message);
+        else setPublishError({ key: draftKey, message: e.message });
         void qc.invalidateQueries({ queryKey: queryKeys.venue(venueId).config(kind) });
         void versions.refetch();
       } else if (e instanceof ApiError && e.code === "CONFIG_BOOKING_CONFLICT") {
@@ -190,6 +201,7 @@ export function ConfigPublishPanel({
             </FormField>
           </div>
         ) : null}
+        {partialNotice ? <p role="alert" data-testid="partial-publish" className="rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm text-tone-warning-fg">{partialNotice}</p> : null}
         {publishError ? <p role="alert" className="text-sm text-tone-danger-fg">{publishError}</p> : null}
 
         <div className="flex flex-wrap gap-2">

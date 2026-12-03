@@ -138,7 +138,27 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (authState === "none") throw err(401, "AUTH_REQUIRED", "Sign in first");
     if (c.body.code !== MOCK_CREDENTIALS.mfaCode) throw err(422, "INVALID_INPUT", "Invalid code", { code: ["The code is not correct"] });
     setAuth("ok");
+    session.mfaVerified = true;
     return session;
+  });
+  // TOTP enrollment (Better Auth two-factor plugin shapes). Demo secret only, never a real credential.
+  const requirePassword = (c: { body: Record<string, unknown> }) => {
+    if (authState !== "ok") throw err(401, "AUTH_REQUIRED", "Sign in first");
+    if (c.body.password !== MOCK_CREDENTIALS.password) throw err(400, "INVALID_INPUT", "Invalid password", { password: ["The password is not correct"] });
+  };
+  const MOCK_TOTP_URI = `otpauth://totp/BookMyZone:${MOCK_CREDENTIALS.email}?secret=JBSWY3DPEHPK3PXP&issuer=BookMyZone`;
+  r("POST", "/api/auth/two-factor/enable", (c) => {
+    requirePassword(c);
+    return { totpURI: MOCK_TOTP_URI, backupCodes: ["a1b2c-d3e4f", "g5h6i-j7k8l", "m9n0o-p1q2r", "s3t4u-v5w6x"] };
+  });
+  r("POST", "/api/auth/two-factor/get-totp-uri", (c) => {
+    requirePassword(c);
+    return { totpURI: MOCK_TOTP_URI };
+  });
+  r("POST", "/api/auth/two-factor/disable", (c) => {
+    requirePassword(c);
+    session.mfaVerified = false;
+    return { ok: true };
   });
   r("POST", "/api/auth/sign-out", () => { setAuth("none"); return { ok: true }; });
   r("POST", "/api/auth/request-password-reset", () => ({ ok: true }));

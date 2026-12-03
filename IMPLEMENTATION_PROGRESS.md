@@ -22,3 +22,9 @@ Auth, venue list, catalog CRUD (station types, stations, games, accessories, ass
 1. B-004 done (D-016, `wire/config.ts`). Remaining config gaps are listed in BLOCKERS B-004. `KNOWN_DRIFT` now holds only the B-005 endpoints.
 2. When the backend implements planned endpoints, copy its `contracts/openapi.json` to `frontend/contracts/openapi.json`, run `npm run api:generate`, and replace hand-typed zod schemas module by module (planned DTOs in `src/lib/api/schemas.ts`).
 3. Run `cd frontend && npm run lint && npm run typecheck && npm run test && npm run build && npm run check:bundle && npx playwright test`.
+
+## Round 2, FEAT-001 (backend independent fixes)
+* E2E runs on `next build` + `next start` of a dedicated e2e target (`npm run build:e2e`, dist dir `.next-e2e`, `BMZ_E2E=1`); retries 0; only test-caused aborted prefetches are filtered (DECISIONS D-018). `npx playwright test --repeat-each=5`: 400 passed, 0 failed.
+* MFA enrollment in Settings: QR rendered locally, backup codes, verify, show QR again, turn off (D-007, B-009).
+* "No venue access" has Sign out. Partial settings publish message survives the post publish reload (D-019).
+* Verification: `npm run lint`, `npm run typecheck`, `npm test` (vitest), `npm run build`, `npm run check:bundle`, `npm run check:bundle:e2e`, `npx playwright test --repeat-each=5`.

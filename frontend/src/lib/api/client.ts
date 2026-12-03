@@ -25,6 +25,12 @@ export interface ApiClient {
     login(input: { email: string; password: string }): Promise<S.LoginResult>;
     verifyMfa(input: { code: string }): Promise<S.Session>;
     logout(): Promise<void>;
+    /** Starts TOTP enrollment (Better Auth `two-factor/enable`). Needs the current password. Confirm with `verifyMfa`. */
+    enableMfa(input: { password: string }): Promise<S.MfaEnrollment>;
+    /** Provisioning URI of an existing TOTP secret (`two-factor/get-totp-uri`). Needs the current password. */
+    getTotpUri(input: { password: string }): Promise<string>;
+    /** Turns TOTP off (`two-factor/disable`). Needs the current password. */
+    disableMfa(input: { password: string }): Promise<void>;
     requestPasswordReset(input: { email: string }): Promise<void>;
     confirmPasswordReset(input: { token: string; password: string }): Promise<void>;
   };
@@ -138,6 +144,11 @@ export function createApiClient(t: Transport): ApiClient {
       session: (o) => get(S.sessionSchema, `${AUTH}/get-session`, undefined, o),
       login: (input) => call(S.loginResultSchema, { method: "POST", path: `${AUTH}/sign-in/email`, body: input }),
       verifyMfa: (input) => call(S.sessionSchema, { method: "POST", path: `${AUTH}/two-factor/verify-totp`, body: input }),
+      enableMfa: (input) => call(S.mfaEnrollmentSchema, { method: "POST", path: `${AUTH}/two-factor/enable`, body: input }),
+      getTotpUri: async (input) => (await call(S.mfaTotpUriSchema, { method: "POST", path: `${AUTH}/two-factor/get-totp-uri`, body: input })).totpURI,
+      disableMfa: async (input) => {
+        await call(S.okSchema, { method: "POST", path: `${AUTH}/two-factor/disable`, body: input });
+      },
       logout: async () => {
         await call(S.okSchema, { method: "POST", path: `${AUTH}/sign-out`, body: {} });
       },

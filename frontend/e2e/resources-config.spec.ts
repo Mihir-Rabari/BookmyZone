@@ -206,7 +206,7 @@ test.describe("configuration", () => {
     await expect(page.getByLabel(/Show-up grace/)).toHaveValue("0");
     await expect(page.getByText("hold-expiry")).toBeVisible();
     await expect(page.getByText(/Last backup/)).toBeVisible();
-    await expect(page.getByText("Verified for this session")).toBeVisible();
+    await expect(page.getByText("Authenticator app is on")).toBeVisible();
     expect(d.consoleErrors).toEqual([]);
     expect(d.failedRequests).toEqual([]);
   });

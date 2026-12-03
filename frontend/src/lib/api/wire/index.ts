@@ -338,15 +338,19 @@ export function createWireTransport(inner: Transport): Transport {
           await publish(payload, typeof latest[unit] === "number" ? (latest[unit] as number) : 0, unit);
           done.push(unit);
         } catch (e) {
-          if (done.length === 0 || !(e instanceof ApiError)) throw e;
+          // Nothing is live yet: the original error is accurate. Otherwise ANY failure (HTTP, network
+          // or unexpected) must carry which kinds are already live, or the caller loses that fact.
+          if (done.length === 0) throw e;
           const rest = c.map((x) => x.unit).filter((u) => !done.includes(u));
           const name = (u: string) => POLICY_LABEL[u] ?? u;
+          const api = e instanceof ApiError ? e : null;
+          const lost = api?.status === 0 ? ` The connection failed, so ${name(unit)} may or may not have been saved.` : "";
           throw new ApiError({
-            status: e.status,
+            status: api?.status ?? 0,
             code: "CONFIG_PARTIAL_PUBLISH",
-            message: `Only part of the settings was published. Published: ${done.map(name).join(", ")}. Not published: ${rest.map(name).join(", ")}. Reload the latest version and publish the remaining changes again.`,
-            correlationId: e.correlationId,
-            details: { published: done, notPublished: rest, cause: e.code },
+            message: `Only part of the settings was published. Published: ${done.map(name).join(", ")}. Not published: ${rest.map(name).join(", ")}.${lost} Reload the latest version and publish the remaining changes again.`,
+            correlationId: api?.correlationId,
+            details: { published: done, notPublished: rest, cause: api?.code ?? "UNKNOWN" },
           });
         }
       }
@@ -371,6 +375,8 @@ export function createWireTransport(inner: Transport): Transport {
         await inner.request(req);
         return session();
       }
+      // Enrollment endpoints return data the UI needs (provisioning URI, backup codes): pass through.
+      if (path === "/api/auth/two-factor/enable" || path === "/api/auth/two-factor/get-totp-uri") return inner.request(req);
       if (path.startsWith("/api/auth/")) {
         await inner.request(req);
         return { ok: true };

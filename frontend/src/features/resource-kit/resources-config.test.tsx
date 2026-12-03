@@ -193,7 +193,7 @@ describe("Settings", () => {
     expect(screen.queryByText(/Enter whole minutes from 0/)).toBeNull();
     expect(await screen.findByText("hold-expiry")).toBeInTheDocument();
     expect(screen.getByText(/Last backup/)).toBeInTheDocument();
-    expect(screen.getByText("Verified for this session")).toBeInTheDocument();
+    expect(screen.getByText("Authenticator app is on")).toBeInTheDocument();
     await user.clear(grace);
     await user.type(grace, "-5");
     expect(await screen.findByText(/Enter whole minutes from 0/)).toBeInTheDocument();

@@ -110,7 +110,9 @@ Spec source: `docs/frontend/screen-specifications.md`, `docs/frontend/user-workf
 * Cancellation deadline and partial-payment fee basis are review items in the policy doc and are not configurable.
 * Grid, durations and horizon are never defaulted. Blank means not configured.
 * Inventory: the contract links accessories to bookings and assets to maintenance only, so other cells read "Not tracked".
-* MFA enrollment is not built (DECISIONS D-007); Settings shows verification state only.
+* MFA enrollment (Settings): `features/auth/mfa-enrollment.tsx`, tests `features/auth/mfa-enrollment.test.tsx` and `e2e/mfa-enrollment.spec.ts` (DECISIONS D-007). Endpoint shapes come from Better Auth, not the contract; unverified against the real backend.
+* Partial settings publish message survives the reload: `features/settings/partial-publish.test.tsx`, `wire.test.ts` (network and non API errors). No venue access sign out: `app/(admin)/layout.test.tsx` (D-019).
+* E2E diagnostics filter and production e2e target: `e2e/diagnostics.spec.ts`, `e2e/helpers.ts`, `playwright.config.ts` (D-018).
 * Money inputs assume 2 minor-unit digits (same as `formatMoney`).
 
 ## Finance and reports

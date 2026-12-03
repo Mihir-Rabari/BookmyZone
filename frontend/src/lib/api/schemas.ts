@@ -51,6 +51,15 @@ export type LoginResult = z.infer<typeof loginResultSchema>;
 
 export const okSchema = z.object({ ok: z.literal(true) });
 
+/** Better Auth two-factor `enable`: provisioning URI plus one-time backup codes (shown once). */
+export const mfaEnrollmentSchema = z.object({
+  totpURI: z.string().startsWith("otpauth://totp/"),
+  backupCodes: z.array(z.string()),
+});
+export type MfaEnrollment = z.infer<typeof mfaEnrollmentSchema>;
+/** Better Auth two-factor `get-totp-uri`. */
+export const mfaTotpUriSchema = z.object({ totpURI: z.string().startsWith("otpauth://totp/") });
+
 // ---------- generic resources ----------
 const resourceBase = z.object({
   id: z.string(),

@@ -414,6 +414,34 @@ describe("config mapper against the published config endpoints", () => {
       expect(err.message).toContain("Not published: cancellation fee");
     });
 
+    it("keeps the published kinds when the connection drops after the first kind (network error, status 0)", async () => {
+      let posts = 0;
+      const { wire } = recorder((r) => {
+        if (r.method === "GET") return POLICIES_FX;
+        if (++posts === 2) throw new ApiError({ status: 0, code: "NETWORK_ERROR", message: "Failed to fetch" });
+        return { id: ID, area: "x", kind: "x", versionNo: 1, effectiveAt: T, affectedBookingIds: [] };
+      });
+      const doc = (await wire.request({ method: "GET", path: ui("policies") })) as { values: Record<string, unknown> };
+      const values = { ...doc.values, showUpGraceMinutes: 20, cancellationFeeMode: "fixed", cancellationFeeFixedMinor: 5000, cancellationFeePercent: null };
+      const err = (await wire.request({ method: "POST", path: ui("policies", "/versions"), body: { values, expectedVersion: 4 }, idempotencyKey: "k" }).catch((e) => e)) as ApiError;
+      expect(err).toMatchObject({ code: "CONFIG_PARTIAL_PUBLISH", details: { published: ["showup"], notPublished: ["cancellation"], cause: "NETWORK_ERROR" } });
+      expect(err.message).toContain("Published: show-up grace");
+      expect(err.message).toContain("cancellation fee may or may not have been saved");
+    });
+
+    it("keeps the published kinds when a later kind fails with a non-API error", async () => {
+      let posts = 0;
+      const { wire } = recorder((r) => {
+        if (r.method === "GET") return POLICIES_FX;
+        if (++posts === 2) throw new TypeError("boom");
+        return { id: ID, area: "x", kind: "x", versionNo: 1, effectiveAt: T, affectedBookingIds: [] };
+      });
+      const doc = (await wire.request({ method: "GET", path: ui("policies") })) as { values: Record<string, unknown> };
+      const values = { ...doc.values, showUpGraceMinutes: 20, cancellationFeeMode: "fixed", cancellationFeeFixedMinor: 5000, cancellationFeePercent: null };
+      const err = (await wire.request({ method: "POST", path: ui("policies", "/versions"), body: { values, expectedVersion: 4 }, idempotencyKey: "k" }).catch((e) => e)) as ApiError;
+      expect(err).toMatchObject({ code: "CONFIG_PARTIAL_PUBLISH", details: { published: ["showup"], cause: "UNKNOWN" } });
+    });
+
     it("a failure of the first kind is passed through unchanged", async () => {
       const { wire } = recorder((r) => {
         if (r.method === "GET") return POLICIES_FX;

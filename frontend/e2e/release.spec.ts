@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { login, watch } from "./helpers";
 
 /**
- * Cross-route release checks (FEAT-006). Runs against the mock adapter under `next dev`.
+ * Cross-route release checks (FEAT-006). Runs against the e2e production build (mock adapter, see playwright.config.ts).
  * Evidence screenshots go to e2e/screenshots (git-ignored).
  */
 const ROUTES = [
