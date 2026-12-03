@@ -1,0 +1,140 @@
+# CI for the admin frontend. NOT RUN: no CI runner or container daemon was available where this file was written.
+# The commands below were run by hand on a host (see frontend/IMPLEMENTATION_PROGRESS.md); the YAML was only parsed.
+name: frontend
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/frontend.yml"]
+  pull_request:
+    paths: ["frontend/**", ".github/workflows/frontend.yml"]
+  workflow_dispatch:
+    inputs:
+      fullstack:
+        description: "Also run the fullstack project against the real backend"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  checks:
+    name: lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # The normal build refuses NEXT_PUBLIC_API_MODE=mock; check:bundle then proves no mock code is in it.
+      - run: npm run build
+      - run: npm run check:bundle
+
+  e2e:
+    name: e2e on the production build (mock adapter)
+    runs-on: ubuntu-latest
+    needs: checks
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # playwright.config.ts runs build:e2e (BMZ_E2E=1, .next-e2e) and starts it with next start.
+      - run: npx playwright test --project=chromium
+        env:
+          CI: "true"
+      - run: npm run check:bundle:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
+
+  image:
+    name: container image
+    runs-on: ubuntu-latest
+    needs: checks
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: false
+          load: true
+          tags: bmz-admin-frontend:ci
+      - name: image runs as a non root user and answers /login
+        run: |
+          docker run -d --name fe -p 3000:3000 bmz-admin-frontend:ci
+          test "$(docker exec fe id -u)" != "0"
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/login >/dev/null && exit 0; sleep 1; done
+          docker logs fe
+          exit 1
+
+  fullstack:
+    name: fullstack against the real backend (optional)
+    # Needs the backend sources: set the repository variable BMZ_BACKEND_REPO (owner/name) and, for a private
+    # repository, the secret BMZ_BACKEND_TOKEN. Runs on manual dispatch with the input ticked.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.fullstack && vars.BMZ_BACKEND_REPO != '' }}
+    runs-on: ubuntu-latest
+    needs: checks
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.BMZ_BACKEND_REPO }}
+          token: ${{ secrets.BMZ_BACKEND_TOKEN || github.token }}
+          path: bmz-backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: install redis
+        run: sudo apt-get update && sudo apt-get install -y redis-server && echo "REDIS_SERVER_BIN=$(which redis-server)" >> "$GITHUB_ENV"
+        working-directory: .
+      - run: npm ci
+        working-directory: bmz-backend/backend
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # scripts/fullstack-up.mjs copies the backend, compiles the copy, starts PostgreSQL, Redis and the API,
+      # seeds three admins and serves the real adapter build. The backend checkout is never written to.
+      - run: npx playwright test --project=fullstack
+        env:
+          BMZ_BACKEND_DIR: ${{ github.workspace }}/bmz-backend/backend
+          FULLSTACK_DIR: ${{ runner.temp }}/bmz-fullstack
+      - run: npm run check:bundle:fullstack
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullstack-evidence
+          path: |
+            frontend/docs/fullstack-evidence.md
+            frontend/docs/fullstack-screenshots
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 14

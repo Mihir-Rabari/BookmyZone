@@ -1,5 +1,6 @@
 // Runs inside scripts/with-services.mjs (DATABASE_URL and REDIS_URL are set). See fullstack-up.mjs.
 import { spawn, spawnSync } from "node:child_process";
+import { createServer, request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -60,13 +61,31 @@ try {
   await waitFor(`http://127.0.0.1:${API_PORT}/health/ready`, (s) => s === 200, "backend");
 
   console.log("[fullstack] building frontend (real adapter)");
-  const buildEnv = { ...process.env, BMZ_FULLSTACK: "1", BMZ_BACKEND_URL: `http://127.0.0.1:${API_PORT}`, NEXT_TELEMETRY_DISABLED: "1" };
+  // No BMZ_BACKEND_URL: Next rewrites are not used. They proxy through a keep-alive agent and failed with
+  // ECONNRESET ("socket hang up", a 500 for the browser) whenever the backend closed an idle connection
+  // (BLOCKERS B-013). A small same-origin reverse proxy stands in for the production proxy instead.
+  const buildEnv = { ...process.env, BMZ_FULLSTACK: "1", NEXT_TELEMETRY_DISABLED: "1" };
   delete buildEnv.NEXT_PUBLIC_API_MODE;
+  delete buildEnv.BMZ_BACKEND_URL;
   const b = spawnSync("npm", ["run", "build"], { cwd: frontendDir, stdio: "inherit", env: buildEnv });
   if (b.status !== 0) throw new Error("frontend build failed");
-  const web = spawn("npx", ["next", "start", "-p", WEB_PORT], { cwd: frontendDir, stdio: "inherit", env: buildEnv });
+  const NEXT_PORT = String(Number(WEB_PORT) + 1);
+  const web = spawn("npx", ["next", "start", "-p", NEXT_PORT, "-H", "127.0.0.1"], { cwd: frontendDir, stdio: "inherit", env: buildEnv });
   children.push(web);
-  await waitFor(`${appOrigin}/login`, (s) => s === 200, "frontend");
+  await waitFor(`http://127.0.0.1:${NEXT_PORT}/login`, (s) => s === 200, "frontend");
+
+  const proxy = createServer((req, res) => {
+    const toApi = req.url.startsWith("/api/");
+    const up = httpRequest(
+      { host: "127.0.0.1", port: toApi ? Number(API_PORT) : Number(NEXT_PORT), method: req.method, path: req.url, agent: false, headers: { ...req.headers, "x-forwarded-host": req.headers.host ?? "", "x-forwarded-proto": "http" } },
+      (r) => { res.writeHead(r.statusCode ?? 502, r.headers); r.pipe(res); },
+    );
+    up.on("error", (e) => { console.error("[fullstack] proxy error", req.method, req.url, e.message); if (!res.headersSent) res.writeHead(502); res.end(); });
+    req.pipe(up);
+  });
+  await new Promise((r) => proxy.listen(Number(WEB_PORT), r));
+  children.push({ kill: () => proxy.close() });
+  await waitFor(`${appOrigin}/login`, (s) => s === 200, "proxy");
 
   writeFileSync(join(workDir, "env.json"), JSON.stringify({
     baseURL: appOrigin, apiURL: `http://127.0.0.1:${API_PORT}`, password: PASSWORD, orgId: org.id, venueId: venue.id, venue2Id: venue2.id,

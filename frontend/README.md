@@ -12,6 +12,8 @@ Admin-only Next.js (App Router) app. Specs: `../docs/frontend/*.md`. Backend con
 | `npm run typecheck` | `tsc --noEmit`. |
 | `npm run test` | Vitest unit, component and mock contract tests. |
 | `npm run test:e2e` | Playwright (starts `next dev` in mock mode on port 3100). Screenshots go to `e2e/screenshots/`. |
+| `npx playwright test --project=fullstack` (or `npm run test:fullstack`) | Real backend run (D-022): copies `bmz-backend/backend`, starts PostgreSQL and Redis, enrolls MFA through the UI and drives every workflow in light and dark. Writes `docs/fullstack-evidence.md` and `docs/fullstack-screenshots/`. Needs `npm ci` in the backend first. |
+| `docker build -t bmz-admin-frontend frontend` | Multi-stage image (standalone output, non root). Never built where it was written, see BLOCKERS B-014. |
 | `npm run build` | Regenerates tokens, then `next build`. Fails if `NEXT_PUBLIC_API_MODE=mock`. |
 | `npm run tokens` | Regenerate `src/styles/*.css` from `src/design-system/tokens`. Commit the output. |
 | `npm run api:generate` | Generate types from the backend OpenAPI file when published (see below). |

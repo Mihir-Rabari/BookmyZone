@@ -104,7 +104,7 @@ test.describe("memberships", () => {
     const edit = page.getByRole("dialog");
     // The server evaluates a concrete booking: a station and a start are required.
     await edit.getByRole("button", { name: "Check eligibility" }).click();
-    await expect(edit.getByText("Choose a station")).toHaveCount(2); // the field error and the placeholder
+    await expect(edit.getByRole("alert").filter({ hasText: "Choose a station" })).toBeVisible();
     await expect(edit.getByText("Enter when the booking starts")).toBeVisible();
     await edit.getByLabel(/^Start/).fill("2030-01-07T10:00");
     await pick(page, /^Station$/, "Console 1");

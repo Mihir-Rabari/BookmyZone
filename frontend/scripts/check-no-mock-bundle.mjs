@@ -6,7 +6,9 @@ import { join } from "node:path";
 
 const NEEDLES = ["demo-password", "__bmzMock", "admin@bookmyzone.test", "membership-eval"];
 const expectMock = process.argv.includes("--expect-mock");
-const root = expectMock ? ".next-e2e" : ".next";
+// --dir=<distDir> checks another real adapter build, for example .next-fullstack.
+const dirArg = process.argv.find((a) => a.startsWith("--dir="));
+const root = dirArg ? dirArg.slice(6) : expectMock ? ".next-e2e" : ".next";
 const hits = [];
 function walk(dir) {
   for (const name of readdirSync(dir)) {

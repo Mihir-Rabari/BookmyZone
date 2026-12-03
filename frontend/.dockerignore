@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-e2e
+.next-fullstack
+out
+playwright-report
+test-results
+e2e/screenshots
+docs/fullstack-screenshots
+tsconfig.tsbuildinfo
+.env*
+!.env.example
+Dockerfile
+.dockerignore

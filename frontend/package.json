@@ -15,7 +15,9 @@
     "tokens": "tsx scripts/generate-tokens.ts",
     "api:generate": "tsx scripts/api-generate.ts",
     "check:bundle": "node scripts/check-no-mock-bundle.mjs",
-    "check:bundle:e2e": "node scripts/check-no-mock-bundle.mjs --expect-mock"
+    "check:bundle:e2e": "node scripts/check-no-mock-bundle.mjs --expect-mock",
+    "check:bundle:fullstack": "node scripts/check-no-mock-bundle.mjs --dir=.next-fullstack",
+    "test:fullstack": "playwright test --project=fullstack"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",

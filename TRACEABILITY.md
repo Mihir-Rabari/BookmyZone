@@ -142,3 +142,23 @@ Spec source: `docs/frontend/screen-specifications.md` rows Payments/refunds, Exp
 * Remaining DTO mappers (FEAT-004): bookings, session summary, attention, live floor, calendar, availability, quotes: `lib/api/wire/bookings.ts`; payments, refunds, expenses, daily closing, reports, exports, rewards, ledger, job and backup status: `wire/finance.ts`; membership plans, plan preview, loyalty programs: `wire/programs.ts`; routing and lookups: `wire/routes.ts`. Tests: `wire/domain.test.ts` (contract fixtures, request bodies, UI schema parse, pinned contract drift B-011), `features/payments/finance-screens.test.tsx`, `features/reports/reports.test.tsx`.
 * Invoices, receipts, dues, invoice settings, report runs, autopay (FEAT-004): `features/documents/*` (`InvoicesScreen`, `DuesScreen`, `DuesPanel`, `BookingBillingPanel`, `InvoiceSettingsPanel`, `ReportRunsPanel`, `AutopayPanel`, `DocumentView`), pages `app/(admin)/invoices`, `app/(admin)/dues`, receipt view in `features/payments/PaymentsScreen.tsx`. Tests: `wire/domain.test.ts` "invoices, receipts, dues, invoice settings, report runs and autopay", e2e `finance-reports.spec.ts` (invoices, receipts, dues, invoice settings, report runs, export download), `customers-memberships.spec.ts` (autopay status), `release.spec.ts` (every route, both themes, three widths).
 * Included and redeemed minutes (FEAT-004): `wire/ops.ts` `includedMinutesOf` (plan included rules plus `benefitUsage.included`), shown on the membership screens; booking detail shows included and reward minutes from the booking DTO.
+
+## Real backend verification (FEAT-003, round 2)
+
+Specs: `frontend/e2e/fullstack/*.spec.ts`, run with `npx playwright test --project=fullstack` (D-022). Every workflow runs in light and dark. Evidence: `frontend/docs/fullstack-evidence.md`, screenshots `frontend/docs/fullstack-screenshots/*-light.png` and `*-dark.png`.
+
+| Requirement | Code | Test |
+|---|---|---|
+| Admin without an authenticator is led through setup, MFA required (D-007, B-009) | `features/auth/mfa-setup.tsx`, `app/(auth)/mfa/setup/page.tsx`, `login-form.tsx`, `lib/api/wire/index.ts` `isEnrollmentRequired`, `lib/auth/session.tsx` | `login-form.test.tsx`, `wire.test.ts` "mfa_enrollment_required", fullstack `00-auth` (owner, manager, desk) |
+| Wrong authenticator code is retryable, expired sign in goes to login | `features/auth/mfa-form.tsx` | `mfa-form.test.tsx`, fullstack `00-auth` |
+| Every screen loads on the real API with no error state | all screens | fullstack `10-routes` (26 routes x 2 themes) |
+| Station types, stations, games, accessories, asset categories, assets, maintenance, archive impact | `features/resource-kit/*` (create form starts from `defaults`) | `resources-config.test.tsx` "Online and bookable", fullstack `20-catalog` |
+| Pricing, working hours (holidays, closures, overlap rule), settings, invoice settings | `features/pricing`, `working-hours`, `settings`, `lib/api/wire/config.ts` | fullstack `30-config`, `60-finance` |
+| Customers, loyalty program, membership plan, plan eligibility preview, add membership, renewal | `features/customers`, `loyalty`, `memberships` (`PlanPreview.tsx`), `wire/routes.ts`, `wire/index.ts` | `PlanBuilder.test.tsx`, `domain.test.ts` "preview", `wire.test.ts` "sells a membership", fullstack `40-people`, `70-access` |
+| Booking wizard (validation, walk-in and future cash bookings), check in, live floor, session completion, shift, cancel with refund preview | `features/bookings/BookingWizardScreen.tsx`, `BookingActions.tsx`, `time.ts`, `features/sessions/CompleteSessionDialog.tsx`, `wire/routes.ts` | `time.test.ts`, `sessions.test.tsx`, `domain.test.ts` "check-in note", "availability and quotes", fullstack `50-bookings` |
+| Payments, refund request, refunds, receipts, invoices, booking invoice panel, expenses, daily closing, reports, export download, audit | `features/payments`, `refunds`, `documents`, `expenses`, `daily-closing`, `reports`, `audit` | fullstack `60-finance` |
+| Venue selection, role limits (staff, venue admin), overview, calendar views, live floor list, audit filter | `components/layout/app-shell.tsx`, `lib/permissions` | `app-shell.test.tsx`, fullstack `70-access` |
+| Image contains no mock adapter | `frontend/Dockerfile` (`check:bundle` stage), `scripts/check-no-mock-bundle.mjs --dir=` | `npm run check:bundle:fullstack` after the fullstack run |
+
+Not driven against the real backend (B-012, B-014, B-015): attention resolution, no-show, adjust arrival, real dues, card and UPI payments, accessories on a booking, membership benefits in a quote, loyalty earn and redeem, report runs, calendar drag, staff management (no screen), Docker build, CI run.
+

@@ -36,3 +36,15 @@ Auth, venue list, catalog CRUD (station types, stations, games, accessories, ass
 * Open: B-011 (backend contract schemas forbid fields the services return), B-012 (not run against a live backend), B-009 (MFA endpoints).
 * Verification: `cd frontend && npm run lint && npm run typecheck && npm test && npm run build && npx playwright test`.
 
+## Round 2, FEAT-003 (real backend verification, Docker and CI files)
+Results of the final runs on this branch (all executed, output counts copied from the runs):
+* `npm run lint`: 0 errors (ESLint plus `check-no-hex: ok`). `npm run typecheck`: no errors.
+* `npx vitest run`: 43 files, 315 tests passed.
+* `npm run build` then `npm run check:bundle`: ok. `npm run build:e2e` then `npm run check:bundle:e2e`: e2e build contains the mock adapter, as expected.
+* `npx playwright test --project=chromium` (mock adapter, production build): 82 passed.
+* `npx playwright test --project=fullstack` (real backend, both themes): 52 passed, three consecutive runs (4.4, 4.4 and 4.6 minutes), 0 failed, 0 unexpected console errors or failed requests. 51 recorded tests (evidence file) plus the evidence writer. `npm run check:bundle:fullstack`: ok. Screenshots: 112 files in `frontend/docs/fullstack-screenshots` (every route and each workflow, `-light` and `-dark`). Evidence: `frontend/docs/fullstack-evidence.md` (backend HEAD `ead1bcc078d7`, clean tree, backend and frontend contracts both sha256 `e019f31be1c7`).
+* Dockerfile: NOT built (no usable container daemon). Replayed by hand on the host in a copy that honours `.dockerignore`: `npm ci` (0 vulnerabilities), `BMZ_STANDALONE=1 npm run build`, `npm run check:bundle` ok, copied `.next/standalone` and `.next/static`, ran `node server.js` as uid 1000: `/login` 200, the image HEALTHCHECK command exits 0, no mock marker in the runtime files. CI workflow: NOT run; parsed with js-yaml only (`jobs: checks, e2e, image, fullstack`).
+* What changed in the product: nine fixes found by the real run (D-023), a Venue selector, a walk-in option, the `/mfa/setup` page. What did not: no backend file was edited (the backend is run from a copy, data in `/projects/sandbox/.bmz-fullstack`, outside both repositories).
+* Open: B-012 (paths not reachable from the UI), B-013 (Next rewrites fail with ECONNRESET, use a reverse proxy), B-014 (Docker and CI never ran), B-015 (UI gaps: no staff screen, no part payment).
+* How to rerun: `cd frontend && npx playwright test --project=fullstack` (needs `bmz-backend/backend/node_modules`, Redis at `REDIS_SERVER_BIN` or `/projects/sandbox/.bmz-tools/redis-7.2.5/src/redis-server`, Chromium). Partial runs overwrite the evidence file with what they ran.
+

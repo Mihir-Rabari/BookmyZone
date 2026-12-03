@@ -19,6 +19,8 @@ const frontendDir = resolve(here, "..");
 const backendSrc = resolve(process.env.BMZ_BACKEND_DIR ?? "/projects/sandbox/bmz-backend/backend");
 const workDir = resolve(process.env.FULLSTACK_DIR ?? join(tmpdir(), "bmz-fullstack"));
 const copy = join(workDir, "backend");
+// pg_dump and friends are only needed by backend backup tests; embedded PostgreSQL serves the run itself.
+const pgBin = process.env.PG_BIN_DIR ?? (existsSync("/projects/sandbox/.bmz-tools/pg17bin") ? "/projects/sandbox/.bmz-tools/pg17bin" : "");
 
 if (!existsSync(join(backendSrc, "package.json"))) throw new Error(`backend not found at ${backendSrc}`);
 if (!existsSync(join(backendSrc, "node_modules"))) throw new Error(`run \`npm ci\` in ${backendSrc} first`);
@@ -43,7 +45,7 @@ const child = spawn(process.execPath, [join(copy, "scripts/with-services.mjs"), 
     ...process.env,
     FULLSTACK_DIR: workDir,
     FRONTEND_DIR: frontendDir,
-    PG_BIN_DIR: process.env.PG_BIN_DIR ?? "/projects/sandbox/.bmz-tools/pg17bin",
+    ...(pgBin ? { PG_BIN_DIR: pgBin } : {}),
     PATH: `${join(copy, "node_modules/.bin")}:${process.env.PATH}`,
   },
 });

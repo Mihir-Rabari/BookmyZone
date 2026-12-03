@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
 import { Icon } from "@/design-system/icons";
 import { ThemeToggle } from "@/design-system/theme/theme-toggle";
 import { useSession } from "@/lib/auth/session";
@@ -12,7 +13,7 @@ import { SidebarBrand, SidebarNav } from "./sidebar";
 /** Responsive shell: fixed sidebar >= lg, slide-over navigation below. */
 export function AppShell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
-  const { session, venueId, logout } = useSession();
+  const { session, venueId, setVenueId, logout } = useSession();
   const venue = session?.venues.find((v) => v.id === venueId);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -47,7 +48,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="min-w-0 flex-1 overflow-hidden">
             <Breadcrumbs />
           </div>
-          {venue ? <span className="hidden text-sm text-foreground-muted sm:inline">{venue.name}</span> : null}
+          {session && session.venues.length > 1 ? (
+            // A person with access to several venues chooses which one the screens show. Data is scoped by venue id,
+            // so switching drops every venue-keyed query (see setVenueId).
+            <Select
+              aria-label="Venue"
+              className="w-44"
+              options={session.venues.map((v) => ({ value: v.id, label: v.name }))}
+              value={venueId ?? undefined}
+              onValueChange={setVenueId}
+            />
+          ) : venue ? (
+            <span className="hidden text-sm text-foreground-muted sm:inline">{venue.name}</span>
+          ) : null}
           <ThemeToggle />
           <Button
             variant="ghost"
