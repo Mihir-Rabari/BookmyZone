@@ -114,19 +114,35 @@ describe("wire adapter against contracts/openapi.json", () => {
     const A = "aaaaaaaa-1111-4222-8333-444455556666";
     const B = "bbbbbbbb-1111-4222-8333-444455556666";
     const s = sessionSchema.parse(
-      await sessionWith([{ orgId: ID, venueId: A, role: "venue_admin", permissions: [] }, { orgId: ID, venueId: B, role: "staff", permissions: [] }], [A, B]),
+      await sessionWith([{ orgId: ID, venueId: A, role: "venue_admin", permissions: [] }, { orgId: ID, venueId: B, role: "org_admin", permissions: [] }], [A, B]),
     );
-    expect(s.venueRoles).toEqual({ [A]: "manager", [B]: "operator" });
-    expect(s.user.role).toBe("operator");
+    expect(s.venueRoles).toEqual({ [A]: "manager", [B]: "owner" });
+    expect(s.user.role).toBe("manager");
   });
 
   it("applies organization wide grants to every venue", async () => {
     const A = "aaaaaaaa-1111-4222-8333-444455556666";
     const B = "bbbbbbbb-1111-4222-8333-444455556666";
     const s = sessionSchema.parse(
-      await sessionWith([{ orgId: ID, venueId: null, role: "staff", permissions: [] }, { orgId: ID, venueId: B, role: "venue_admin", permissions: [] }], [A, B]),
+      await sessionWith([{ orgId: ID, venueId: null, role: "org_admin", permissions: [] }, { orgId: ID, venueId: B, role: "venue_admin", permissions: [] }], [A, B]),
     );
-    expect(s.venueRoles).toEqual({ [A]: "operator", [B]: "manager" });
+    expect(s.venueRoles).toEqual({ [A]: "owner", [B]: "owner" });
+  });
+
+  it("ignores staff grants: a staff-only user has no venue access (U-12)", async () => {
+    const A = "aaaaaaaa-1111-4222-8333-444455556666";
+    const B = "bbbbbbbb-1111-4222-8333-444455556666";
+    const s = sessionSchema.parse(
+      await sessionWith([{ orgId: ID, venueId: A, role: "staff", permissions: [] }, { orgId: ID, venueId: B, role: "venue_admin", permissions: [] }], [A, B]),
+    );
+    expect(s.venues.map((v) => v.id)).toEqual([B]);
+    expect(s.venueRoles).toEqual({ [B]: "manager" });
+    const none = sessionSchema.parse(await sessionWith([{ orgId: ID, venueId: null, role: "staff", permissions: [] }], [A]));
+    expect(none.venues).toEqual([]);
+  });
+
+  it("rejects the removed operator role in the session schema", () => {
+    expect(() => sessionSchema.parse({ user: { id: "u", name: "n", email: "e", role: "operator" }, venues: [], mfaVerified: true })).toThrow();
   });
 
   it("accepts a session without venues", async () => {

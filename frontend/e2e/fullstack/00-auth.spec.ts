@@ -4,7 +4,7 @@ import { expect, saveSecret, signIn, stack, test, type UserKey } from "./support
 // (reason enrollment_required) until TOTP is set up. The UI must lead the person through setup.
 test.describe.configure({ mode: "serial" });
 
-for (const user of ["owner", "manager", "desk"] as UserKey[]) {
+for (const user of ["owner", "manager"] as UserKey[]) {
   test(`${user}: password sign in leads to authenticator setup, then to the app`, async ({ page, diag }) => {
     const env = stack();
     diag.allow(/401 .*\/api\/v1\/admin\/(me|venues)/, "backend answers 401 MFA_REQUIRED until TOTP is enrolled (expected, reason enrollment_required)");

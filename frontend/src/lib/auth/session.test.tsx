@@ -10,7 +10,7 @@ const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 
 const venue = (id: string) => ({ id, name: `Venue ${id}`, timezone: "Asia/Kolkata" });
-const base: Session = { user: { id: "u", name: "Asha", email: "a@b.c", role: "operator" }, venues: [], mfaVerified: true };
+const base: Session = { user: { id: "u", name: "Asha", email: "a@b.c", role: "manager" }, venues: [], mfaVerified: true };
 
 function setup(session: Session, logout: () => Promise<void> = async () => undefined) {
   setApiClientForTests({ auth: { session: async () => session, logout } } as never);
@@ -39,13 +39,14 @@ describe("SessionProvider", () => {
   });
 
   it("uses the role of the active venue and recomputes it when the venue changes", async () => {
-    const { get } = setup({ ...base, venues: [venue("a"), venue("b")], venueRoles: { a: "manager", b: "operator" } });
+    const { get } = setup({ ...base, venues: [venue("a"), venue("b")], venueRoles: { a: "owner", b: "manager" } });
     await waitFor(() => expect(get().venueId).toBe("a"));
     expect(get().noVenueAccess).toBe(false);
-    expect(get().can("finance.view")).toBe(true);
+    expect(get().can("config.manage")).toBe(true);
     act(() => get().setVenueId("b"));
     await waitFor(() => expect(get().venueId).toBe("b"));
-    expect(get().can("finance.view")).toBe(false);
+    expect(get().can("config.manage")).toBe(false);
+    expect(get().can("finance.view")).toBe(true);
     expect(get().can("operations.manage")).toBe(true);
   });
 

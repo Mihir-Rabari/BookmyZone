@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftFromValues, validatePolicies } from "./model";
+import { DEFAULT_BACKUP_RETENTION_DAYS, DEFAULT_SHOW_UP_GRACE_MINUTES, draftFromValues, validatePolicies } from "./model";
 
 const policies = { showUpGraceMinutes: 10, shiftAllowance: 1, cancellationFeePercent: 0, holdMinutes: 10 };
 
@@ -17,6 +17,33 @@ describe("settings policy model", () => {
     expect(validatePolicies(d).values?.showUpGraceMinutes).toBe(0);
     d.showUpGraceMinutes = "-1";
     expect(validatePolicies(d).errors.showUpGraceMinutes).toBeDefined();
+  });
+  it("defaults grace to 10 minutes and backup retention to 30 days when the document has none", () => {
+    const d = draftFromValues({ shiftAllowance: 1, holdMinutes: 10, cancellationFeePercent: 0 });
+    expect(DEFAULT_SHOW_UP_GRACE_MINUTES).toBe(10);
+    expect(DEFAULT_BACKUP_RETENTION_DAYS).toBe(30);
+    expect(d.showUpGraceMinutes).toBe("10");
+    expect(d.backupRetentionDays).toBe("30");
+    expect(validatePolicies(d).values).toMatchObject({ showUpGraceMinutes: 10, backupRetentionDays: 30 });
+  });
+  it("keeps a stored zero grace and a stored retention", () => {
+    const d = draftFromValues({ ...policies, showUpGraceMinutes: 0, backupRetentionDays: 45 });
+    expect(d.showUpGraceMinutes).toBe("0");
+    expect(validatePolicies(d).values).toMatchObject({ showUpGraceMinutes: 0, backupRetentionDays: 45 });
+  });
+  it("accepts only positive whole backup retention days", () => {
+    const d = draftFromValues(policies);
+    for (const bad of ["0", "-1", "1.5", "abc", "", "3651"]) {
+      d.backupRetentionDays = bad;
+      expect(validatePolicies(d).errors.backupRetentionDays).toBeDefined();
+    }
+    d.backupRetentionDays = "1";
+    expect(validatePolicies(d).errors.backupRetentionDays).toBeUndefined();
+  });
+  it("has no hold-limit or hourly surcharge field (U-4, U-14)", () => {
+    const keys = Object.keys(draftFromValues(policies)).join(" ").toLowerCase();
+    expect(keys).not.toMatch(/activehold|holdlimit|maxhold|surcharge/);
+    expect(Object.keys(validatePolicies(draftFromValues(policies)).values ?? {}).join(" ").toLowerCase()).not.toMatch(/activehold|holdlimit|surcharge/);
   });
   it("sends either a percentage or a fixed fee, never both", () => {
     const d = draftFromValues(policies);

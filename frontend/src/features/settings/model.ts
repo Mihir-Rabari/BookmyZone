@@ -3,7 +3,13 @@ import { majorToMinor, minorToMajor } from "@/features/config-kit/minor";
 /** Backend bound: bookings.shift_count is limited to 0..1 in the database. */
 export const MAX_SHIFT_ALLOWANCE = 1;
 
+/** U-10 / grace correction: decided defaults, used only when the stored document has no value. */
+export const DEFAULT_SHOW_UP_GRACE_MINUTES = 10;
+export const DEFAULT_BACKUP_RETENTION_DAYS = 30;
+export const MAX_BACKUP_RETENTION_DAYS = 3650;
+
 export interface PolicyDraft {
+  backupRetentionDays: string;
   showUpGraceMinutes: string;
   shiftAllowance: string;
   holdMinutes: string;
@@ -23,7 +29,8 @@ export function draftFromValues(values: Record<string, unknown>): PolicyDraft {
   const fixed = typeof values.cancellationFeeFixedMinor === "number" ? values.cancellationFeeFixedMinor : null;
   const mode = values.cancellationFeeMode === "fixed" || (values.cancellationFeeMode === undefined && fixed !== null && fixed > 0) ? "fixed" : "percent";
   return {
-    showUpGraceMinutes: str(values.showUpGraceMinutes),
+    showUpGraceMinutes: typeof values.showUpGraceMinutes === "number" ? String(values.showUpGraceMinutes) : String(DEFAULT_SHOW_UP_GRACE_MINUTES),
+    backupRetentionDays: typeof values.backupRetentionDays === "number" ? String(values.backupRetentionDays) : String(DEFAULT_BACKUP_RETENTION_DAYS),
     shiftAllowance: str(values.shiftAllowance),
     holdMinutes: str(values.holdMinutes),
     gridMinutes: str(values.gridMinutes),
@@ -51,6 +58,10 @@ export function validatePolicies(d: PolicyDraft): { errors: Record<string, strin
   const grace = int(d.showUpGraceMinutes);
   if (grace === null || grace > 240) errors.showUpGraceMinutes = "Enter whole minutes from 0 to 240. Zero allows check-in at the start time only.";
   else out.showUpGraceMinutes = grace;
+
+  const retention = int(d.backupRetentionDays);
+  if (retention === null || retention < 1 || retention > MAX_BACKUP_RETENTION_DAYS) errors.backupRetentionDays = `Enter whole days from 1 to ${MAX_BACKUP_RETENTION_DAYS}`;
+  else out.backupRetentionDays = retention;
 
   const shift = int(d.shiftAllowance);
   if (shift === null || shift > MAX_SHIFT_ALLOWANCE) errors.shiftAllowance = `Enter ${MAX_SHIFT_ALLOWANCE === 1 ? "0 or 1" : `a whole number from 0 to ${MAX_SHIFT_ALLOWANCE}`}. The backend allows at most ${MAX_SHIFT_ALLOWANCE} successful shift per booking.`;

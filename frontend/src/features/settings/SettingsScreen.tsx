@@ -18,6 +18,7 @@ import { useVenue, useVenueId } from "@/lib/auth/session";
 import { formatInstant } from "@/lib/formatting";
 import { useApi } from "@/lib/query/hooks";
 import { queryKeys } from "@/lib/query/keys";
+import { AdminPasswordResetPanel } from "./AdminPasswordResetPanel";
 import { draftFromValues, validatePolicies, type PolicyDraft } from "./model";
 
 export function SettingsScreen() {
@@ -32,6 +33,7 @@ export function SettingsScreen() {
             <CardHeader><CardTitle>Invoices</CardTitle></CardHeader>
             <CardContent><InvoiceSettingsPanel /></CardContent>
           </Card>
+          <AdminPasswordResetPanel />
           <div className="grid gap-4 lg:grid-cols-2">
             <AppearanceAndSecurity />
             <SystemStatus />
@@ -61,7 +63,7 @@ function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: C
         <Card>
           <CardHeader><CardTitle>Check-in and holds</CardTitle></CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Show-up grace (minutes)" error={show("showUpGraceMinutes")} required help="Zero allows check-in at the start time only.">
+            <FormField label="Show-up grace (minutes)" error={show("showUpGraceMinutes")} required help="Default 10. Zero allows check-in at the start time only.">
               <Input inputMode="numeric" value={draft.showUpGraceMinutes} onChange={(e) => set("showUpGraceMinutes", e.target.value)} />
             </FormField>
             <FormField label="Shifts allowed per booking" error={show("shiftAllowance")} required help="Shared by customer and admin shifts. The backend allows 0 or 1.">
@@ -69,6 +71,14 @@ function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: C
             </FormField>
             <FormField label="Payment hold (minutes)" error={show("holdMinutes")} required help="A hold ends at the earlier of this time after creation and the booking start.">
               <Input inputMode="numeric" value={draft.holdMinutes} onChange={(e) => set("holdMinutes", e.target.value)} />
+            </FormField>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Backups</CardTitle></CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <FormField label="Backup retention (days)" error={show("backupRetentionDays")} required help="Default 30. How long backups are kept before they are deleted.">
+              <Input inputMode="numeric" value={draft.backupRetentionDays} onChange={(e) => set("backupRetentionDays", e.target.value)} />
             </FormField>
           </CardContent>
         </Card>

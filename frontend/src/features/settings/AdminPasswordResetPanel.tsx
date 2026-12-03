@@ -1,0 +1,88 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { ApiError, describeError, getApiClient } from "@/lib/api";
+import type { AdminPasswordReset } from "@/lib/api/schemas";
+import { useSession } from "@/lib/auth/session";
+
+/** Pure form check, exported for tests. */
+export function validateAdminReset(email: string, reason: string): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Enter the administrator's email";
+  if (reason.trim().length < 3) errors.reason = "Enter a reason for the audit log";
+  return errors;
+}
+
+/**
+ * U-13: password reset started by an administrator, used until a verified email provider is configured.
+ * The server needs a verified authenticator code (MFA step-up) and records the reason in the audit log.
+ */
+export function AdminPasswordResetPanel() {
+  const { can, session } = useSession();
+  const [email, setEmail] = useState("");
+  const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<AdminPasswordReset | null>(null);
+  const errors = validateAdminReset(email, reason);
+  const mfaOk = session?.mfaVerified === true;
+
+  if (!can("config.manage")) return null;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    setError(null);
+    setFieldErrors({});
+    setResult(null);
+    if (Object.keys(errors).length) return;
+    setBusy(true);
+    try {
+      setResult(await getApiClient().auth.adminResetPassword({ email: email.trim(), reason: reason.trim() }));
+      setEmail("");
+      setReason("");
+      setTouched(false);
+    } catch (err) {
+      if (err instanceof ApiError && err.fieldErrors) setFieldErrors(Object.fromEntries(Object.entries(err.fieldErrors).map(([k, v]) => [k, v[0] ?? ""])));
+      setError(describeError(err).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader><CardTitle>Reset an administrator password</CardTitle></CardHeader>
+      <CardContent>
+        <form onSubmit={submit} noValidate className="flex flex-col gap-3" aria-label="Reset an administrator password">
+          <p className="text-sm text-foreground-muted">
+            Use this until a verified email provider is configured. The administrator gets a one-time temporary password from you and must choose a new one at the next sign in. Needs a verified authenticator code and is recorded in the audit log.
+          </p>
+          {!mfaOk ? <p role="alert" className="text-sm text-tone-warning-fg">Set up multi-factor authentication for your own account first.</p> : null}
+          {error ? <p role="alert" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">{error}</p> : null}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField label="Administrator email" error={touched ? errors.email ?? fieldErrors.email : fieldErrors.email} required>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </FormField>
+            <FormField label="Reason" error={touched ? errors.reason ?? fieldErrors.reason : fieldErrors.reason} required>
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} />
+            </FormField>
+          </div>
+          <Button type="submit" className="self-start" loading={busy} disabled={!mfaOk}>Reset password</Button>
+          {result ? (
+            <div role="status" className="rounded-md border border-tone-success-border bg-tone-success-bg p-3 text-sm text-tone-success-fg">
+              Temporary password (shown once, share it privately):{" "}
+              <code data-testid="temporary-password" className="font-mono font-semibold">{result.temporaryPassword}</code>
+            </div>
+          ) : null}
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

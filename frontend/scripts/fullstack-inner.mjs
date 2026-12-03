@@ -48,7 +48,6 @@ try {
   const users = {
     owner: { email: "owner@fullstack.test", name: "Owner", role: "org_admin", venueId: null },
     manager: { email: "manager@fullstack.test", name: "Manager", role: "venue_admin", venueId: venue.id },
-    desk: { email: "desk@fullstack.test", name: "Desk", role: "staff", venueId: venue.id },
   };
   for (const u of Object.values(users)) {
     await svc.createAdmin({ email: u.email, name: u.name, password: PASSWORD, orgId: org.id, venueId: u.venueId, role: u.role });

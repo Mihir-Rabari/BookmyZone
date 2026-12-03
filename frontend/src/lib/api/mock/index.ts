@@ -162,6 +162,14 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
   r("POST", "/api/auth/sign-out", () => { setAuth("none"); return { ok: true }; });
   r("POST", "/api/auth/request-password-reset", () => ({ ok: true }));
+  r("POST", "/api/auth/admin/reset-password", (c) => {
+    if (!session.mfaVerified) throw err(403, "MFA_REQUIRED", "Confirm your authenticator code before resetting a password");
+    const email = typeof c.body.email === "string" ? c.body.email.trim() : "";
+    const reason = typeof c.body.reason === "string" ? c.body.reason.trim() : "";
+    if (!email || !reason) throw err(400, "INVALID_INPUT", "Invalid input", { ...(email ? {} : { email: ["Enter the administrator's email"] }), ...(reason ? {} : { reason: ["Enter a reason"] }) });
+    if (email.toLowerCase() === MOCK_CREDENTIALS.email) return { temporaryPassword: "Temp-Pass-4821", mustChangePassword: true };
+    throw err(404, "NOT_FOUND", "No administrator account has that email");
+  });
   r("POST", "/api/auth/reset-password", (c) => {
     if (typeof c.body.newPassword !== "string" || c.body.newPassword.length < 8)
       throw err(400, "INVALID_INPUT", "Invalid input", { password: ["Use at least 8 characters"] });

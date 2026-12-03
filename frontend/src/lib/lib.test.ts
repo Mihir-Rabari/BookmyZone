@@ -27,8 +27,11 @@ describe("formatting", () => {
 describe("permissions", () => {
   it("grants by role and treats undefined permission as open", () => {
     expect(can("owner", "audit.view")).toBe(true);
-    expect(can("operator", "finance.view")).toBe(false);
-    expect(can("operator", undefined)).toBe(true);
+    expect(can("manager", "finance.view")).toBe(true);
+    expect(can("manager", "config.manage")).toBe(false);
+    expect(can("manager", undefined)).toBe(true);
+    // U-12: the staff/operator role no longer exists.
+    expect(can("operator" as never, "operations.manage")).toBe(false);
     expect(can(undefined, "audit.view")).toBe(false);
   });
 });

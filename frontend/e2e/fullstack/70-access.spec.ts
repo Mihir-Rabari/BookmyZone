@@ -22,22 +22,6 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await expect(page.getByRole("table", { name: "Bookings" })).toBeVisible();
     });
 
-    test(`desk staff see operations only and are refused configuration (${theme})`, async ({ page, diag }) => {
-      await signIn(page, "desk");
-      await setTheme(page, theme);
-      const nav = page.getByRole("navigation", { name: "Primary" });
-      await expect(nav.getByRole("link", { name: "Bookings" })).toBeVisible();
-      await expect(nav.getByRole("link", { name: "Pricing" })).toHaveCount(0);
-      await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
-      await go(page, "/live-floor", "Live Floor");
-      await go(page, "/bookings", "Bookings");
-      await expect(page.getByRole("table", { name: "Bookings" })).toBeVisible();
-      await page.goto("/pricing");
-      await expect(page.getByText(/not allowed|do not have access|permission/i).first()).toBeVisible();
-      await diag.idle();
-      await shot(page, "access-desk-forbidden", theme);
-    });
-
     test(`manager is limited to their venue (${theme})`, async ({ page, diag }) => {
       await signIn(page, "manager");
       await setTheme(page, theme);

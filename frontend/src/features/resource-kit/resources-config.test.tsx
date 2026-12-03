@@ -213,9 +213,29 @@ describe("Settings", () => {
     expect(await screen.findByText("hold-expiry")).toBeInTheDocument();
     expect(screen.getByText(/Last backup/)).toBeInTheDocument();
     expect(screen.getByText("Authenticator app is on")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Backup retention/)).toHaveValue("30");
     await user.clear(grace);
     await user.type(grace, "-5");
     expect(await screen.findByText(/Enter whole minutes from 0/)).toBeInTheDocument();
+  });
+
+  it("resets an administrator password with a reason and shows the temporary password once (U-13)", async () => {
+    const user = userEvent.setup();
+    renderWithMock(<SettingsScreen />);
+    await screen.findByLabelText(/Show-up grace/);
+    await user.click(screen.getByRole("button", { name: "Reset password" }));
+    expect(await screen.findByText("Enter the administrator's email")).toBeInTheDocument();
+    expect(screen.getByText("Enter a reason for the audit log")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Administrator email/), "admin@bookmyzone.test");
+    await user.type(screen.getByLabelText(/^Reason/), "Forgot password");
+    await user.click(screen.getByRole("button", { name: "Reset password" }));
+    expect(await screen.findByTestId("temporary-password")).toHaveTextContent("Temp-Pass-4821");
+  });
+
+  it("has no staff, hold limit or hourly surcharge controls", async () => {
+    renderWithMock(<SettingsScreen />);
+    await screen.findByLabelText(/Show-up grace/);
+    expect(screen.queryByText(/staff|active hold|surcharge/i)).toBeNull();
   });
 
   it("shows only the field for the chosen cancellation fee type", async () => {

@@ -211,6 +211,11 @@ test.describe("configuration", () => {
     await grace.fill("-1");
     await expect(page.getByText(/Enter whole minutes from 0 to 240/)).toBeVisible();
     await grace.fill("0");
+    const retention = page.getByLabel(/Backup retention/);
+    await expect(retention).toHaveValue("30");
+    await retention.fill("0");
+    await expect(page.getByText(/Enter whole days from 1 to/)).toBeVisible();
+    await retention.fill("30");
     await pick(page, "Fee type", "Fixed amount");
     await expect(page.getByLabel(/Fixed fee amount/)).toBeVisible();
     await expect(page.getByLabel(/Fee percentage/)).toHaveCount(0);
@@ -224,6 +229,10 @@ test.describe("configuration", () => {
     await expect(page.getByText("hold-expiry")).toBeVisible();
     await expect(page.getByText(/Last backup/)).toBeVisible();
     await expect(page.getByText("Authenticator app is on")).toBeVisible();
+    await page.getByLabel(/Administrator email/).fill("admin@bookmyzone.test");
+    await page.getByLabel(/^Reason/).fill("Forgot password");
+    await page.getByRole("button", { name: "Reset password" }).click();
+    await expect(page.getByTestId("temporary-password")).toHaveText("Temp-Pass-4821");
     expect(d.consoleErrors).toEqual([]);
     expect(d.failedRequests).toEqual([]);
   });

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { isBenignNavigationAbort, trackNavigation } from "../helpers";
 
 export const WORK_DIR = process.env.FULLSTACK_DIR ?? "/projects/sandbox/.bmz-fullstack";
-export type UserKey = "owner" | "manager" | "desk";
+export type UserKey = "owner" | "manager";
 export interface StackEnv {
   baseURL: string;
   apiURL: string;

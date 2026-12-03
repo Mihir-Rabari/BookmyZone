@@ -31,7 +31,7 @@ export interface ListParams {
 }
 
 // ---------- auth ----------
-export const roleSchema = z.enum(["owner", "manager", "operator"]);
+export const roleSchema = z.enum(["owner", "manager"]);
 export type Role = z.infer<typeof roleSchema>;
 
 export const sessionSchema = z.object({
@@ -53,6 +53,14 @@ export const loginResultSchema = z.discriminatedUnion("status", [
 export type LoginResult = z.infer<typeof loginResultSchema>;
 
 export const okSchema = z.object({ ok: z.literal(true) });
+
+/**
+ * Admin-initiated password reset (U-13), used until a verified email provider is configured.
+ * PROPOSED contract, not verified against a backend: the server sets a one-time temporary password
+ * for the named administrator and returns it once.
+ */
+export const adminPasswordResetSchema = z.object({ temporaryPassword: z.string().min(8), mustChangePassword: z.literal(true) });
+export type AdminPasswordReset = z.infer<typeof adminPasswordResetSchema>;
 
 /** Better Auth two-factor `enable`: provisioning URI plus one-time backup codes (shown once). */
 export const mfaEnrollmentSchema = z.object({

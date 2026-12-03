@@ -33,6 +33,8 @@ export interface ApiClient {
     disableMfa(input: { password: string }): Promise<void>;
     requestPasswordReset(input: { email: string }): Promise<void>;
     confirmPasswordReset(input: { token: string; password: string }): Promise<void>;
+    /** U-13: an administrator resets another administrator's password. Needs MFA step-up and a reason. Proposed endpoint. */
+    adminResetPassword(input: { email: string; reason: string }): Promise<S.AdminPasswordReset>;
   };
   resources: {
     list<K extends ResourceKind>(v: V, kind: K, params?: ListParams, o?: ReadOptions): Promise<Page<ResourceOf<K>>>;
@@ -174,6 +176,7 @@ export function createApiClient(t: Transport): ApiClient {
       requestPasswordReset: async (input) => {
         await call(S.okSchema, { method: "POST", path: `${AUTH}/request-password-reset`, body: input });
       },
+      adminResetPassword: (input) => call(S.adminPasswordResetSchema, { method: "POST", path: `${AUTH}/admin/reset-password`, body: input }),
       confirmPasswordReset: async (input) => {
         await call(S.okSchema, { method: "POST", path: `${AUTH}/reset-password`, body: { newPassword: input.password, token: input.token } });
       },

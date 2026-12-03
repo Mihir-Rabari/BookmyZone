@@ -17,11 +17,10 @@ export type Permission = (typeof PERMISSIONS)[number];
 const BY_ROLE: Record<Role, readonly Permission[]> = {
   owner: PERMISSIONS,
   manager: ["operations.manage", "resources.manage", "finance.view", "finance.manage", "audit.view"],
-  operator: ["operations.manage"],
 };
 
 export function can(role: Role | undefined, permission: Permission | undefined): boolean {
   if (!permission) return true;
   if (!role) return false;
-  return BY_ROLE[role].includes(permission);
+  return BY_ROLE[role]?.includes(permission) ?? false;
 }

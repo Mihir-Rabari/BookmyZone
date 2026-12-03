@@ -129,17 +129,18 @@ export function toUiItem(kind: WireKind, w: Json, status: Status, typeOfStation?
   }
 }
 
-const ROLE: Record<string, "owner" | "manager" | "operator"> = { org_admin: "owner", venue_admin: "manager", staff: "operator" };
-const RANK = ["operator", "manager", "owner"] as const;
+// Admin-only product (U-12): only organization and venue administrator grants give access. Any other grant (for example a legacy staff grant) is ignored.
+const ROLE: Record<string, "owner" | "manager"> = { org_admin: "owner", venue_admin: "manager" };
+const RANK = ["manager", "owner"] as const;
 type UiRole = (typeof RANK)[number];
 
 /** Strongest role among the grants that apply to `venueId`: its own grants plus organization wide ones (venueId null). */
-function roleFor(grants: Json[], venueId: string): UiRole {
-  let role: UiRole = "operator";
+function roleFor(grants: Json[], venueId: string): UiRole | null {
+  let role: UiRole | null = null;
   for (const g of grants) {
     if (g.venueId != null && String(g.venueId) !== venueId) continue;
     const r = ROLE[String(g.role)];
-    if (r && RANK.indexOf(r) > RANK.indexOf(role)) role = r;
+    if (r && (role === null || RANK.indexOf(r) > RANK.indexOf(role))) role = r;
   }
   return role;
 }
@@ -149,11 +150,14 @@ export function composeSession(auth: unknown, me: unknown, venues: unknown) {
   const user = a && isObj(a.user) ? a.user : null;
   if (!user || !isObj(me)) throw new ApiError({ status: 401, code: "AUTH_REQUIRED", message: "Not signed in" });
   const grants = Array.isArray(me.grants) ? me.grants.filter(isObj) : [];
-  const items = isObj(venues) && Array.isArray(venues.items) ? venues.items.filter(isObj) : [];
-  const venueRoles = Object.fromEntries(items.map((v) => [String(v.id), roleFor(grants, String(v.id))]));
-  // `user.role` is the fallback for callers that do not know the active venue: the weakest role the user holds anywhere.
+  const allItems = isObj(venues) && Array.isArray(venues.items) ? venues.items.filter(isObj) : [];
+  // Venues without an administrator grant are not accessible in this product.
+  const scoped = allItems.map((v) => ({ v, r: roleFor(grants, String(v.id)) }));
+  const items = scoped.filter((x) => x.r !== null).map((x) => x.v);
+  const venueRoles = Object.fromEntries(scoped.filter((x): x is { v: Json; r: UiRole } => x.r !== null).map((x) => [String(x.v.id), x.r]));
+  // `user.role` is the fallback for callers that do not know the active venue: the weakest administrator role the user holds anywhere. A user with no administrator grant has no venues and sees the no-access state.
   const roles = Object.values(venueRoles);
-  const role: UiRole = roles.length ? roles.reduce((m, r) => (RANK.indexOf(r) < RANK.indexOf(m) ? r : m)) : "operator";
+  const role: UiRole = roles.length ? roles.reduce((m, r) => (RANK.indexOf(r) < RANK.indexOf(m) ? r : m)) : "manager";
   return {
     user: { id: String(me.userId ?? user.id), name: String(user.name ?? me.email ?? ""), email: String(me.email ?? user.email ?? ""), role },
     venues: items.map((v) => ({ id: String(v.id), name: String(v.name ?? v.id), timezone: String(v.timezone) })),

@@ -20,12 +20,12 @@ export function renderWithMock(ui: ReactElement, wrap?: (c: ApiClient) => ApiCli
   return { api, real, qc, ...view };
 }
 
-export const sessionMock = (role: "owner" | "operator" = "owner") => ({
+export const sessionMock = () => ({
   useVenueId: () => "v-1",
   useVenue: () => ({ id: "v-1", name: "Venue", timezone: "Asia/Kolkata" }),
   useSession: () => ({
-    can: (p?: string) => role === "owner" || !p || p === "operations.manage",
-    session: { mfaVerified: true, user: { id: "u", name: "Admin", email: "a@b.c", role }, venues: [] },
+    can: () => true,
+    session: { mfaVerified: true, user: { id: "u", name: "Admin", email: "a@b.c", role: "owner" }, venues: [] },
     venueId: "v-1",
   }),
 });
