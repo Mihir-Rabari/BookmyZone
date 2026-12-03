@@ -247,3 +247,8 @@ The test failed once in about 9 e2e runs earlier and the output was not kept. 15
 ## Round 3 FEAT-001
 Baseline and new tests are listed in FINAL_VERIFICATION.md "Round 3 baseline". New: invoice settings vs issuing (2 tests), refund webhook lock order (2 tests), per-recipient report mail failure (1 test). The `[S03][AU-02]` section above is superseded by IMPLEMENTATION_PROGRESS.md "Round 3, FEAT-001" (probable cause: stale e2e server port, runner now waits for exit and refuses a busy port).
 
+
+## Round 3 FEAT-004
+- New `integration/response-contract.spec.ts` (9 tests): builds the OpenAPI document from the running app, sends real requests (expenses, plans with named rules and `renewable`, loyalty programs, catalog resources, quote, booking, cancel preview, cancel, calendar, holds, payments, invoices, dues, sessions, memberships, report runs) and validates each 2xx body with Ajv against the declared schema. It includes a negative check (an undeclared field is rejected) and a coverage floor of 40 operations. Before the schema fixes it failed on plan, program, expense, customer, quote, cancel preview, calendar and booking responses.
+- Plan behaviour tests in the same file: rule names stored and returned, unchanged names and flag create no version, a renamed rule or flipped flag creates version 2 or 3, empty name rejected, non-renewable plan refuses renewal and autopay consent (422).
+- Gates: unit 155/155, integration 227/227, concurrency 41/41, e2e 20/20, `openapi:check` current. `ajv` and `ajv-formats` were added as dev dependencies (already in the lockfile as transitive packages).

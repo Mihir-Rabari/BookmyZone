@@ -41,6 +41,8 @@ export const membershipVersions = pgTable(
     validityDays: integer('validity_days'),
     stackable: boolean('stackable').notNull().default(false),
     priority: integer('priority').notNull().default(100),
+    /** Round 3: false = the plan version cannot be renewed (manually or by autopay). */
+    renewable: boolean('renewable').notNull().default(true),
     effectiveAt: tz('effective_at').notNull(),
     createdBy: uuid('created_by').references(() => authUser.id),
     createdAt: tz('created_at').notNull().defaultNow(),
@@ -59,6 +61,8 @@ export const membershipRules = pgTable(
     id: pk(),
     venueId: uuid('venue_id').notNull(),
     versionId: uuid('version_id').notNull(),
+    /** Round 3: optional human label of the rule. */
+    name: text('name'),
     ruleKind: text('rule_kind').notNull(),
     priority: integer('priority').notNull().default(100),
     predicate: jsonb('predicate').notNull(),

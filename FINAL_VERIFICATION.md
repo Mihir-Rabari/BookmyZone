@@ -75,3 +75,14 @@ Verified: 113 rows (including those marked Verified with a qualifier such as moc
 - [x] TEST_REPORT.md contains measured output for every suite that was run
 - [ ] BLOCKERS.md items resolved or accepted by the owner: open, owner decision needed
 - [ ] No unapproved policy default in code: open policy defaults exist (item 8)
+
+## Round 3 FEAT-004 results (from `backend/`, PG_BIN_DIR set)
+| Command | Result |
+|---|---|
+| `build`, `typecheck`, `lint` | pass |
+| `test:unit` | 155/155 |
+| `test:integration` | 227/227 (18 files, includes `response-contract.spec.ts`, 9 tests) |
+| `test:concurrency` | 41/41 (6 files) |
+| `test:e2e` | 20/20 |
+| `openapi:check` | current (regenerated for migration 0012 fields and schema alignment) |
+Not exercised: Razorpay, SMTP, S3/KMS, Docker and CI, as before.

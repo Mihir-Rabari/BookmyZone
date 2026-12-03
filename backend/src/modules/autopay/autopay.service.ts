@@ -115,7 +115,7 @@ export class AutopayService {
       const [plan] = await tx.select().from(membershipPlans).where(eq(membershipPlans.id, cur!.planId)).limit(1);
       const [latest] = await tx.select().from(membershipVersions).where(eq(membershipVersions.planId, cur!.planId)).orderBy(desc(membershipVersions.versionNo)).limit(1);
       const amount = Number(latest!.priceMinor);
-      if (amount <= 0 || !latest!.validityDays) return null;
+      if (amount <= 0 || !latest!.validityDays || !latest!.renewable) return null;
       const startsAt = m.endsAt > now ? m.endsAt : now;
       const base = { venueId: m.venueId, customerId: m.customerId, sourceMembershipId: m.id, consentId: consent.id, periodStart: m.endsAt, amountMinor: amount };
       const skip = async (reason: string) => {

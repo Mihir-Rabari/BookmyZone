@@ -7,7 +7,7 @@ import {
 } from './dto/response.dto';
 import { MembershipAutopayDto, ReportRunDetailDto, ReportRunPageDto } from './dto/round2.dto';
 import {
-  anyObject, arr, entity, expectedVersion, isoInstant, localDate, minutes, money, obj, page, uuid, type Schema,
+  anyObject, arr, entity, expectedVersion, isoInstant, localDate, minutes, money, nullable, obj, page, uuid, type Schema,
 } from './schemas';
 
 export interface PlannedRoute {
@@ -50,6 +50,8 @@ interface Resource {
   archivable?: boolean;
   /** Read-only response properties (not accepted on create or update). */
   responseOnly?: Record<string, Schema>;
+  /** Response properties the service always sets (beyond the create-required ones). */
+  alwaysSet?: string[];
 }
 
 const RESOURCES: Resource[] = [
@@ -74,18 +76,27 @@ const RESOURCES: Resource[] = [
   { slug: 'maintenance', tag: 'inventory', noun: 'maintenance window', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002', archivable: false,
     fields: { stationId: uuid, accessoryId: uuid, assetId: uuid, startAt: isoInstant, endAt: isoInstant, qty: { type: 'integer', minimum: 1 }, reason: { type: 'string' }, status: { type: 'string', enum: ['scheduled', 'active', 'completed', 'cancelled'] } }, required: ['startAt', 'endAt', 'reason'] },
   { slug: 'membership-plans', tag: 'memberships', noun: 'membership plan', read: 'membership:read', write: 'membership:write', plannedIn: 'FEAT-003',
-    fields: { name: { type: 'string' }, isDefault: { type: 'boolean' }, priceMinor: { type: 'string', pattern: '^\\d+$' }, validityDays: { type: 'integer', minimum: 1 }, stackable: { type: 'boolean' }, priority: { type: 'integer' }, rules: arr(anyObject('Declarative rule AST (membership-rule-engine.md)')) }, required: ['name'] },
+    fields: { name: { type: 'string' }, isDefault: { type: 'boolean' }, priceMinor: { type: 'string', pattern: '^\\d+$' }, validityDays: { type: 'integer', minimum: 1 }, stackable: { type: 'boolean' }, renewable: { type: 'boolean', description: 'false: the plan version cannot be renewed manually or by autopay (default true)' }, priority: { type: 'integer' }, rules: arr(anyObject('Declarative rule AST (membership-rule-engine.md); each rule may carry an optional `name` (1..120 characters), returned as `name` (null when unset)')) }, required: ['name'],
+    responseOnly: {
+      active: { type: 'boolean' },
+      planVersionId: { ...uuid, description: 'Latest immutable plan version; pass it when selling a membership' },
+      versionNo: { type: 'integer', minimum: 1 },
+      effectiveAt: isoInstant,
+    },
+    alwaysSet: ['isDefault', 'priceMinor', 'priority', 'stackable', 'renewable', 'rules', 'planVersionId', 'versionNo', 'effectiveAt', 'active'] },
   { slug: 'loyalty-programs', tag: 'loyalty', noun: 'loyalty program', read: 'loyalty:read', write: 'loyalty:write', plannedIn: 'FEAT-003',
-    fields: { name: { type: 'string' }, thresholdMinutes: minutes, rewardMinutes: minutes, periodDays: { type: 'integer', minimum: 1 }, expiryDays: { type: 'integer', minimum: 1 }, repeatable: { type: 'boolean' }, predicate: anyObject('Eligibility predicate AST'), coverage: anyObject('Per game/accessory coverage') }, required: ['name', 'thresholdMinutes', 'rewardMinutes', 'periodDays', 'expiryDays'] },
+    fields: { name: { type: 'string' }, thresholdMinutes: minutes, rewardMinutes: minutes, periodDays: { type: 'integer', minimum: 1 }, expiryDays: { type: 'integer', minimum: 1 }, repeatable: { type: 'boolean' }, predicate: anyObject('Eligibility predicate AST'), coverage: anyObject('Per game/accessory coverage') }, required: ['name', 'thresholdMinutes', 'rewardMinutes', 'periodDays', 'expiryDays'],
+    responseOnly: { active: { type: 'boolean' }, programVersionId: { ...uuid, description: 'Latest immutable program version' }, versionNo: { type: 'integer', minimum: 1 }, effectiveAt: isoInstant } },
   { slug: 'expenses', tag: 'finance', noun: 'expense', read: 'finance:read', write: 'expense:write', plannedIn: 'FEAT-003', archivable: false,
-    fields: { category: { type: 'string' }, businessDate: localDate, amount: money, method: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, receiptRef: { type: 'string' } }, required: ['category', 'businessDate', 'amount', 'method'] },
+    fields: { category: { type: 'string' }, businessDate: localDate, amount: money, method: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, receiptRef: { type: 'string' } }, required: ['category', 'businessDate', 'amount', 'method'],
+    responseOnly: { reversalOfId: { ...nullable(uuid), description: 'Expense this row reverses (null for ordinary expenses)' } }, alwaysSet: ['reversalOfId'] },
 ];
 
 function crud(r: Resource): PlannedRoute[] {
   const base = `${V}/${r.slug}`;
   const camel = r.slug.replace(/-(\w)/g, (_m, c: string) => c.toUpperCase());
   const Pascal = camel.charAt(0).toUpperCase() + camel.slice(1);
-  const item = entity({ ...r.fields, ...r.responseOnly });
+  const item = entity({ ...r.fields, ...r.responseOnly }, [...r.required, ...(r.alwaysSet ?? [])], r.archivable !== false);
   const routes: PlannedRoute[] = [
     { method: 'GET', path: base, operationId: `list${Pascal}`, summary: `List ${r.noun}s`, tag: r.tag, permission: r.read, plannedIn: r.plannedIn, response: page(item),
       query: [{ name: 'q', schema: { type: 'string' } }, { name: 'status', schema: { type: 'string', enum: ['active', 'archived', 'all'] } }, ...cursorQuery] },
@@ -108,7 +119,7 @@ function crud(r: Resource): PlannedRoute[] {
 const slot = obj({ stationId: uuid, startAt: isoInstant, endAt: isoInstant, status: { type: 'string', enum: ['full', 'partial', 'unavailable'] }, availableMinutes: { type: 'integer' }, reasons: arr({ type: 'string' }) });
 /** Reference to the BookingDto component (registered by every route that returns a booking model). */
 const bookingRef: Schema = { $ref: '#/components/schemas/BookingDto' };
-const lineItem = obj({ kind: { type: 'string' }, description: { type: 'string' }, paidMinutes: { type: 'integer' }, rewardMinutes: { type: 'integer' }, amount: money, discount: money });
+const lineItem = obj({ kind: { type: 'string' }, description: { type: 'string' }, paidMinutes: { type: 'integer' }, rewardMinutes: { type: 'integer' }, includedMinutes: { type: 'integer', description: 'Minutes covered by the included membership allowance' }, amount: money, discount: money });
 const quote = obj({ quoteId: uuid, expiresAt: isoInstant, lines: arr(lineItem), total: money, eligibleBenefits: arr(anyObject('Benefit preview')), policyVersions: anyObject('Policy version ids used') });
 
 const bookingRoutes: PlannedRoute[] = [
@@ -120,7 +131,7 @@ const bookingRoutes: PlannedRoute[] = [
     response: quote },
   { method: 'POST', path: `${V}/bookings`, operationId: 'createBooking', summary: 'Create booking from a quote (atomic revalidation and allocation)', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', successStatus: 201, idempotent: true,
     request: obj({ quoteId: uuid, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, expectedQuoteTotal: money, walkIn: { type: 'boolean' }, amountPaidMinor: { type: 'string', pattern: '^\\d+$', description: 'Cash only: amount taken now, at most the total; the rest becomes a due. Omitted = full total.' } }, ['quoteId', 'paymentMethod', 'expectedQuoteTotal']),
-    response: obj({ booking: bookingRef, hold: anyObject('Present when payment is pending'), paymentOrder: anyObject('Present for gateway payments') }) },
+    response: obj({ booking: bookingRef, hold: nullable(anyObject('Present when payment is pending, otherwise null')), paymentOrder: nullable(anyObject('Present for gateway payments, otherwise null')) }) },
   { method: 'GET', path: `${V}/bookings`, operationId: 'listBookings', summary: 'List bookings', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', responseDto: BookingPageDto,
     query: [{ name: 'from', schema: isoInstant }, { name: 'to', schema: isoInstant }, { name: 'state', schema: { type: 'string' } }, { name: 'customerId', schema: uuid }, { name: 'stationId', schema: uuid }, ...cursorQuery] },
   { method: 'GET', path: `${V}/bookings/:id`, operationId: 'getBooking', summary: 'Booking detail with permitted actions', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', responseDto: BookingDto },
@@ -133,7 +144,7 @@ const bookingRoutes: PlannedRoute[] = [
   { method: 'POST', path: `${V}/bookings/:id/adjust-arrival`, operationId: 'adjustBookingArrival', summary: 'Grant full original duration from actual late arrival (does not consume shift allowance)', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', idempotent: true,
     request: obj({ actualArrivalAt: isoInstant, expectedVersion, reason: { type: 'string', minLength: 1 } }, ['actualArrivalAt', 'expectedVersion', 'reason']), response: bookingRef },
   { method: 'POST', path: `${V}/bookings/:id/cancel-preview`, operationId: 'previewBookingCancellation', summary: 'Preview refund, fee and reward impact', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', successStatus: 200,
-    request: obj({ reason: { type: 'string' } }), response: obj({ previewId: uuid, fee: money, refund: money, rewardImpact: anyObject('Reward release/forfeiture') }) },
+    request: obj({ reason: { type: 'string' } }), response: obj({ previewId: uuid, fee: money, refund: money, captured: { ...money, description: 'Amount captured for the booking before this cancellation' }, expiresAt: isoInstant, rewardImpact: anyObject('Reward release/forfeiture'), includedImpact: obj({ restoredOnCancel: arr(anyObject('Reserved included-allowance usage restored on cancellation')) }) }, ['previewId', 'fee', 'refund', 'captured', 'expiresAt', 'rewardImpact', 'includedImpact']) },
   { method: 'POST', path: `${V}/bookings/:id/cancel`, operationId: 'cancelBooking', summary: 'Cancel booking using a preview', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', idempotent: true,
     request: obj({ expectedVersion, previewId: uuid, reason: { type: 'string', minLength: 1 } }, ['expectedVersion', 'previewId', 'reason']), response: anyObject('Booking and refund state') },
   { method: 'POST', path: `${V}/bookings/:id/no-show`, operationId: 'confirmBookingNoShow', summary: 'Admin-confirmed no-show (payment forfeited, reserved reward forfeited)', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', idempotent: true,
@@ -160,7 +171,7 @@ const bookingRoutes: PlannedRoute[] = [
   { method: 'GET', path: `${V}/live-floor`, operationId: 'getLiveFloor', summary: 'Live floor: allocation status, sessions and attention shown separately', tag: 'operations', permission: 'booking:read', plannedIn: 'FEAT-002', responseDto: LiveFloorDto,
     query: [{ name: 'at', schema: isoInstant }] },
   { method: 'GET', path: `${V}/calendar`, operationId: 'getCalendar', summary: 'Unified calendar events (range bounded to 366 days)', tag: 'operations', permission: 'booking:read', plannedIn: 'FEAT-003',
-    response: obj({ events: arr(obj({ id: uuid, type: { type: 'string' }, start: isoInstant, end: isoInstant, resourceId: uuid, status: { type: 'string' }, entityId: uuid })) }),
+    response: obj({ events: arr(obj({ id: { type: 'string', pattern: '^(booking|maintenance):[0-9a-f-]{36}$', description: 'Calendar event id: `<type>:<entityId>`' }, type: { type: 'string', enum: ['booking', 'maintenance'] }, start: isoInstant, end: isoInstant, resourceId: { ...nullable(uuid), description: 'Station id; null for maintenance not tied to a station' }, status: { type: 'string' }, entityId: { ...uuid, description: 'Id of the booking or maintenance window' } }, ['id', 'type', 'start', 'end', 'resourceId', 'status', 'entityId'])) }, ['events']),
     query: [{ name: 'from', schema: isoInstant, required: true }, { name: 'to', schema: isoInstant, required: true }, { name: 'types', schema: { type: 'string' } }, { name: 'stationIds', schema: { type: 'string' } }] },
 ];
 

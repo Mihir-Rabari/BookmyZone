@@ -50,7 +50,8 @@ export function validateRule(raw: unknown, path: string): RuleProblem[] {
   const problems: RuleProblem[] = [];
   const bad = (p: string, message: string, code = 'invalid') => problems.push({ path: p, message, code });
   if (!isObj(raw)) return [{ path, message: 'rule must be an object', code: 'invalid' }];
-  for (const k of Object.keys(raw)) if (!['ruleKind', 'priority', 'predicate', 'effect', 'enabled'].includes(k)) bad(`${path}.${k}`, 'unknown key', 'unknown_key');
+  for (const k of Object.keys(raw)) if (!['name', 'ruleKind', 'priority', 'predicate', 'effect', 'enabled'].includes(k)) bad(`${path}.${k}`, 'unknown key', 'unknown_key');
+  if (raw['name'] !== undefined && (typeof raw['name'] !== 'string' || raw['name'].trim().length < 1 || raw['name'].length > 120)) bad(`${path}.name`, 'must be a non-empty string of at most 120 characters');
   const kind = raw['ruleKind'];
   if (!RULE_KINDS.includes(kind as RuleKind)) { bad(`${path}.ruleKind`, `must be one of ${RULE_KINDS.join(', ')}`); return problems; }
   if (raw['priority'] !== undefined && !Number.isInteger(raw['priority'])) bad(`${path}.priority`, 'must be an integer');

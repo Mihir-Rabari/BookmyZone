@@ -24,6 +24,19 @@ export const obj = (properties: Record<string, Schema>, required: string[] = [])
 export const arr = (items: Schema): Schema => ({ type: 'array', items });
 export const page = (item: Schema): Schema =>
   obj({ items: arr(item), nextCursor: { type: ['string', 'null'], description: 'Opaque cursor; null on last page' } }, ['items', 'nextCursor']);
-export const entity = (properties: Record<string, Schema>): Schema =>
-  obj({ id: uuid, version: expectedVersion, createdAt: isoInstant, updatedAt: isoInstant, ...properties }, ['id', 'version']);
+/** Response-side nullability: the services return `null` for unset optional columns. */
+export const nullable = (schema: Schema): Schema => {
+  const type = schema['type'];
+  if (typeof type === 'string') return { ...schema, type: [type, 'null'] };
+  if (Array.isArray(type)) return type.includes('null') ? schema : { ...schema, type: [...type, 'null'] };
+  return { anyOf: [schema, { type: 'null' }] };
+};
+/**
+ * Response model of a versioned resource. `required` names the properties the service always sets; every other property that is not a boolean
+ * may be `null` (unset). `archivedAt` is present on every archivable resource and null while active.
+ */
+export const entity = (properties: Record<string, Schema>, required: string[] = [], archivable = true): Schema => {
+  const out = Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, required.includes(k) || v['type'] === 'boolean' ? v : nullable(v)]));
+  return obj({ id: uuid, version: expectedVersion, createdAt: isoInstant, updatedAt: isoInstant, ...(archivable ? { archivedAt: nullable(isoInstant) } : {}), ...out }, ['id', 'version', ...(archivable ? ['archivedAt'] : []), ...required.filter((k) => k in out)]);
+};
 export const anyObject = (description: string): Schema => ({ type: 'object', additionalProperties: true, description });

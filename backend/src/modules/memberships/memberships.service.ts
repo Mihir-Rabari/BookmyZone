@@ -33,11 +33,12 @@ const planFields = {
   priceMinor: digits,
   validityDays: z.number().int().min(1).max(3650).nullable(),
   stackable: z.boolean(),
+  renewable: z.boolean(),
   priority: z.number().int().min(0).max(100000),
   rules: z.array(ruleShape).max(50),
 };
-const createPlanBody = z.strictObject({ name: planFields.name, isDefault: planFields.isDefault.optional(), priceMinor: planFields.priceMinor.optional(), validityDays: planFields.validityDays.optional(), stackable: planFields.stackable.optional(), priority: planFields.priority.optional(), rules: planFields.rules.optional() });
-const updatePlanBody = z.strictObject({ expectedVersion: z.number().int().min(1), name: planFields.name.optional(), isDefault: planFields.isDefault.optional(), priceMinor: planFields.priceMinor.optional(), validityDays: planFields.validityDays.optional(), stackable: planFields.stackable.optional(), priority: planFields.priority.optional(), rules: planFields.rules.optional() });
+const createPlanBody = z.strictObject({ name: planFields.name, isDefault: planFields.isDefault.optional(), priceMinor: planFields.priceMinor.optional(), validityDays: planFields.validityDays.optional(), stackable: planFields.stackable.optional(), renewable: planFields.renewable.optional(), priority: planFields.priority.optional(), rules: planFields.rules.optional() });
+const updatePlanBody = z.strictObject({ expectedVersion: z.number().int().min(1), name: planFields.name.optional(), isDefault: planFields.isDefault.optional(), priceMinor: planFields.priceMinor.optional(), validityDays: planFields.validityDays.optional(), stackable: planFields.stackable.optional(), renewable: planFields.renewable.optional(), priority: planFields.priority.optional(), rules: planFields.rules.optional() });
 const payMethod = z.enum(['cash', 'upi', 'razorpay']);
 const sellBody = z.strictObject({ planVersionId: z.uuid(), startAt: z.iso.datetime(), paymentMethod: payMethod });
 const versionedBody = z.strictObject({ expectedVersion: z.number().int().min(1), reason: z.string().trim().max(500).optional() });
@@ -82,8 +83,8 @@ export class MembershipsService {
   private planOut(p: PlanRow, v: VersionRow, rules: RuleRow[]) {
     return {
       id: p.id, version: Number(p.version), name: p.name, isDefault: p.isDefault, active: p.active,
-      planVersionId: v.id, versionNo: v.versionNo, priceMinor: String(v.priceMinor), validityDays: v.validityDays, stackable: v.stackable, priority: v.priority, effectiveAt: v.effectiveAt.toISOString(),
-      rules: rules.sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id)).map((r) => ({ id: r.id, ruleKind: r.ruleKind, priority: r.priority, predicate: r.predicate, effect: r.effect, enabled: r.enabled })),
+      planVersionId: v.id, versionNo: v.versionNo, priceMinor: String(v.priceMinor), validityDays: v.validityDays, stackable: v.stackable, renewable: v.renewable, priority: v.priority, effectiveAt: v.effectiveAt.toISOString(),
+      rules: rules.sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id)).map((r) => ({ id: r.id, ruleKind: r.ruleKind, priority: r.priority, name: r.name, predicate: r.predicate, effect: r.effect, enabled: r.enabled })),
       archivedAt: p.deletedAt?.toISOString() ?? null, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
     };
   }
@@ -95,10 +96,10 @@ export class MembershipsService {
     return { v, rules };
   }
 
-  private async insertVersion(tx: Tx, venue: VenueScope, actor: string, planId: string, versionNo: number, f: { priceMinor: string; validityDays: number | null; stackable: boolean; priority: number; rules: unknown[] }): Promise<{ v: VersionRow; rules: RuleRow[] }> {
-    const [v] = await tx.insert(membershipVersions).values({ venueId: venue.id, planId, versionNo, priceMinor: Number(f.priceMinor), validityDays: f.validityDays, stackable: f.stackable, priority: f.priority, effectiveAt: this.clock.now(), createdBy: actor }).returning();
+  private async insertVersion(tx: Tx, venue: VenueScope, actor: string, planId: string, versionNo: number, f: { priceMinor: string; validityDays: number | null; stackable: boolean; priority: number; renewable: boolean; rules: unknown[] }): Promise<{ v: VersionRow; rules: RuleRow[] }> {
+    const [v] = await tx.insert(membershipVersions).values({ venueId: venue.id, planId, versionNo, priceMinor: Number(f.priceMinor), validityDays: f.validityDays, stackable: f.stackable, renewable: f.renewable, priority: f.priority, effectiveAt: this.clock.now(), createdBy: actor }).returning();
     const rules = f.rules.length
-      ? await tx.insert(membershipRules).values((f.rules as Record<string, unknown>[]).map((r) => ({ venueId: venue.id, versionId: v!.id, ruleKind: r['ruleKind'] as string, priority: (r['priority'] as number | undefined) ?? 100, predicate: (r['predicate'] ?? { all: [] }) as never, effect: r['effect'] as never, enabled: (r['enabled'] as boolean | undefined) ?? true }))).returning()
+      ? await tx.insert(membershipRules).values((f.rules as Record<string, unknown>[]).map((r) => ({ venueId: venue.id, versionId: v!.id, name: (r['name'] as string | undefined) ?? null, ruleKind: r['ruleKind'] as string, priority: (r['priority'] as number | undefined) ?? 100, predicate: (r['predicate'] ?? { all: [] }) as never, effect: r['effect'] as never, enabled: (r['enabled'] as boolean | undefined) ?? true }))).returning()
       : [];
     return { v: v!, rules };
   }
@@ -110,7 +111,7 @@ export class MembershipsService {
 
   async createPlan(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
     const b = parseInput(createPlanBody, raw);
-    const f = { isDefault: b.isDefault ?? false, priceMinor: b.priceMinor ?? '0', validityDays: b.validityDays ?? null, stackable: b.stackable ?? false, priority: b.priority ?? 100, rules: b.rules ?? [] };
+    const f = { isDefault: b.isDefault ?? false, priceMinor: b.priceMinor ?? '0', validityDays: b.validityDays ?? null, stackable: b.stackable ?? false, renewable: b.renewable ?? true, priority: b.priority ?? 100, rules: b.rules ?? [] };
     this.checkPlanShape(f);
     this.problems(f.rules);
     try {
@@ -133,15 +134,17 @@ export class MembershipsService {
     const cur = await this.latest(tx, venue.id, p.id);
     const f = {
       isDefault: b.isDefault ?? p.isDefault, priceMinor: b.priceMinor ?? String(cur.v.priceMinor), validityDays: b.validityDays !== undefined ? b.validityDays : cur.v.validityDays,
-      stackable: b.stackable ?? cur.v.stackable, priority: b.priority ?? cur.v.priority,
-      rules: b.rules ?? cur.rules.map((r) => ({ ruleKind: r.ruleKind, priority: r.priority, predicate: r.predicate, effect: r.effect, enabled: r.enabled })),
+      stackable: b.stackable ?? cur.v.stackable, renewable: b.renewable ?? cur.v.renewable, priority: b.priority ?? cur.v.priority,
+      rules: b.rules ?? cur.rules.map((r) => ({ name: r.name ?? undefined, ruleKind: r.ruleKind, priority: r.priority, predicate: r.predicate, effect: r.effect, enabled: r.enabled })),
     };
     this.checkPlanShape(f);
     if (b.rules) this.problems(b.rules);
     if (p.isDefault && !f.isDefault) throw new AppException('INVALID_TRANSITION', 'The default plan cannot be unset; make another plan the default by archiving this one is not allowed either');
     const same = (a: unknown, c: unknown) => canonicalJson(a) === canonicalJson(c);
-    const versioned = !(Number(cur.v.priceMinor) === Number(f.priceMinor) && cur.v.validityDays === f.validityDays && cur.v.stackable === f.stackable && cur.v.priority === f.priority
-      && same(cur.rules.map((r) => ({ ruleKind: r.ruleKind, priority: r.priority, predicate: r.predicate, effect: r.effect, enabled: r.enabled })).sort((x, y) => canonicalJson(x).localeCompare(canonicalJson(y))), (f.rules as unknown[]).map((r) => ({ enabled: true, priority: 100, predicate: { all: [] }, ...(r as object) })).sort((x, y) => canonicalJson(x).localeCompare(canonicalJson(y)))));
+    const ruleKey = (r: Record<string, unknown>) => canonicalJson({ name: r['name'] ?? null, ruleKind: r['ruleKind'], priority: r['priority'] ?? 100, predicate: r['predicate'] ?? { all: [] }, effect: r['effect'], enabled: r['enabled'] ?? true });
+    const keys = (rs: unknown[]) => rs.map((r) => ruleKey(r as Record<string, unknown>)).sort();
+    const versioned = !(Number(cur.v.priceMinor) === Number(f.priceMinor) && cur.v.validityDays === f.validityDays && cur.v.stackable === f.stackable && cur.v.renewable === f.renewable && cur.v.priority === f.priority
+      && same(keys(cur.rules), keys(f.rules)));
     const planChanged = (b.name ?? p.name) !== p.name || f.isDefault !== p.isDefault;
     if (!versioned && !planChanged) return this.planOut(p, cur.v, cur.rules);
     try {
@@ -435,6 +438,7 @@ export class MembershipsService {
     if (m.state === 'cancelled' || m.state === 'pending_payment') throw new AppException('INVALID_TRANSITION', `A ${m.state} membership cannot be renewed`);
     const [cur] = await tx.select().from(membershipVersions).where(eq(membershipVersions.id, m.versionId)).limit(1);
     const latest = await this.latest(tx, venue.id, cur!.planId);
+    if (!latest.v.renewable) throw new AppException('INVALID_TRANSITION', 'This membership plan is not renewable');
     const [plan] = await tx.select().from(membershipPlans).where(eq(membershipPlans.id, cur!.planId)).limit(1);
     if (plan!.deletedAt) throw new AppException('RESOURCE_INACTIVE', 'This membership plan is archived');
     const startAt = m.endsAt > this.clock.now() ? m.endsAt : this.clock.now();
@@ -475,6 +479,7 @@ export class MembershipsService {
     // The renewal price is the newest version of the plan (what autopay charges). The consent is bound to that version and price.
     const [cur] = await tx.select().from(membershipVersions).where(eq(membershipVersions.id, m.versionId)).limit(1);
     const [latest] = await tx.select().from(membershipVersions).where(eq(membershipVersions.planId, cur!.planId)).orderBy(desc(membershipVersions.versionNo)).limit(1);
+    if (!latest!.renewable) throw new AppException('INVALID_TRANSITION', 'This membership plan is not renewable; autopay cannot be enrolled');
     if (b.acknowledgedPriceMinor !== undefined && b.acknowledgedPriceMinor !== String(latest!.priceMinor)) {
       throw new AppException('INVALID_INPUT', 'The renewal price changed; show the customer the current price and ask again', { fieldErrors: [{ path: 'acknowledgedPriceMinor', message: `current renewal price is ${latest!.priceMinor}`, code: 'price_changed' }] });
     }

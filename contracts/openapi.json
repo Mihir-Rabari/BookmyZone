@@ -2067,12 +2067,23 @@
                           "active": {
                             "type": "boolean"
                           },
+                          "archivedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "compatibleStationIds": {
                             "items": {
                               "format": "uuid",
                               "type": "string"
                             },
-                            "type": "array"
+                            "type": [
+                              "array",
+                              "null"
+                            ]
                           },
                           "createdAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -2093,7 +2104,10 @@
                               "addon",
                               "own"
                             ],
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "totalQty": {
                             "minimum": 0,
@@ -2112,7 +2126,10 @@
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "archivedAt",
+                          "name",
+                          "totalQty"
                         ],
                         "type": "object"
                       },
@@ -2285,12 +2302,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -2311,7 +2339,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalQty": {
                       "minimum": 0,
@@ -2330,7 +2361,10 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "totalQty"
                   ],
                   "type": "object"
                 }
@@ -2455,12 +2489,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -2481,7 +2526,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalQty": {
                       "minimum": 0,
@@ -2500,7 +2548,10 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "totalQty"
                   ],
                   "type": "object"
                 }
@@ -2670,12 +2721,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -2696,7 +2758,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalQty": {
                       "minimum": 0,
@@ -2715,7 +2780,10 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "totalQty"
                   ],
                   "type": "object"
                 }
@@ -2864,12 +2932,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -2890,7 +2969,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalQty": {
                       "minimum": 0,
@@ -2909,7 +2991,10 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "totalQty"
                   ],
                   "type": "object"
                 }
@@ -3055,12 +3140,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -3081,7 +3177,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalQty": {
                       "minimum": 0,
@@ -3100,7 +3199,10 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "totalQty"
                   ],
                   "type": "object"
                 }
@@ -3413,6 +3515,14 @@
                           "active": {
                             "type": "boolean"
                           },
+                          "archivedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "createdAt": {
                             "description": "UTC instant (ISO 8601)",
                             "format": "date-time",
@@ -3439,7 +3549,9 @@
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "archivedAt",
+                          "name"
                         ],
                         "type": "object"
                       },
@@ -3592,6 +3704,14 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
@@ -3618,7 +3738,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -3743,6 +3865,14 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
@@ -3769,7 +3899,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -3920,6 +4052,14 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
@@ -3946,7 +4086,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -4095,6 +4237,14 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
@@ -4121,7 +4271,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -4267,6 +4419,14 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
@@ -4293,7 +4453,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -4450,16 +4612,30 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "archivedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "categoryId": {
                             "format": "uuid",
                             "type": "string"
                           },
                           "condition": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "costMinor": {
                             "pattern": "^\\d+$",
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "createdAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -4476,10 +4652,16 @@
                           "purchaseDate": {
                             "description": "Venue-local business date YYYY-MM-DD",
                             "format": "date",
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "serial": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "status": {
                             "enum": [
@@ -4487,7 +4669,10 @@
                               "maintenance",
                               "retired"
                             ],
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "updatedAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -4502,12 +4687,18 @@
                           "warrantyEnd": {
                             "description": "Venue-local business date YYYY-MM-DD",
                             "format": "date",
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "archivedAt",
+                          "categoryId",
+                          "name"
                         ],
                         "type": "object"
                       },
@@ -4686,16 +4877,30 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "condition": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "costMinor": {
                       "pattern": "^\\d+$",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -4712,10 +4917,16 @@
                     "purchaseDate": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "serial": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -4723,7 +4934,10 @@
                         "maintenance",
                         "retired"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -4738,12 +4952,18 @@
                     "warrantyEnd": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "categoryId",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -4865,16 +5085,30 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "condition": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "costMinor": {
                       "pattern": "^\\d+$",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -4891,10 +5125,16 @@
                     "purchaseDate": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "serial": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -4902,7 +5142,10 @@
                         "maintenance",
                         "retired"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -4917,12 +5160,18 @@
                     "warrantyEnd": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "categoryId",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -5098,16 +5347,30 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "condition": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "costMinor": {
                       "pattern": "^\\d+$",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -5124,10 +5387,16 @@
                     "purchaseDate": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "serial": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -5135,7 +5404,10 @@
                         "maintenance",
                         "retired"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -5150,12 +5422,18 @@
                     "warrantyEnd": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "categoryId",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -5301,16 +5579,30 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "condition": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "costMinor": {
                       "pattern": "^\\d+$",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -5327,10 +5619,16 @@
                     "purchaseDate": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "serial": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -5338,7 +5636,10 @@
                         "maintenance",
                         "retired"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -5353,12 +5654,18 @@
                     "warrantyEnd": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "categoryId",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -5501,16 +5808,30 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "categoryId": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "condition": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "costMinor": {
                       "pattern": "^\\d+$",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -5527,10 +5848,16 @@
                     "purchaseDate": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "serial": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -5538,7 +5865,10 @@
                         "maintenance",
                         "retired"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -5553,12 +5883,18 @@
                     "warrantyEnd": {
                       "description": "Venue-local business date YYYY-MM-DD",
                       "format": "date",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "categoryId",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -6653,13 +6989,19 @@
                     },
                     "hold": {
                       "additionalProperties": true,
-                      "description": "Present when payment is pending",
-                      "type": "object"
+                      "description": "Present when payment is pending, otherwise null",
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "paymentOrder": {
                       "additionalProperties": true,
-                      "description": "Present for gateway payments",
-                      "type": "object"
+                      "description": "Present for gateway payments, otherwise null",
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     }
                   },
                   "type": "object"
@@ -7235,6 +7577,31 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "captured": {
+                      "description": "Amount captured for the booking before this cancellation",
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    "expiresAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "fee": {
                       "properties": {
                         "amountMinor": {
@@ -7252,6 +7619,20 @@
                         "amountMinor",
                         "currency"
                       ],
+                      "type": "object"
+                    },
+                    "includedImpact": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "restoredOnCancel": {
+                          "items": {
+                            "additionalProperties": true,
+                            "description": "Reserved included-allowance usage restored on cancellation",
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
                       "type": "object"
                     },
                     "previewId": {
@@ -7283,6 +7664,15 @@
                       "type": "object"
                     }
                   },
+                  "required": [
+                    "previewId",
+                    "fee",
+                    "refund",
+                    "captured",
+                    "expiresAt",
+                    "rewardImpact",
+                    "includedImpact"
+                  ],
                   "type": "object"
                 }
               }
@@ -9782,16 +10172,22 @@
                             "type": "string"
                           },
                           "entityId": {
+                            "description": "Id of the booking or maintenance window",
                             "format": "uuid",
                             "type": "string"
                           },
                           "id": {
-                            "format": "uuid",
+                            "description": "Calendar event id: `<type>:<entityId>`",
+                            "pattern": "^(booking|maintenance):[0-9a-f-]{36}$",
                             "type": "string"
                           },
                           "resourceId": {
+                            "description": "Station id; null for maintenance not tied to a station",
                             "format": "uuid",
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "start": {
                             "description": "UTC instant (ISO 8601)",
@@ -9802,14 +10198,30 @@
                             "type": "string"
                           },
                           "type": {
+                            "enum": [
+                              "booking",
+                              "maintenance"
+                            ],
                             "type": "string"
                           }
                         },
+                        "required": [
+                          "id",
+                          "type",
+                          "start",
+                          "end",
+                          "resourceId",
+                          "status",
+                          "entityId"
+                        ],
                         "type": "object"
                       },
                       "type": "array"
                     }
                   },
+                  "required": [
+                    "events"
+                  ],
                   "type": "object"
                 }
               }
@@ -9965,10 +10377,21 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "archivedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "bookingCount": {
                             "description": "Bookings that were confirmed at some point and are not cancelled or expired (no-shows included)",
                             "minimum": 0,
-                            "type": "integer"
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
                           },
                           "createdAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -9981,17 +10404,26 @@
                           },
                           "email": {
                             "format": "email",
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "id": {
                             "format": "uuid",
                             "type": "string"
                           },
                           "notes": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "phone": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "totalSpend": {
                             "description": "Captured payments of the customer (bookings and memberships) less non-failed refunds",
@@ -10011,7 +10443,10 @@
                               "amountMinor",
                               "currency"
                             ],
-                            "type": "object"
+                            "type": [
+                              "object",
+                              "null"
+                            ]
                           },
                           "updatedAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -10026,7 +10461,9 @@
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "archivedAt",
+                          "displayName"
                         ],
                         "type": "object"
                       },
@@ -10183,10 +10620,21 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "bookingCount": {
                       "description": "Bookings that were confirmed at some point and are not cancelled or expired (no-shows included)",
                       "minimum": 0,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -10199,17 +10647,26 @@
                     },
                     "email": {
                       "format": "email",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "notes": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "phone": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalSpend": {
                       "description": "Captured payments of the customer (bookings and memberships) less non-failed refunds",
@@ -10229,7 +10686,10 @@
                         "amountMinor",
                         "currency"
                       ],
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -10244,7 +10704,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "displayName"
                   ],
                   "type": "object"
                 }
@@ -10366,10 +10828,21 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "bookingCount": {
                       "description": "Bookings that were confirmed at some point and are not cancelled or expired (no-shows included)",
                       "minimum": 0,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -10382,17 +10855,26 @@
                     },
                     "email": {
                       "format": "email",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "notes": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "phone": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalSpend": {
                       "description": "Captured payments of the customer (bookings and memberships) less non-failed refunds",
@@ -10412,7 +10894,10 @@
                         "amountMinor",
                         "currency"
                       ],
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -10427,7 +10912,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "displayName"
                   ],
                   "type": "object"
                 }
@@ -10582,10 +11069,21 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "bookingCount": {
                       "description": "Bookings that were confirmed at some point and are not cancelled or expired (no-shows included)",
                       "minimum": 0,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -10598,17 +11096,26 @@
                     },
                     "email": {
                       "format": "email",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "notes": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "phone": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalSpend": {
                       "description": "Captured payments of the customer (bookings and memberships) less non-failed refunds",
@@ -10628,7 +11135,10 @@
                         "amountMinor",
                         "currency"
                       ],
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -10643,7 +11153,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "displayName"
                   ],
                   "type": "object"
                 }
@@ -10789,10 +11301,21 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "bookingCount": {
                       "description": "Bookings that were confirmed at some point and are not cancelled or expired (no-shows included)",
                       "minimum": 0,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -10805,17 +11328,26 @@
                     },
                     "email": {
                       "format": "email",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "notes": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "phone": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalSpend": {
                       "description": "Captured payments of the customer (bookings and memberships) less non-failed refunds",
@@ -10835,7 +11367,10 @@
                         "amountMinor",
                         "currency"
                       ],
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -10850,7 +11385,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "displayName"
                   ],
                   "type": "object"
                 }
@@ -12034,10 +12571,21 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "bookingCount": {
                       "description": "Bookings that were confirmed at some point and are not cancelled or expired (no-shows included)",
                       "minimum": 0,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -12050,17 +12598,26 @@
                     },
                     "email": {
                       "format": "email",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "notes": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "phone": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "totalSpend": {
                       "description": "Captured payments of the customer (bookings and memberships) less non-failed refunds",
@@ -12080,7 +12637,10 @@
                         "amountMinor",
                         "currency"
                       ],
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -12095,7 +12655,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "displayName"
                   ],
                   "type": "object"
                 }
@@ -13172,7 +13734,18 @@
                             "type": "string"
                           },
                           "receiptRef": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reversalOfId": {
+                            "description": "Expense this row reverses (null for ordinary expenses)",
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "updatedAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -13187,7 +13760,12 @@
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "category",
+                          "businessDate",
+                          "amount",
+                          "method",
+                          "reversalOfId"
                         ],
                         "type": "object"
                       },
@@ -13416,7 +13994,18 @@
                       "type": "string"
                     },
                     "receiptRef": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reversalOfId": {
+                      "description": "Expense this row reverses (null for ordinary expenses)",
+                      "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -13431,7 +14020,12 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "category",
+                    "businessDate",
+                    "amount",
+                    "method",
+                    "reversalOfId"
                   ],
                   "type": "object"
                 }
@@ -13598,7 +14192,18 @@
                       "type": "string"
                     },
                     "receiptRef": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reversalOfId": {
+                      "description": "Expense this row reverses (null for ordinary expenses)",
+                      "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -13613,7 +14218,12 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "category",
+                    "businessDate",
+                    "amount",
+                    "method",
+                    "reversalOfId"
                   ],
                   "type": "object"
                 }
@@ -13837,7 +14447,18 @@
                       "type": "string"
                     },
                     "receiptRef": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reversalOfId": {
+                      "description": "Expense this row reverses (null for ordinary expenses)",
+                      "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -13852,7 +14473,12 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "category",
+                    "businessDate",
+                    "amount",
+                    "method",
+                    "reversalOfId"
                   ],
                   "type": "object"
                 }
@@ -14415,12 +15041,23 @@
                           "active": {
                             "type": "boolean"
                           },
+                          "archivedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "compatibleStationIds": {
                             "items": {
                               "format": "uuid",
                               "type": "string"
                             },
-                            "type": "array"
+                            "type": [
+                              "array",
+                              "null"
+                            ]
                           },
                           "createdAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -14441,7 +15078,10 @@
                               "addon",
                               "own"
                             ],
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "updatedAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -14456,7 +15096,9 @@
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "archivedAt",
+                          "name"
                         ],
                         "type": "object"
                       },
@@ -14624,12 +15266,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -14650,7 +15303,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -14665,7 +15321,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -14790,12 +15448,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -14816,7 +15485,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -14831,7 +15503,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -14997,12 +15671,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -15023,7 +15708,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -15038,7 +15726,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -15187,12 +15877,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -15213,7 +15914,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -15228,7 +15932,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -15374,12 +16080,23 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
                         "type": "string"
                       },
-                      "type": "array"
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -15400,7 +16117,10 @@
                         "addon",
                         "own"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -15415,7 +16135,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -17316,15 +18038,37 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "archivedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "coverage": {
                             "additionalProperties": true,
                             "description": "Per game/accessory coverage",
-                            "type": "object"
+                            "type": [
+                              "object",
+                              "null"
+                            ]
                           },
                           "createdAt": {
                             "description": "UTC instant (ISO 8601)",
                             "format": "date-time",
                             "type": "string"
+                          },
+                          "effectiveAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "expiryDays": {
                             "minimum": 1,
@@ -17344,7 +18088,18 @@
                           "predicate": {
                             "additionalProperties": true,
                             "description": "Eligibility predicate AST",
-                            "type": "object"
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "programVersionId": {
+                            "description": "Latest immutable program version",
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "repeatable": {
                             "type": "boolean"
@@ -17368,11 +18123,24 @@
                             "description": "Optimistic concurrency token from the last read",
                             "minimum": 1,
                             "type": "integer"
+                          },
+                          "versionNo": {
+                            "minimum": 1,
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "archivedAt",
+                          "name",
+                          "thresholdMinutes",
+                          "rewardMinutes",
+                          "periodDays",
+                          "expiryDays"
                         ],
                         "type": "object"
                       },
@@ -17553,15 +18321,37 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "coverage": {
                       "additionalProperties": true,
                       "description": "Per game/accessory coverage",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "effectiveAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "expiryDays": {
                       "minimum": 1,
@@ -17581,7 +18371,18 @@
                     "predicate": {
                       "additionalProperties": true,
                       "description": "Eligibility predicate AST",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "programVersionId": {
+                      "description": "Latest immutable program version",
+                      "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "repeatable": {
                       "type": "boolean"
@@ -17605,11 +18406,24 @@
                       "description": "Optimistic concurrency token from the last read",
                       "minimum": 1,
                       "type": "integer"
+                    },
+                    "versionNo": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "thresholdMinutes",
+                    "rewardMinutes",
+                    "periodDays",
+                    "expiryDays"
                   ],
                   "type": "object"
                 }
@@ -17731,15 +18545,37 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "coverage": {
                       "additionalProperties": true,
                       "description": "Per game/accessory coverage",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "effectiveAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "expiryDays": {
                       "minimum": 1,
@@ -17759,7 +18595,18 @@
                     "predicate": {
                       "additionalProperties": true,
                       "description": "Eligibility predicate AST",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "programVersionId": {
+                      "description": "Latest immutable program version",
+                      "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "repeatable": {
                       "type": "boolean"
@@ -17783,11 +18630,24 @@
                       "description": "Optimistic concurrency token from the last read",
                       "minimum": 1,
                       "type": "integer"
+                    },
+                    "versionNo": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "thresholdMinutes",
+                    "rewardMinutes",
+                    "periodDays",
+                    "expiryDays"
                   ],
                   "type": "object"
                 }
@@ -17962,15 +18822,37 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "coverage": {
                       "additionalProperties": true,
                       "description": "Per game/accessory coverage",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "effectiveAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "expiryDays": {
                       "minimum": 1,
@@ -17990,7 +18872,18 @@
                     "predicate": {
                       "additionalProperties": true,
                       "description": "Eligibility predicate AST",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "programVersionId": {
+                      "description": "Latest immutable program version",
+                      "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "repeatable": {
                       "type": "boolean"
@@ -18014,11 +18907,24 @@
                       "description": "Optimistic concurrency token from the last read",
                       "minimum": 1,
                       "type": "integer"
+                    },
+                    "versionNo": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "thresholdMinutes",
+                    "rewardMinutes",
+                    "periodDays",
+                    "expiryDays"
                   ],
                   "type": "object"
                 }
@@ -18164,15 +19070,37 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "coverage": {
                       "additionalProperties": true,
                       "description": "Per game/accessory coverage",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "effectiveAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "expiryDays": {
                       "minimum": 1,
@@ -18192,7 +19120,18 @@
                     "predicate": {
                       "additionalProperties": true,
                       "description": "Eligibility predicate AST",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "programVersionId": {
+                      "description": "Latest immutable program version",
+                      "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "repeatable": {
                       "type": "boolean"
@@ -18216,11 +19155,24 @@
                       "description": "Optimistic concurrency token from the last read",
                       "minimum": 1,
                       "type": "integer"
+                    },
+                    "versionNo": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "thresholdMinutes",
+                    "rewardMinutes",
+                    "periodDays",
+                    "expiryDays"
                   ],
                   "type": "object"
                 }
@@ -18363,15 +19315,37 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "coverage": {
                       "additionalProperties": true,
                       "description": "Per game/accessory coverage",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "effectiveAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "expiryDays": {
                       "minimum": 1,
@@ -18391,7 +19365,18 @@
                     "predicate": {
                       "additionalProperties": true,
                       "description": "Eligibility predicate AST",
-                      "type": "object"
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "programVersionId": {
+                      "description": "Latest immutable program version",
+                      "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "repeatable": {
                       "type": "boolean"
@@ -18415,11 +19400,24 @@
                       "description": "Optimistic concurrency token from the last read",
                       "minimum": 1,
                       "type": "integer"
+                    },
+                    "versionNo": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "thresholdMinutes",
+                    "rewardMinutes",
+                    "periodDays",
+                    "expiryDays"
                   ],
                   "type": "object"
                 }
@@ -18578,11 +19576,17 @@
                         "properties": {
                           "accessoryId": {
                             "format": "uuid",
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "assetId": {
                             "format": "uuid",
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "createdAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -18600,7 +19604,10 @@
                           },
                           "qty": {
                             "minimum": 1,
-                            "type": "integer"
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
                           },
                           "reason": {
                             "type": "string"
@@ -18612,7 +19619,10 @@
                           },
                           "stationId": {
                             "format": "uuid",
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "status": {
                             "enum": [
@@ -18621,7 +19631,10 @@
                               "completed",
                               "cancelled"
                             ],
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "updatedAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -18636,7 +19649,10 @@
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "startAt",
+                          "endAt",
+                          "reason"
                         ],
                         "type": "object"
                       },
@@ -18821,11 +19837,17 @@
                   "properties": {
                     "accessoryId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "assetId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -18843,7 +19865,10 @@
                     },
                     "qty": {
                       "minimum": 1,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "reason": {
                       "type": "string"
@@ -18855,7 +19880,10 @@
                     },
                     "stationId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -18864,7 +19892,10 @@
                         "completed",
                         "cancelled"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -18879,7 +19910,10 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "startAt",
+                    "endAt",
+                    "reason"
                   ],
                   "type": "object"
                 }
@@ -19003,11 +20037,17 @@
                   "properties": {
                     "accessoryId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "assetId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -19025,7 +20065,10 @@
                     },
                     "qty": {
                       "minimum": 1,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "reason": {
                       "type": "string"
@@ -19037,7 +20080,10 @@
                     },
                     "stationId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -19046,7 +20092,10 @@
                         "completed",
                         "cancelled"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -19061,7 +20110,10 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "startAt",
+                    "endAt",
+                    "reason"
                   ],
                   "type": "object"
                 }
@@ -19242,11 +20294,17 @@
                   "properties": {
                     "accessoryId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "assetId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -19264,7 +20322,10 @@
                     },
                     "qty": {
                       "minimum": 1,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "reason": {
                       "type": "string"
@@ -19276,7 +20337,10 @@
                     },
                     "stationId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "status": {
                       "enum": [
@@ -19285,7 +20349,10 @@
                         "completed",
                         "cancelled"
                       ],
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "updatedAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -19300,7 +20367,10 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "startAt",
+                    "endAt",
+                    "reason"
                   ],
                   "type": "object"
                 }
@@ -19457,7 +20527,23 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "archivedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "createdAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "effectiveAt": {
                             "description": "UTC instant (ISO 8601)",
                             "format": "date-time",
                             "type": "string"
@@ -19472,6 +20558,11 @@
                           "name": {
                             "type": "string"
                           },
+                          "planVersionId": {
+                            "description": "Latest immutable plan version; pass it when selling a membership",
+                            "format": "uuid",
+                            "type": "string"
+                          },
                           "priceMinor": {
                             "pattern": "^\\d+$",
                             "type": "string"
@@ -19479,10 +20570,14 @@
                           "priority": {
                             "type": "integer"
                           },
+                          "renewable": {
+                            "description": "false: the plan version cannot be renewed manually or by autopay (default true)",
+                            "type": "boolean"
+                          },
                           "rules": {
                             "items": {
                               "additionalProperties": true,
-                              "description": "Declarative rule AST (membership-rule-engine.md)",
+                              "description": "Declarative rule AST (membership-rule-engine.md); each rule may carry an optional `name` (1..120 characters), returned as `name` (null when unset)",
                               "type": "object"
                             },
                             "type": "array"
@@ -19497,17 +20592,36 @@
                           },
                           "validityDays": {
                             "minimum": 1,
-                            "type": "integer"
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
                           },
                           "version": {
                             "description": "Optimistic concurrency token from the last read",
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "versionNo": {
                             "minimum": 1,
                             "type": "integer"
                           }
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "archivedAt",
+                          "name",
+                          "isDefault",
+                          "priceMinor",
+                          "priority",
+                          "stackable",
+                          "renewable",
+                          "rules",
+                          "planVersionId",
+                          "versionNo",
+                          "effectiveAt",
+                          "active"
                         ],
                         "type": "object"
                       },
@@ -19646,10 +20760,14 @@
                   "priority": {
                     "type": "integer"
                   },
+                  "renewable": {
+                    "description": "false: the plan version cannot be renewed manually or by autopay (default true)",
+                    "type": "boolean"
+                  },
                   "rules": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "Declarative rule AST (membership-rule-engine.md)",
+                      "description": "Declarative rule AST (membership-rule-engine.md); each rule may carry an optional `name` (1..120 characters), returned as `name` (null when unset)",
                       "type": "object"
                     },
                     "type": "array"
@@ -19678,7 +20796,23 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "effectiveAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
@@ -19693,6 +20827,11 @@
                     "name": {
                       "type": "string"
                     },
+                    "planVersionId": {
+                      "description": "Latest immutable plan version; pass it when selling a membership",
+                      "format": "uuid",
+                      "type": "string"
+                    },
                     "priceMinor": {
                       "pattern": "^\\d+$",
                       "type": "string"
@@ -19700,10 +20839,14 @@
                     "priority": {
                       "type": "integer"
                     },
+                    "renewable": {
+                      "description": "false: the plan version cannot be renewed manually or by autopay (default true)",
+                      "type": "boolean"
+                    },
                     "rules": {
                       "items": {
                         "additionalProperties": true,
-                        "description": "Declarative rule AST (membership-rule-engine.md)",
+                        "description": "Declarative rule AST (membership-rule-engine.md); each rule may carry an optional `name` (1..120 characters), returned as `name` (null when unset)",
                         "type": "object"
                       },
                       "type": "array"
@@ -19718,17 +20861,36 @@
                     },
                     "validityDays": {
                       "minimum": 1,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "version": {
                       "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "versionNo": {
                       "minimum": 1,
                       "type": "integer"
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "isDefault",
+                    "priceMinor",
+                    "priority",
+                    "stackable",
+                    "renewable",
+                    "rules",
+                    "planVersionId",
+                    "versionNo",
+                    "effectiveAt",
+                    "active"
                   ],
                   "type": "object"
                 }
@@ -19850,7 +21012,23 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "effectiveAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
@@ -19865,6 +21043,11 @@
                     "name": {
                       "type": "string"
                     },
+                    "planVersionId": {
+                      "description": "Latest immutable plan version; pass it when selling a membership",
+                      "format": "uuid",
+                      "type": "string"
+                    },
                     "priceMinor": {
                       "pattern": "^\\d+$",
                       "type": "string"
@@ -19872,10 +21055,14 @@
                     "priority": {
                       "type": "integer"
                     },
+                    "renewable": {
+                      "description": "false: the plan version cannot be renewed manually or by autopay (default true)",
+                      "type": "boolean"
+                    },
                     "rules": {
                       "items": {
                         "additionalProperties": true,
-                        "description": "Declarative rule AST (membership-rule-engine.md)",
+                        "description": "Declarative rule AST (membership-rule-engine.md); each rule may carry an optional `name` (1..120 characters), returned as `name` (null when unset)",
                         "type": "object"
                       },
                       "type": "array"
@@ -19890,17 +21077,36 @@
                     },
                     "validityDays": {
                       "minimum": 1,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "version": {
                       "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "versionNo": {
                       "minimum": 1,
                       "type": "integer"
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "isDefault",
+                    "priceMinor",
+                    "priority",
+                    "stackable",
+                    "renewable",
+                    "rules",
+                    "planVersionId",
+                    "versionNo",
+                    "effectiveAt",
+                    "active"
                   ],
                   "type": "object"
                 }
@@ -20037,10 +21243,14 @@
                   "priority": {
                     "type": "integer"
                   },
+                  "renewable": {
+                    "description": "false: the plan version cannot be renewed manually or by autopay (default true)",
+                    "type": "boolean"
+                  },
                   "rules": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "Declarative rule AST (membership-rule-engine.md)",
+                      "description": "Declarative rule AST (membership-rule-engine.md); each rule may carry an optional `name` (1..120 characters), returned as `name` (null when unset)",
                       "type": "object"
                     },
                     "type": "array"
@@ -20069,7 +21279,23 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "effectiveAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
@@ -20084,6 +21310,11 @@
                     "name": {
                       "type": "string"
                     },
+                    "planVersionId": {
+                      "description": "Latest immutable plan version; pass it when selling a membership",
+                      "format": "uuid",
+                      "type": "string"
+                    },
                     "priceMinor": {
                       "pattern": "^\\d+$",
                       "type": "string"
@@ -20091,10 +21322,14 @@
                     "priority": {
                       "type": "integer"
                     },
+                    "renewable": {
+                      "description": "false: the plan version cannot be renewed manually or by autopay (default true)",
+                      "type": "boolean"
+                    },
                     "rules": {
                       "items": {
                         "additionalProperties": true,
-                        "description": "Declarative rule AST (membership-rule-engine.md)",
+                        "description": "Declarative rule AST (membership-rule-engine.md); each rule may carry an optional `name` (1..120 characters), returned as `name` (null when unset)",
                         "type": "object"
                       },
                       "type": "array"
@@ -20109,17 +21344,36 @@
                     },
                     "validityDays": {
                       "minimum": 1,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "version": {
                       "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "versionNo": {
                       "minimum": 1,
                       "type": "integer"
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "isDefault",
+                    "priceMinor",
+                    "priority",
+                    "stackable",
+                    "renewable",
+                    "rules",
+                    "planVersionId",
+                    "versionNo",
+                    "effectiveAt",
+                    "active"
                   ],
                   "type": "object"
                 }
@@ -20265,7 +21519,23 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "effectiveAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
@@ -20280,6 +21550,11 @@
                     "name": {
                       "type": "string"
                     },
+                    "planVersionId": {
+                      "description": "Latest immutable plan version; pass it when selling a membership",
+                      "format": "uuid",
+                      "type": "string"
+                    },
                     "priceMinor": {
                       "pattern": "^\\d+$",
                       "type": "string"
@@ -20287,10 +21562,14 @@
                     "priority": {
                       "type": "integer"
                     },
+                    "renewable": {
+                      "description": "false: the plan version cannot be renewed manually or by autopay (default true)",
+                      "type": "boolean"
+                    },
                     "rules": {
                       "items": {
                         "additionalProperties": true,
-                        "description": "Declarative rule AST (membership-rule-engine.md)",
+                        "description": "Declarative rule AST (membership-rule-engine.md); each rule may carry an optional `name` (1..120 characters), returned as `name` (null when unset)",
                         "type": "object"
                       },
                       "type": "array"
@@ -20305,17 +21584,36 @@
                     },
                     "validityDays": {
                       "minimum": 1,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "version": {
                       "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "versionNo": {
                       "minimum": 1,
                       "type": "integer"
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "isDefault",
+                    "priceMinor",
+                    "priority",
+                    "stackable",
+                    "renewable",
+                    "rules",
+                    "planVersionId",
+                    "versionNo",
+                    "effectiveAt",
+                    "active"
                   ],
                   "type": "object"
                 }
@@ -20599,7 +21897,23 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "effectiveAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
@@ -20614,6 +21928,11 @@
                     "name": {
                       "type": "string"
                     },
+                    "planVersionId": {
+                      "description": "Latest immutable plan version; pass it when selling a membership",
+                      "format": "uuid",
+                      "type": "string"
+                    },
                     "priceMinor": {
                       "pattern": "^\\d+$",
                       "type": "string"
@@ -20621,10 +21940,14 @@
                     "priority": {
                       "type": "integer"
                     },
+                    "renewable": {
+                      "description": "false: the plan version cannot be renewed manually or by autopay (default true)",
+                      "type": "boolean"
+                    },
                     "rules": {
                       "items": {
                         "additionalProperties": true,
-                        "description": "Declarative rule AST (membership-rule-engine.md)",
+                        "description": "Declarative rule AST (membership-rule-engine.md); each rule may carry an optional `name` (1..120 characters), returned as `name` (null when unset)",
                         "type": "object"
                       },
                       "type": "array"
@@ -20639,17 +21962,36 @@
                     },
                     "validityDays": {
                       "minimum": 1,
-                      "type": "integer"
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "version": {
                       "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "versionNo": {
                       "minimum": 1,
                       "type": "integer"
                     }
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name",
+                    "isDefault",
+                    "priceMinor",
+                    "priority",
+                    "stackable",
+                    "renewable",
+                    "rules",
+                    "planVersionId",
+                    "versionNo",
+                    "effectiveAt",
+                    "active"
                   ],
                   "type": "object"
                 }
@@ -23664,6 +25006,10 @@
                             ],
                             "type": "object"
                           },
+                          "includedMinutes": {
+                            "description": "Minutes covered by the included membership allowance",
+                            "type": "integer"
+                          },
                           "kind": {
                             "type": "string"
                           },
@@ -25171,13 +26517,24 @@
                           "active": {
                             "type": "boolean"
                           },
+                          "archivedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "createdAt": {
                             "description": "UTC instant (ISO 8601)",
                             "format": "date-time",
                             "type": "string"
                           },
                           "description": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "id": {
                             "format": "uuid",
@@ -25200,7 +26557,9 @@
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "archivedAt",
+                          "name"
                         ],
                         "type": "object"
                       },
@@ -25356,13 +26715,24 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
                     },
                     "description": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -25385,7 +26755,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -25510,13 +26882,24 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
                     },
                     "description": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -25539,7 +26922,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -25693,13 +27078,24 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
                     },
                     "description": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -25722,7 +27118,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -25871,13 +27269,24 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
                     },
                     "description": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -25900,7 +27309,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -26046,13 +27457,24 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
                     },
                     "description": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -26075,7 +27497,9 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "name"
                   ],
                   "type": "object"
                 }
@@ -26235,9 +27659,20 @@
                           "active": {
                             "type": "boolean"
                           },
+                          "archivedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "assetId": {
                             "format": "uuid",
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "createdAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -26273,7 +27708,11 @@
                         },
                         "required": [
                           "id",
-                          "version"
+                          "version",
+                          "archivedAt",
+                          "typeId",
+                          "label",
+                          "maxPlayers"
                         ],
                         "type": "object"
                       },
@@ -26440,9 +27879,20 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "assetId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -26478,7 +27928,11 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "typeId",
+                    "label",
+                    "maxPlayers"
                   ],
                   "type": "object"
                 }
@@ -26603,9 +28057,20 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "assetId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -26641,7 +28106,11 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "typeId",
+                    "label",
+                    "maxPlayers"
                   ],
                   "type": "object"
                 }
@@ -26804,9 +28273,20 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "assetId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -26842,7 +28322,11 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "typeId",
+                    "label",
+                    "maxPlayers"
                   ],
                   "type": "object"
                 }
@@ -26991,9 +28475,20 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "assetId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -27029,7 +28524,11 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "typeId",
+                    "label",
+                    "maxPlayers"
                   ],
                   "type": "object"
                 }
@@ -27175,9 +28674,20 @@
                     "active": {
                       "type": "boolean"
                     },
+                    "archivedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "assetId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "createdAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -27213,7 +28723,11 @@
                   },
                   "required": [
                     "id",
-                    "version"
+                    "version",
+                    "archivedAt",
+                    "typeId",
+                    "label",
+                    "maxPlayers"
                   ],
                   "type": "object"
                 }
