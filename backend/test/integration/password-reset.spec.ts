@@ -170,6 +170,41 @@ describe('password reset through Better Auth with the mail port (real PostgreSQL
       expect((await pool.query(`select count(*)::int n from report_runs where venue_id = $1`, [f.v])).rows[0].n).toBeGreaterThanOrEqual(1);
     });
 
+    it('[R2-review] a failing recipient is logged and skipped; every other recipient still gets the report and the run is stored', async () => {
+      const t = await seedTenant(h, 'prm', [{ role: 'org_admin', scope: 'org' }, { role: 'venue_admin', scope: 'venue1' }, { role: 'venue_admin', scope: 'venue1' }]);
+      const [first, second, third] = t.users.map((u) => u.email) as [string, string, string];
+      const daily = h.app.get(DailyReportsService) as unknown as { mail: { send: (m: { to: string | string[] }) => Promise<unknown> }; logger: { warn: (m: string) => void }; runVenue: (v: unknown) => Promise<unknown> };
+      const venue = { id: t.venue1.id, orgId: t.org.id, timezone: 'Asia/Kolkata', currency: 'INR' };
+      const realSend = daily.mail.send.bind(daily.mail);
+      const realWarn = daily.logger.warn.bind(daily.logger);
+      const warnings: string[] = [];
+      const attempted: string[] = [];
+      // The first recipient in send order is rejected by the (stubbed) SMTP layer; the others go through the real SMTP capture.
+      daily.mail.send = async (m) => {
+        attempted.push(String(m.to));
+        if (attempted.length === 1) throw new Error('mailbox unavailable');
+        return realSend(m);
+      };
+      daily.logger.warn = (m: string) => { warnings.push(m); };
+      try {
+        clock.freeze(new Date(Date.now() + 74 * 3_600_000));
+        await daily.runVenue(venue);
+      } finally {
+        daily.mail.send = realSend;
+        daily.logger.warn = realWarn;
+      }
+      expect(new Set(attempted), 'every recipient is attempted once').toEqual(new Set([first, second, third]));
+      expect(attempted).toHaveLength(3);
+      const failed = attempted[0]!;
+      const delivered = [first, second, third].filter((e) => e !== failed);
+      await waitFor(() => delivered.every((e) => mailsTo(e).some((m) => /Daily report/.test(m.parsed.subject ?? ''))));
+      for (const e of delivered) expect(mailsTo(e).filter((m) => /Daily report/.test(m.parsed.subject ?? '')), e).toHaveLength(1);
+      expect(mailsTo(failed).filter((m) => /Daily report/.test(m.parsed.subject ?? ''))).toHaveLength(0);
+      expect(warnings.filter((w) => /to a recipient failed.*mailbox unavailable/.test(w))).toHaveLength(1);
+      expect(warnings.some((w) => /^daily report email failed/.test(w)), 'the failure is per recipient, not for the whole notification').toBe(false);
+      expect((await pool.query(`select count(*)::int n from report_runs where venue_id = $1`, [t.venue1.id])).rows[0].n).toBe(1);
+    });
+
     it('emails the venue admins once per new run or revision and not for an unchanged re-run', async () => {
       const daily = h.app.get(DailyReportsService);
       const venue = { id: f.v, orgId: f.tenant.org.id, timezone: 'Asia/Kolkata', currency: 'INR' };

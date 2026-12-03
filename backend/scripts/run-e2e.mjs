@@ -37,6 +37,10 @@ try {
   await svc.createAdmin({ email: 'newhire@e2e.test', name: 'New Hire', password: PASSWORD, orgId: org.id, venueId: venue2.id, role: 'staff' });
   await seedApp.close();
 
+  // A server left over from an earlier run on this port would answer the readiness probe and then die mid-test (the first
+  // test to send requests, [S03][AU-02], would see a connection reset). Refuse to start instead.
+  const taken = await fetch(`http://127.0.0.1:${PORT}/health/ready`).then(() => true, () => false);
+  if (taken) throw new Error(`port ${PORT} is already serving requests; stop the other server or set E2E_PORT`);
   server = spawn('node', ['dist/main.js'], { env, stdio: 'inherit' });
   server.on('exit', (c) => { if (code === 1 && c) console.error('server exited early', c); });
   let ready = false;
@@ -54,7 +58,13 @@ try {
 } catch (e) {
   console.error('e2e runner failed:', e);
 } finally {
-  server?.kill('SIGTERM');
+  if (server && server.exitCode === null) {
+    // Wait for the server to exit so the port is free before the next run starts.
+    const exited = new Promise((r) => server.once('exit', r));
+    server.kill('SIGTERM');
+    await Promise.race([exited, new Promise((r) => setTimeout(r, 10_000))]);
+    if (server.exitCode === null) server.kill('SIGKILL');
+  }
   rmSync(exportDir, { recursive: true, force: true });
 }
 process.exit(code);

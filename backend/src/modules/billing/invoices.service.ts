@@ -44,8 +44,14 @@ interface VenueDocSettings {
 export class InvoicesService {
   constructor(private readonly clock: ClockService, private readonly audit: AuditService) {}
 
+  /**
+   * Reads the venue's document settings and keeps the row share-locked until the issuing transaction ends. Settings changes take the
+   * row `for update` and then check for issued documents, so a change either waits for this issuance (and is then refused) or commits
+   * first (and this issuance reads the new value). Without the lock an issuance could number documents in the old year series while
+   * the year start changes underneath it.
+   */
   private async settings(tx: Tx, venueId: string): Promise<VenueDocSettings> {
-    const [v] = await tx.select({ name: venues.name, taxRateBps: venues.taxRateBps, taxRegistrationNumber: venues.taxRegistrationNumber, yearStartMonth: venues.invoiceYearStartMonth }).from(venues).where(eq(venues.id, venueId)).limit(1);
+    const [v] = await tx.select({ name: venues.name, taxRateBps: venues.taxRateBps, taxRegistrationNumber: venues.taxRegistrationNumber, yearStartMonth: venues.invoiceYearStartMonth }).from(venues).where(eq(venues.id, venueId)).limit(1).for('share');
     return v!;
   }
 

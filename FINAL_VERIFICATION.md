@@ -22,6 +22,17 @@ Date of runs: 2026-12-03 (round 2 integration run). Environment: Node 22.23.4, P
 
 Key measured concurrency results: 20 same-slot bookings gave 1 x 201 and 19 x 409 STATION_CONFLICT (184 ms over HTTP against the compiled build; 160 to 190 ms in the integration-level suite), with exactly one new payment row. Other scenarios (accessory stock, shifts, idempotency keys, webhooks, rewards, refunds, closing, check-in vs sweep) are tabulated in TEST_REPORT.md and none produced a 5xx.
 
+## Round 3 baseline and FEAT-001 results (from `backend/`, PG_BIN_DIR set)
+| Command | Base commit ead1bcc | After FEAT-001 |
+|---|---|---|
+| `npm ci`, `build`, `typecheck`, `lint` | pass | pass |
+| `test:unit` | 148/148 | 148/148 |
+| `test:integration` | 201/203 (two daily report tests, clock frozen at now + 26h skips a local day after about 22:00 IST) | 204/204 (16 files) |
+| `test:concurrency` | 37/37 | 41/41 (6 files) |
+| `test:e2e` | 19/19 | 19/19 (3 runs) |
+| `openapi:check` | current | current |
+`[S03][AU-02]`: not reproduced in 150 isolated repeats under CPU load; probable cause is a stale server on the fixed e2e port (fixed in `scripts/run-e2e.mjs`), unconfirmed. See IMPLEMENTATION_PROGRESS.md "Round 3, FEAT-001".
+
 ## Container and CI evidence (FEAT-003, round 2)
 Commands run in the authoring sandbox (root, kernel 6.1, read-only /run /etc /var). Outputs abbreviated to the decisive line.
 

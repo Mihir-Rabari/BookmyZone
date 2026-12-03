@@ -304,6 +304,11 @@ describe('round 2: included membership benefits, autopay, scheduled daily report
     let daily: DailyReportsService;
     const venue = () => ({ id: f.v, orgId: f.tenant.org.id, timezone: 'Asia/Kolkata', currency: 'INR' });
     const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    // Noon (Asia/Kolkata, UTC+5:30, no DST) of the local day after today
+    const nextLocalDayNoon = () => {
+      const [y, m, d] = localToday().split('-').map(Number) as [number, number, number];
+      return new Date(Date.UTC(y, m - 1, d + 1, 12, 0) - 5.5 * 3_600_000);
+    };
     beforeAll(() => {
       daily = h.app.get(DailyReportsService);
     });
@@ -314,7 +319,8 @@ describe('round 2: included membership benefits, autopay, scheduled daily report
       expect(b.status, JSON.stringify(b.json)).toBe(201);
       // the business day has not ended yet
       await expect(daily.generate(venue(), date)).rejects.toMatchObject({ code: 'INVALID_INTERVAL' });
-      clock.freeze(new Date(Date.now() + 26 * 3_600_000)); // the next local day
+      // freeze at noon of the next local day (a flat +26 h skipped a day when the suite ran after 22:00 IST)
+      clock.freeze(nextLocalDayNoon());
       const outs = await Promise.all(Array.from({ length: 6 }, () => daily.runVenue(venue())));
       expect(outs.reduce((n, o) => n + o.created, 0)).toBe(1);
       const runs = (await pool.query(`select revision, status, business_date::text as d, checksum, row_count from report_runs where venue_id = $1 and business_date = $2 order by revision`, [f.v, date])).rows;

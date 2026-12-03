@@ -243,3 +243,7 @@ New tests:
 
 ## Intermittent e2e failure: [S03][AU-02]
 The test failed once in about 9 e2e runs earlier and the output was not kept. 15 isolated runs and 16 full e2e runs afterwards all passed, so the cause is unknown and no product change was made. The AU-02 assertions now put the response status, body and headers in the failure message (`test/e2e/admin-journey.spec.ts`). If it fails again, the message identifies which request deviated. No retries are used.
+
+## Round 3 FEAT-001
+Baseline and new tests are listed in FINAL_VERIFICATION.md "Round 3 baseline". New: invoice settings vs issuing (2 tests), refund webhook lock order (2 tests), per-recipient report mail failure (1 test). The `[S03][AU-02]` section above is superseded by IMPLEMENTATION_PROGRESS.md "Round 3, FEAT-001" (probable cause: stale e2e server port, runner now waits for exit and refuses a busy port).
+
