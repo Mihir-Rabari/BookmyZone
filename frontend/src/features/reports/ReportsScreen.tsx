@@ -14,6 +14,7 @@ import { useSession, useVenue } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/formatting";
 import { useReport } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
+import { ReportRunsPanel } from "@/features/documents/ReportRunsPanel";
 import { ExportPanel } from "./ExportPanel";
 import { REPORT_TYPES, addDays, buildChartModel, currencyOf, humanize, isMoneyKey, isReportType, moneyAxis, summaryEntries, validateRange } from "./report-model";
 
@@ -107,6 +108,7 @@ export function ReportsScreen() {
           </>
         )}
         {can("finance.manage") ? <ExportPanel type={type} from={f.from} to={f.to} disabled={Boolean(rangeError)} /> : null}
+        <ReportRunsPanel />
       </div>
     </ScreenFrame>
   );

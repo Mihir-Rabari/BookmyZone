@@ -60,9 +60,9 @@ export function DailyClosingScreen() {
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <StatCard label="Expected cash" value={formatMoney(preview.data.expectedCash)} icon="payments" />
-              <StatCard label="Expected UPI" value={formatMoney(preview.data.expectedUpi)} icon="payments" hint="Reconciled with bank, not counted" />
-              <StatCard label="Expected Razorpay" value={formatMoney(preview.data.expectedRazorpay)} icon="payments" hint="Settled by the provider" />
+              <StatCard label="Online payments (UPI, Razorpay)" value={formatMoney(preview.data.onlineCaptured)} icon="payments" hint="Settled outside the till, not counted" />
               <StatCard label="Unresolved cases" value={preview.data.unresolvedCases} icon="attention" />
+              <StatCard label="Live sessions" value={preview.data.liveSessions} icon="sessions" hint="Complete them before closing" />
             </div>
             {preview.data.unresolvedCases > 0 ? (
               <p role="status" className="flex items-start gap-2 rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm text-tone-warning-fg">

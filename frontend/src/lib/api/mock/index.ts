@@ -185,7 +185,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
         return { price: money(String(input.priceMinor ?? 0)), validityDays: num("validityDays", 30), includedMinutes: num("includedMinutes", 0), exclusiveAccess: input.exclusiveAccess === true, stackable: input.stackable === true, priority: num("priority", 0), ruleCount: rules.length, renewable: input.renewable === true, rules };
       }
       case "loyalty-programs": return { periodDays: num("periodDays", 90), expiryDays: num("expiryDays", 60), paidMinutesThreshold: num("paidMinutesThreshold", 600), rewardMinutes: num("rewardMinutes", 60), rewardGameIds: Array.isArray(input.rewardGameIds) ? input.rewardGameIds : [], rewardAccessoryIds: Array.isArray(input.rewardAccessoryIds) ? input.rewardAccessoryIds : [] };
-      case "expenses": return { category: str("category", "general") ?? "general", amount: money(typeof input.amountMinor === "string" && /^\d+$/.test(input.amountMinor) ? input.amountMinor : num("amountMinor", 0)), incurredOn: str("incurredOn", iso(now()).slice(0, 10)), note: str("note", null) };
+      case "expenses": return { category: str("category", "general") ?? "general", amount: money(typeof input.amountMinor === "string" && /^\d+$/.test(input.amountMinor) ? input.amountMinor : num("amountMinor", 0)), incurredOn: str("incurredOn", iso(now()).slice(0, 10)), note: str("note", null), method: input.method === "upi" || input.method === "razorpay" ? input.method : "cash" };
       default: return {};
     }
   };
@@ -198,7 +198,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     });
     r("GET", `${V}/${kind}/:id`, (c) => find(list(), c.params.id));
     r("POST", `${V}/${kind}`, (c) => {
-      const name = reqStr(c, "name");
+      const name = reqStr(c, kind === "expenses" ? "category" : "name");
       if (kind === "membership-plans") { const fe = validatePlanInput(c.body); if (fe) throw err(422, "INVALID_INPUT", "Invalid input", fe); }
       const t = iso(now());
       const entity = { id: id(kind.slice(0, 3)), version: 1, name, status: "active", createdAt: t, updatedAt: t, ...defaultsFor(kind, c.body) };
@@ -489,7 +489,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   r("POST", `${V}/customers/:id/memberships`, (c) => {
     const plan = find(db.collections["membership-plans"], reqStr(c, "planVersionId"));
     const start = new Date(reqStr(c, "startAt"));
-    const m: S.CustomerMembership = { id: id("cm"), version: 1, customerId: c.params.id, planVersionId: plan.id, planName: plan.name, status: start > now() ? "upcoming" : "active", startAt: iso(start), endAt: iso(addMin(start, plan.validityDays * 1440)), includedMinutes: plan.includedMinutes, redeemedMinutes: 0, autopayConsent: "none", renewalCancelled: false };
+    const m: S.CustomerMembership = { id: id("cm"), version: 1, customerId: c.params.id, planVersionId: plan.id, planName: plan.name, status: start > now() ? "upcoming" : "active", startAt: iso(start), endAt: plan.validityDays === null ? null : iso(addMin(start, plan.validityDays * 1440)), includedMinutes: plan.includedMinutes ?? 0, redeemedMinutes: 0, autopayConsent: "none", renewalCancelled: false };
     db.memberships.push(m);
     audit("create", "membership", m.id);
     return m;
@@ -521,7 +521,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const bookingId = typeof c.body.bookingId === "string" ? c.body.bookingId : null;
     const membershipId = typeof c.body.membershipId === "string" ? c.body.membershipId : null;
     if (!bookingId && !membershipId) throw err(400, "INVALID_INPUT", "bookingId or membershipId is required");
-    const total = bookingId ? find(db.bookings, bookingId).total : money(0);
+    const total = (bookingId ? find(db.bookings, bookingId).total : null) ?? money(0);
     const p: S.Payment = { id: id("pay"), version: 1, bookingId, membershipId, method: "razorpay", status: "created", amount: total, refunded: money(0), createdAt: iso(now()) };
     db.payments.push(p);
     return { payment: p, providerOrderId: `order_mock_${p.id}` };
@@ -558,8 +558,9 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   const cashFor = (date: string, method: S.PaymentMethod) =>
     db.payments.filter((p) => p.method === method && p.status !== "failed" && p.createdAt.startsWith(date)).reduce((a, p) => a + BigInt(p.amount.amountMinor) - BigInt(p.refunded.amountMinor), 0n);
   r("GET", `${V}/daily-closing/:date/preview`, (c) => ({
-    date: c.params.date, expectedCash: money(cashFor(c.params.date, "cash")), expectedUpi: money(cashFor(c.params.date, "upi")), expectedRazorpay: money(cashFor(c.params.date, "razorpay")),
-    unresolvedCases: db.attention.filter((a) => a.state === "open").length, closed: db.closings.has(c.params.date), version: 1,
+    date: c.params.date, expectedCash: money(cashFor(c.params.date, "cash")), onlineCaptured: money(cashFor(c.params.date, "upi") + cashFor(c.params.date, "razorpay")),
+    unresolvedCases: db.attention.filter((a) => a.state === "open").length, liveSessions: db.sessions.filter((s) => s.state === "live").length,
+    closed: db.closings.has(c.params.date), version: 1,
   }));
   r("POST", `${V}/daily-closing/:date`, (c) => {
     if (db.closings.has(c.params.date)) throw err(409, "VERSION_CONFLICT", "This day is already closed");
@@ -587,7 +588,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     return { type: c.query.type ?? "revenue", from, to, summary: { totalRevenue: money(total), bookings: db.bookings.length }, series };
   });
   r("POST", `${V}/exports`, (c) => {
-    const j = { id: id("exp"), type: reqStr(c, "type"), format: c.body.format === "xlsx" ? ("xlsx" as const) : ("csv" as const), status: "queued" as const, downloadUrl: null, expiresAt: null, polls: 0 };
+    const j = { id: id("exp"), type: reqStr(c, "type"), format: c.body.format === "xlsx" ? ("xlsx" as const) : ("csv" as const), status: "queued" as const, rowCount: null, expiresAt: null, polls: 0 };
     db.exports.set(j.id, j);
     audit("export", "export", j.id);
     return j;
@@ -596,8 +597,109 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const j = db.exports.get(c.params.id);
     if (!j) throw err(404, "NOT_FOUND", "Not found");
     j.polls += 1;
-    if (j.polls >= 2) { j.status = "succeeded"; j.downloadUrl = `/api/v1/venues/v-1/exports/${j.id}/download`; j.expiresAt = iso(addMin(now(), 15)); }
+    if (j.polls >= 2) { j.status = "succeeded"; j.rowCount = 2; j.expiresAt = iso(addMin(now(), 15)); }
     return j;
+  });
+  r("GET", `${V}/exports/:id/download`, (c) => {
+    const j = db.exports.get(c.params.id);
+    if (!j) throw err(404, "NOT_FOUND", "Not found");
+    if (j.status !== "succeeded") throw err(409, "INVALID_TRANSITION", `Export is ${j.status}; it can be downloaded once it has succeeded`);
+    const csv = "id,type\n1,mock\n";
+    return { filename: `${j.type}-${j.id}.${j.format}`, contentType: "text/csv; charset=utf-8", sizeBytes: csv.length, contentBase64: btoa(csv) };
+  });
+
+  // ---- invoices, receipts, dues, invoice settings, report runs, autopay ----
+  let invoiceSettings: S.InvoiceSettings = { version: 1, taxRateBps: 1800, taxRegistrationNumber: "29ABCDE1234F1Z5", yearStartMonth: 4 };
+  const docNo = (prefix: string, n: number) => `${prefix}-2025-${String(n).padStart(6, "0")}`;
+  const paidFor = (bookingId: string) => db.payments.filter((p) => p.bookingId === bookingId && p.status !== "failed" && p.status !== "created" && p.status !== "pending").reduce((a, p) => a + BigInt(p.amount.amountMinor), 0n);
+  const creditedFor = (bookingId: string) => db.refunds.filter((rf) => rf.status !== "failed" && db.payments.find((p) => p.id === rf.paymentId)?.bookingId === bookingId).reduce((a, rf) => a + BigInt(rf.amount.amountMinor), 0n);
+  const billable = () => db.bookings.filter((b) => b.total && ["live", "completed", "confirmed", "no_show"].includes(b.state));
+  const makeDoc = (kind: S.InvoiceSummary["kind"], n: number, o: { bookingId: string | null; paymentId?: string | null; refundId?: string | null; amount: S.Money; customerId: string; customerName: string; line: string; issuedAt: string; corrects?: string | null }): S.InvoiceDocument => {
+    const number = docNo(kind === "invoice" ? "INV" : kind === "receipt" ? "RCT" : "CN", n);
+    return {
+      id: `doc-${kind}-${n}`, number, kind, amount: o.amount, issuedAt: o.issuedAt, customerId: o.customerId, bookingId: o.bookingId, membershipId: null, paymentId: o.paymentId ?? null, refundId: o.refundId ?? null, correctsInvoiceId: o.corrects ?? null,
+      customer: { id: o.customerId, displayName: o.customerName }, lines: [{ lineNo: 1, description: o.line, amount: o.amount }], total: o.amount, tax: null, taxInclusive: true, reason: null, reference: o.bookingId, relatedInvoiceNumber: null,
+      printable: { contentType: "text/plain", text: `${number}\n${o.customerName}\n${o.line}\nTotal ${o.amount.amountMinor} ${o.amount.currency} (minor units)` },
+      venue: { name: "BookMyZone Demo Venue", taxRegistrationNumber: invoiceSettings.taxRegistrationNumber },
+    };
+  };
+  const allDocs = (): S.InvoiceDocument[] => {
+    const out: S.InvoiceDocument[] = [];
+    billable().forEach((b, i) => out.push(makeDoc("invoice", i + 1, { bookingId: b.id, amount: b.total!, customerId: b.customerId, customerName: b.customerName, line: `${b.stationName} for ${b.durationMinutes} minutes`, issuedAt: b.originalStartAt })));
+    db.payments.filter((p) => p.status !== "failed" && p.status !== "created" && p.status !== "pending").forEach((p, i) => {
+      const b = db.bookings.find((x) => x.id === p.bookingId);
+      out.push(makeDoc("receipt", i + 1, { bookingId: p.bookingId, paymentId: p.id, amount: p.amount, customerId: b?.customerId ?? "c-1", customerName: b?.customerName ?? "Customer", line: `Payment by ${p.method}`, issuedAt: p.createdAt }));
+    });
+    db.refunds.forEach((rf, i) => {
+      const p = db.payments.find((x) => x.id === rf.paymentId);
+      const b = db.bookings.find((x) => x.id === p?.bookingId);
+      const inv = out.find((d) => d.kind === "invoice" && d.bookingId === b?.id);
+      out.push(makeDoc("credit_note", i + 1, { bookingId: b?.id ?? null, refundId: rf.id, amount: rf.amount, customerId: b?.customerId ?? "c-1", customerName: b?.customerName ?? "Customer", line: "Refund", issuedAt: rf.createdAt, corrects: inv?.id ?? null }));
+    });
+    return out.sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
+  };
+  const summaryOf = (d: S.InvoiceDocument): S.InvoiceSummary => ({ id: d.id, number: d.number, kind: d.kind, amount: d.amount, issuedAt: d.issuedAt, customerId: d.customerId, bookingId: d.bookingId, membershipId: d.membershipId, paymentId: d.paymentId, refundId: d.refundId, correctsInvoiceId: d.correctsInvoiceId });
+  const balanceOf = (b: S.Booking): S.BookingInvoice["balance"] => {
+    const billed = BigInt(b.total?.amountMinor ?? "0"), paid = paidFor(b.id), credited = creditedFor(b.id);
+    const due = billed - paid + credited;
+    const cur = b.total?.currency ?? "INR";
+    return { billed: money(billed, cur), paid: money(paid, cur), credited: money(credited, cur), due: money(due > 0n ? due : 0n, cur) };
+  };
+  r("GET", `${V}/invoices`, (c) => {
+    const from = c.query.from, to = c.query.to;
+    return page(allDocs().filter((d) => (!c.query.kind || d.kind === c.query.kind) && (!c.query.customerId || d.customerId === c.query.customerId) && (!c.query.bookingId || d.bookingId === c.query.bookingId) && (!c.query.number || d.number === c.query.number) && (!from || d.issuedAt.slice(0, 10) >= from) && (!to || d.issuedAt.slice(0, 10) <= to)).map(summaryOf), c);
+  });
+  r("GET", `${V}/invoices/:id`, (c) => find(allDocs(), c.params.id));
+  r("GET", `${V}/payments/:id/receipt`, (c) => {
+    const d = allDocs().find((x) => x.kind === "receipt" && x.paymentId === c.params.id);
+    if (!d) throw err(404, "NOT_FOUND", "No receipt exists for this payment");
+    return d;
+  });
+  r("GET", `${V}/bookings/:id/invoice`, (c) => {
+    const b = find(db.bookings, c.params.id);
+    const docs = allDocs().filter((d) => d.bookingId === b.id);
+    return { bookingId: b.id, invoice: docs.find((d) => d.kind === "invoice") ?? null, receipts: docs.filter((d) => d.kind === "receipt"), creditNotes: docs.filter((d) => d.kind === "credit_note"), balance: balanceOf(b) };
+  });
+  const duesOf = (customerId: string | undefined, c: Ctx): S.Dues => {
+    const items = billable().filter((b) => ["live", "completed"].includes(b.state) && (!customerId || b.customerId === customerId)).map((b) => ({ b, bal: balanceOf(b) })).filter((x) => BigInt(x.bal.due.amountMinor) > 0n);
+    const pg = page(items.map(({ b, bal }) => ({ bookingId: b.id, bookingReference: b.id.toUpperCase(), customerId: b.customerId, customerName: b.customerName, scheduledStartAt: b.originalStartAt, state: b.state, ...bal })), c);
+    return { count: items.length, totalDue: money(items.reduce((a, x) => a + BigInt(x.bal.due.amountMinor), 0n)), items: pg.items, nextCursor: pg.nextCursor };
+  };
+  r("GET", `${V}/dues`, (c) => duesOf(c.query.customerId, c));
+  r("GET", `${V}/customers/:id/dues`, (c) => duesOf(c.params.id, c));
+  r("GET", `${V}/invoice-settings`, () => invoiceSettings);
+  r("PATCH", `${V}/invoice-settings`, (c) => {
+    checkVersion(c, invoiceSettings);
+    const fe: Record<string, string[]> = {};
+    const rate = c.body.taxRateBps;
+    if (rate !== undefined && rate !== null && (!Number.isInteger(rate) || (rate as number) < 0 || (rate as number) > 10000)) fe.taxRateBps = ["Must be 0 to 10000"];
+    const ys = c.body.yearStartMonth;
+    if (ys !== undefined && (!Number.isInteger(ys) || (ys as number) < 1 || (ys as number) > 12)) fe.yearStartMonth = ["Must be 1 to 12"];
+    if (Object.keys(fe).length) throw err(400, "INVALID_INPUT", "Invalid input", fe);
+    invoiceSettings = {
+      version: invoiceSettings.version + 1,
+      taxRateBps: rate === undefined ? invoiceSettings.taxRateBps : (rate as number | null),
+      taxRegistrationNumber: c.body.taxRegistrationNumber === undefined ? invoiceSettings.taxRegistrationNumber : (c.body.taxRegistrationNumber as string | null),
+      yearStartMonth: ys === undefined ? invoiceSettings.yearStartMonth : (ys as number),
+    };
+    audit("update", "invoice-settings", "settings");
+    return invoiceSettings;
+  });
+  const reportRuns = (): S.ReportRunDetail[] => [0, 1, 2].map((i) => {
+    const day = iso(addMin(now(), -1440 * (i + 1))).slice(0, 10);
+    return { id: `rr-${i + 1}`, reportType: "daily_summary", businessDate: day, revision: 1, latestRevision: 1, status: i === 2 ? ("failed" as const) : ("succeeded" as const), rowCount: i === 2 ? null : 4, checksum: i === 2 ? null : `sha${i}c0ffee`, createdAt: iso(addMin(now(), -1440 * i - 30)), content: i === 2 ? null : { bookings: db.bookings.length, payments: db.payments.length } };
+  });
+  r("GET", `${V}/report-runs`, (c) => page(reportRuns().filter((x) => (!c.query.from || x.businessDate >= c.query.from) && (!c.query.to || x.businessDate <= c.query.to)).map((x) => ({ id: x.id, reportType: x.reportType, businessDate: x.businessDate, revision: x.revision, status: x.status, rowCount: x.rowCount, checksum: x.checksum, createdAt: x.createdAt })), c));
+  r("GET", `${V}/report-runs/:id`, (c) => find(reportRuns(), c.params.id));
+  r("GET", `${V}/memberships/:id/autopay`, (c) => {
+    const m = find(db.memberships, c.params.id);
+    const active = m.autopayConsent === "granted";
+    return {
+      membershipId: m.id,
+      autopayActive: active,
+      consent: active ? { id: `consent-${m.id}`, revokedAt: null } : null,
+      items: active ? [{ id: `ac-${m.id}`, state: "skipped" as const, amount: money(99_900), attempts: 0, periodStart: m.endAt ?? iso(now()), failureReason: "Autopay does not charge yet", paymentId: null, newMembershipId: null, createdAt: iso(now()) }] : [],
+    };
   });
 
   // ---- audit, ops, config ----

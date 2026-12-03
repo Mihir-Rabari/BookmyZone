@@ -149,6 +149,9 @@ test.describe("memberships", () => {
     await dialog.getByRole("checkbox").check();
     await dialog.getByRole("button", { name: "Record consent" }).click();
     await expect(page.getByTestId("consent-status")).toHaveText("Autopay consent granted");
+    const autopay = page.getByRole("region", { name: "Autopay" });
+    await expect(autopay.getByText("Active", { exact: true })).toBeVisible();
+    await expect(autopay.getByRole("list", { name: "Renewal charges" })).toContainText("skipped");
     await page.getByRole("button", { name: "Revoke consent" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Revoke consent" }).click();
     await expect(page.getByTestId("consent-status")).toHaveText("Autopay consent revoked");

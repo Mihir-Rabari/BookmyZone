@@ -45,18 +45,18 @@ test.describe("finance and reports", () => {
     await page.getByRole("button", { name: /Record expense/ }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Save expense" }).click();
-    await expect(dialog.getByText("Enter a description")).toBeVisible();
-    await dialog.getByLabel(/Description/).fill("Water cans");
+    await expect(dialog.getByText(/Enter an amount greater than zero/)).toBeVisible();
     await dialog.getByLabel(/Category/).click();
-    await page.getByRole("option", { name: "Supplies" }).click();
+    await page.getByRole("option", { name: "Rent" }).click();
     await dialog.getByLabel(/Amount/).fill("350.75");
+    await dialog.getByLabel(/Receipt reference/).fill("RCPT-77");
     await dialog.getByRole("button", { name: "Save expense" }).click();
     const table = page.getByRole("table", { name: "Expenses" });
-    await expect(table.getByText("Water cans")).toBeVisible();
+    await expect(table.getByText("RCPT-77")).toBeVisible();
     await expect(table.getByText("₹350.75")).toBeVisible();
-    await page.getByRole("button", { name: "Reverse expense Water cans" }).click();
+    await page.getByRole("button", { name: "Reverse expense rent" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Reverse expense" }).click();
-    await expect(table.getByRole("row", { name: /Water cans/ }).getByText("Reversed")).toBeVisible();
+    await expect(table.getByRole("row", { name: /RCPT-77/ }).getByText("Reversed")).toBeVisible();
   });
 
   test("report renders data and export runs to a ready download", async ({ page }) => {
@@ -67,8 +67,10 @@ test.describe("finance and reports", () => {
     await page.getByRole("button", { name: "Occupancy", exact: true }).click();
     await expect(page.getByRole("table", { name: "Occupancy data" })).toBeVisible();
     await page.getByRole("button", { name: /Start export/ }).click();
-    await expect(page.getByRole("link", { name: "Download file" })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole("link", { name: "Download file" })).toHaveAttribute("href", /^\/api\/v1\/venues\//);
+    const download = page.getByRole("button", { name: "Download file" });
+    await expect(download).toBeVisible({ timeout: 15_000 });
+    const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
+    expect(file.suggestedFilename()).toMatch(/\.csv$/);
     expect(d.consoleErrors).toEqual([]);
   });
 
@@ -79,7 +81,7 @@ test.describe("finance and reports", () => {
       await expect(page.getByRole("img", { name: /Revenue: amounts/ })).toBeVisible();
       await page.screenshot({ path: `e2e/screenshots/reports-${theme}.png`, fullPage: true });
       expect((await axe(page)).violations, "reports").toEqual([]);
-      for (const name of ["Payments", "Refunds", "Expenses", "Daily Closing", "Audit Log"]) {
+      for (const name of ["Payments", "Refunds", "Invoices", "Dues", "Expenses", "Daily Closing", "Audit Log"]) {
         await nav(page, name);
         await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
         await expect(page.locator('[data-state="loading"], [aria-busy="true"]')).toHaveCount(0, { timeout: 10_000 }).catch(() => undefined);
@@ -98,5 +100,51 @@ test.describe("finance and reports", () => {
       expect(overflow).toBeLessThanOrEqual(1);
       await page.screenshot({ path: `e2e/screenshots/payments-${w}.png` });
     }
+  });
+
+  test("invoices, receipts and dues are read from the issued documents", async ({ page }) => {
+    const d = watch(page);
+    await login(page, "/invoices");
+    const table = page.getByRole("table", { name: "Invoices and receipts" });
+    await expect(table).toBeVisible();
+    await expect(table.getByText(/INV-2025-/).first()).toBeVisible();
+    await page.getByRole("button", { name: /^View INV-2025-000001/ }).click();
+    const doc = page.getByRole("article", { name: /Invoice INV-2025-000001/ });
+    await expect(doc.getByText("Printable text")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await page.goto("/payments?detail=pay-1");
+    await page.getByRole("button", { name: "View receipt" }).click();
+    await expect(page.getByRole("article", { name: /Receipt RCT-2025-/ })).toBeVisible();
+
+    await page.goto("/dues");
+    await expect(page.getByRole("list", { name: "Outstanding dues" })).toBeVisible();
+    await expect(page.getByText(/due$/).first()).toBeVisible();
+    await page.getByRole("link", { name: /^Booking BK-1/ }).click();
+    await expect(page.getByRole("heading", { name: "Invoice and dues" })).toBeVisible();
+    await expect(page.getByText("This booking has an unpaid balance.")).toBeVisible();
+    expect(d.consoleErrors).toEqual([]);
+    expect(d.failedRequests).toEqual([]);
+  });
+
+  test("invoice settings save and report runs open", async ({ page }) => {
+    const d = watch(page);
+    await login(page, "/settings");
+    const section = page.getByRole("region", { name: "Invoice settings" });
+    await section.getByLabel("Tax rate (%)").fill("12.5");
+    await section.getByRole("button", { name: "Save invoice settings" }).click();
+    await expect(page.getByText("Invoice settings saved")).toBeVisible();
+    await expect(section.getByLabel("Tax rate (%)")).toHaveValue("12.5");
+    await section.getByLabel("Tax rate (%)").fill("120");
+    await section.getByRole("button", { name: "Save invoice settings" }).click();
+    await expect(section.getByText(/Enter a percentage from 0 to 100/)).toBeVisible();
+
+    await page.goto("/reports");
+    const runs = page.getByRole("region", { name: "Scheduled report runs" });
+    await expect(runs.getByText(/revision 1/).first()).toBeVisible();
+    await runs.getByRole("button", { name: /View report run/ }).first().click();
+    await expect(page.getByRole("dialog").getByText(/Business date/)).toBeVisible();
+    expect(d.consoleErrors).toEqual([]);
+    expect(d.failedRequests).toEqual([]);
   });
 });

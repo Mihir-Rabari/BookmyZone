@@ -99,7 +99,26 @@ export interface ApiClient {
   exports: {
     create(v: V, input: { type: string; format: "csv" | "xlsx"; filters?: Record<string, string> }, m: MutationOptions): Promise<S.ExportJob>;
     get(v: V, id: string, o?: ReadOptions): Promise<S.ExportJob>;
+    /** The finished file as base64 inside a JSON body. */
+    download(v: V, id: string, o?: ReadOptions): Promise<S.ExportDownload>;
   };
+  documents: {
+    list(v: V, params?: ListParams & { kind?: string; customerId?: string; bookingId?: string; number?: string; from?: string; to?: string }, o?: ReadOptions): Promise<Page<S.InvoiceSummary>>;
+    get(v: V, id: string, o?: ReadOptions): Promise<S.InvoiceDocument>;
+    forBooking(v: V, bookingId: string, o?: ReadOptions): Promise<S.BookingInvoice>;
+    receipt(v: V, paymentId: string, o?: ReadOptions): Promise<S.InvoiceDocument>;
+    settings(v: V, o?: ReadOptions): Promise<S.InvoiceSettings>;
+    updateSettings(v: V, input: { taxRateBps?: number | null; taxRegistrationNumber?: string | null; yearStartMonth?: number }, m: MutationOptions): Promise<S.InvoiceSettings>;
+  };
+  dues: {
+    list(v: V, params?: ListParams & { customerId?: string }, o?: ReadOptions): Promise<S.Dues>;
+    forCustomer(v: V, customerId: string, params?: ListParams, o?: ReadOptions): Promise<S.Dues>;
+  };
+  reportRuns: {
+    list(v: V, params?: ListParams & { from?: string; to?: string; reportType?: string }, o?: ReadOptions): Promise<Page<S.ReportRun>>;
+    get(v: V, id: string, o?: ReadOptions): Promise<S.ReportRunDetail>;
+  };
+  autopay: { get(v: V, membershipId: string, o?: ReadOptions): Promise<S.MembershipAutopay> };
   audit: { list(v: V, params?: ListParams & { entityType?: string; actor?: string; action?: string; from?: string; to?: string }, o?: ReadOptions): Promise<Page<S.AuditEntry>> };
   ops: {
     jobsStatus(v: V, o?: ReadOptions): Promise<z.infer<typeof S.jobsStatusSchema>>;
@@ -237,7 +256,25 @@ export function createApiClient(t: Transport): ApiClient {
     exports: {
       create: (venue, input, m) => mutate(S.exportJobSchema, `${v(venue)}/exports`, input, m),
       get: (venue, eid, o) => get(S.exportJobSchema, `${v(venue)}/exports/${id(eid)}`, undefined, o),
+      download: (venue, eid, o) => get(S.exportDownloadSchema, `${v(venue)}/exports/${id(eid)}/download`, undefined, o),
     },
+    documents: {
+      list: (venue, params, o) => get(S.pageOf(S.invoiceSummarySchema), `${v(venue)}/invoices`, params, o),
+      get: (venue, did, o) => get(S.invoiceDocumentSchema, `${v(venue)}/invoices/${id(did)}`, undefined, o),
+      forBooking: (venue, bid, o) => get(S.bookingInvoiceSchema, `${v(venue)}/bookings/${id(bid)}/invoice`, undefined, o),
+      receipt: (venue, pid, o) => get(S.invoiceDocumentSchema, `${v(venue)}/payments/${id(pid)}/receipt`, undefined, o),
+      settings: (venue, o) => get(S.invoiceSettingsSchema, `${v(venue)}/invoice-settings`, undefined, o),
+      updateSettings: (venue, input, m) => mutate(S.invoiceSettingsSchema, `${v(venue)}/invoice-settings`, input, m, "PATCH"),
+    },
+    dues: {
+      list: (venue, params, o) => get(S.duesSchema, `${v(venue)}/dues`, params, o),
+      forCustomer: (venue, cid, params, o) => get(S.duesSchema, `${v(venue)}/customers/${id(cid)}/dues`, params, o),
+    },
+    reportRuns: {
+      list: (venue, params, o) => get(S.pageOf(S.reportRunSchema), `${v(venue)}/report-runs`, params, o),
+      get: (venue, rid, o) => get(S.reportRunDetailSchema, `${v(venue)}/report-runs/${id(rid)}`, undefined, o),
+    },
+    autopay: { get: (venue, mid, o) => get(S.membershipAutopaySchema, `${v(venue)}/memberships/${id(mid)}/autopay`, undefined, o) },
     audit: { list: (venue, params, o) => get(S.pageOf(S.auditEntrySchema), `${v(venue)}/audit`, params, o) },
     ops: {
       jobsStatus: (venue, o) => get(S.jobsStatusSchema, `${v(venue)}/jobs/status`, undefined, o),

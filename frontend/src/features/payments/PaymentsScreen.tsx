@@ -1,7 +1,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
@@ -9,6 +9,7 @@ import { DetailPanel } from "@/components/ui/detail-panel";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
+import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Icon } from "@/design-system/icons";
@@ -17,6 +18,8 @@ import { useSession, useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
 import { usePayments } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
+import { DocumentView } from "@/features/documents/DocumentView";
+import { usePaymentReceipt } from "@/features/documents/hooks";
 import { RefundForm } from "./RefundForm";
 import { ALL, subtractMoney, useCursorPager } from "./lib";
 
@@ -171,10 +174,26 @@ function PaymentDetail({ payment: p, timezone }: { payment: Payment; timezone: s
           This payment failed verification or capture. The booking stays unpaid until a new payment is captured.
         </p>
       ) : null}
+      {p.status === "captured" || p.status === "partial_refund" || p.status === "refunded" ? <ReceiptSection paymentId={p.id} /> : null}
       {refundable && can("finance.manage") ? <RefundForm payment={p} remaining={remaining} /> : null}
       {refundable && !can("finance.manage") ? (
         <p className="text-sm text-foreground-muted">Refunds need the finance manager permission.</p>
       ) : null}
     </div>
+  );
+}
+
+function ReceiptSection({ paymentId }: { paymentId: string }) {
+  const [open, setOpen] = useState(false);
+  const receipt = usePaymentReceipt(open ? paymentId : undefined);
+  return (
+    <section aria-label="Receipt" className="flex flex-col gap-2">
+      <Button variant="secondary" size="sm" onClick={() => setOpen((o) => !o)}>
+        <Icon name="invoices" /> {open ? "Hide receipt" : "View receipt"}
+      </Button>
+      {open && receipt.isPending ? <LoadingState label="Loading receipt" rows={2} /> : null}
+      {open && receipt.error ? <ErrorState error={receipt.error} onRetry={() => void receipt.refetch()} /> : null}
+      {open && receipt.data ? <DocumentView doc={receipt.data} /> : null}
+    </section>
   );
 }

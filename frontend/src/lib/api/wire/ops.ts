@@ -44,6 +44,21 @@ export function sessionQuery(q: Record<string, unknown> | undefined): Record<str
 }
 
 /** CustomerMembershipDto, MembershipListItemDto or MembershipDetailDto to the UI membership. */
+/** Included and redeemed minutes of a MembershipDetailDto: capacity from the plan's included rules, usage from `benefitUsage.included`. */
+export function includedMinutesOf(w: Json): { includedMinutes: number; redeemedMinutes: number } | null {
+  const plan = isObj(w.plan) ? w.plan : null;
+  const usage = isObj(w.benefitUsage) ? w.benefitUsage : null;
+  if (!plan || !usage || !Array.isArray(plan.rules) || !Array.isArray(usage.included)) return null;
+  const capacity = new Map<string, number>();
+  for (const r of plan.rules) {
+    if (isObj(r) && r.ruleKind === "included" && isObj(r.effect) && typeof r.effect.minutes === "number" && typeof r.id === "string") capacity.set(r.id, r.effect.minutes);
+  }
+  if (capacity.size === 0) return null;
+  let redeemed = 0;
+  for (const u of usage.included) if (isObj(u) && u.unit === "minutes" && typeof u.used === "number") redeemed += u.used;
+  return { includedMinutes: [...capacity.values()].reduce((a, b) => a + b, 0), redeemedMinutes: redeemed };
+}
+
 export function membershipToUi(w: Json): Json {
   const consent = isObj(w.autopayConsent) ? w.autopayConsent : null;
   const hasConsent = w.autopayConsent !== undefined ? consent !== null : typeof w.renewalConsentId === "string";
@@ -57,6 +72,7 @@ export function membershipToUi(w: Json): Json {
     startAt: w.startsAt,
     endAt: nullableStr(w.endsAt),
     autopayConsent: hasConsent ? "granted" : "none",
+    ...(includedMinutesOf(w) ?? {}),
   };
 }
 

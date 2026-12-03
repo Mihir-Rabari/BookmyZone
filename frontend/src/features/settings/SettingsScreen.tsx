@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { MfaEnrollment } from "@/features/auth/mfa-enrollment";
+import { InvoiceSettingsPanel } from "@/features/documents/InvoiceSettingsPanel";
 import { ConfigPublishPanel } from "@/features/config-kit/ConfigPublishPanel";
 import { ConfigScreenShell } from "@/features/config-kit/ConfigScreenShell";
 import { ThemeToggle } from "@/design-system/theme/theme-toggle";
@@ -27,6 +28,10 @@ export function SettingsScreen() {
       {(doc, reload) => (
         <div className="flex flex-col gap-4">
           <PolicyEditor key={doc.version} doc={doc} reload={reload} partialNotice={partialNotice} onPartialPublish={setPartialNotice} />
+          <Card>
+            <CardHeader><CardTitle>Invoices</CardTitle></CardHeader>
+            <CardContent><InvoiceSettingsPanel /></CardContent>
+          </Card>
           <div className="grid gap-4 lg:grid-cols-2">
             <AppearanceAndSecurity />
             <SystemStatus />

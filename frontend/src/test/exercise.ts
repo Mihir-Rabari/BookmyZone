@@ -68,6 +68,18 @@ export async function exerciseAllEndpoints(api: ApiClient): Promise<void> {
   const job = await api.exports.create(v, { type: "revenue", format: "csv" }, { idempotencyKey: key() });
   await api.exports.get(v, job.id);
   await api.exports.get(v, job.id);
+  await api.exports.download(v, job.id);
+  const docs = await api.documents.list(v);
+  await api.documents.get(v, docs.items[0].id);
+  await api.documents.forBooking(v, "bk-1");
+  await api.documents.receipt(v, pay.id);
+  const invSettings = await api.documents.settings(v);
+  await api.documents.updateSettings(v, { taxRateBps: 500 }, { idempotencyKey: key(), expectedVersion: invSettings.version });
+  await api.dues.list(v);
+  await api.dues.forCustomer(v, "c-1");
+  const runs = await api.reportRuns.list(v);
+  await api.reportRuns.get(v, runs.items[0].id);
+  await api.autopay.get(v, cm.id);
   await api.audit.list(v);
   await api.ops.jobsStatus(v);
   await api.ops.backupsStatus(v);

@@ -25,6 +25,8 @@ export const KIND_LABEL: Record<AttentionCase["kind"], string> = {
   overrun: "Overrun",
   payment_mismatch: "Payment mismatch",
   dues: "Dues",
+  job_dead: "Background job failed",
+  other: "Needs attention",
 };
 
 export function AttentionScreen() {

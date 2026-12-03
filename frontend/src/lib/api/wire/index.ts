@@ -9,6 +9,9 @@
  *    accessories, assets, asset-categories, customers, maintenance): rename fields, derive
  *    status from the list filter or the archive/restore endpoint, drop null optionals.
  * 3. Versioned config (pricing, policies, schedule): see ./config.ts.
+ *    Bookings, attention, live floor, calendar, payments, refunds, expenses, closing, reports, exports,
+ *    rewards, plans and loyalty programs: see ./routes.ts and its mappers. Invoices, receipts, dues,
+ *    invoice settings, report runs and autopay have published DTOs that equal the UI models and pass through.
  * 4. Better Auth + /me + /venues are composed into the UI Session.
  * Endpoints whose response schema the contract does not publish (or that are planned and
  * answer 501) pass through unchanged apart from the prefix.
@@ -19,6 +22,7 @@ import {
   changedKinds, policiesToUi, policiesToWire, policyCurrent, policyFieldPath, policyHistory, policyVersion, pricingToUi, pricingToWire,
   resolutionToWire, scheduleToUi, scheduleToWire, type ConfigArea, type ConfigProblem, type UiConfigDoc,
 } from "./config";
+import { createDomainRoutes, NOT_HANDLED } from "./routes";
 import { auditQuery, auditToUi, consentUnsupported, membershipToUi, sessionQuery, sessionToUi } from "./ops";
 
 type Json = Record<string, unknown>;
@@ -243,6 +247,7 @@ export function createWireTransport(inner: Transport): Transport {
     return ids;
   }
 
+  const domain = createDomainRoutes(inner);
   const rows = (raw: unknown): Json[] => (isObj(raw) && Array.isArray(raw.versions) ? raw.versions.filter(isObj) : []);
 
   async function configDoc(venue: string, area: ConfigArea): Promise<UiConfigDoc> {
@@ -449,6 +454,10 @@ export function createWireTransport(inner: Transport): Transport {
         }
         return membershipToUi((await inner.request(out)) as Json);
       }
+
+      // ---- bookings, floor, finance and programs ----
+      const handled = await domain.handle(req);
+      if (handled !== NOT_HANDLED) return handled;
 
       // ---- implemented catalog resources ----
       const m = RESOURCE_PATH.exec(path);

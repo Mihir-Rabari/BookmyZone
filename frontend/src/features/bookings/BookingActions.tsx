@@ -11,7 +11,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Input, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { useVenue } from "@/lib/auth/session";
-import { formatInstant, formatMoney } from "@/lib/formatting";
+import { formatInstant, formatMoney, formatMoneyOrNone } from "@/lib/formatting";
 import type { Booking } from "@/lib/api/schemas";
 import { ActionError } from "./action-error";
 import { useBookingMutations, useBookingQueries } from "./hooks";
@@ -325,7 +325,7 @@ export function NoShowDialog({ booking, open, onOpenChange, onDone }: DialogProp
         open={open}
         onOpenChange={onOpenChange}
         title="Mark as no-show"
-        description={`${booking.customerName} did not arrive for ${booking.stationName}. The payment of ${formatMoney(booking.total)} is forfeited and the allocation is released.`}
+        description={`${booking.customerName} did not arrive for ${booking.stationName}. The payment of ${formatMoneyOrNone(booking.total)} is forfeited and the allocation is released.`}
         confirmLabel="Mark no-show"
         destructive
         requireReason

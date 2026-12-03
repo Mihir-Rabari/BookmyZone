@@ -1,7 +1,8 @@
 /**
- * Zod schemas for API DTOs, hand-typed from bmz-backend/docs/backend/api-contracts.md.
- * PROVISIONAL: exact DTOs are pending the backend OpenAPI document. When it is
- * published, `npm run api:generate` + the contract test compare these against it.
+ * Zod schemas of the UI model. The wire adapter (./wire) maps the published DTOs of
+ * contracts/openapi.json onto these (wire/domain.test.ts parses every mapped result with them);
+ * the invoice, due, invoice settings, report run and autopay schemas at the end mirror their DTOs
+ * and pass through unchanged. The mock transport speaks this model directly (dev and tests only).
  * Conventions: camelCase, UUID ids, ISO UTC instants, local dates YYYY-MM-DD,
  * money as {amountMinor: string, currency}, minutes as integers.
  */
@@ -167,14 +168,19 @@ export type MembershipRule = z.infer<typeof membershipRuleSchema>;
 
 export const membershipPlanSchema = resourceBase.extend({
   price: moneySchema,
-  validityDays: z.number().int(),
-  includedMinutes: z.number().int(),
+  /** Null: the term has no end (the contract allows it for the free default plan). */
+  validityDays: z.number().int().nullable(),
+  /** Total included minutes of the plan's rules; absent when no rule includes minutes. */
+  includedMinutes: z.number().int().optional(),
+  isDefault: z.boolean().optional(),
   exclusiveAccess: z.boolean(),
   stackable: z.boolean(),
   priority: z.number().int(),
   ruleCount: z.number().int(),
   renewable: z.boolean().default(false),
   rules: z.array(membershipRuleSchema).default([]),
+  /** Wire rules the UI cannot edit (access and unknown shapes). Sent back unchanged on update. Absent for the mock. */
+  extraRules: z.array(z.record(z.string(), z.unknown())).optional(),
 });
 export const loyaltyProgramSchema = resourceBase.extend({
   periodDays: z.number().int(),
@@ -188,7 +194,14 @@ export const expenseSchema = resourceBase.extend({
   category: z.string(),
   amount: moneySchema,
   incurredOn: localDate,
+  /** Receipt reference. */
   note: z.string().nullable(),
+  /** Published expense DTO: how it was paid. Absent for the mock. */
+  method: z.enum(["cash", "upi", "razorpay"]).optional(),
+  /** Set when this expense reverses another one. */
+  reversalOfId: z.string().nullable().optional(),
+  /** False on a real backend: the contract has no expense reversal endpoint (B-007). */
+  reversible: z.boolean().optional(),
 });
 
 /** Resource collections addressed as /venues/:venueId/<kind>. */
@@ -289,8 +302,9 @@ export const bookingSchema = z.object({
   customerName: z.string(),
   stationId: z.string(),
   stationName: z.string(),
-  gameId: z.string(),
-  gameName: z.string(),
+  /** Null when the booking has no game (the contract allows it). */
+  gameId: z.string().nullable(),
+  gameName: z.string().nullable(),
   accessoryId: z.string().nullable(),
   players: z.number().int(),
   originalStartAt: isoInstant,
@@ -298,9 +312,17 @@ export const bookingSchema = z.object({
   currentStartAt: isoInstant,
   currentEndAt: isoInstant,
   durationMinutes: z.number().int(),
-  total: moneySchema,
-  paymentMethod: paymentMethodSchema,
+  /** Null while the booking has no priced total (the contract allows it). */
+  total: moneySchema.nullable(),
+  /** Not in the published booking DTO: only the mock provides it. The payments list shows methods. */
+  paymentMethod: paymentMethodSchema.optional(),
   shiftUid: z.string().nullable(),
+  /** Included and reward minutes applied to the booking. Absent for the mock. */
+  includedMinutes: z.number().int().optional(),
+  rewardMinutes: z.number().int().optional(),
+  /** Captured and refunded payments of the booking. Absent for the mock. */
+  paid: z.object({ captured: moneySchema, refunded: moneySchema }).optional(),
+  reference: z.string().optional(),
   permittedActions: z.array(z.string()),
 });
 export type Booking = z.infer<typeof bookingSchema>;
@@ -378,13 +400,15 @@ export const cancelPreviewSchema = z.object({
   refund: moneySchema,
   fee: moneySchema,
   rewardImpact: z.string().nullable(),
+  /** Captured amount the refund is computed from. Absent for the mock. */
+  captured: moneySchema.optional(),
 });
 
 export const bookingActionResultSchema = z.object({
   booking: bookingSchema,
   shiftUid: z.string().nullable().optional(),
   refund: z.object({ id: z.string(), status: z.string() }).nullable().optional(),
-  forfeiture: moneySchema.nullable().optional(),
+  forfeiture: z.union([moneySchema, z.object({ payment: z.string(), reward: z.string().optional() })]).nullable().optional(),
 });
 
 export const sessionCompleteResultSchema = z.object({
@@ -396,7 +420,7 @@ export const sessionCompleteResultSchema = z.object({
 export const attentionCaseSchema = z.object({
   id: z.string(),
   version: z.number().int(),
-  kind: z.enum(["missed_check_in", "late_arrival", "overrun", "payment_mismatch", "dues"]),
+  kind: z.enum(["missed_check_in", "late_arrival", "overrun", "payment_mismatch", "dues", "job_dead", "other"]),
   state: z.enum(["open", "resolved"]),
   bookingId: z.string().nullable(),
   customerName: z.string(),
@@ -485,14 +509,15 @@ export type CustomerMembership = z.infer<typeof customerMembershipSchema>;
 export const rewardBalanceSchema = z.object({
   availableMinutes: z.number().int(),
   reservedMinutes: z.number().int(),
-  expiringMinutes: z.number().int(),
-  progressMinutes: z.number().int(),
-  thresholdMinutes: z.number().int(),
+  /** Not in the published rewards DTO: only the mock provides these three. */
+  expiringMinutes: z.number().int().optional(),
+  progressMinutes: z.number().int().optional(),
+  thresholdMinutes: z.number().int().optional(),
 });
 export const ledgerEntrySchema = z.object({
   id: z.string(),
   at: isoInstant,
-  kind: z.enum(["earned", "reserved", "consumed", "forfeited", "released", "expired"]),
+  kind: z.enum(["earned", "reserved", "consumed", "forfeited", "released", "expired", "adjusted"]),
   minutes: z.number().int(),
   bookingId: z.string().nullable(),
   note: z.string().nullable(),
@@ -524,16 +549,25 @@ export const paymentOrderSchema = z.object({
 export const dailyClosingPreviewSchema = z.object({
   date: localDate,
   expectedCash: moneySchema,
-  expectedUpi: moneySchema,
-  expectedRazorpay: moneySchema,
+  /** UPI and Razorpay captured that day (settled outside the till, not counted). */
+  onlineCaptured: moneySchema,
+  /** Cash movements behind the expected cash. Absent for the mock. */
+  cashCaptured: moneySchema.optional(),
+  cashRefunded: moneySchema.optional(),
+  cashExpenses: moneySchema.optional(),
+  /** Open attention cases. */
   unresolvedCases: z.number().int(),
+  /** Sessions that are still live. */
+  liveSessions: z.number().int().default(0),
   closed: z.boolean(),
+  /** Revision a close would create (`expectedVersion` for the close request). */
   version: z.number().int(),
 });
 export const dailyClosingResultSchema = z.object({
   date: localDate,
   expectedCash: moneySchema,
   actualCash: moneySchema,
+  /** Counted minus expected. Negative when cash is short. */
   difference: moneySchema,
   version: z.number().int(),
 });
@@ -552,10 +586,18 @@ export const exportJobSchema = z.object({
   type: z.string(),
   format: z.enum(["csv", "xlsx"]),
   status: z.enum(["queued", "running", "succeeded", "failed"]),
-  downloadUrl: z.string().nullable(),
+  rowCount: z.number().int().nullable().optional(),
   expiresAt: isoInstant.nullable(),
 });
 export type ExportJob = z.infer<typeof exportJobSchema>;
+/** `GET /exports/{id}/download`: the file travels as base64 inside the JSON body. */
+export const exportDownloadSchema = z.object({
+  filename: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number().int(),
+  contentBase64: z.string(),
+});
+export type ExportDownload = z.infer<typeof exportDownloadSchema>;
 
 export const auditEntrySchema = z.object({
   id: z.string(),
@@ -602,3 +644,118 @@ export const configPreviewSchema = z.object({
   affectedBookingIds: z.array(z.string()),
   validationErrors: z.array(z.object({ path: z.string(), message: z.string() })),
 });
+
+// ---------- invoices, receipts, dues, invoice settings, report runs, autopay (published DTOs) ----------
+export const invoiceKindSchema = z.enum(["invoice", "receipt", "credit_note"]);
+export const invoiceSummarySchema = z.object({
+  id: z.string(),
+  number: z.string(),
+  kind: invoiceKindSchema,
+  amount: moneySchema,
+  issuedAt: isoInstant,
+  customerId: z.string(),
+  bookingId: z.string().nullable(),
+  membershipId: z.string().nullable(),
+  paymentId: z.string().nullable(),
+  refundId: z.string().nullable(),
+  correctsInvoiceId: z.string().nullable(),
+});
+export type InvoiceSummary = z.infer<typeof invoiceSummarySchema>;
+
+export const invoiceLineSchema = z.object({
+  lineNo: z.number().int(),
+  description: z.string(),
+  amount: moneySchema,
+  net: z.unknown().optional(),
+  tax: z.unknown().optional(),
+});
+export const invoiceDocumentSchema = invoiceSummarySchema.extend({
+  customer: z.object({ id: z.string(), displayName: z.string() }),
+  lines: z.array(invoiceLineSchema),
+  total: moneySchema,
+  tax: z.unknown().nullable(),
+  taxInclusive: z.boolean(),
+  reason: z.string().nullable(),
+  reference: z.string().nullable(),
+  relatedInvoiceNumber: z.string().nullable(),
+  printable: z.object({ contentType: z.string(), text: z.string() }),
+  venue: z.object({ name: z.string(), taxRegistrationNumber: z.string().nullable() }),
+});
+export type InvoiceDocument = z.infer<typeof invoiceDocumentSchema>;
+
+export const balanceSchema = z.object({ billed: moneySchema, paid: moneySchema, credited: moneySchema, due: moneySchema });
+export const bookingInvoiceSchema = z.object({
+  bookingId: z.string(),
+  invoice: invoiceDocumentSchema.nullable(),
+  receipts: z.array(invoiceDocumentSchema),
+  creditNotes: z.array(invoiceDocumentSchema),
+  balance: balanceSchema,
+});
+export type BookingInvoice = z.infer<typeof bookingInvoiceSchema>;
+
+export const dueItemSchema = z.object({
+  bookingId: z.string(),
+  bookingReference: z.string(),
+  customerId: z.string(),
+  customerName: z.string(),
+  scheduledStartAt: isoInstant,
+  state: z.string(),
+  billed: moneySchema,
+  paid: moneySchema,
+  credited: moneySchema,
+  due: moneySchema,
+});
+export const duesSchema = z.object({
+  count: z.number().int(),
+  totalDue: moneySchema,
+  items: z.array(dueItemSchema),
+  nextCursor: z.string().nullable(),
+});
+export type Dues = z.infer<typeof duesSchema>;
+export type DueItem = z.infer<typeof dueItemSchema>;
+
+export const invoiceSettingsSchema = z.object({
+  version: z.number().int(),
+  /** Basis points, null when no tax is charged. */
+  taxRateBps: z.number().int().nullable(),
+  taxRegistrationNumber: z.string().nullable(),
+  /** First month of the invoice number year, 1 to 12. */
+  yearStartMonth: z.number().int(),
+});
+export type InvoiceSettings = z.infer<typeof invoiceSettingsSchema>;
+
+export const reportRunSchema = z.object({
+  id: z.string(),
+  reportType: z.string(),
+  businessDate: localDate,
+  revision: z.number().int(),
+  status: z.enum(["queued", "running", "succeeded", "failed"]),
+  rowCount: z.number().int().nullable(),
+  checksum: z.string().nullable(),
+  createdAt: isoInstant,
+});
+export type ReportRun = z.infer<typeof reportRunSchema>;
+export const reportRunDetailSchema = reportRunSchema.extend({
+  latestRevision: z.number().int(),
+  content: z.record(z.string(), z.unknown()).nullable(),
+});
+export type ReportRunDetail = z.infer<typeof reportRunDetailSchema>;
+
+export const autopayChargeSchema = z.object({
+  id: z.string(),
+  state: z.enum(["requested", "charging", "succeeded", "failed", "skipped"]),
+  amount: moneySchema,
+  attempts: z.number().int(),
+  periodStart: isoInstant,
+  failureReason: z.string().nullable(),
+  paymentId: z.string().nullable(),
+  newMembershipId: z.string().nullable(),
+  createdAt: isoInstant,
+});
+export const membershipAutopaySchema = z.object({
+  membershipId: z.string(),
+  autopayActive: z.boolean(),
+  consent: z.object({ id: z.string(), revokedAt: isoInstant.nullable() }).nullable(),
+  items: z.array(autopayChargeSchema),
+});
+export type MembershipAutopay = z.infer<typeof membershipAutopaySchema>;

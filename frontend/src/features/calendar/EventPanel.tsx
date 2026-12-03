@@ -6,7 +6,7 @@ import { DetailPanel } from "@/components/ui/detail-panel";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useVenue } from "@/lib/auth/session";
-import { formatInstant, formatMoney } from "@/lib/formatting";
+import { formatInstant, formatMoneyOrNone } from "@/lib/formatting";
 import type { CalendarEvent } from "@/lib/api/schemas";
 import { useBooking } from "@/lib/query/hooks";
 import { EVENT_LABEL } from "./event-style";
@@ -24,7 +24,7 @@ function BookingBody({ id }: { id: string }) {
         {b.customerName} on {b.stationName}, {b.gameName}, {b.players} players
       </p>
       <p>
-        Current: {formatInstant(b.currentStartAt, venue.timezone)} for {b.durationMinutes} min. Total {formatMoney(b.total)}.
+        Current: {formatInstant(b.currentStartAt, venue.timezone)} for {b.durationMinutes} min. Total {formatMoneyOrNone(b.total)}.
       </p>
       {b.shiftUid ? <p>Shift UID {b.shiftUid} (allowance used)</p> : <p>Shift allowance available.</p>}
       <BookingActions booking={b} />

@@ -70,11 +70,11 @@ describe("ExpensesScreen", () => {
   it("validates the form, records an expense and reverses one", async () => {
     const user = userEvent.setup();
     const { real } = renderWithMock(<ExpensesScreen />);
-    expect(await screen.findByText("Electricity")).toBeInTheDocument();
+    expect(await screen.findByText("Utilities")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Record expense/ }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Save expense" }));
-    expect(await within(dialog).findByText("Enter a description")).toBeInTheDocument();
+    expect((await within(dialog).findAllByText("Choose a category")).length).toBeGreaterThan(0);
     expect(within(dialog).getByText(/Enter an amount greater than zero/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
@@ -82,7 +82,7 @@ describe("ExpensesScreen", () => {
     await user.click(screen.getByRole("button", { name: "Reverse expense Electricity" }));
     await user.click(await screen.findByRole("button", { name: "Reverse expense" }));
     await waitFor(() => expect(archive).toHaveBeenCalledTimes(1));
-    const row = (await screen.findByText("Electricity")).closest("tr")!;
+    const row = (await screen.findByText("Utilities")).closest("tr")!;
     await waitFor(() => expect(within(row).getByText("Reversed")).toBeInTheDocument());
   });
 });

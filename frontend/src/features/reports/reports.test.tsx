@@ -38,37 +38,47 @@ describe("ReportsScreen", () => {
 });
 
 describe("export job lifecycle", () => {
-  it("queues, polls to ready and offers a safe download", async () => {
+  const job = (status: string) => ({ id: "e1", type: "revenue", format: "csv", status, rowCount: null, expiresAt: null });
+
+  it("queues, polls to ready and downloads the file from the base64 body", async () => {
     const user = userEvent.setup();
+    const created: Blob[] = [];
+    URL.createObjectURL = vi.fn((b: Blob | MediaSource) => (created.push(b as Blob), "blob:mock"));
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const { real } = renderWithMock(<ExportPanel type="revenue" from="2025-01-01" to="2025-01-07" />);
     const spy = vi.spyOn(real.exports, "get");
     await user.click(screen.getByRole("button", { name: /Start export/ }));
-    const link = await screen.findByRole("link", { name: "Download file" }, { timeout: 3000 });
-    expect(link.getAttribute("href")).toMatch(/^\/api\/v1\/venues\/v-1\/exports\/.+\/download$/);
+    const button = await screen.findByRole("button", { name: /Download file/ }, { timeout: 3000 });
     expect(screen.getByText("Ready")).toBeInTheDocument();
     expect(spy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    await user.click(button);
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(await created[0].text()).toBe("id,type\n1,mock\n");
+    click.mockRestore();
   });
 
-  it("rejects an unsafe download URL", async () => {
+  it("shows why a download failed", async () => {
     const user = userEvent.setup();
     renderWithMock(<ExportPanel type="revenue" from="2025-01-01" to="2025-01-07" />, (api) => ({
       ...api,
       exports: {
-        create: async () => ({ id: "e1", type: "revenue", format: "csv", status: "queued", downloadUrl: null, expiresAt: null }),
-        get: async () => ({ id: "e1", type: "revenue", format: "csv", status: "succeeded", downloadUrl: "https://evil.test/file", expiresAt: null }),
+        create: async () => job("queued") as never,
+        get: async () => job("succeeded") as never,
+        download: async () => { throw new Error("Export has expired; create a new one"); },
       },
     }));
     await user.click(screen.getByRole("button", { name: /Start export/ }));
-    await waitFor(() => expect(screen.getByText(/rejected as unsafe/)).toBeInTheDocument());
-    expect(screen.queryByRole("link", { name: "Download file" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: /Download file/ }));
+    expect(await screen.findByText(/Could not download the file/)).toBeInTheDocument();
   });
 
   it("reports a failed job and stops polling", async () => {
     const user = userEvent.setup();
-    const get = vi.fn().mockResolvedValue({ id: "e1", type: "revenue", format: "csv", status: "failed", downloadUrl: null, expiresAt: null });
+    const get = vi.fn().mockResolvedValue(job("failed"));
     renderWithMock(<ExportPanel type="revenue" from="2025-01-01" to="2025-01-07" />, (api) => ({
       ...api,
-      exports: { create: async () => ({ id: "e1", type: "revenue", format: "csv", status: "queued", downloadUrl: null, expiresAt: null }), get },
+      exports: { ...api.exports, create: async () => job("queued") as never, get },
     }));
     await user.click(screen.getByRole("button", { name: /Start export/ }));
     expect(await screen.findByText("Failed")).toBeInTheDocument();

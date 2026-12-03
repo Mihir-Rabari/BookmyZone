@@ -87,8 +87,8 @@ function PlansTab({
   const columns: ColumnDef<MembershipPlan, unknown>[] = [
     { id: "name", header: "Plan", accessorKey: "name", cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
     { id: "price", header: "Price", cell: ({ row }) => formatMoney(row.original.price) },
-    { id: "validity", header: "Validity", cell: ({ row }) => `${row.original.validityDays} days` },
-    { id: "hours", header: "Included", cell: ({ row }) => formatDuration(row.original.includedMinutes) },
+    { id: "validity", header: "Validity", cell: ({ row }) => (row.original.validityDays === null ? "No end date" : `${row.original.validityDays} days`) },
+    { id: "hours", header: "Included", cell: ({ row }) => (row.original.includedMinutes === undefined ? "None" : formatDuration(row.original.includedMinutes)) },
     { id: "rules", header: "Rules", cell: ({ row }) => row.original.ruleCount },
     {
       id: "flags",

@@ -54,7 +54,7 @@ export function ExpensesScreen() {
 
   const columns = useMemo<ColumnDef<Expense, unknown>[]>(
     () => [
-      { accessorKey: "name", header: "Description" },
+      { id: "note", header: "Receipt reference", cell: ({ row }) => row.original.note ?? "None" },
       { id: "category", header: "Category", cell: ({ row }) => categoryLabel(row.original.category) },
       { accessorKey: "incurredOn", header: "Date" },
       { id: "amount", header: "Amount", cell: ({ row }) => <span className="tabular-nums">{formatMoney(row.original.amount)}</span> },
@@ -72,7 +72,7 @@ export function ExpensesScreen() {
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) =>
-          canManage && row.original.status === "active" ? (
+          canManage && row.original.reversible !== false && row.original.status === "active" ? (
             <Button variant="link" size="sm" aria-label={`Reverse expense ${row.original.name}`} onClick={() => setReversing(row.original)}>
               Reverse
             </Button>
@@ -120,7 +120,7 @@ export function ExpensesScreen() {
         open={Boolean(reversing)}
         onOpenChange={(o) => !o && setReversing(null)}
         title="Reverse this expense?"
-        description={reversing ? `${reversing.name} (${formatMoney(reversing.amount)}) stays in history marked as reversed. It is excluded from totals and the action is audited.` : ""}
+        description={reversing ? `${reversing.category} (${formatMoney(reversing.amount)}) stays in history marked as reversed. It is excluded from totals and the action is audited.` : ""}
         confirmLabel="Reverse expense"
         destructive
         loading={archive.isPending}

@@ -10,7 +10,7 @@ import { STATUS_MAP } from "@/design-system/patterns/status";
 import { addDays, isoToZonedDate, zonedDateStartIso } from "@/features/bookings/time";
 import { startOfWeek } from "../range";
 import { useVenue } from "@/lib/auth/session";
-import { formatInstant, formatMoney } from "@/lib/formatting";
+import { formatInstant, formatMoneyOrNone } from "@/lib/formatting";
 import type { Booking } from "@/lib/api/schemas";
 import { useBookings } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
@@ -42,7 +42,7 @@ function Item({ b }: { b: Booking }) {
         </Link>
         <span>{b.stationName}, {b.gameName}</span>
         <span className="text-xs text-foreground-muted">
-          {formatInstant(b.currentStartAt, venue.timezone)} for {b.durationMinutes} min, {formatMoney(b.total)}
+          {formatInstant(b.currentStartAt, venue.timezone)} for {b.durationMinutes} min, {formatMoneyOrNone(b.total)}
         </span>
         <StatusBadge kind="booking" value={b.state} />
       </Card>

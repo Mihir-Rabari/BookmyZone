@@ -232,8 +232,8 @@ export function planToForm(p: MembershipPlan): PlanFormValues {
   return {
     name: p.name,
     price: minorToRupees(p.price.amountMinor),
-    validityDays: String(p.validityDays),
-    includedMinutes: String(p.includedMinutes),
+    validityDays: p.validityDays === null ? "" : String(p.validityDays),
+    includedMinutes: String(p.includedMinutes ?? 0),
     exclusiveAccess: p.exclusiveAccess,
     stackable: p.stackable,
     priority: String(p.priority),

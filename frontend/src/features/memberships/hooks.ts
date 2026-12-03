@@ -26,7 +26,7 @@ export function useMembership(id: string) {
 
 /** Renew, cancel renewal and autopay consent. Server response drives the UI; no optimistic updates. */
 export function useMembershipActions() {
-  const inv = (v: string) => [queryKeys.venue(v).memberships.all, [...queryKeys.venue(v).all, "customer"]];
+  const inv = (v: string) => [queryKeys.venue(v).memberships.all, [...queryKeys.venue(v).all, "customer"], [...queryKeys.venue(v).all, "autopay"]];
   const renew = useVenueMutation({
     intent: "membership.renew",
     mutationFn: (c, v: { id: string; expectedVersion: number }) => c.api.memberships.renew(c.venueId, v.id, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),

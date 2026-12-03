@@ -8,8 +8,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { ErrorState, ForbiddenState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useSession, useVenue } from "@/lib/auth/session";
-import { formatDuration, formatInstant, formatMoney } from "@/lib/formatting";
+import { formatDuration, formatInstant, formatMoney, formatMoneyOrNone } from "@/lib/formatting";
 import { useBooking } from "@/lib/query/hooks";
+import { BookingBillingPanel } from "@/features/documents/BookingBillingPanel";
 import { BookingActions } from "./BookingActions";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -51,11 +52,13 @@ export function BookingDetailScreen({ id }: { id: string }) {
                 </Link>
               </Row>
               <Row label="Station">{b.stationName}</Row>
-              <Row label="Game">{b.gameName}</Row>
+              <Row label="Game">{b.gameName ?? "No game"}</Row>
               <Row label="Players">{b.players}</Row>
               <Row label="Accessory">{b.accessoryId ? "1 unit" : "None"}</Row>
-              <Row label="Payment method">{b.paymentMethod}</Row>
-              <Row label="Total">{formatMoney(b.total)}</Row>
+              {b.paymentMethod ? <Row label="Payment method">{b.paymentMethod}</Row> : null}
+              {b.includedMinutes ? <Row label="Included membership minutes">{formatDuration(b.includedMinutes)}</Row> : null}
+              {b.rewardMinutes ? <Row label="Reward minutes">{formatDuration(b.rewardMinutes)}</Row> : null}
+              <Row label="Total">{formatMoneyOrNone(b.total)}</Row>
             </dl>
             <BookingActions booking={b} size="md" />
             {b.permittedActions.length === 0 ? (
@@ -153,6 +156,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
             )}
           </CardContent>
         </Card>
+
+        <BookingBillingPanel bookingId={b.id} />
 
         <Card>
           <CardHeader>

@@ -12,7 +12,7 @@ import type { ExportJob } from "@/lib/api/schemas";
 import { useVenueId } from "@/lib/auth/session";
 import { useApi, useVenueMutation } from "@/lib/query/hooks";
 import { queryKeys } from "@/lib/query/keys";
-import { EXPORT_MAX_POLLS, EXPORT_POLL_MS, safeDownloadPath } from "./export-url";
+import { decodeBase64, EXPORT_MAX_POLLS, EXPORT_POLL_MS, safeFilename } from "./export-url";
 
 const FORMATS = [
   { value: "csv", label: "CSV" },
@@ -67,7 +67,28 @@ export function ExportPanel({ type, from, to, disabled }: { type: string; from: 
   });
 
   const data = job.data;
-  const download = safeDownloadPath(data?.downloadUrl);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const download = async () => {
+    if (!data) return;
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      const file = await api.exports.download(venueId, data.id);
+      const url = URL.createObjectURL(new Blob([decodeBase64(file.contentBase64) as BlobPart], { type: file.contentType }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = safeFilename(file.filename);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setDownloadError(describeError(e).message);
+    } finally {
+      setDownloading(false);
+    }
+  };
   const busy = create.isPending || (Boolean(jobId) && !gaveUp && data?.status !== "succeeded" && data?.status !== "failed" && !job.error);
 
   return (
@@ -93,11 +114,13 @@ export function ExportPanel({ type, from, to, disabled }: { type: string; from: 
           <p className="flex flex-wrap items-center gap-2">
             <Badge tone={JOB_LABEL[data.status].tone}><Icon name={JOB_LABEL[data.status].icon} className="h-3.5 w-3.5" /> {JOB_LABEL[data.status].label}</Badge>
             <span>{data.type} as {data.format.toUpperCase()}</span>
-            {data.status === "succeeded" && download ? (
-              <a href={download} download className="font-medium text-primary-text underline underline-offset-4">Download file</a>
+            {data.status === "succeeded" ? (
+              <Button size="sm" variant="secondary" loading={downloading} onClick={() => void download()}>
+                <Icon name="export" /> Download file
+              </Button>
             ) : null}
-            {data.status === "succeeded" && !download ? <span className="text-tone-danger-fg">The download link was rejected as unsafe. Start a new export.</span> : null}
-            {data.expiresAt && data.status === "succeeded" ? <span className="text-foreground-muted">Link expires shortly after creation.</span> : null}
+            {downloadError ? <span role="alert" className="text-tone-danger-fg">Could not download the file: {downloadError}</span> : null}
+            {data.expiresAt && data.status === "succeeded" ? <span className="text-foreground-muted">The file expires shortly after creation.</span> : null}
             {data.status === "failed" ? <span>Start the export again to retry.</span> : null}
             {gaveUp && data.status !== "succeeded" && data.status !== "failed" ? (
               <>

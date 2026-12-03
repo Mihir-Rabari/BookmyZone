@@ -178,9 +178,10 @@ export function createSeed(now: () => Date): MockDb {
       version: 1,
       bookingId: b.id,
       membershipId: null,
-      method: b.paymentMethod,
+      method: b.paymentMethod ?? "cash",
       status: "captured" as const,
-      amount: b.total,
+      // bk-1 is a live session with only an advance paid, so the dues views have an open balance.
+      amount: b.id === "bk-1" && b.total ? money(BigInt(b.total.amountMinor) / 2n, b.total.currency) : (b.total ?? money(0)),
       refunded: money(0),
       createdAt: b.originalStartAt,
     }));

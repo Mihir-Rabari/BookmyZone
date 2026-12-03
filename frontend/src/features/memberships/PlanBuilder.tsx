@@ -55,7 +55,7 @@ export function PlanBuilder({ plan, onDone }: { plan?: MembershipPlan; onDone: (
   const submit = form.handleSubmit(async (values) => {
     setFormError(null);
     try {
-      const payload = toPlanPayload(values, plan?.rules.map((r) => r.id));
+      const payload = { ...toPlanPayload(values, plan?.rules.map((r) => r.id)), ...(plan?.extraRules ? { extraRules: plan.extraRules } : {}) };
       const saved = plan
         ? await mutations.update.mutateAsync({ id: plan.id, patch: payload as unknown as Record<string, unknown>, expectedVersion: plan.version })
         : await mutations.create.mutateAsync(payload as unknown as Record<string, unknown>);

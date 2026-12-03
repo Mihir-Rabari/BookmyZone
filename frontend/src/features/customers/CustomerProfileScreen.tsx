@@ -17,11 +17,13 @@ import { Icon } from "@/design-system/icons";
 import { describeError } from "@/lib/api";
 import type { Booking, CustomerMembership } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
-import { formatDuration, formatInstant, formatMoney } from "@/lib/formatting";
+import { formatDuration, formatInstant, formatMoneyOrNone } from "@/lib/formatting";
 import { useBookings, useCustomerMemberships, useResource, useResourceMutations } from "@/lib/query/hooks";
 import { formatTerm, hasUsage } from "../memberships/term";
 import { AddMembershipDialog } from "./AddMembershipDialog";
 import { CustomerFormDialog } from "./CustomerFormDialog";
+import { CustomerDuesPanel } from "@/features/documents/DuesPanel";
+import { useCustomerDues } from "@/features/documents/hooks";
 import { RewardsPanel } from "./RewardsPanel";
 import { useCursorPages } from "./use-cursor-pages";
 
@@ -89,10 +91,12 @@ export function CustomerProfileScreen({ id }: { id: string }) {
             <TabsList aria-label="Customer sections">
               <TabsTrigger value="memberships">Memberships</TabsTrigger>
               <TabsTrigger value="rewards">Rewards and ledger</TabsTrigger>
+              <TabsTrigger value="dues">Dues</TabsTrigger>
               <TabsTrigger value="history">Booking history</TabsTrigger>
             </TabsList>
             <TabsContent value="memberships"><MembershipsSection customerId={c.id} disabled={archived} /></TabsContent>
             <TabsContent value="rewards"><RewardsPanel customerId={c.id} /></TabsContent>
+            <TabsContent value="dues"><CustomerDues customerId={c.id} /></TabsContent>
             <TabsContent value="history"><HistorySection customerId={c.id} /></TabsContent>
           </Tabs>
           <CustomerFormDialog
@@ -201,7 +205,7 @@ function HistorySection({ customerId }: { customerId: string }) {
     { id: "game", header: "Game", accessorKey: "gameName" },
     { id: "duration", header: "Duration", cell: ({ row }) => formatDuration(row.original.durationMinutes) },
     { id: "state", header: "State", cell: ({ row }) => <StatusBadge kind="booking" value={row.original.state} /> },
-    { id: "total", header: "Total", cell: ({ row }) => formatMoney(row.original.total) },
+    { id: "total", header: "Total", cell: ({ row }) => formatMoneyOrNone(row.original.total) },
     {
       id: "open",
       header: () => <span className="sr-only">Open</span>,
@@ -226,4 +230,8 @@ function HistorySection({ customerId }: { customerId: string }) {
       pagination={pages.pagination(q.data?.nextCursor)}
     />
   );
+}
+
+function CustomerDues({ customerId }: { customerId: string }) {
+  return <CustomerDuesPanel query={useCustomerDues(customerId)} />;
 }

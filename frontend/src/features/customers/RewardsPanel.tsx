@@ -21,6 +21,7 @@ const KIND: Record<LedgerEntry["kind"], { label: string; tone: "success" | "info
   forfeited: { label: "Forfeited", tone: "danger" },
   released: { label: "Released", tone: "info" },
   expired: { label: "Expired", tone: "warning" },
+  adjusted: { label: "Adjusted", tone: "warning" },
 };
 
 /** Reward balance, loyalty progress and the append-only ledger for one customer. Shared by the customer profile and the loyalty screen. */
@@ -39,37 +40,42 @@ export function RewardsPanel({ customerId }: { customerId: string }) {
   ];
 
   const r = rewards.data;
-  const pct = r && r.thresholdMinutes > 0 ? Math.min(100, Math.round((r.progressMinutes / r.thresholdMinutes) * 100)) : 0;
+  const threshold = r?.thresholdMinutes;
+  const progress = r?.progressMinutes;
+  const showProgress = threshold !== undefined && progress !== undefined;
+  const pct = showProgress && threshold > 0 ? Math.min(100, Math.round((progress / threshold) * 100)) : 0;
   return (
     <div className="flex flex-col gap-4">
       {rewards.isPending ? <LoadingState label="Loading reward balance" rows={2} /> : null}
       {rewards.isError ? <ErrorState error={rewards.error} onRetry={() => void rewards.refetch()} /> : null}
       {r ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className={r.expiringMinutes === undefined ? "grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-3"}>
             <StatCard label="Reward hours available" value={formatDuration(r.availableMinutes)} icon="loyalty" />
             <StatCard label="Reserved for bookings" value={formatDuration(r.reservedMinutes)} icon="bookings" />
-            <StatCard label="Expiring soon" value={formatDuration(r.expiringMinutes)} icon="clock" />
+            {r.expiringMinutes !== undefined ? <StatCard label="Expiring soon" value={formatDuration(r.expiringMinutes)} icon="clock" /> : null}
           </div>
+          {showProgress && threshold !== undefined && progress !== undefined ? (
           <div className="flex flex-col gap-1.5 rounded-lg border p-4">
             <div className="flex justify-between text-sm">
               <span className="font-medium">Progress to next reward</span>
               <span className="tabular-nums">
-                {formatDuration(r.progressMinutes)} of {formatDuration(r.thresholdMinutes)}
+                {formatDuration(progress)} of {formatDuration(threshold)}
               </span>
             </div>
             <div
               role="progressbar"
               aria-label="Progress to next reward"
               aria-valuemin={0}
-              aria-valuemax={r.thresholdMinutes}
-              aria-valuenow={Math.min(r.progressMinutes, r.thresholdMinutes)}
+              aria-valuemax={threshold}
+              aria-valuenow={Math.min(progress, threshold)}
               aria-valuetext={`${pct} percent`}
               className="h-2 overflow-hidden rounded-full bg-surface-muted"
             >
               <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
             </div>
           </div>
+          ) : null}
         </>
       ) : null}
       <h3 className="text-base font-semibold">Reward ledger</h3>

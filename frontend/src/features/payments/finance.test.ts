@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { redactText } from "../audit/redact";
 import { nextRefundPollDelay, REFUND_MAX_POLLS } from "../refunds/polling";
-import { safeDownloadPath } from "../reports/export-url";
+import { decodeBase64, safeFilename } from "../reports/export-url";
 import { addDays, buildChartModel, daysBetween, humanize, summaryEntries, validateRange } from "../reports/report-model";
 import { minorToMajorInput, parseMajorToMinor, parseMajorToMinorAllowZero, subtractMoney } from "./lib";
 
@@ -40,11 +40,17 @@ describe("audit redaction", () => {
 });
 
 describe("export download safety", () => {
-  it("accepts only same-origin API paths", () => {
-    expect(safeDownloadPath("/api/v1/venues/v-1/exports/e1/download")).toBe("/api/v1/venues/v-1/exports/e1/download");
-    for (const bad of ["https://evil.test/x", "//evil.test/x", "javascript:alert(1)", "/api/v1/../admin", "/other/path", "", null, undefined, "/api/v1/a b"]) {
-      expect(safeDownloadPath(bad)).toBeNull();
-    }
+  it("reduces a server file name to a safe base name", () => {
+    expect(safeFilename("payments-1234.csv")).toBe("payments-1234.csv");
+    expect(safeFilename("../../etc/passwd")).toBe("passwd");
+    expect(safeFilename("C:\\temp\\a b.csv")).toBe("a_b.csv");
+    expect(safeFilename(".hidden")).toBe("hidden");
+    expect(safeFilename("")).toBe("export");
+    expect(safeFilename(null)).toBe("export");
+  });
+  it("decodes base64 file content", () => {
+    expect(new TextDecoder().decode(decodeBase64(btoa("id,type\n1,mock\n")))).toBe("id,type\n1,mock\n");
+    expect(() => decodeBase64("***")).toThrow();
   });
 });
 

@@ -15,6 +15,9 @@ export function formatMoney(m: Money, locale = "en-IN"): string {
   return negative ? `-${formatted}` : formatted;
 }
 
+/** Money that may be absent (a booking without a priced total). */
+export const formatMoneyOrNone = (m: Money | null | undefined, locale = "en-IN"): string => (m ? formatMoney(m, locale) : "No total");
+
 export const money = (amountMinor: number | bigint | string, currency = "INR"): Money => ({
   amountMinor: String(amountMinor),
   currency,

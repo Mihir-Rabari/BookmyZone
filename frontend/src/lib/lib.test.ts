@@ -54,13 +54,13 @@ describe("query keys", () => {
 
 describe("routes", () => {
   const appDir = resolve(__dirname, "../app/(admin)");
-  it("registers 24 sidebar routes in the five groups", () => {
-    expect(ADMIN_ROUTES).toHaveLength(24);
+  it("registers 26 sidebar routes in the five groups", () => {
+    expect(ADMIN_ROUTES).toHaveLength(26);
     expect(groupedRoutes().map((g) => g.group)).toEqual(["workspace", "operations", "resources", "finance", "config"]);
   });
-  it("has a page file for all 28 protected routes", () => {
+  it("has a page file for all 30 protected routes", () => {
     const all = [...ADMIN_ROUTES.map((r) => r.path), ...EXTRA_ROUTES];
-    expect(all).toHaveLength(28);
+    expect(all).toHaveLength(30);
     for (const p of all) {
       expect(existsSync(resolve(appDir, p.slice(1), "page.tsx")), p).toBe(true);
     }

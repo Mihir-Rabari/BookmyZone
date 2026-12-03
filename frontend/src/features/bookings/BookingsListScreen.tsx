@@ -13,7 +13,7 @@ import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { STATUS_MAP } from "@/design-system/patterns/status";
 import { useSession, useVenue } from "@/lib/auth/session";
-import { formatInstant, formatMoney } from "@/lib/formatting";
+import { formatInstant, formatMoneyOrNone } from "@/lib/formatting";
 import type { Booking } from "@/lib/api/schemas";
 import { useBookings, useResourceList } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
@@ -80,7 +80,7 @@ export function BookingsListScreen() {
         },
       },
       { id: "state", header: "Status", accessorFn: (b) => b.state, cell: ({ row }) => <StatusBadge kind="booking" value={row.original.state} /> },
-      { id: "total", header: "Total", enableSorting: false, cell: ({ row }) => formatMoney(row.original.total) },
+      { id: "total", header: "Total", enableSorting: false, cell: ({ row }) => formatMoneyOrNone(row.original.total) },
     ],
     [venue.timezone],
   );

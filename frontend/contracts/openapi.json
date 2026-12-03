@@ -1147,12 +1147,19 @@
       },
       "MembershipBenefitUsageDto": {
         "properties": {
+          "included": {
+            "description": "Included minutes and sessions of this term per rule (U-5 default semantics)",
+            "items": {
+              "$ref": "#/components/schemas/MembershipIncludedUsageDto"
+            },
+            "type": "array"
+          },
           "paidMinutesTotal": {
             "description": "Sum of paid minutes across the windows",
             "type": "number"
           },
           "windows": {
-            "description": "Progress windows recorded for this term (earn-type rules). Included minutes and sessions are not reported until consumption semantics are decided (U-5).",
+            "description": "Progress windows recorded for this term (earn-type rules)",
             "items": {
               "$ref": "#/components/schemas/MembershipBenefitWindowDto"
             },
@@ -1161,7 +1168,8 @@
         },
         "required": [
           "windows",
-          "paidMinutesTotal"
+          "paidMinutesTotal",
+          "included"
         ],
         "type": "object"
       },
@@ -1334,6 +1342,36 @@
           "plan",
           "benefitUsage",
           "autopayConsent"
+        ],
+        "type": "object"
+      },
+      "MembershipIncludedUsageDto": {
+        "properties": {
+          "reserved": {
+            "description": "Held by bookings that have not ended yet",
+            "type": "number"
+          },
+          "ruleId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "minutes",
+              "sessions"
+            ],
+            "type": "string"
+          },
+          "used": {
+            "description": "Consumed at session completion or forfeited by a confirmed no-show",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ruleId",
+          "unit",
+          "reserved",
+          "used"
         ],
         "type": "object"
       },

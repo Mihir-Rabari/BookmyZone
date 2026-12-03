@@ -14,6 +14,7 @@ import { describeError } from "@/lib/api";
 import { useVenue } from "@/lib/auth/session";
 import { formatDuration, formatInstant } from "@/lib/formatting";
 import { useResource } from "@/lib/query/hooks";
+import { AutopayPanel } from "@/features/documents/AutopayPanel";
 import { ConsentPanel } from "./ConsentPanel";
 import { useMembership, useMembershipActions } from "./hooks";
 
@@ -83,6 +84,7 @@ export function MembershipDetailScreen({ id }: { id: string }) {
             busy={actions.consent.isPending}
             onChange={(granted) => void run(() => actions.consent.mutateAsync({ id: m.id, granted, expectedVersion: m.version }), granted ? "Autopay consent recorded" : "Autopay consent revoked")}
           />
+          <AutopayPanel membershipId={m.id} />
           <ConfirmDialog
             open={confirm === "renew"}
             onOpenChange={(o) => !o && setConfirm(null)}

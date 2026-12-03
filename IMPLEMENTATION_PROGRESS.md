@@ -28,3 +28,11 @@ Auth, venue list, catalog CRUD (station types, stations, games, accessories, ass
 * MFA enrollment in Settings: QR rendered locally, backup codes, verify, show QR again, turn off (D-007, B-009).
 * "No venue access" has Sign out. Partial settings publish message survives the post publish reload (D-019).
 * Verification: `npm run lint`, `npm run typecheck`, `npm test` (vitest), `npm run build`, `npm run check:bundle`, `npm run check:bundle:e2e`, `npx playwright test --repeat-each=5`.
+
+## Round 2, FEAT-004 (remaining DTO adapters and document screens)
+* Contract re-vendored (identical to `bmz-backend/contracts/openapi.json` at the end of the feature), client regenerated.
+* Wire mappers for every screen that had a hand typed schema (BLOCKERS B-006 resolved): see TRACEABILITY. Hand typed shapes that the DTOs replaced were removed (`downloadUrl`, `expectedUpi`, `expectedRazorpay`, report types the contract lacks, expense description, plan-level fields the backend stores as rules).
+* New screens and panels for invoices, receipts, dues (customer and booking views), invoice settings, report runs and autopay (B-007 resolved).
+* Open: B-011 (backend contract schemas forbid fields the services return), B-012 (not run against a live backend), B-009 (MFA endpoints).
+* Verification: `cd frontend && npm run lint && npm run typecheck && npm test && npm run build && npx playwright test`.
+

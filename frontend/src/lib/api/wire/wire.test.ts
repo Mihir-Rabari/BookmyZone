@@ -710,7 +710,7 @@ describe("operations mappers against the published DTOs", () => {
   it("maps membership list, detail and customer memberships (no end date, pending payment, no usage fields)", async () => {
     expect(check(okSchema("get", "memberships"), { items: [{ ...MEMBERSHIP, customerName: "Asha" }], nextCursor: null })).toBeNull();
     expect(check(okSchema("get", "customers/{id}/memberships"), { items: [MEMBERSHIP], nextCursor: null })).toBeNull();
-    const detail = { ...MEMBERSHIP, customerName: "Asha", plan: { planId: ID, name: "Gold", planVersionId: ID, versionNo: 1, priceMinor: "50000", validityDays: 30, stackable: false, priority: 1, effectiveAt: T, rules: [] }, benefitUsage: { windows: [], paidMinutesTotal: 0 }, autopayConsent: { id: ID, customerId: ID, providerMandateId: "m", scope: "s", consentAt: T, revokedAt: null, evidenceRef: "e" } };
+    const detail = { ...MEMBERSHIP, customerName: "Asha", plan: { planId: ID, name: "Gold", planVersionId: ID, versionNo: 1, priceMinor: "50000", validityDays: 30, stackable: false, priority: 1, effectiveAt: T, rules: [] }, benefitUsage: { windows: [], paidMinutesTotal: 0, included: [] }, autopayConsent: { id: ID, customerId: ID, providerMandateId: "m", scope: "s", consentAt: T, revokedAt: null, evidenceRef: "e" } };
     expect(check(okSchema("get", "memberships/{id}"), detail)).toBeNull();
     const { wire, calls } = recorder((r) => (r.path.endsWith(`/memberships/${ID}`) ? detail : { items: [MEMBERSHIP], nextCursor: null }));
     const list = (await wire.request({ method: "GET", path: ui("memberships") })) as { items: unknown[] };

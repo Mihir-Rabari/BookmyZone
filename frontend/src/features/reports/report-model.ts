@@ -1,14 +1,13 @@
 import type { Money, Report } from "@/lib/api/schemas";
 import { formatMoney } from "@/lib/formatting";
 
-/** Report types requested from the API. PROVISIONAL until the OpenAPI document names them. */
+/** Report types the backend serves (sales is shown as revenue). Peak hours, popular games and memberships reports are not in the contract. */
 export const REPORT_TYPES = [
   { value: "revenue", label: "Revenue" },
+  { value: "bookings", label: "Bookings" },
   { value: "occupancy", label: "Occupancy" },
-  { value: "peak_hours", label: "Peak hours" },
-  { value: "popular_games", label: "Popular games" },
-  { value: "memberships", label: "Memberships" },
   { value: "loyalty", label: "Loyalty" },
+  { value: "cash", label: "Cash" },
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number]["value"];
 export const isReportType = (v: string): v is ReportType => REPORT_TYPES.some((t) => t.value === v);

@@ -2637,9 +2637,11 @@ export interface components {
             membershipId: string;
         };
         MembershipBenefitUsageDto: {
+            /** @description Included minutes and sessions of this term per rule (U-5 default semantics) */
+            included: components["schemas"]["MembershipIncludedUsageDto"][];
             /** @description Sum of paid minutes across the windows */
             paidMinutesTotal: number;
-            /** @description Progress windows recorded for this term (earn-type rules). Included minutes and sessions are not reported until consumption semantics are decided (U-5). */
+            /** @description Progress windows recorded for this term (earn-type rules) */
             windows: components["schemas"]["MembershipBenefitWindowDto"][];
         };
         MembershipBenefitWindowDto: {
@@ -2692,6 +2694,16 @@ export interface components {
             updatedAt: string;
             version: number;
             versionNo: number | null;
+        };
+        MembershipIncludedUsageDto: {
+            /** @description Held by bookings that have not ended yet */
+            reserved: number;
+            /** Format: uuid */
+            ruleId: string;
+            /** @enum {string} */
+            unit: "minutes" | "sessions";
+            /** @description Consumed at session completion or forfeited by a confirmed no-show */
+            used: number;
         };
         MembershipListItemDto: {
             /** Format: date-time */
