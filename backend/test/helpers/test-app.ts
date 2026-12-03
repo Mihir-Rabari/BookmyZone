@@ -51,6 +51,9 @@ export function testConfig(databaseUrl: string, overrides: Record<string, string
     // Test files share one Redis and one client IP; keep the shared API limit out of the way (the rate-limit specs set their own).
     API_RATE_LIMIT_PER_MINUTE: '100000',
     JOBS_ENABLED: 'false',
+    // Specs that drain the queue must not run pg_dump; the backup specs opt in explicitly.
+    BACKUP_JOB_ENABLED: 'false',
+    ...(process.env.PG_BIN_DIR ? { PG_BIN_DIR: process.env.PG_BIN_DIR } : {}),
     EXPORT_DIR: process.env.EXPORT_DIR ?? join(tmpdir(), `bmz-exports-test-${process.pid}`),
     ...overrides,
   } as NodeJS.ProcessEnv);

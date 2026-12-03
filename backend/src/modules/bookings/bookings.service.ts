@@ -19,7 +19,7 @@ import { BookingContextService, type Reader } from './booking-context.service';
 import { computeCancellation } from './cancellation';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
 import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
-import { PaymentsCoreService, refundOut } from '../payments/payments-core.service';
+import { cancelRefundBlock, PaymentsCoreService } from '../payments/payments-core.service';
 import { moneyOut } from './quotes.service';
 
 type BookingRow = typeof bookings.$inferSelect;
@@ -336,7 +336,7 @@ export class BookingsService {
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.cancelled', entityType: 'booking', entityId: b.id, reason: body.reason, after: { feeMinor: Number(p.feeMinor), refundMinor: Number(p.refundMinor), rewards } }, tx);
     return {
       booking: await this.serialize(tx, venue, u!),
-      refund: { requiredMinor: String(p.refundMinor), refundedMinor: String(refundRows.filter((x) => x.state !== 'failed').reduce((n, x) => n + Number(x.amountMinor), 0)), feeMinor: String(p.feeMinor), state: refundRows.length === 0 ? 'none' : refundRows.some((x) => x.state === 'failed') ? 'failed' : refundRows.every((x) => x.state === 'processed') ? 'processed' : 'processing', refunds: refundRows.map((x) => refundOut(x, venue.currency)) },
+      refund: cancelRefundBlock(refundRows, String(p.refundMinor), String(p.feeMinor), venue.currency),
       rewards,
     };
   }

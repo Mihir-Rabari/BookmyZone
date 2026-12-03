@@ -1,4 +1,5 @@
-# NOT EXECUTED in the authoring sandbox (no container runtime; see BLOCKERS.md B-001).
+# `config` and `up -d postgres redis` were run with podman-compose in the authoring sandbox; the `api` profile was not
+# run through compose (BLOCKERS.md B-001). Not run with Docker Compose.
 # Local development dependencies. Tests do not need this: `npm run test:integration` starts its own
 # real PostgreSQL and Redis processes (backend/scripts/with-services.mjs).
 services:

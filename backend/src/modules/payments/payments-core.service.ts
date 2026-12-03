@@ -1,13 +1,12 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
 import type { Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
-import { attentionCases, payments, refunds } from '../../db/schema';
+import { attentionCases, paymentIntents, payments, refunds } from '../../db/schema';
 import type { Reader } from '../bookings/booking-context.service';
 import { AuditService } from '../audit/audit.service';
-import { PAYMENT_PROVIDER, type PaymentProvider } from './provider';
 
 export type PaymentRow = typeof payments.$inferSelect;
 export type RefundRow = typeof refunds.$inferSelect;
@@ -21,11 +20,17 @@ export const paymentOut = (p: PaymentRow) => ({
   method: p.method, state: p.state, providerPaymentId: p.providerPaymentId, capturedAt: p.capturedAt?.toISOString() ?? null, version: Number(p.version), createdAt: p.createdAt.toISOString(),
 });
 
+/** The `refund` block of a cancellation response. `requested` and `processing` both read as processing. */
+export const cancelRefundBlock = (rows: RefundRow[], requiredMinor: string, feeMinor: string, currency: string) => ({
+  requiredMinor, refundedMinor: String(rows.filter((x) => x.state !== 'failed').reduce((n, x) => n + Number(x.amountMinor), 0)), feeMinor,
+  state: rows.length === 0 ? 'none' : rows.some((x) => x.state === 'failed') ? 'failed' : rows.every((x) => x.state === 'processed') ? 'processed' : 'processing',
+  refunds: rows.map((x) => refundOut(x, currency)),
+});
+
 /** Payment ledger primitives shared by bookings (cash capture, cancellation refunds) and the payments module. No dependency on BookingsService. */
 @Injectable()
 export class PaymentsCoreService {
   constructor(
-    @Inject(PAYMENT_PROVIDER) readonly provider: PaymentProvider,
     private readonly clock: ClockService,
     private readonly audit: AuditService,
   ) {}
@@ -62,18 +67,17 @@ export class PaymentsCoreService {
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new AppException('INVALID_INPUT', 'Refund amount must be a positive integer', { fieldErrors: [{ path: 'amountMinor', message: 'must be positive' }] });
     const refundable = Number(p.amountMinor) - (await this.refundedMinor(tx, venue.id, p.id));
     if (amountMinor > refundable) throw new AppException('REFUND_LIMIT', 'The refund exceeds the refundable amount', { details: { refundableMinor: String(refundable), requestedMinor: String(amountMinor) } });
-    let providerRefundId: string | null = null;
-    let state: RefundRow['state'] = 'processed'; // cash and manual refunds are handed back at the desk
-    if (p.providerPaymentId) {
-      const pr = await this.provider.createRefund({ providerPaymentId: p.providerPaymentId, amountMinor, idempotencyKey: idemKey });
-      providerRefundId = pr.providerRefundId;
-      state = pr.state === 'failed' ? 'failed' : pr.state;
-    }
+    // Cash and manual refunds are handed back at the desk. A gateway refund is only RECORDED here (state `requested`, which already
+    // counts against the refundable amount) together with its payment intent; the gateway is called after this transaction commits
+    // (PaymentIntentsService), never inside it.
+    const state: RefundRow['state'] = p.providerPaymentId ? 'requested' : 'processed';
     const [row] = await tx.insert(refunds).values({
-      venueId: venue.id, paymentId: p.id, amountMinor, feeSnapshot: (feeSnapshot ?? null) as never, providerRefundId, state, reason, idempotencyKey: idemKey, requestedBy: actor,
+      venueId: venue.id, paymentId: p.id, amountMinor, feeSnapshot: (feeSnapshot ?? null) as never, providerRefundId: null, state, reason, idempotencyKey: idemKey, requestedBy: actor,
     }).returning();
+    if (p.providerPaymentId) {
+      await tx.insert(paymentIntents).values({ venueId: venue.id, kind: 'refund', idempotencyKey: `refund:${row!.id}`, refundId: row!.id, providerPaymentId: p.providerPaymentId, amountMinor, currency: p.currency });
+    }
     await tx.update(payments).set({ version: sql`${payments.version} + 1`, updatedAt: this.clock.now() }).where(eq(payments.id, p.id));
-    if (state === 'failed') await this.openRefundFailedCase(tx, venue.id, row!, p.bookingId);
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'refund.created', entityType: 'refund', entityId: row!.id, reason, after: { paymentId: p.id, amountMinor, state } }, tx);
     return row!;
   }

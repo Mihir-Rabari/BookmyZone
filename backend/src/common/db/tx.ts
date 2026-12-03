@@ -1,7 +1,15 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Inject, Injectable } from '@nestjs/common';
 import { DB, type Database } from '../../db/db.module';
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/** True while code runs inside a TxService transaction callback. Gateway adapters refuse to do network I/O then (B-016). */
+const openTx = new AsyncLocalStorage<true>();
+export const inOpenTransaction = (): boolean => openTx.getStore() === true;
+export function assertNoOpenTransaction(what: string): void {
+  if (inOpenTransaction()) throw new Error(`${what} was called inside an open database transaction; gateway I/O must happen outside transactions`);
+}
 
 const RETRYABLE = new Set(['40001', '40P01']);
 
@@ -34,7 +42,7 @@ export class TxService {
     const max = opts.maxAttempts ?? 4;
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.db.transaction(fn);
+        return await openTx.run(true, () => this.db.transaction(fn));
       } catch (err) {
         const code = pgCode(err);
         if (code && RETRYABLE.has(code) && attempt < max) {

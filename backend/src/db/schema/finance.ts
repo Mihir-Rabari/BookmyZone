@@ -9,6 +9,8 @@ import { customerMemberships } from './membership';
 export const paymentMethod = pgEnum('payment_method', ['cash', 'upi', 'razorpay']);
 export const paymentState = pgEnum('payment_state', ['created', 'pending', 'captured', 'failed']);
 export const refundState = pgEnum('refund_state', ['requested', 'processing', 'processed', 'failed']);
+export const paymentIntentKind = pgEnum('payment_intent_kind', ['order', 'refund']);
+export const paymentIntentState = pgEnum('payment_intent_state', ['requested', 'sent', 'succeeded', 'failed', 'unknown']);
 export const holdState = pgEnum('hold_state', ['active', 'converted', 'expired', 'released']);
 
 export const paymentOrders = pgTable(
@@ -108,6 +110,42 @@ export const refunds = pgTable(
     uniqueIndex('refunds_provider_uq').on(t.providerRefundId).where(sql`${t.providerRefundId} is not null`),
     uniqueIndex('refunds_idem_uq').on(t.venueId, t.idempotencyKey),
     check('refunds_amount_chk', sql`${t.amountMinor} > 0`),
+  ],
+);
+
+/**
+ * Durable outbox for gateway side effects (B-016). The row is committed BEFORE the gateway is called; the call happens
+ * outside any database transaction; the result is recorded in a new short transaction. `idempotency_key` is sent to the
+ * gateway (Razorpay receipt for orders, notes + header for refunds) and is how reconciliation finds what the gateway did.
+ */
+export const paymentIntents = pgTable(
+  'payment_intents',
+  {
+    id: pk(),
+    venueId: uuid('venue_id').notNull(),
+    kind: paymentIntentKind('kind').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    state: paymentIntentState('state').notNull().default('requested'),
+    paymentOrderId: uuid('payment_order_id'),
+    refundId: uuid('refund_id').references(() => refunds.id),
+    providerPaymentId: text('provider_payment_id'),
+    amountMinor: minor('amount_minor').notNull(),
+    currency: char('currency', { length: 3 }).notNull(),
+    providerRef: text('provider_ref'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    sentAt: tz('sent_at'),
+    version: versionCol(),
+    ...timestamps(),
+  },
+  (t) => [
+    tenantFk('payment_intents_order_fk', [t.venueId, t.paymentOrderId], [paymentOrders.venueId, paymentOrders.id]),
+    uniqueIndex('payment_intents_key_uq').on(t.idempotencyKey),
+    uniqueIndex('payment_intents_order_uq').on(t.paymentOrderId).where(sql`${t.paymentOrderId} is not null`),
+    uniqueIndex('payment_intents_refund_uq').on(t.refundId).where(sql`${t.refundId} is not null`),
+    index('payment_intents_open_idx').on(t.state, t.updatedAt).where(sql`${t.state} in ('requested','sent','unknown')`),
+    check('payment_intents_target_chk', sql`(${t.kind} = 'order' and ${t.paymentOrderId} is not null) or (${t.kind} = 'refund' and ${t.refundId} is not null)`),
+    check('payment_intents_amount_chk', sql`${t.amountMinor} > 0`),
   ],
 );
 

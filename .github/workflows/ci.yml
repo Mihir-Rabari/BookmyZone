@@ -1,5 +1,6 @@
-# NOT EXECUTED in the authoring sandbox (no CI runner; see BLOCKERS.md B-001). Structure is linted locally with
-# `node backend/scripts/lint-yaml.mjs`, and each `run:` command was executed on the host where possible (TEST_REPORT.md).
+# NOT EXECUTED on a CI runner (no GitHub Actions runner or `act` here; see BLOCKERS.md B-001). Structure is linted
+# locally with `npm run lint:infra`, the `run:` commands of `verify` were executed on the host, and the
+# docker-smoke steps were replayed with rootless podman in the sandbox (backend/scripts/smoke-container.mjs).
 name: backend-ci
 on:
   pull_request:
@@ -73,6 +74,11 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3001/health/ready && exit 0; sleep 1; done
           docker logs api
           exit 1
+      - name: Backup and restore rehearsal with the image's own pg_dump 17
+        run: |
+          set -euo pipefail
+          docker exec api node dist/cli/backup.js run | grep -q '"ok":true'
+          docker exec api node dist/cli/backup.js rehearse | grep -q '"ok":true'
       - name: Image runs as non-root and has pg_dump 17
         run: |
           test "$(docker run --rm bmz-backend:ci id -u)" != "0"

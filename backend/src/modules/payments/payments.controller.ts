@@ -16,18 +16,20 @@ export class PaymentsController {
 
   @Post('payments/orders') @HttpCode(201) @Doc('createPaymentOrder')
   order(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
-    return this.idem.respond(req, res, body, 201, (tx) => this.svc.createOrder(tx, req.venue!, req.principal!.userId, body));
+    // Phase 1 commits the order and its intent; the gateway is called after that transaction, never inside it.
+    return this.idem.respond(req, res, body, 201, (tx) => this.svc.createOrder(tx, req.venue!, req.principal!.userId, body)).then((p) => this.svc.finishOrder(req.venue!, p.orderId));
   }
 
   @Post('payments/:id/verify') @HttpCode(200) @Doc('verifyPayment')
-  verify(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
-    return this.idem.respond(req, res, body, 200, (tx) => this.svc.verify(tx, req.venue!, req.principal!.userId, id, body));
+  async verify(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+    const pp = await this.svc.prepareVerify(req.venue!, id, body); // gateway read happens before, not inside, the transaction
+    return this.idem.respond(req, res, body, 200, (tx) => this.svc.verify(tx, req.venue!, req.principal!.userId, id, body, pp));
   }
 
   @Post('payments/:id/refunds') @HttpCode(201) @Doc('createRefund')
   refund(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
     const key = readIdempotencyKey(req);
-    return this.idem.respond(req, res, body, 201, (tx) => this.svc.createRefund(tx, req.venue!, req.principal!.userId, id, key, body));
+    return this.idem.respond(req, res, body, 201, (tx) => this.svc.createRefund(tx, req.venue!, req.principal!.userId, id, key, body)).then((p) => this.svc.finishRefund(req.venue!, p));
   }
 
   @Get('payments') @Doc('listPayments')

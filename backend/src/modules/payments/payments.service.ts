@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
@@ -11,12 +11,13 @@ import { parseInput } from '../../common/zod-body';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
 import {
-  attentionCases, bookingHolds, customerMemberships, membershipVersions, paymentOrders, payments, quotes, refunds, venues, webhookEvents,
+  attentionCases, bookingHolds, customerMemberships, membershipVersions, paymentIntents, paymentOrders, payments, quotes, refunds, venues, webhookEvents,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { moneyOut } from '../bookings/quotes.service';
 import { MembershipsService } from '../memberships/memberships.service';
+import { PaymentIntentsService } from './payment-intents.service';
 import { paymentOut, PaymentsCoreService, refundOut, type PaymentRow } from './payments-core.service';
 import { assertGatewayUsable, PAYMENT_PROVIDER, type PaymentProvider, type ProviderPayment } from './provider';
 
@@ -25,7 +26,7 @@ const orderBody = z.strictObject({ bookingId: z.uuid().optional(), membershipId:
 const verifyBody = z.strictObject({ providerOrderId: z.string().min(1).max(200), providerPaymentId: z.string().min(1).max(200), signature: z.string().min(1).max(256) });
 const refundBody = z.strictObject({ amountMinor: z.string().regex(/^\d{1,15}$/), reason: z.string().trim().min(1).max(500), expectedVersion: z.number().int().min(1) });
 
-const entity = z.looseObject({ id: z.string(), order_id: z.string().optional(), payment_id: z.string().optional(), amount: z.number().int().optional(), currency: z.string().optional(), status: z.string().optional(), method: z.string().optional() });
+const entity = z.looseObject({ notes: z.unknown().optional(), id: z.string(), order_id: z.string().optional(), payment_id: z.string().optional(), amount: z.number().int().optional(), currency: z.string().optional(), status: z.string().optional(), method: z.string().optional() });
 const webhookBody = z.looseObject({ event: z.string().min(1), payload: z.looseObject({ payment: z.looseObject({ entity }).optional(), refund: z.looseObject({ entity }).optional() }).default({}) });
 
 type OrderRow = typeof paymentOrders.$inferSelect;
@@ -38,6 +39,7 @@ export class PaymentsService {
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly core: PaymentsCoreService,
+    private readonly intents: PaymentIntentsService,
     private readonly bookings: BookingsService,
     private readonly memberships: MembershipsService,
     private readonly clock: ClockService,
@@ -58,6 +60,10 @@ export class PaymentsService {
 
   // ------------------------------------------------------------ orders
 
+  /**
+   * Phase 1 of order creation (inside the caller's transaction, NO gateway call): validates, then commits a local order without
+   * a provider id plus its payment intent. `finishOrder` performs the gateway call after this commits. Returns the order id.
+   */
   async createOrder(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
     this.assertGateway();
     const b = parseInput(orderBody, raw);
@@ -84,12 +90,24 @@ export class PaymentsService {
     }
     if (amount <= 0) throw new AppException('INVALID_TRANSITION', 'Nothing is payable for this target');
     const [open] = await tx.select().from(paymentOrders).where(and(eq(paymentOrders.venueId, venue.id), target.bookingId ? eq(paymentOrders.bookingId, target.bookingId) : eq(paymentOrders.membershipId, target.membershipId!), inArray(paymentOrders.state, ['created', 'pending']))).orderBy(desc(paymentOrders.createdAt)).limit(1);
-    if (open && Number(open.expectedAmountMinor) === amount) return this.orderOut(open);
-    const po = await this.provider.createOrder({ amountMinor: amount, currency: venue.currency, receipt: (target.bookingId ?? target.membershipId!).slice(0, 40) });
-    const [o] = await tx.insert(paymentOrders).values({ orgId: venue.orgId, venueId: venue.id, ...target, expectedAmountMinor: amount, currency: venue.currency, method: 'razorpay', providerOrderId: po.providerOrderId, state: 'pending' }).returning();
+    if (open && Number(open.expectedAmountMinor) === amount) return { orderId: open.id };
+    const [o] = await tx.insert(paymentOrders).values({ orgId: venue.orgId, venueId: venue.id, ...target, expectedAmountMinor: amount, currency: venue.currency, method: 'razorpay', providerOrderId: null, state: 'created' }).returning();
+    await tx.insert(paymentIntents).values({ venueId: venue.id, kind: 'order', idempotencyKey: `order:${o!.id}`, paymentOrderId: o!.id, amountMinor: amount, currency: venue.currency });
     if (target.bookingId) await tx.update(bookingHolds).set({ paymentOrderId: o!.id, updatedAt: now }).where(and(eq(bookingHolds.bookingId, target.bookingId), eq(bookingHolds.state, 'active')));
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment_order.created', entityType: 'payment_order', entityId: o!.id, after: { amountMinor: amount, ...target, provider: this.provider.name } }, tx);
-    return this.orderOut(o!);
+    return { orderId: o!.id };
+  }
+
+  /** Phase 2 and 3 of order creation, outside any transaction: calls the gateway through the intent and returns the usable order. */
+  async finishOrder(venue: VenueScope, orderId: string) {
+    const intent = await this.intents.intentForOrder(orderId);
+    if (intent && intent.state !== 'succeeded') await this.intents.driveAndWait(intent.id);
+    const [o] = await this.db.select().from(paymentOrders).where(and(eq(paymentOrders.venueId, venue.id), eq(paymentOrders.id, orderId))).limit(1);
+    if (!o) throw new AppException('NOT_FOUND', 'Payment order not found');
+    if (!o.providerOrderId) {
+      throw new AppException('DEPENDENCY_UNAVAILABLE', o.state === 'failed' ? 'The payment gateway could not create the order; start a new payment' : 'The payment gateway has not confirmed the order yet; retry the same request shortly');
+    }
+    return this.orderOut(o);
   }
 
   private async lockOrder(tx: Tx, venueId: string, id: string): Promise<OrderRow> {
@@ -145,15 +163,28 @@ export class PaymentsService {
     return null;
   }
 
-  /** Browser-return verification: signature, provider-side amount/status/ownership, then capture. */
-  async verify(tx: Tx, venue: VenueScope, actor: string, orderId: string, raw: unknown) {
+  private checkVerifyInput(order: OrderRow, b: z.infer<typeof verifyBody>): void {
+    if (!order.providerOrderId || b.providerOrderId !== order.providerOrderId) throw new AppException('INVALID_INPUT', 'The provider order does not belong to this payment order', { fieldErrors: [{ path: 'providerOrderId', message: 'does not match the payment order', code: 'ownership' }] });
+    if (!this.provider.verifyPaymentSignature(b.providerOrderId, b.providerPaymentId, b.signature)) throw new AppException('INVALID_INPUT', 'Invalid payment signature', { fieldErrors: [{ path: 'signature', message: 'invalid', code: 'invalid_signature' }] });
+  }
+
+  /** Verification step 1, OUTSIDE any transaction: checks the request against the order and asks the gateway for the payment. */
+  async prepareVerify(venue: VenueScope, orderId: string, raw: unknown): Promise<ProviderPayment | null> {
+    this.assertGateway();
+    const b = parseInput(verifyBody, raw);
+    const [order] = await this.db.select().from(paymentOrders).where(and(eq(paymentOrders.venueId, venue.id), eq(paymentOrders.id, orderId))).limit(1);
+    if (!order) throw new AppException('NOT_FOUND', 'Payment order not found');
+    this.checkVerifyInput(order, b);
+    return this.provider.fetchPayment(b.providerPaymentId);
+  }
+
+  /** Browser-return verification step 2 (inside the transaction, no gateway I/O): signature, provider-side amount/status/ownership, then capture. */
+  async verify(tx: Tx, venue: VenueScope, actor: string, orderId: string, raw: unknown, pp: ProviderPayment | null) {
     this.assertGateway();
     const b = parseInput(verifyBody, raw);
     const order = await this.lockOrder(tx, venue.id, orderId);
-    if (!order.providerOrderId || b.providerOrderId !== order.providerOrderId) throw new AppException('INVALID_INPUT', 'The provider order does not belong to this payment order', { fieldErrors: [{ path: 'providerOrderId', message: 'does not match the payment order', code: 'ownership' }] });
-    if (!this.provider.verifyPaymentSignature(b.providerOrderId, b.providerPaymentId, b.signature)) throw new AppException('INVALID_INPUT', 'Invalid payment signature', { fieldErrors: [{ path: 'signature', message: 'invalid', code: 'invalid_signature' }] });
-    const pp = await this.provider.fetchPayment(b.providerPaymentId);
-    if (!pp || pp.status !== 'captured') throw new AppException('PAYMENT_STATE_CONFLICT', 'The gateway does not report this payment as captured', { details: { gatewayStatus: pp?.status ?? 'unknown' } });
+    this.checkVerifyInput(order, b);
+    if (!pp || pp.providerPaymentId !== b.providerPaymentId || pp.status !== 'captured') throw new AppException('PAYMENT_STATE_CONFLICT', 'The gateway does not report this payment as captured', { details: { gatewayStatus: pp?.status ?? 'unknown' } });
     const bad = this.mismatch(order, pp);
     if (bad) throw new AppException('PAYMENT_STATE_CONFLICT', `The gateway payment does not match the order (${bad}); it was not applied`, { details: { reason: bad } });
     const { payment, created } = await this.capture(tx, venue, order, pp, actor, 'verify');
@@ -211,10 +242,22 @@ export class PaymentsService {
       }
       if ((ev.event === 'refund.processed' || ev.event === 'refund.failed') && ref?.id) {
         const state = ev.event === 'refund.processed' ? 'processed' : 'failed';
-        const [r] = await tx.select().from(refunds).where(eq(refunds.providerRefundId, ref.id)).limit(1).for('no key update');
+        // The callback can beat the HTTP response that carries the provider refund id: fall back to the intent key we attached as a note.
+        const notes = ref.notes && typeof ref.notes === 'object' && !Array.isArray(ref.notes) ? (ref.notes as Record<string, unknown>) : {};
+        const intentKey = typeof notes['intent_key'] === 'string' ? notes['intent_key'] : null;
+        let [r] = await tx.select().from(refunds).where(eq(refunds.providerRefundId, ref.id)).limit(1).for('no key update');
+        let intent: typeof paymentIntents.$inferSelect | undefined;
+        if (!r && intentKey) {
+          [intent] = await tx.select().from(paymentIntents).where(and(eq(paymentIntents.idempotencyKey, intentKey), eq(paymentIntents.kind, 'refund'))).limit(1).for('update');
+          if (intent?.refundId) [r] = await tx.select().from(refunds).where(eq(refunds.id, intent.refundId)).limit(1).for('no key update');
+        }
         if (!r) return finish('unknown_order');
+        if (!intent) [intent] = await tx.select().from(paymentIntents).where(eq(paymentIntents.refundId, r.id)).limit(1).for('update');
+        if (intent && intent.state !== 'succeeded' && intent.state !== 'failed') {
+          await tx.update(paymentIntents).set({ state: state === 'processed' ? 'succeeded' : 'failed', providerRef: ref.id, version: sql`${paymentIntents.version} + 1`, updatedAt: this.clock.now() }).where(eq(paymentIntents.id, intent.id));
+        }
         if (r.state === 'requested' || r.state === 'processing') {
-          await tx.update(refunds).set({ state, version: sql`${refunds.version} + 1`, updatedAt: this.clock.now() }).where(eq(refunds.id, r.id));
+          await tx.update(refunds).set({ state, providerRefundId: r.providerRefundId ?? ref.id, version: sql`${refunds.version} + 1`, updatedAt: this.clock.now() }).where(eq(refunds.id, r.id));
           if (state === 'failed') {
             const [pay2] = await tx.select({ venueId: payments.venueId, bookingId: payments.bookingId }).from(payments).where(eq(payments.id, r.paymentId)).limit(1);
             if (pay2) await this.core.openRefundFailedCase(tx, pay2.venueId, r, pay2.bookingId);
@@ -228,21 +271,27 @@ export class PaymentsService {
 
   // ------------------------------------------------------------ reconciliation
 
-  /** Settles orders whose callback never arrived by asking the gateway. Safe to run repeatedly (job entry point). */
-  async reconcile(opts: { olderThanMs?: number; limit?: number } = {}): Promise<{ checked: number; captured: number; mismatched: number }> {
+  /**
+   * Job entry point. First settles stuck payment intents (a gateway call whose result was never recorded), then settles orders whose
+   * callback never arrived by asking the gateway. Gateway reads happen outside transactions; each capture is its own short transaction.
+   */
+  async reconcile(opts: { olderThanMs?: number; limit?: number; intentStaleMs?: number } = {}): Promise<{ checked: number; captured: number; mismatched: number; intents: { checked: number; succeeded: number; failed: number; stillOpen: number } }> {
     this.assertGateway();
+    const intents = await this.intents.reconcile({ staleMs: opts.intentStaleMs });
     const cutoff = new Date(this.clock.now().getTime() - (opts.olderThanMs ?? 60_000));
-    const due = await this.db.select({ id: paymentOrders.id, venueId: paymentOrders.venueId }).from(paymentOrders)
-      .where(and(inArray(paymentOrders.state, ['created', 'pending']), lt(paymentOrders.createdAt, cutoff))).orderBy(asc(paymentOrders.createdAt)).limit(opts.limit ?? 100);
+    const due = await this.db.select({ id: paymentOrders.id, venueId: paymentOrders.venueId, providerOrderId: paymentOrders.providerOrderId }).from(paymentOrders)
+      .where(and(inArray(paymentOrders.state, ['created', 'pending']), isNotNull(paymentOrders.providerOrderId), lt(paymentOrders.createdAt, cutoff))).orderBy(asc(paymentOrders.createdAt)).limit(opts.limit ?? 100);
     let captured = 0;
     let mismatched = 0;
     for (const d of due) {
+      const gatewayPayments = (await this.provider.listOrderPayments(d.providerOrderId!)).filter((x) => x.status === 'captured'); // no transaction open
+      if (gatewayPayments.length === 0) continue;
       await this.txs.run(async (tx) => {
         const [v] = await tx.select().from(venues).where(eq(venues.id, d.venueId)).limit(1);
         const venue: VenueScope = { id: v!.id, orgId: v!.orgId, timezone: v!.timezone, currency: v!.currency.trim() };
         const order = await this.lockOrder(tx, d.venueId, d.id);
         if (!order.providerOrderId || (order.state !== 'created' && order.state !== 'pending')) return;
-        for (const pp of (await this.provider.listOrderPayments(order.providerOrderId)).filter((x) => x.status === 'captured')) {
+        for (const pp of gatewayPayments) {
           const bad = this.mismatch(order, pp);
           if (bad) {
             mismatched++;
@@ -251,11 +300,12 @@ export class PaymentsService {
         }
       });
     }
-    return { checked: due.length, captured, mismatched };
+    return { checked: due.length, captured, mismatched, intents };
   }
 
   // ------------------------------------------------------------ refunds and lists
 
+  /** Refund phase 1 (inside the caller's transaction, no gateway call): records the refund as `requested` plus its payment intent. */
   async createRefund(tx: Tx, venue: VenueScope, actor: string, paymentId: string, headerKey: string, raw: unknown) {
     const b = parseInput(refundBody, raw);
     const [p] = await tx.select().from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.id, paymentId))).limit(1).for('no key update');
@@ -263,7 +313,13 @@ export class PaymentsService {
     assertVersion(Number(p.version), b.expectedVersion, 'payment');
     const r = await this.core.refundLocked(tx, venue, actor, p, Number(b.amountMinor), b.reason, `admin:${p.id}:${headerKey}`, { source: 'admin_override' });
     const [u] = await tx.select({ v: payments.version }).from(payments).where(eq(payments.id, p.id)).limit(1);
-    return { ...refundOut(r, venue.currency), paymentVersion: Number(u!.v) };
+    return { refundId: r.id, paymentVersion: Number(u!.v) };
+  }
+
+  /** Refund phases 2 and 3, outside any transaction: sends the refund to the gateway through its intent and renders the settled row. */
+  async finishRefund(venue: VenueScope, phase1: { refundId: string; paymentVersion: number }) {
+    const [r] = await this.intents.settleRefunds([phase1.refundId]);
+    return { ...refundOut(r!, venue.currency), paymentVersion: phase1.paymentVersion };
   }
 
   async listPayments(venue: VenueScope, q: { cursor?: string; limit?: unknown }) {

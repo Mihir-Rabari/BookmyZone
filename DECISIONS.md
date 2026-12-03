@@ -122,3 +122,94 @@ These are named in the specification as pending. The planned defaults in final-b
 - `POST /staff` treats accounts that hold an access grant in another organization as nonexistent (same 404). Accounts with no grants, or grants in the caller's organization, remain assignable, which keeps the onboarding flow (accounts are created by `bootstrap:admin` before any grant).
 - Better Auth rate limiting uses a Redis fixed-window counter (`customStorage`) when `REDIS_URL` is set, with an in-process fallback if Redis is unreachable. Sessions stay in PostgreSQL (secondary storage was avoided because it would also move sessions).
 - A webhook `payment.captured` whose provider payment id belongs to another order is recorded as `rejected_mismatch` with an attention case and answered 200, instead of rolling back the event row.
+
+## Reconciliation with approved specifications (FEAT-002, round 2)
+
+Authority order: `docs/backend/final-business-policies.md` (FBP), `admin-v1-amendment.md` (AMD), `state-machines.md` (SM), `membership-rule-engine.md` (MRE), `api-contracts.md` (API), `acceptance-tests.md` (ACC), then `functional-requirements-v1.md` (FR). The ten decisions in FBP are approved and are not reopened here. The "Proposed deterministic implementation defaults" block of FBP is a reviewed default set, not a closed decision; those items are tracked in the next sections.
+
+Status values: **consistent** (matches spec), **superseded** (the spec settles something the entry still calls open or pending; the entry text is stale), **conflicting-fix-needed** (code or entry disagrees with the spec; location given), **not covered** (spec is silent; entry stays as an implementation choice).
+
+| ID | Status | Spec reference | Note and code location |
+|---|---|---|---|
+| ADR-001 Drizzle | consistent | AMD "Platform" (prefer Drizzle) | |
+| ADR-002 Vitest | consistent | engineering-standards.md | |
+| ADR-003 Better Auth, no sign-up, reset inert | consistent for sign-in; not covered for reset | AMD "Platform"; FBP 10 | Password reset is not specified anywhere. See gaps file, item "password reset". |
+| ADR-004 MFA and step-up | consistent | FBP 10 (mandatory MFA for production admins), ACC S01 | Step-up for refund/config/export/staff is stricter than the spec; FBP "Proposed" block asks for step-up on refund override only. Keep. |
+| ADR-005 roles `org_admin`, `venue_admin`, `staff` | conflicting-fix-needed (owner confirmation) | AMD "Scope" (admin only, no staff role hierarchy) | `backend/src/modules/auth/rbac.ts:38` (`AdminRole`), `:46` (`ROLE_PERMISSIONS`). Three tiers read as a hierarchy. See unresolved U-12. Frontend D-006 (owner/manager/operator) is a different provisional set. |
+| ADR-006 Planned routes answer 501 | consistent | API ("exact DTO schemas generated before parallel feature implementation") | |
+| ADR-007 Embedded PG, built Redis | consistent | AMD "Engineering" (real PG/Redis) | |
+| ADR-008 Data model | consistent | AMD "Booking, payments" (integer minor units, half-open intervals, append-only ledgers) | |
+| ADR-009 Errors | consistent | API (error shape), error-catalog.md | |
+| ADR-010 Runtime | consistent | | |
+| ADR-011 PostgreSQL only allocation, idempotency, expectedVersion | consistent | AMD "Booking" (cache never authoritative), API | |
+| ADR-011 default grace 15 min | conflicting-fix-needed | AMD "Booking, payments, sessions" (show-up grace configurable including zero; initial 10 minutes) | `backend/src/modules/config/policy-schemas.ts:12` (`graceMinutes ... .default(15)`). Change default to 10. The "Defaults chosen" bullet in ADR-011 and the "Open policy decisions" row "grace initial 10 min" disagree. |
+| ADR-011 hold 10 min, `min(created+hold, start)` | consistent | AMD (hold 10 min, cannot extend beyond start), FBP proposed | `bookings.service.ts:202`. |
+| ADR-011 lead time 10, slot 15, horizon 60 d, shift horizon 72 h | consistent as config defaults | AMD (lead 10 min). Others not specified | Slot, horizon and shift horizon are venue-configurable values with no spec number. Not covered. |
+| ADR-011 shift max one, enforced as constant | conflicting-fix-needed | FR 3.1 ("maintained through controlled policy configuration rather than duplicated across application logic"), AMD ("one successful shift shared allowance") | Hard-coded in `db/schema/booking.ts:112` (CHECK 0..1), `modules/bookings/booking-changes.service.ts:175` and `:204` (`shiftCount: 1`), `modules/bookings/bookings.service.ts:43-44`. Move the limit to the `shift` policy as `maxSuccessfulShifts` (default 1). |
+| ADR-011 arrival adjustment does not consume shift | consistent | FBP 4, SM ("adjustment no consumption"), ACC B06 | |
+| ADR-011 duration = positive multiple of slot interval | conflicting-fix-needed | FR 3.1 (supported durations, min and max duration), FR 3.2 (pricing must cover every enabled duration), FR 7.2 | `modules/bookings/booking-context.service.ts:84`, `modules/bookings/availability.service.ts:42`. No allowed-durations list exists in `policy-schemas.ts` (`bookingRules`, lines 8-11). |
+| ADR-011 early check-in rejected, walk-in at most 5 min in past | not covered | | Implementation choice. Keep. |
+| ADR-011 no schedule means always open | not covered | AMD "Operations" requires configured hours | Keep, but the venue should be forced to publish a schedule before going live (gap file). |
+| ADR-011 early completion keeps allocation | not covered | SM ("physical station occupancy and reservation availability shown separately") | Keep. |
+| ADR-011 cash confirms immediately, UPI holds | consistent | AMD ("cash booking can confirm atomically") | |
+| ADR-011 cancellation previews stored, fee on captured | consistent | FBP 2 and proposed block (percentage basis captured amount, cap, round half-up), API `cancel-preview` | Cancellation mode default `none` is allowed: the spec leaves exact fee unresolved (U-2). |
+| ADR-011 config versions, `expectedVersion`, resolution | consistent | API (publish requires expected version and explicit resolution), FBP 8 | Scheduled `effectiveAt` exists in the schema; see gap file. |
+| ADR-011 `/staff` deferred | superseded | | Staff routes were delivered in ADR-015. |
+| ADR-012 rule AST, bounded | consistent | MRE | |
+| ADR-012 access gate first, deny wins | consistent | FBP proposed block, MRE | |
+| ADR-012 stacking by candidate set, stackable flag | consistent | FBP 1 (configurable per membership), FBP proposed block, ACC M03 | |
+| ADR-012 `included` effects rejected | conflicting-fix-needed (scope) | AMD "Memberships and loyalty" (rules: included hours/sessions) | `backend/src/modules/benefits/rule-engine.ts:82-83`. Semantics of consumption are unresolved (U-5). |
+| ADR-012 reward reserve at booking, consume at completion, forfeit at no-show | consistent | FBP 3 and 7, SM, ACC L01-L03 | |
+| ADR-012 earning on reserved minus redeemed minutes at completion | consistent | FBP 5, AMD (unpaid overrun never earns), ACC B11 | |
+| ADR-012 window anchored at first credit, earliest expiry first | consistent with the proposed block; not approved | FBP proposed block, MRE ("confirm anchor before release") | U-6. |
+| ADR-012 reward value proportional across lines | not covered | FBP 6 (coverage configurable per game/accessory), AMD ("exact monetary coverage still needs an explicit rule") | U-7. |
+| ADR-013 payment port, mock, test-key Razorpay | consistent | AMD, ACC P01-P05 | |
+| ADR-013 gateway calls inside the DB transaction | conflicting-fix-needed | SM ("External provider calls outside DB transaction with durable intent and reconciliation") | `modules/payments/payments-core.service.ts:68` (`createRefund`), `modules/payments/payments.service.ts:88` (`createOrder`). Already recorded as BLOCKERS B-016. |
+| ADR-013 refund override via `refund:create` plus step-up and reason | consistent with proposed default | FBP proposed block | U-11 keeps authority open. |
+| ADR-013 daily closing revisions | consistent | AMD "Finance" (audited corrections), ACC O05 | |
+| ADR-014 lock ordering | consistent | SM (serialized races) | |
+| ADR-015 jobs queue and cadence | consistent | AMD "Operations", SM (jobs: queued, running, succeeded/retry/dead, lease recovery), ACC O07 for retry | |
+| ADR-015 reports are live queries, no persisted daily revisions | conflicting-fix-needed | AMD (scheduled daily reports idempotent, retryable), ACC O07 | Reports service under `backend/src/modules/reports/` (`report_runs` table unused). See gap file. |
+| ADR-015 backups by external scheduler, local retention, no S3 | conflicting-fix-needed (partly infrastructure) | AMD "Operations" (daily encrypted export to private S3, checksum, failure alert, restore rehearsal), ACC O08 | `backend/scripts/backup.mjs`. Retention 30 days is proposed only (U-10). |
+| ADR-015 staff grants are venue scoped only | consistent | AMD (admin only) | Subject to U-12. |
+| Open policy: billing rounding/increments | not settled by spec | AMD (reserved-duration billing), FR 19 | U-1. |
+| Open policy: show-up deadline `min(start+grace,end)`, grace 10 | superseded | AMD (grace configurable, initial 10), FBP proposed block, ACC B05 | Approved as initial value; the "proposed" flag can be dropped. Code default needs fixing (see ADR-011 grace row). |
+| Open policy: hold expiry, active hold limit | partly superseded | AMD (10 min hold, not beyond start; "exact boundary and active hold limits pending") | Expiry formula is approved. Limit remains open (U-4). |
+| Open policy: cancellation deadline, fee basis, mandate eligibility | not settled by spec | FBP proposed block ("remain review items") | U-2, U-3. |
+| Open policy: refund override authority | not settled by spec | FBP proposed block | U-11. |
+| Open policy: loyalty anchoring and expiry order | not settled by spec | MRE | U-6. |
+| Open policy: backup retention, report delivery | not settled by spec | AMD ("Retention and delivery channel pending") | U-10. |
+| Open policy: reward coverage for add-ons, cross-resource monetary rule | partly superseded | FBP 6 (coverage configurable per game/accessory), AMD (cross-price redemption allowed) | Coverage toggle is approved; monetary rule is U-7. |
+| Review: failed refund opens `other` attention case | consistent | AMD (attention kinds include payment mismatch and other exceptions) | |
+| Review: mock secrets only in test | consistent | AMD, security | |
+| Review: `POST /staff` cross-org treated as 404 | consistent | AMD (tenant isolation), ACC S02 | |
+| Review: Better Auth rate limit on Redis | consistent | ACC S03 | |
+| Review: mismatch webhook recorded as `rejected_mismatch` | consistent | ACC P02 | |
+
+Frontend decisions that touch backend contracts (read only, from `bmz-frontend/DECISIONS.md` and `BLOCKERS.md`):
+
+| Frontend ref | Status | Spec reference | Note |
+|---|---|---|---|
+| D-006 roles owner/manager/operator provisional | conflicting-fix-needed (frontend and U-12) | AMD (no staff hierarchy) | Backend permissions are authoritative; align after U-12. |
+| D-010 stacking and grace not hardcoded | superseded | FBP 1, AMD (grace 10) | Both are now approved; mock values can use grace 10. |
+| D-012/D-016 adapter hides player surcharge, shift allowance, allowed durations; one opening window per weekday; no `effectiveAt` | see `docs/backend/spec-gaps-for-round2.md` | FR 3.1, 7.1, AMD "Operations" | Backend fields are the gap, not the specs. |
+| B-007 invoices, receipts, dues, customer spend | spec approves; backend gap | AMD "Finance", "Customers" | Gap file. |
+
+## Unresolved money and entitlement decisions
+
+Only items the specs do not settle. Each has a recommended default that the code may use behind versioned configuration until the owner approves. None is applied silently as confirmed policy.
+
+- **U-1 Billing rounding and increments.** AMD fixes reserved-duration billing and integer minor units, but not rounding. Options: (a) price exactly the tariff line for the reserved duration and allow only configured durations (no rounding needed); (b) round up to a billing unit; (c) prorate between lines. Recommended: (a). Duration must be an allowed duration with a tariff line (FR 3.2, 7.2). Store the rule id on the quote.
+- **U-2 Cancellation deadline and fee for partly paid bookings.** FBP fixes fixed-or-percent, cap at captured amount, half-up rounding. Open: deadline and the amount base when payment is partial. Options: deadline from `freeUntilMinutesBefore`; fee base = captured amount, or full booking price capped at captured. Recommended: keep `freeUntilMinutesBefore` and captured-amount base (as implemented), default mode `none` until the owner sets fee values.
+- **U-3 Autopay mandate eligibility and failure handling.** AMD requires consent, revocation and a supported provider mandate. Open: which plans may auto-renew, retries, and what happens when the charge fails. Options: renewal fails and the plan expires at term end; or grace period of N days. Recommended: no grace, expire at term end, attention case, no retry charge without a fresh admin action.
+- **U-4 Active hold limit per actor.** Options: none; 1 per customer; N per admin session. Recommended: no limit for admin-created holds (admin only v1, no customer checkout).
+- **U-5 Membership `included` minutes/sessions.** AMD lists the rule type. Open: when usage is consumed and per what window. Options: reserve at booking and consume at completion (same as rewards, FBP 3); consume at booking. Recommended: reserve at booking, consume at completion, forfeit at no-show, release on cancellation, per membership term window, tracked separately from paid minutes (AMD: track paid, included and redeemed separately).
+- **U-6 Loyalty anchor and reservation order.** MRE says "confirm anchor before release". Options: window anchored at first eligible credit (non overlapping) or calendar period; earliest expiry first or FIFO by grant. Recommended: as implemented (first credit, earliest expiry first).
+- **U-7 Reward monetary coverage.** FBP 6 sets per game/accessory coverage; AMD says the exact monetary rule is still needed. Options: reward minutes cover the base line only; cover base plus covered add-ons; cover the full line value proportionally. Recommended: as implemented (proportional on every covered line after membership benefits), never reducing a line below zero and never bypassing access gates.
+- **U-8 Invoice and receipt numbering, tax.** Specs list invoices, receipts and outstanding dues but give no numbering or tax rules. Options: tax-inclusive prices with no tax line in v1, or a per-venue tax rate on each line. Recommended: per-venue, per business year gapless sequence (`INV-yyyy-nnnnnn`, `RCP-...`), prices tax-inclusive, tax rate and registration number stored as venue fields and printed only if set. Corrections by credit note (invoice rows are append-only).
+- **U-9 Outstanding dues definition.** Options: dues = invoiced total minus captured payments for completed or live sessions; or booking price minus captured payments for any non-cancelled booking. Recommended: first definition, and raise attention case `outstanding_dues` when a session completes unpaid.
+- **U-10 Daily report delivery and backup retention.** AMD: pending. Recommended: in-app report revisions only (no email), retention 30 days (FBP/AMD proposal).
+- **U-11 Refund override authority.** Recommended: venue admin and organization admin, step-up, reason, audited (as implemented).
+- **U-12 Role model.** AMD says admin only and no staff role hierarchy, yet RBAC has `org_admin`, `venue_admin`, `staff`. Options: keep three tiers as access scopes; collapse to one admin role with venue scope. Recommended: keep scopes (org-wide vs venue) and do not add any new tier; owner to confirm whether `staff` stays. Do not expose payroll or hierarchy.
+- **U-13 Password reset channel.** Specs are silent. Options: email via a provider; admin-initiated rotation only. Recommended: admin rotation through `bootstrap:admin` until the owner picks a provider (BLOCKERS B-003).
+- **U-14 Per-hour player surcharge.** Specs approve per-player-count prices per duration (FR 7.1) but not a separate hourly surcharge. Recommended: model as tariff lines keyed by player count; no new surcharge concept.

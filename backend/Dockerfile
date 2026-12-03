@@ -1,4 +1,5 @@
-# NOT EXECUTED in the authoring sandbox (no container runtime; see BLOCKERS.md B-001).
+# Built and smoke-tested with rootless podman in the authoring sandbox (BLOCKERS.md B-001, FINAL_VERIFICATION.md).
+# Not built with Docker/BuildKit and not pushed to any registry.
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY backend/package.json backend/package-lock.json ./

@@ -5,6 +5,8 @@ import { IdempotencyService, readIdempotencyKey, type IdempotentResult } from '.
 import { TxService, type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { Doc } from '../../common/http/doc';
+import { cancelRefundBlock } from '../payments/payments-core.service';
+import { PaymentIntentsService } from '../payments/payment-intents.service';
 import { AvailabilityService } from './availability.service';
 import { BookingChangesService } from './booking-changes.service';
 import { BookingsService } from './bookings.service';
@@ -23,6 +25,7 @@ export class BookingsController {
     private readonly bookings: BookingsService,
     private readonly changes: BookingChangesService,
     private readonly ops: OperationsService,
+    private readonly intents: PaymentIntentsService,
   ) {}
 
   /** Runs an idempotent mutation; the HTTP status of the first execution is replayed. */
@@ -81,8 +84,13 @@ export class BookingsController {
   }
 
   @Post('bookings/:id/cancel') @HttpCode(200) @Doc('cancelBooking')
-  cancel(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
-    return this.idempotent(req, res, body, 200, (tx) => this.bookings.cancel(tx, req.venue!, req.principal!.userId, id, body));
+  async cancel(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+    const out = await this.idempotent(req, res, body, 200, (tx) => this.bookings.cancel(tx, req.venue!, req.principal!.userId, id, body));
+    // The cancellation committed with its refunds as `requested`; the gateway is called now, outside any transaction.
+    const refund = out.refund;
+    if (!refund || refund.refunds.length === 0) return out;
+    const rows = await this.intents.settleRefunds(refund.refunds.map((x) => x.id));
+    return { ...out, refund: cancelRefundBlock(rows, refund.requiredMinor, refund.feeMinor, req.venue!.currency) };
   }
 
   @Post('bookings/:id/no-show') @HttpCode(200) @Doc('confirmBookingNoShow')
@@ -108,8 +116,10 @@ export class BookingsController {
   attention(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.ops.listAttention(req.venue!, { state: q['state'], kind: q['kind'], cursor: q['cursor'], limit: q['limit'] }); }
 
   @Post('attention/:id/resolve') @HttpCode(200) @Doc('resolveAttentionCase')
-  resolve(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
-    return this.idempotent(req, res, body, 200, (tx) => this.ops.resolve(tx, req.venue!, req.principal!.userId, id, body));
+  async resolve(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+    const out = await this.idempotent(req, res, body, 200, (tx) => this.ops.resolve(tx, req.venue!, req.principal!.userId, id, body));
+    await this.intents.driveVenue(req.venue!.id); // refunds created by a cancel_refund resolution are sent after the commit
+    return out;
   }
 
   @Get('live-floor') @Header('Cache-Control', 'no-store') @Doc('getLiveFloor')

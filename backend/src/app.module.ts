@@ -19,6 +19,9 @@ import { PlannedRoutesModule } from './contracts/planned.module';
 import { ConfigModule } from './config/configuration';
 import type { AppConfig } from './config/validation';
 import { DbModule } from './db/db.module';
+import { MailModule } from './integrations/mail/mail.module';
+import { StorageModule } from './integrations/storage/storage.module';
+import { BackupsModule } from './modules/backups/backups.module';
 import { RedisModule } from './integrations/redis/redis.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -54,6 +57,8 @@ export class AppModule {
         DbCommonModule,
         ClockModule,
         RedisModule,
+        StorageModule,
+        MailModule,
         AuditModule,
         AuthModule,
         HealthModule,
@@ -68,6 +73,7 @@ export class AppModule {
         PaymentsModule,
         FinanceModule,
         JobsModule,
+        BackupsModule,
         ReportsModule,
         StaffModule,
         PlannedRoutesModule,

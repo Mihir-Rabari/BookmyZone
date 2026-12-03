@@ -29,6 +29,24 @@ const envSchema = z
     JOB_TICK_SECONDS: z.coerce.number().int().min(1).max(3600).default(30),
     EXPORT_DIR: z.string().min(1).optional(),
     EXPORT_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+    BACKUP_DIR: z.string().min(1).optional(),
+    BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+    BACKUP_JOB_ENABLED: bool.default(true),
+    BACKUP_STALE_AFTER_HOURS: z.coerce.number().int().min(1).max(720).default(26),
+    PG_BIN_DIR: z.string().min(1).optional(),
+    BACKUP_S3_BUCKET: z.string().min(3).optional(),
+    BACKUP_S3_PREFIX: z.string().default('backups/'),
+    EXPORT_S3_BUCKET: z.string().min(3).optional(),
+    EXPORT_S3_PREFIX: z.string().default('exports/'),
+    S3_REGION: z.string().min(1).default('us-east-1'),
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_FORCE_PATH_STYLE: bool.default(false),
+    S3_SSE_KMS_KEY_ID: z.string().min(1).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    SMTP_URL: z.string().url().optional(),
+    MAIL_FROM: z.string().min(3).optional(),
+    PASSWORD_RESET_ENABLED: bool.default(false),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
@@ -44,6 +62,13 @@ const envSchema = z
       if (env.PAYMENT_PROVIDER === 'razorpay' && !(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET)) {
         ctx.addIssue({ code: 'custom', path: ['PAYMENT_PROVIDER'], message: 'razorpay credentials missing' });
       }
+    }
+    if (env.PASSWORD_RESET_ENABLED && env.NODE_ENV === 'production' && !(env.SMTP_URL && env.MAIL_FROM)) {
+      ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'SMTP_URL and MAIL_FROM are required in production when PASSWORD_RESET_ENABLED is true' });
+    }
+    if (env.SMTP_URL && !/^smtps?:\/\//.test(env.SMTP_URL)) ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'must start with smtp:// or smtps://' });
+    if ((env.S3_ACCESS_KEY_ID === undefined) !== (env.S3_SECRET_ACCESS_KEY === undefined)) {
+      ctx.addIssue({ code: 'custom', path: ['S3_ACCESS_KEY_ID'], message: 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together' });
     }
     if (env.PAYMENT_PROVIDER === 'razorpay' && env.RAZORPAY_KEY_ID && !env.RAZORPAY_KEY_ID.startsWith('rzp_test_')) {
       ctx.addIssue({ code: 'custom', path: ['RAZORPAY_KEY_ID'], message: 'only Razorpay test-mode keys (rzp_test_...) are accepted; this build never moves real money' });
@@ -84,6 +109,31 @@ export interface AppConfig {
   /** Private directory for generated export files (an S3 adapter replaces it in production). */
   exportDir: string | undefined;
   exportTtlHours: number;
+  /** Local backup directory (used when backupS3Bucket is unset). */
+  backupDir: string | undefined;
+  backupRetentionDays: number;
+  /** Schedules the daily backup in the in-app job scheduler. */
+  backupJobEnabled: boolean;
+  backupStaleAfterHours: number;
+  pgBinDir: string | undefined;
+  s3: S3Config;
+  /** Bucket for backups; unset means the local filesystem adapter. */
+  backupS3Bucket: string | undefined;
+  backupS3Prefix: string;
+  exportS3Bucket: string | undefined;
+  exportS3Prefix: string;
+  mail: { smtpUrl: string | undefined; from: string | undefined; passwordResetEnabled: boolean };
+}
+
+export interface S3Config {
+  region: string;
+  /** Endpoint override for S3-compatible stores (MinIO, local stubs). Unset means AWS. */
+  endpoint: string | undefined;
+  forcePathStyle: boolean;
+  /** When set, objects are written with SSE aws:kms using this key id/ARN. */
+  kmsKeyId: string | undefined;
+  accessKeyId: string | undefined;
+  secretAccessKey: string | undefined;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -120,5 +170,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     jobTickSeconds: e.JOB_TICK_SECONDS,
     exportDir: e.EXPORT_DIR,
     exportTtlHours: e.EXPORT_TTL_HOURS,
+    backupDir: e.BACKUP_DIR,
+    backupRetentionDays: e.BACKUP_RETENTION_DAYS,
+    backupJobEnabled: e.BACKUP_JOB_ENABLED,
+    backupStaleAfterHours: e.BACKUP_STALE_AFTER_HOURS,
+    pgBinDir: e.PG_BIN_DIR,
+    s3: { region: e.S3_REGION, endpoint: e.S3_ENDPOINT, forcePathStyle: e.S3_FORCE_PATH_STYLE, kmsKeyId: e.S3_SSE_KMS_KEY_ID, accessKeyId: e.S3_ACCESS_KEY_ID, secretAccessKey: e.S3_SECRET_ACCESS_KEY },
+    backupS3Bucket: e.BACKUP_S3_BUCKET,
+    backupS3Prefix: e.BACKUP_S3_PREFIX,
+    exportS3Bucket: e.EXPORT_S3_BUCKET,
+    exportS3Prefix: e.EXPORT_S3_PREFIX,
+    mail: { smtpUrl: e.SMTP_URL, from: e.MAIL_FROM, passwordResetEnabled: e.PASSWORD_RESET_ENABLED },
   };
 }

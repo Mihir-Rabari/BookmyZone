@@ -4,14 +4,13 @@ import { Inject } from '@nestjs/common';
 import type { AdminRequest } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
 import { Doc } from '../../common/http/doc';
+import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
 import { JobsService } from './jobs.service';
 
-const STALE_AFTER_HOURS = 26;
-
 @Controller('venues/:venueId')
 export class JobsController {
-  constructor(private readonly jobs: JobsService, @Inject(DB) private readonly db: Database, private readonly clock: ClockService) {}
+  constructor(private readonly jobs: JobsService, @Inject(DB) private readonly db: Database, private readonly clock: ClockService, @Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
   @Get('jobs/status') @Doc('getJobStatus')
   jobStatus() { return this.jobs.status(); }
@@ -28,6 +27,13 @@ export class JobsController {
     }));
     const last = runs.find((r) => r.status === 'succeeded');
     const ageHours = last?.finishedAt ? (this.clock.now().getTime() - Date.parse(last.finishedAt)) / 3_600_000 : null;
-    return { lastSuccessAt: last?.finishedAt ?? null, lastSuccessAgeHours: ageHours === null ? null : Math.round(ageHours * 10) / 10, stale: ageHours === null || ageHours > STALE_AFTER_HOURS, recent: runs };
+    const failedSinceSuccess = runs.findIndex((r) => r.status === 'succeeded');
+    return {
+      lastSuccessAt: last?.finishedAt ?? null, lastSuccessAgeHours: ageHours === null ? null : Math.round(ageHours * 10) / 10,
+      stale: ageHours === null || ageHours > this.config.backupStaleAfterHours, staleAfterHours: this.config.backupStaleAfterHours,
+      scheduled: this.config.jobsEnabled && this.config.backupJobEnabled, storage: this.config.backupS3Bucket ? 's3' : 'local',
+      failedSinceLastSuccess: failedSinceSuccess === -1 ? runs.filter((r) => r.failed).length : runs.slice(0, failedSinceSuccess).filter((r) => r.failed).length,
+      recent: runs,
+    };
   }
 }

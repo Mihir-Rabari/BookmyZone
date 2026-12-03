@@ -16,6 +16,7 @@ export const JOB_KINDS = {
   paymentReconcile: 'payment_reconcile',
   rewardExpiry: 'reward_expiry',
   jobsGc: 'jobs_gc',
+  backupDaily: 'backup_daily',
 } as const;
 
 /** Binds the existing idempotent service methods to the durable queue. Each re-checks state under its own locks. */

@@ -1,8 +1,5 @@
 import { Inject, Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { VenueScope } from '../../common/auth/principal';
@@ -14,6 +11,7 @@ import { parseInput } from '../../common/zod-body';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
 import { exportRuns } from '../../db/schema';
+import { EXPORT_STORAGE, StorageError, type ObjectStorage } from '../../integrations/storage/object-storage';
 import { AuditService } from '../audit/audit.service';
 import { JobsService } from '../jobs/jobs.service';
 import { EXPORT_TYPES, MAX_EXPORT_ROWS, loadDataset, type ExportType } from './export-datasets';
@@ -34,14 +32,11 @@ type Run = typeof exportRuns.$inferSelect;
 
 @Injectable()
 export class ExportsService implements OnApplicationBootstrap {
-  private readonly dir: string;
-
   constructor(
     @Inject(DB) private readonly db: Database, @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(EXPORT_STORAGE) private readonly storage: ObjectStorage,
     private readonly jobs: JobsService, private readonly audit: AuditService, private readonly clock: ClockService,
-  ) {
-    this.dir = config.exportDir ?? join(tmpdir(), 'bmz-exports');
-  }
+  ) {}
 
   onApplicationBootstrap(): void {
     this.jobs.register(EXPORT_JOB, (p) => this.generate(String(p['exportId'])));
@@ -86,8 +81,9 @@ export class ExportsService implements OnApplicationBootstrap {
     if (r.expiresAt && r.expiresAt <= this.clock.now()) throw new AppException('NOT_FOUND', 'Export has expired; create a new one');
     let data: Buffer;
     try {
-      data = await readFile(join(this.dir, r.objectKey));
-    } catch {
+      data = await this.storage.getBuffer(r.objectKey);
+    } catch (err) {
+      if (err instanceof StorageError && err.code === 'integrity') throw new AppException('INTERNAL_ERROR', 'Export file failed its integrity check');
       throw new AppException('NOT_FOUND', 'Export file is no longer available; create a new one');
     }
     if (createHash('sha256').update(data).digest('hex') !== r.checksum) throw new AppException('INTERNAL_ERROR', 'Export file failed its integrity check');
@@ -117,14 +113,13 @@ export class ExportsService implements OnApplicationBootstrap {
       return { failed: 'row_limit_exceeded' };
     }
     const file = r.format === 'xlsx' ? toXlsx(ds.columns, ds.rows, r.exportType) : toCsv(ds.columns, ds.rows);
-    const key = join(r.venueId, `${r.id}.${r.format}`);
-    await mkdir(join(this.dir, r.venueId), { recursive: true, mode: 0o700 });
-    const tmp = join(this.dir, `${key}.tmp`);
-    await writeFile(tmp, file, { mode: 0o600 });
-    await rename(tmp, join(this.dir, key));
+    const key = `${r.venueId}/${r.id}.${r.format}`;
+    const data = Buffer.from(file);
+    const sha256 = createHash('sha256').update(data).digest('hex');
+    await this.storage.put(key, { data }, { sha256, contentType: CONTENT_TYPE[r.format as 'csv' | 'xlsx'] });
     const now = this.clock.now();
     await this.db.update(exportRuns).set({
-      status: 'succeeded', objectKey: key, checksum: createHash('sha256').update(file).digest('hex'), rowCount: ds.rows.length,
+      status: 'succeeded', objectKey: key, checksum: sha256, rowCount: ds.rows.length,
       expiresAt: new Date(now.getTime() + this.config.exportTtlHours * 3_600_000), updatedAt: now,
     }).where(eq(exportRuns.id, id));
     return { rows: ds.rows.length, bytes: file.length };
@@ -134,7 +129,7 @@ export class ExportsService implements OnApplicationBootstrap {
   async cleanup(): Promise<Record<string, unknown>> {
     const due = await this.db.select().from(exportRuns).where(and(eq(exportRuns.status, 'succeeded'), lt(exportRuns.expiresAt, this.clock.now()), sql`${exportRuns.objectKey} is not null`)).limit(200);
     for (const r of due) {
-      await rm(join(this.dir, r.objectKey!), { force: true });
+      await this.storage.delete(r.objectKey!);
       await this.db.update(exportRuns).set({ objectKey: null, updatedAt: this.clock.now() }).where(eq(exportRuns.id, r.id));
     }
     return { removed: due.length };

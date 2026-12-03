@@ -86,5 +86,11 @@ Last updated: 2026-12-02 (end of FEAT-004). Branch: `docs/backend-architecture-a
 - Traceability: SH-10, AU-02, B01, S03 moved to Verified; e2e evidence added to P01, O04, O06, A-01, A-22, A-23. FINAL_VERIFICATION.md written with remaining gaps; TEST_REPORT.md has the FEAT-005 section; B-007 updated.
 - No product code changed. All suites pass (see TEST_REPORT.md).
 
+## Round 2 FEAT-001: B-016 payment intents (gateway I/O outside transactions)
+- New table `payment_intents` (migration `backend/drizzle/0006_payment_intents.sql`, schema `backend/src/db/schema/finance.ts`) and `backend/src/modules/payments/payment-intents.service.ts` (drive, settleRefunds, reconcile). Order creation, refunds (admin, cancellation, attention `cancel_refund`) commit the intent first; the gateway is called after the commit; the result is recorded in a new transaction. Verify reads the gateway before its transaction. The `payment_reconcile` job settles stuck intents before it reconciles orders.
+- Provider port gained `findOrderByReceipt` and `listPaymentRefunds` (mock implemented; Razorpay test-mode adapter implemented but never run, B-004/B-011). `TxService` marks open transactions and the adapters refuse gateway I/O inside one.
+- API change: a gateway refund whose gateway call failed now answers 201 with `state: requested` (previously 503 with no row); retrying the same Idempotency-Key, or the reconcile job, completes it. Order creation still answers 503 when the gateway is unreachable; the retry reuses the committed order.
+- Tests: `backend/test/integration/payment-intents.spec.ts` (10). See BLOCKERS B-016 for what remains unverified.
+
 ## Continuation checkpoint
 All five features are done. What remains is the gap list in FINAL_VERIFICATION.md (Docker/CI never run, no browser UI e2e, Razorpay adapter never run against Razorpay, AWS, invoices/receipts/dues, autopay, notifications, email flows, persisted daily reports, open owner policy decisions). Prerequisites in a fresh shell: `cd backend && npm ci`; Redis at `/projects/sandbox/.bmz-tools/redis-7.2.5/src/redis-server` (or `REDIS_SERVER_BIN`); `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin REQUIRE_PG_TOOLS=1` for the backup tests; put `backend/node_modules/.bin` on PATH.

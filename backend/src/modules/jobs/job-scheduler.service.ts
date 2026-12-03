@@ -5,13 +5,15 @@ import { JOB_KINDS } from './job-handlers.service';
 import { JobsService } from './jobs.service';
 
 /** Cadence per background-jobs.md (seconds). Dedupe key = kind + time bucket, so replicas and restarts enqueue one job per bucket. */
-export const CADENCE: { kind: string; everySeconds: number; needsGateway?: boolean }[] = [
+export const CADENCE: { kind: string; everySeconds: number; needsGateway?: boolean; needsBackupEnabled?: boolean }[] = [
   { kind: JOB_KINDS.holdExpiry, everySeconds: 30 },
   { kind: JOB_KINDS.showupSweep, everySeconds: 30 },
   { kind: JOB_KINDS.paymentReconcile, everySeconds: 300, needsGateway: true },
   { kind: JOB_KINDS.rewardExpiry, everySeconds: 3600 },
   { kind: JOB_KINDS.jobsGc, everySeconds: 86_400 },
   { kind: 'export_cleanup', everySeconds: 3600 },
+  /** One bucket per UTC day: the first tick after 00:00 UTC enqueues it; restarts and replicas dedupe on the bucket. */
+  { kind: JOB_KINDS.backupDaily, everySeconds: 86_400, needsBackupEnabled: true },
 ];
 
 @Injectable()
@@ -60,6 +62,7 @@ export class JobSchedulerService implements OnApplicationBootstrap, OnModuleDest
     let n = 0;
     for (const c of CADENCE) {
       if (c.needsGateway && !this.gatewayUsable()) continue;
+      if (c.needsBackupEnabled && !this.config.backupJobEnabled) continue;
       const bucket = Math.floor(now / (c.everySeconds * 1000));
       if (await this.jobs.enqueue(c.kind, `${c.kind}:${bucket}`)) n++;
     }

@@ -21,14 +21,37 @@ Date of runs: 2026-12-02. Environment: Node 22.23.4, PostgreSQL 17.12 (real serv
 
 Key measured concurrency results: 20 same-slot bookings gave 1 x 201 and 19 x 409 STATION_CONFLICT (184 ms over HTTP against the compiled build; 160 to 190 ms in the integration-level suite), with exactly one new payment row. Other scenarios (accessory stock, shifts, idempotency keys, webhooks, rewards, refunds, closing, check-in vs sweep) are tabulated in TEST_REPORT.md and none produced a 5xx.
 
+## Container and CI evidence (FEAT-003, round 2)
+Commands run in the authoring sandbox (root, kernel 6.1, read-only /run /etc /var). Outputs abbreviated to the decisive line.
+
+| Command | Result |
+|---|---|
+| `docker --version` / `podman --version` | `docker version 5.2.3` / `podman version 5.2.3` (docker is podman) |
+| `docker info`, `podman info`, `docker compose version` | exit 125: `could not find a working conmon binary (configured options: [/usr/libexec/podman/conmon ...])` |
+| `docker build -f backend/Dockerfile -t bmz-backend:test .`, `podman build ...` | exit 125, same conmon error |
+| `podman --runtime /usr/local/bin/crun build ...`, `--runtime /usr/sbin/runc`, `--storage-driver vfs --isolation chroot` | exit 125, same conmon error (the runtime is not the missing piece) |
+| `podman --conmon /bin/true info` | `mkdir /var/lib/containers: read-only file system` |
+| `buildah`, `act`, `nerdctl`, `skopeo`, `docker-compose` | not installed |
+| `find / -name 'conmon*'` | found `/inner_container/usr/local/lib/podman/conmon` (2.1.12), plus netavark, aardvark-dns |
+| podman with `CONTAINERS_CONF` (helper dir, conmon path, cgroupfs, file events) | next error: `open /run/lock/netavark.lock: read-only file system` |
+| same inside `unshare -m` with tmpfs on /run, /var/lib, /var/tmp, /var/cache and a writable copy of /etc | `podman info` works (crun 1.17, netavark 1.12.2); `podman pull node:22-alpine` works (registry reachable) |
+| `podman build --isolation chroot --network host -f backend/Dockerfile -t bmz-backend:test .` (via `infra/sandbox-podman.sh`) | **Success**, `Successfully tagged localhost/bmz-backend:test`, 366 MB, about 3 min on a cold cache. First `podman run` failed on `/sys/fs/cgroup/cgroup.subtree_control` read-only; fixed with `cgroups=disabled` and host namespaces |
+| `npm run smoke:container` (with-services + `scripts/smoke-container.mjs`, image run by podman) | PASS non-root user (uid 100); PASS pg_dump 17; PASS migrate inside image; PASS boot; PASS `/health/ready` 200 `{"status":"ok","checks":{"postgres":"up","redis":"not_configured"}}`; PASS backup via `dist/cli/backup.js` (193 513 byte dump, sha256 recorded); PASS restore rehearsal (64 tables, 0 mismatched, schema objects equal, extensions btree_gist and plpgsql) |
+| `pip install podman-compose==1.6.0`; `podman-compose -f docker-compose.dev.yml config` | prints the expected two services and volume |
+| `podman-compose up -d postgres redis` | postgres:17 and redis:7 pulled and started; `pg_isready -U bmz` = accepting connections; `redis-cli ping` = PONG |
+| image connects to compose postgres on 127.0.0.1:5432 | `EHOSTUNREACH` (the sandbox blocks loopback to port 5432; a random-port Postgres works). The compose `api` profile therefore was not verified |
+| `python3 -c yaml.safe_load` / `npm run lint:infra` | ci.yml, docker-compose.dev.yml, Dockerfile pass the local structural lint. `act` is not installed, so no workflow simulation was possible |
+
+Reproduce: `infra/sandbox-podman.sh podman build --isolation chroot --network host -f backend/Dockerfile -t bmz-backend:test .`, then `cd backend && PG_BIN_DIR=... IMAGE=localhost/bmz-backend:test ../infra/sandbox-podman.sh sh -c 'CONTAINER_BIN="$PODMAN_CMD" node scripts/with-services.mjs node scripts/smoke-container.mjs'`.
+
 ## Requirements status (REQUIREMENTS_TRACEABILITY.md, every row walked)
 Verified: 105 rows. Partial: 27 rows (implemented and tested in part; each row states the gap). Blocked: 2 (A-25 notifications, A-31 password reset; B-003). Deferred: 2 (U01, U02, frontend workstream). No row is Planned.
 
 ## Remaining gaps (not hidden)
-1. **Docker, compose and CI never executed** (B-001, podman without conmon). The Dockerfile, compose file and workflow were only linted structurally and their steps replayed on the host. `.github/workflows/ci.yml` now contains `npm run test:e2e` and has never run.
+1. **CI never executed on a runner; Docker daemon unavailable** (B-001). The image was built and smoke-tested with podman through `infra/sandbox-podman.sh` (see "Container and CI evidence"). The compose `api` profile, Docker/BuildKit and the workflow as a whole were not run. `.github/workflows/ci.yml` was linted and its steps replayed on the host.
 2. **No browser UI e2e** (B-007). API-level only.
 3. **Razorpay HTTP adapter never run against Razorpay** (B-004, B-011). Production gateway use is refused for the mock; this build rejects live keys, so production has cash only until a credential policy is decided.
-4. **AWS**: no RDS, ElastiCache, S3, KMS, TLS, alerting, scheduled daily backup or push alerts (B-005, B-014). Restore rehearsal was measured on a tiny database only.
+4. **AWS**: no RDS, ElastiCache, S3, KMS, TLS, alerting or push alerts (B-005, B-014). The S3/KMS adapter and the in-app daily backup are tested against a local S3 stub only; SMTP only against a local capture server (B-003). Restore rehearsal was measured on a tiny database only.
 5. **Not implemented**: invoices, receipts, dues (B-012); autopay (B-013); notifications (A-25); email invitations and password reset (B-003, B-008); persisted daily report revisions (O07); membership `included` effects (B-010); a dedicated extra-play flow (B12).
 6. **Not tested over HTTP**: accessory reward coverage, cross-station reward pricing (L04, L05), the exact-instant race between hold expiry and capture (P01), response-schema conformance against the OpenAPI document.
 7. **Not measured**: load and latency targets, report performance on large venues, SAST, container and secret scans, coverage thresholds.

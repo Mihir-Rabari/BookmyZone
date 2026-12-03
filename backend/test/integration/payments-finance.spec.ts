@@ -299,7 +299,7 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       expect(audit.rows[0].n).toBeGreaterThanOrEqual(2);
     });
 
-    it('a gateway failure creates no refund row and the same request can be retried', async () => {
+    it('a gateway outage leaves a requested refund backed by an intent; a retry or reconciliation completes it exactly once', async () => {
       const { booking, order } = await pendingBooking();
       const pay = gw.simulatePayment(order.providerOrderId);
       await f.post(`/payments/${order.id}/verify`, { providerOrderId: order.providerOrderId, providerPaymentId: pay.providerPaymentId, signature: pay.signature }, f.admin, idem());
@@ -308,11 +308,14 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       gw.failRefunds = true;
       const down = await f.post(`/payments/${p.id}/refunds`, { amountMinor: '1000', reason: 'x', expectedVersion: Number(p.version) }, f.admin, key);
       gw.failRefunds = false;
-      expect(down.status).toBe(503);
-      expect((await pool.query(`select count(*)::int n from refunds where payment_id = $1`, [p.id])).rows[0].n).toBe(0);
+      expect(down.status, JSON.stringify(down.json)).toBe(201);
+      expect(down.json).toMatchObject({ state: 'requested', providerRefundId: null });
+      expect((await pool.query(`select state from payment_intents where refund_id = $1`, [down.json.id])).rows[0].state).toBe('unknown');
       const retry = await f.post(`/payments/${p.id}/refunds`, { amountMinor: '1000', reason: 'x', expectedVersion: Number(p.version) }, f.admin, key);
       expect(retry.status, JSON.stringify(retry.json)).toBe(201);
+      expect(retry.json).toMatchObject({ id: down.json.id, state: 'processed' });
       expect(retry.json.providerRefundId).toMatch(/^rfnd_mock_/);
+      expect((await pool.query(`select count(*)::int n from refunds where payment_id = $1`, [p.id])).rows[0].n).toBe(1);
     });
 
     it('cancellation applies the fixed fee policy and refunds the rest through the gateway', async () => {

@@ -3,6 +3,7 @@ import { Global, Module } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
 import { MembershipEvalService } from '../memberships/membership-eval.service';
+import { PaymentIntentsService } from '../payments/payment-intents.service';
 import { PaymentsCoreService } from '../payments/payments-core.service';
 import { MockPaymentProvider, PAYMENT_PROVIDER, RazorpayTestModeProvider, type PaymentProvider } from '../payments/provider';
 
@@ -25,7 +26,8 @@ export function createPaymentProvider(c: AppConfig): PaymentProvider {
     MembershipEvalService,
     LoyaltyLedgerService,
     PaymentsCoreService,
+    PaymentIntentsService,
   ],
-  exports: [PAYMENT_PROVIDER, MembershipEvalService, LoyaltyLedgerService, PaymentsCoreService],
+  exports: [PAYMENT_PROVIDER, MembershipEvalService, LoyaltyLedgerService, PaymentsCoreService, PaymentIntentsService],
 })
 export class BillingCoreModule {}

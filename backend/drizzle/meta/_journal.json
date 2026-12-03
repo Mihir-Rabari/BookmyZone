@@ -43,6 +43,13 @@
       "when": 1796240781493,
       "tag": "0005_benefit_ledger_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796285985168,
+      "tag": "0006_payment_intents",
+      "breakpoints": true
     }
   ]
 }
