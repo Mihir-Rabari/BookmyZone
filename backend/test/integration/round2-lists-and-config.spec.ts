@@ -208,7 +208,7 @@ describe('round 2: session and membership lists, audit filters, policy fields (r
   });
 
   describe('policy fields', () => {
-    it('new venues start with show-up grace 10 minutes; venues without a published version keep the code default 15', async () => {
+    it('new venues start with show-up grace 10 minutes; venues without a published version use the code default 10', async () => {
       const f = await createFixture(h, 'r2g', { stations: 1 });
       const p = await f.get('/policies');
       expect(p.json.current.showup.graceMinutes).toBe(10);
@@ -218,7 +218,7 @@ describe('round 2: session and membership lists, audit filters, policy fields (r
       try {
         const v = await pool.query(`insert into venues (org_id, name, timezone, currency) values ($1, 'legacy', 'Asia/Kolkata', 'INR') returning id`, [f.tenant.org.id]);
         const svc = h.app.get(ConfigService);
-        expect((await svc.effectiveRules(v.rows[0].id, new Date())).showup.graceMinutes).toBe(15);
+        expect((await svc.effectiveRules(v.rows[0].id, new Date())).showup.graceMinutes).toBe(10);
       } finally {
         await pool.end();
       }

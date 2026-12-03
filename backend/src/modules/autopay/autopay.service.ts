@@ -124,6 +124,18 @@ export class AutopayService {
         return c!;
       };
       if (plan!.deletedAt || !plan!.active) { await skip('plan archived'); return null; }
+      // U-3: a renewal price increase needs a fresh consent. The consent is bound to the price it was given at (null = legacy row, fail closed).
+      if (consent.consentedPriceMinor === null || amount > Number(consent.consentedPriceMinor)) {
+        const c = await skip('price increased since consent; fresh consent required');
+        const [pay] = await tx.insert(payments).values({
+          venueId: m.venueId, orderId: null, membershipId: m.id, amountMinor: amount, currency: await this.currency(tx, m.venueId), method: 'razorpay', providerPaymentId: null, state: 'failed', recordedBy: null,
+        }).returning();
+        await tx.insert(attentionCases).values({
+          venueId: m.venueId, paymentId: pay!.id, kind: 'other', dedupeKey: `autopay_consent_price:${c.id}`,
+          reason: `Autopay renewal of membership ${m.id} was not charged: the renewal price (${amount} minor units) is higher than the price the customer consented to (${consent.consentedPriceMinor ?? 'unknown'}). No charge was attempted. The current term ends as scheduled; record a fresh consent for the new price or renew explicitly.`,
+        }).onConflictDoNothing();
+        return null;
+      }
       // Already renewed (manually or by an earlier run under another key): never charge the same period twice.
       const successors = await tx.select({ id: customerMemberships.id }).from(customerMemberships).innerJoin(membershipVersions, eq(membershipVersions.id, customerMemberships.versionId))
         .where(and(eq(customerMemberships.venueId, m.venueId), eq(customerMemberships.customerId, m.customerId), eq(membershipVersions.planId, cur!.planId), ne(customerMemberships.id, m.id), inArray(customerMemberships.state, ['upcoming', 'active', 'pending_payment']), gt(customerMemberships.endsAt, m.endsAt)));

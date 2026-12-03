@@ -86,7 +86,7 @@ describe('policy defaults and payloads', () => {
   it('ships the confirmed defaults', () => {
     expect(DEFAULT_RULES.booking_rules.leadTimeMinutes).toBe(10);
     expect(DEFAULT_RULES.hold.holdMinutes).toBe(10);
-    expect(DEFAULT_RULES.showup.graceMinutes).toBe(15);
+    expect(DEFAULT_RULES.showup.graceMinutes).toBe(10); // Round 3: was 15
   });
   it('rejects unknown keys and kinds', () => {
     expect(policyPayload.safeParse({ kind: 'showup', graceMinutes: 5, extra: 1 }).success).toBe(false);

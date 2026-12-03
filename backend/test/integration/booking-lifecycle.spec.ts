@@ -163,7 +163,7 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       const s = await f.createStation('C2');
       const t0 = slot(18);
       const b = await book(s, t0);
-      clock.freeze(plus(t0, 16)); // default grace 15
+      clock.freeze(plus(t0, 16)); // default grace 10
       const late = await checkIn(b, plus(t0, 16));
       expect(late.status).toBe(422);
       expect(late.json.code).toBe('SHOWUP_EXPIRED');

@@ -200,7 +200,7 @@ const memberRoutes: PlannedRoute[] = [
   { method: 'GET', path: `${V}/memberships/:id/autopay`, operationId: 'listMembershipAutopayCharges', summary: 'Autopay status and renewal charge attempts of a membership (U-3 default pending owner confirmation)', tag: 'memberships', permission: 'membership:read', plannedIn: 'FEAT-003',
     responseDto: MembershipAutopayDto },
   { method: 'POST', path: `${V}/memberships/:id/consent`, operationId: 'recordRenewalConsent', summary: 'Record or revoke renewal consent (provider mandate required)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
-    request: obj({ providerMandateId: { type: 'string' }, scope: { type: 'string' }, evidenceRef: { type: 'string' }, revoke: { type: 'boolean' } }, ['providerMandateId', 'scope', 'evidenceRef']), response: anyObject('Consent') },
+    request: obj({ providerMandateId: { type: 'string' }, scope: { type: 'string', description: 'Default membership_renewal' }, evidenceRef: { type: 'string', description: 'Optional; defaults to the recording admin' }, acknowledgedPriceMinor: { type: 'string', description: 'Renewal price the customer saw; rejected if it differs from the current plan price' }, revoke: { type: 'boolean' } }, ['providerMandateId']), response: anyObject('Consent') },
   { method: 'POST', path: `${V}/membership-plans/:id/preview`, operationId: 'previewMembershipPlan', summary: 'Explain plan effect on a booking context', tag: 'memberships', permission: 'membership:read', plannedIn: 'FEAT-003', successStatus: 200,
     request: obj({ bookingContext: anyObject('Booking context') }, ['bookingContext']), response: anyObject('Applied/rejected rules, line allocations, progress, expiry') },
 ];

@@ -83,6 +83,9 @@ export const renewalConsents = pgTable(
     consentAt: tz('consent_at').notNull(),
     revokedAt: tz('revoked_at'),
     evidenceRef: text('evidence_ref').notNull(),
+    /** U-3: the plan version and price the customer consented to; a renewal at a higher price needs a fresh consent. Null on legacy rows. */
+    planVersionId: uuid('plan_version_id'),
+    consentedPriceMinor: minor('consented_price_minor'),
     ...timestamps(),
   },
   (t) => [

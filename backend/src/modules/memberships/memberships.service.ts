@@ -42,7 +42,14 @@ const payMethod = z.enum(['cash', 'upi', 'razorpay']);
 const sellBody = z.strictObject({ planVersionId: z.uuid(), startAt: z.iso.datetime(), paymentMethod: payMethod });
 const versionedBody = z.strictObject({ expectedVersion: z.number().int().min(1), reason: z.string().trim().max(500).optional() });
 const renewBody = z.strictObject({ expectedVersion: z.number().int().min(1), paymentMethod: payMethod.optional() });
-const consentBody = z.strictObject({ providerMandateId: z.string().trim().min(1).max(200), scope: z.string().trim().min(1).max(200), evidenceRef: z.string().trim().min(1).max(500), revoke: z.boolean().optional() });
+/** U-3: scope and evidence are optional (the admin UI collects the mandate id and, optionally, the price the customer saw). */
+const consentBody = z.strictObject({
+  providerMandateId: z.string().trim().min(1).max(200),
+  scope: z.string().trim().min(1).max(200).default('membership_renewal'),
+  evidenceRef: z.string().trim().min(1).max(500).optional(),
+  acknowledgedPriceMinor: z.string().regex(/^\d+$/).optional(),
+  revoke: z.boolean().optional(),
+});
 const previewBody = z.strictObject({
   bookingContext: z.strictObject({ stationId: z.uuid(), players: z.number().int().min(1), gameId: z.uuid().optional(), accessoryId: z.uuid().optional(), startAt: z.iso.datetime(), durationMinutes: z.number().int().min(1) }),
 });
@@ -465,15 +472,24 @@ export class MembershipsService {
       await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'membership.consent_revoked', entityType: 'renewal_consent', entityId: c!.id }, tx);
       return this.consentOut(c!);
     }
-    const c = existing ?? (await tx.insert(renewalConsents).values({ venueId: venue.id, customerId: m.customerId, providerMandateId: b.providerMandateId, scope: b.scope, consentAt: now, evidenceRef: b.evidenceRef }).returning())[0]!;
-    if (c.revokedAt) throw new AppException('INVALID_TRANSITION', 'This mandate was revoked; obtain a new provider mandate');
+    // The renewal price is the newest version of the plan (what autopay charges). The consent is bound to that version and price.
+    const [cur] = await tx.select().from(membershipVersions).where(eq(membershipVersions.id, m.versionId)).limit(1);
+    const [latest] = await tx.select().from(membershipVersions).where(eq(membershipVersions.planId, cur!.planId)).orderBy(desc(membershipVersions.versionNo)).limit(1);
+    if (b.acknowledgedPriceMinor !== undefined && b.acknowledgedPriceMinor !== String(latest!.priceMinor)) {
+      throw new AppException('INVALID_INPUT', 'The renewal price changed; show the customer the current price and ask again', { fieldErrors: [{ path: 'acknowledgedPriceMinor', message: `current renewal price is ${latest!.priceMinor}`, code: 'price_changed' }] });
+    }
+    const binding = { planVersionId: latest!.id, consentedPriceMinor: Number(latest!.priceMinor) };
+    if (existing?.revokedAt) throw new AppException('INVALID_TRANSITION', 'This mandate was revoked; obtain a new provider mandate');
+    const c = existing
+      ? (await tx.update(renewalConsents).set({ ...binding, consentAt: now, updatedAt: now }).where(eq(renewalConsents.id, existing.id)).returning())[0]!
+      : (await tx.insert(renewalConsents).values({ venueId: venue.id, customerId: m.customerId, providerMandateId: b.providerMandateId, scope: b.scope, consentAt: now, evidenceRef: b.evidenceRef ?? `admin:${actor}`, ...binding }).returning())[0]!;
     await tx.update(customerMemberships).set({ renewalConsentId: c.id, version: sql`${customerMemberships.version} + 1`, updatedAt: now }).where(eq(customerMemberships.id, m.id));
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'membership.consent_recorded', entityType: 'renewal_consent', entityId: c.id, after: { scope: b.scope, membershipId: m.id } }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'membership.consent_recorded', entityType: 'renewal_consent', entityId: c.id, after: { scope: b.scope, membershipId: m.id, planVersionId: binding.planVersionId, consentedPriceMinor: binding.consentedPriceMinor } }, tx);
     return this.consentOut(c);
   }
 
   private consentOut(c: typeof renewalConsents.$inferSelect) {
-    return { id: c.id, customerId: c.customerId, providerMandateId: c.providerMandateId, scope: c.scope, consentAt: c.consentAt.toISOString(), revokedAt: c.revokedAt?.toISOString() ?? null, evidenceRef: c.evidenceRef };
+    return { id: c.id, customerId: c.customerId, providerMandateId: c.providerMandateId, scope: c.scope, consentAt: c.consentAt.toISOString(), revokedAt: c.revokedAt?.toISOString() ?? null, evidenceRef: c.evidenceRef, planVersionId: c.planVersionId, consentedPrice: c.consentedPriceMinor === null ? null : String(c.consentedPriceMinor) };
   }
 
   /** Called when a gateway payment for a membership is captured. Idempotent. */

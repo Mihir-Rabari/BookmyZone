@@ -47,9 +47,10 @@ export function durationDetails(rb: BookingRules) {
     ...(rb.maxDurationMinutes !== undefined ? { maxDurationMinutes: rb.maxDurationMinutes } : {}),
   };
 }
-/** The code default stays 15 so venues without a published show-up version keep their behavior; new venues are seeded with NEW_VENUE_GRACE_MINUTES (AMD: initial 10). */
-export const showup = z.strictObject({ kind: z.literal('showup'), graceMinutes: z.number().int().min(0).max(240).default(15) });
-export const NEW_VENUE_GRACE_MINUTES = 10;
+/** Round 3 (owner): default show-up grace is 10 minutes, configurable down to 0. Published versions keep their stored value (migration 0009 makes it explicit). */
+export const DEFAULT_GRACE_MINUTES = 10;
+export const showup = z.strictObject({ kind: z.literal('showup'), graceMinutes: z.number().int().min(0).max(240).default(DEFAULT_GRACE_MINUTES) });
+export const NEW_VENUE_GRACE_MINUTES = DEFAULT_GRACE_MINUTES;
 export const hold = z.strictObject({ kind: z.literal('hold'), holdMinutes: z.number().int().min(1).max(60).default(10) });
 /**
  * `maxSuccessfulShifts` is the shared shift allowance per booking (FR 3.1, 10.3). The database keeps the hard bound

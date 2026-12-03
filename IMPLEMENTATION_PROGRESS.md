@@ -161,3 +161,14 @@ All five features are done. What remains is the gap list in FINAL_VERIFICATION.m
 - Race fix found while writing the `yearStartMonth` test: `InvoicesService.settings()` read the venue without a lock. A settings change that had checked for documents but not yet committed could commit between that read and the document insert, so a document was numbered with the old year start. The read now takes `FOR SHARE` on the venue row; a settings change (`FOR UPDATE`) waits for in-flight issuances and an issuance waits for an in-flight change, then reads the committed value. Lock order: booking/payment/refund row, then venue share (nothing takes the venue row and then a booking).
 - New tests (each fails when the guarded code is reverted, checked by mutation): `test/concurrency/invoice-settings-concurrency.spec.ts` (reverting `FOR SHARE` gives period `2026` instead of `2026-27`), `test/concurrency/refund-webhook-lock-order.spec.ts` (making the webhook lock the refund before the intent times out the intent holder's refund update), and a per-recipient mail failure test in `test/integration/password-reset.spec.ts` (one recipient fails, the others still receive the report, one warning, run stored; a single try/catch around the loop fails it).
 
+## Round 3, FEAT-002: policy changes U-1 to U-7, U-14, grace
+- Audit: U-1, U-2, U-4, U-5, U-6, U-7, U-14 already matched the owner decisions; regression tests added for U-1, U-2, U-4, U-14 (see DECISIONS.md "Round 3 owner decisions"). Changed: show-up grace default 15 to 10, and autopay consent now stores plan version and price (U-3).
+- Migration 0009 `round3_policy_defaults`: two nullable columns on `renewal_consents`, backfill from the carrying membership, and a guard that published show-up versions keep an explicit `graceMinutes`.
+- Tests: `test/unit/round3-policies.spec.ts`, `test/integration/round3-policies.spec.ts`; updated grace expectations in three existing tests.
+
+### Round 3 contract changes
+- `POST /venues/{venueId}/memberships/{id}/consent` request: `scope` and `evidenceRef` are now optional (defaults `membership_renewal` and the recording admin); new optional `acknowledgedPriceMinor` (string; 400 `INVALID_INPUT` with field error `price_changed` when it differs from the current renewal price). Response gains `planVersionId` and `consentedPrice` (string minor units, nullable).
+- A repeated consent for the same unrevoked mandate rebinds it to the current plan price (this is the fresh consent after a price increase).
+- Autopay behavior: a renewal whose price is above the consented price is skipped with an attention case; no charge.
+- Default show-up grace is 10 (was 15) for venues without a published show-up version. No API shape change.
+

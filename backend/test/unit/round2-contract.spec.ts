@@ -34,8 +34,9 @@ describe('round 2 policy fields', () => {
     expect(bookingRules.safeParse({ kind: 'booking_rules', minDurationMinutes: 90, maxDurationMinutes: 60 }).success).toBe(false);
   });
 
-  it('grace: code default unchanged (15) for existing venues, new venues are seeded with 10', () => {
-    expect(DEFAULT_RULES.showup.graceMinutes).toBe(15);
+  it('grace: the code default and the new-venue seed are both 10 (Round 3), 0 stays configurable', () => {
+    expect(DEFAULT_RULES.showup.graceMinutes).toBe(10);
+    expect(policyPayload.safeParse({ kind: 'showup', graceMinutes: 0 }).success).toBe(true);
     expect(NEW_VENUE_GRACE_MINUTES).toBe(10);
   });
 

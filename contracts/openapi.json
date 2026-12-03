@@ -20661,7 +20661,12 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "acknowledgedPriceMinor": {
+                    "description": "Renewal price the customer saw; rejected if it differs from the current plan price",
+                    "type": "string"
+                  },
                   "evidenceRef": {
+                    "description": "Optional; defaults to the recording admin",
                     "type": "string"
                   },
                   "providerMandateId": {
@@ -20671,13 +20676,12 @@
                     "type": "boolean"
                   },
                   "scope": {
+                    "description": "Default membership_renewal",
                     "type": "string"
                   }
                 },
                 "required": [
-                  "providerMandateId",
-                  "scope",
-                  "evidenceRef"
+                  "providerMandateId"
                 ],
                 "type": "object"
               }
