@@ -73,7 +73,7 @@ export class S3Storage implements ObjectStorage {
     const chunks: Buffer[] = [];
     for await (const c of body) chunks.push(c as Buffer);
     const data = Buffer.concat(chunks);
-    if (sha256 && createHash('sha256').update(data).digest('hex') !== sha256) throw new StorageError('downloaded object failed its checksum', 'integrity');
+    if (!sha256 || createHash('sha256').update(data).digest('hex') !== sha256) throw new StorageError('downloaded object failed its checksum', 'integrity');
     return data;
   }
 
@@ -83,7 +83,7 @@ export class S3Storage implements ObjectStorage {
     const hash = createHash('sha256');
     const tap = new Transform({ transform(chunk: Buffer, _enc, cb) { hash.update(chunk); cb(null, chunk); } });
     await pipeline(body, tap, createWriteStream(destPath, { mode: 0o600 }));
-    if (sha256 && hash.digest('hex') !== sha256) throw new StorageError('downloaded object failed its checksum', 'integrity');
+    if (!sha256 || hash.digest('hex') !== sha256) throw new StorageError('downloaded object failed its checksum', 'integrity');
   }
 
   private async get(key: string): Promise<{ body: Readable; sha256: string | null }> {

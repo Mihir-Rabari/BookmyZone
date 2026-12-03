@@ -158,6 +158,11 @@ export class DocumentsService {
     const b = parseInput(settingsBody, raw);
     const [v] = await tx.select().from(venues).where(eq(venues.id, venue.id)).limit(1).for('update');
     assertVersion(Number(v!.version), b.expectedVersion, 'venue');
+    if (b.yearStartMonth !== undefined && b.yearStartMonth !== v!.invoiceYearStartMonth) {
+      // A change would start a second number series at 1 inside the same tax year, so it is only allowed before the first document.
+      const [any] = await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.venueId, venue.id)).limit(1);
+      if (any) throw new AppException('INVALID_INPUT', 'The business year start cannot change after documents were issued', { fieldErrors: [{ path: 'yearStartMonth', message: 'documents already exist for this venue', code: 'documents_issued' }] });
+    }
     const taxRateBps = b.taxRateBps === undefined ? v!.taxRateBps : b.taxRateBps;
     const reg = b.taxRegistrationNumber === undefined ? v!.taxRegistrationNumber : b.taxRegistrationNumber;
     if (taxRateBps === null && reg) throw new AppException('INVALID_INPUT', 'A tax registration number needs a tax rate', { fieldErrors: [{ path: 'taxRegistrationNumber', message: 'set taxRateBps first', code: 'requires_tax_rate' }] });

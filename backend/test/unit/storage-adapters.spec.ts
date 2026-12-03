@@ -61,6 +61,22 @@ describe.each(adapters)('ObjectStorage contract: %s', (_name, make) => {
   });
 });
 
+describe('local adapter integrity', () => {
+  it('verifies the sidecar on read and fails closed when it is missing or does not match', async () => {
+    const st = new LocalFsStorage(join(dir, 'local-integrity'));
+    const data = Buffer.from('local content');
+    await st.put('x/a.bin', { data }, { sha256: sha(data) });
+    const file = join(dir, 'local-integrity', 'x', 'a.bin');
+    writeFileSync(file, 'tampered!!!!!');
+    await expect(st.getBuffer('x/a.bin')).rejects.toMatchObject({ code: 'integrity' });
+    await expect(st.getToFile('x/a.bin', join(dir, 'li-out.bin'))).rejects.toMatchObject({ code: 'integrity' });
+    rmSync(`${file}.sha256`);
+    writeFileSync(file, data);
+    await expect(st.getBuffer('x/a.bin')).rejects.toMatchObject({ code: 'integrity' });
+    await expect(st.getBuffer('x/missing.bin')).rejects.toMatchObject({ code: 'not_found' });
+  });
+});
+
 describe('S3 adapter specifics', () => {
   it('sends the SHA-256 checksum, metadata and path-style addressing', async () => {
     const st = new S3Storage({ bucket: stub.bucket, prefix: 'p/', s3: s3Config() });
@@ -91,6 +107,15 @@ describe('S3 adapter specifics', () => {
     stub.objects.get('tamper/t.bin')!.body = Buffer.from('0123456780');
     await expect(st.getBuffer('t.bin')).rejects.toMatchObject({ code: 'integrity' });
     await expect(st.getToFile('t.bin', join(dir, 'tampered.bin'))).rejects.toMatchObject({ code: 'integrity' });
+  });
+
+  it('treats an object without checksum metadata as an integrity error', async () => {
+    const st = new S3Storage({ bucket: stub.bucket, prefix: 'nometa/', s3: s3Config() });
+    const data = Buffer.from('no metadata here');
+    await st.put('m.bin', { data }, { sha256: sha(data) });
+    stub.objects.get('nometa/m.bin')!.metadata = {};
+    await expect(st.getBuffer('m.bin')).rejects.toMatchObject({ code: 'integrity' });
+    await expect(st.getToFile('m.bin', join(dir, 'nometa.bin'))).rejects.toMatchObject({ code: 'integrity' });
   });
 
   it('surfaces a server error as a redacted io error', async () => {

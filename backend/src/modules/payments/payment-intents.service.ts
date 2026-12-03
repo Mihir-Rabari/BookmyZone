@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import { ClockService } from '../../common/clock';
 import { TxService, type Tx, assertNoOpenTransaction } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
@@ -16,6 +16,8 @@ export type IntentRow = typeof paymentIntents.$inferSelect;
 const SENT_STALE_MS = 30_000;
 /** Gateway send attempts before an intent is no longer re-sent automatically (lookups continue and staff are alerted). */
 const MAX_SEND_ATTEMPTS = 5;
+/** An intent that exhausted its attempts (state `unknown`, attention case open) is looked up again only this often. */
+const GIVEN_UP_BACKOFF_MS = 6 * 60 * 60_000;
 
 type Outcome =
   | { kind: 'order'; order: ProviderOrder }
@@ -108,10 +110,12 @@ export class PaymentIntentsService {
   }
 
   /** Resolves intents stuck after a crash or a lost response. Job entry point; idempotent. */
-  async reconcile(opts: { staleMs?: number; limit?: number } = {}): Promise<{ checked: number; succeeded: number; failed: number; stillOpen: number }> {
+  async reconcile(opts: { staleMs?: number; limit?: number; givenUpBackoffMs?: number } = {}): Promise<{ checked: number; succeeded: number; failed: number; stillOpen: number }> {
     const cutoff = new Date(this.clock.now().getTime() - (opts.staleMs ?? SENT_STALE_MS));
+    const backoffCutoff = new Date(this.clock.now().getTime() - (opts.givenUpBackoffMs ?? GIVEN_UP_BACKOFF_MS));
     const due = await this.db.select({ id: paymentIntents.id, state: paymentIntents.state }).from(paymentIntents)
-      .where(and(inArray(paymentIntents.state, ['requested', 'sent', 'unknown']), lt(paymentIntents.updatedAt, cutoff))).orderBy(asc(paymentIntents.updatedAt)).limit(opts.limit ?? 100);
+      .where(and(inArray(paymentIntents.state, ['requested', 'sent', 'unknown']), lt(paymentIntents.updatedAt, cutoff),
+        or(lte(paymentIntents.attempts, MAX_SEND_ATTEMPTS), lt(paymentIntents.updatedAt, backoffCutoff)))).orderBy(asc(paymentIntents.updatedAt)).limit(opts.limit ?? 100);
     let succeeded = 0;
     let failed = 0;
     let stillOpen = 0;

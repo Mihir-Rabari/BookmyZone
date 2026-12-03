@@ -10,9 +10,9 @@ Date of runs: 2026-12-03 (round 2 integration run). Environment: Node 22.23.4, P
 | `npm run typecheck` | pass |
 | `npm run lint` | pass |
 | `npm run build` | pass |
-| `npm run test:unit` | 11 files, 143/143 |
-| `npm run test:integration` | 16 files, 196/196 in about 78 s, real PostgreSQL and Redis, includes S3-stub backup, SMTP capture and restore rehearsal |
-| `npm run test:concurrency` | 4 files, 37/37; run 3 times in a row on the final source (plus one earlier run), 3/3 green, no flake |
+| `npm run test:unit` | 12 files, 148/148 |
+| `npm run test:integration` | 16 files, 200/200 in about 78 s, real PostgreSQL and Redis, includes S3-stub backup, SMTP capture and restore rehearsal |
+| `npm run test:concurrency` | 4 files, 37/37; run 3 times in a row before the review round 2 fixes (3/3 green) and once after them (green) |
 | `npm run test:e2e` | 19/19, compiled `dist/main.js` as a separate process; the OpenAPI probe asserts exactly 137 operations, all routed |
 | `npm run smoke:dist` | `/health/ready` 200; 3 consecutive runs exit 0 with no unhandled error (see TEST_REPORT.md for the defect found) |
 | `npm run openapi:generate` then `openapi:check` | contract current: 137 operations, 0 planned (501) |

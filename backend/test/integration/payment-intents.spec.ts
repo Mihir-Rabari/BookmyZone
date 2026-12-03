@@ -141,6 +141,17 @@ describe('payment intents: gateway I/O outside transactions, idempotency, crash 
       expect((await intents().reconcile({ staleMs: 0 })).checked).toBe(0); // settled intents are not revisited
     });
 
+    it('[R2-review] an intent that exhausted its attempts is not polled every tick; it is retried only after the backoff', async () => {
+      const { payment } = await capturedPayment();
+      const refund = await phase1Refund(payment.id, 300);
+      await pool.query(`update payment_intents set state = 'unknown', attempts = 6, updated_at = now() - interval '10 minutes' where refund_id = $1`, [refund.id]);
+      await intents().reconcile({ staleMs: 0 });
+      expect(Number((await intentOf(refund.id)).attempts)).toBe(6);
+      await pool.query(`update payment_intents set updated_at = now() - interval '7 hours' where refund_id = $1`, [refund.id]);
+      await intents().reconcile({ staleMs: 0 });
+      expect(Number((await intentOf(refund.id)).attempts)).toBe(7);
+    });
+
     it('crash before the gateway was called: reconciliation sends it once', async () => {
       const { payment } = await capturedPayment();
       const refund = await phase1Refund(payment.id, 500);

@@ -48,6 +48,14 @@ describe('config validation', () => {
     expect(() => loadConfig({ ...prod, PAYMENT_PROVIDER: 'razorpay' } as NodeJS.ProcessEnv)).toThrow(/razorpay/);
   });
 
+  it('requires SSE-KMS and an https endpoint in production once an S3 bucket is set', () => {
+    const withBucket = { ...prod, BACKUP_S3_BUCKET: 'bmz-backups' } as NodeJS.ProcessEnv;
+    expect(() => loadConfig(withBucket)).toThrow(/S3_SSE_KMS_KEY_ID/);
+    expect(() => loadConfig({ ...withBucket, S3_SSE_KMS_KEY_ID: 'k', S3_ENDPOINT: 'http://minio:9000' } as NodeJS.ProcessEnv)).toThrow(/S3_ENDPOINT/);
+    expect(() => loadConfig({ ...withBucket, S3_SSE_KMS_KEY_ID: 'k', S3_ENDPOINT: 'https://s3.example.com' } as NodeJS.ProcessEnv)).not.toThrow(/S3_/);
+    expect(() => loadConfig({ ...base, BACKUP_S3_BUCKET: 'bmz-backups', S3_ENDPOINT: 'http://localhost:9000' } as NodeJS.ProcessEnv)).not.toThrow();
+  });
+
   it('rejects wildcard trusted origins (no credentialed wildcard CORS)', () => {
     expect(() => loadConfig({ ...base, TRUSTED_ORIGINS: 'https://*.example.com' } as NodeJS.ProcessEnv)).toThrow(/wildcard/);
     expect(() => loadConfig({ ...base, TRUSTED_ORIGINS: '*' } as NodeJS.ProcessEnv)).toThrow();

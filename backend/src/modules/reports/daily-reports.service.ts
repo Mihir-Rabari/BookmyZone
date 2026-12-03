@@ -150,7 +150,8 @@ export class DailyReportsService implements OnApplicationBootstrap {
       `Bookings: ${bookings.totals?.total ?? 0}`,
       'Open the admin app for the full report.',
     ].join('\n');
-    await this.mail.send({ to, subject: `Daily report ${run.businessDate} (revision ${run.revision})`, text });
+    // One message per recipient so admins do not see each other's addresses; a failure for one does not stop the rest.
+    for (const addr of to) await this.mail.send({ to: addr, subject: `Daily report ${run.businessDate} (revision ${run.revision})`, text }).catch(() => undefined);
   }
 
   // ---------------------------------------------------------------- read API

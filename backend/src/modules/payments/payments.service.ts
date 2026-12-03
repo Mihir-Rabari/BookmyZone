@@ -141,6 +141,15 @@ export class PaymentsService {
     }
     const now = this.clock.now();
     const alreadyPaid = order.state === 'captured';
+    // Under the booking lock (the same one cash collection takes), note whether this payment pays a due and how much is still owed.
+    let overDue: number | null = null;
+    if (order.bookingId && !alreadyPaid) {
+      const bk = await this.bookings.lockBooking(tx, venue.id, order.bookingId);
+      if (bk.state !== 'pending_payment' && (COLLECTABLE_STATES as readonly string[]).includes(bk.state)) {
+        const due = (await this.dues.balanceOf(tx, venue.id, bk.id)).dueMinor;
+        if (pp.amountMinor > due) overDue = due;
+      }
+    }
     const [p] = await tx.insert(payments).values({
       venueId: venue.id, orderId: order.id, bookingId: order.bookingId, membershipId: order.membershipId, amountMinor: pp.amountMinor, currency: pp.currency, method: pp.method === 'upi' ? 'upi' : 'razorpay',
       providerPaymentId: pp.providerPaymentId, state: 'captured', capturedAt: now, recordedBy: actor,
@@ -150,6 +159,10 @@ export class PaymentsService {
       // A second payment for an order that was already paid: the customer was charged twice. Keep the record, ask staff to refund.
       await this.openAttention(tx, venue.id, { bookingId: order.bookingId, paymentId: p!.id }, `payment_duplicate:${p!.id}`, 'A second payment was captured for an already paid order; refund the duplicate');
     } else if (order.bookingId) {
+      if (overDue !== null) {
+        // Cash (or another payment) settled the due after this order was created: keep the record and ask staff to refund the excess.
+        await this.openAttention(tx, venue.id, { bookingId: order.bookingId, paymentId: p!.id }, `payment_overcollected:${p!.id}`, `A gateway payment of ${pp.amountMinor} exceeded the ${overDue} still due on the booking; refund the excess`);
+      }
       const [bk] = await tx.select({ state: bookings.state }).from(bookings).where(eq(bookings.id, order.bookingId)).limit(1);
       // A booking that is already confirmed or running is being paid for a due: there is nothing to confirm.
       const dueCollection = !!bk && bk.state !== 'pending_payment' && (COLLECTABLE_STATES as readonly string[]).includes(bk.state);
@@ -259,14 +272,14 @@ export class PaymentsService {
         // The callback can beat the HTTP response that carries the provider refund id: fall back to the intent key we attached as a note.
         const notes = ref.notes && typeof ref.notes === 'object' && !Array.isArray(ref.notes) ? (ref.notes as Record<string, unknown>) : {};
         const intentKey = typeof notes['intent_key'] === 'string' ? notes['intent_key'] : null;
-        let [r] = await tx.select().from(refunds).where(eq(refunds.providerRefundId, ref.id)).limit(1).for('no key update');
+        // Lock order is intent first, then refund (the same as PaymentIntentsService.record), so the two paths cannot deadlock.
+        const [known] = await tx.select({ id: refunds.id }).from(refunds).where(eq(refunds.providerRefundId, ref.id)).limit(1);
         let intent: typeof paymentIntents.$inferSelect | undefined;
-        if (!r && intentKey) {
-          [intent] = await tx.select().from(paymentIntents).where(and(eq(paymentIntents.idempotencyKey, intentKey), eq(paymentIntents.kind, 'refund'))).limit(1).for('update');
-          if (intent?.refundId) [r] = await tx.select().from(refunds).where(eq(refunds.id, intent.refundId)).limit(1).for('no key update');
-        }
+        if (known) [intent] = await tx.select().from(paymentIntents).where(eq(paymentIntents.refundId, known.id)).limit(1).for('update');
+        else if (intentKey) [intent] = await tx.select().from(paymentIntents).where(and(eq(paymentIntents.idempotencyKey, intentKey), eq(paymentIntents.kind, 'refund'))).limit(1).for('update');
+        const refundId = known?.id ?? intent?.refundId ?? null;
+        const [r] = refundId ? await tx.select().from(refunds).where(eq(refunds.id, refundId)).limit(1).for('no key update') : [];
         if (!r) return finish('unknown_order');
-        if (!intent) [intent] = await tx.select().from(paymentIntents).where(eq(paymentIntents.refundId, r.id)).limit(1).for('update');
         if (intent && intent.state !== 'succeeded' && intent.state !== 'failed') {
           await tx.update(paymentIntents).set({ state: state === 'processed' ? 'succeeded' : 'failed', providerRef: ref.id, version: sql`${paymentIntents.version} + 1`, updatedAt: this.clock.now() }).where(eq(paymentIntents.id, intent.id));
         }

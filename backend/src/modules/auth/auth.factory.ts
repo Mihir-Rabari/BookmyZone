@@ -2,14 +2,14 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware, APIError } from 'better-auth/api';
 import { twoFactor } from 'better-auth/plugins';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { AppConfig } from '../../config/configuration';
 import type { Database } from '../../db/db.module';
 import type { AuditService } from '../audit/audit.service';
 import type { RedisService } from '../../integrations/redis/redis.module';
 import type { MailSender } from '../../integrations/mail/mail-sender';
 import { createHash } from 'node:crypto';
-import { authSession, authStepUp, authTwoFactor, authUser, authAccount, authVerification } from '../../db/schema';
+import { adminAccess, authSession, authStepUp, authTwoFactor, authUser, authAccount, authVerification, venues } from '../../db/schema';
 
 /**
  * Better Auth instance wired to PostgreSQL (Drizzle adapter), with:
@@ -30,6 +30,23 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
   const resetEnabled = config.mail.passwordResetEnabled && mail?.kind === 'smtp';
   const resetLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null });
   const log = (msg: string) => process.stderr.write(`[auth] ${msg}\n`);
+  /**
+   * Password reset events for a known admin are recorded once per venue the user can access (org grants fan out to the org's venues),
+   * so they appear in the venue audit list. Unknown users get one unscoped event.
+   */
+  const recordResetEvent = async (action: string, userId: string | null, extra?: Record<string, unknown>): Promise<void> => {
+    if (!audit) return;
+    const scopes = userId
+      ? await db.select({ orgId: venues.orgId, venueId: venues.id }).from(adminAccess).innerJoin(venues, and(eq(venues.orgId, adminAccess.orgId), sql`(${adminAccess.venueId} is null or ${adminAccess.venueId} = ${venues.id})`))
+        .where(and(eq(adminAccess.userId, userId), eq(adminAccess.active, true))).catch(() => [])
+      : [];
+    const base = { actorUserId: userId, action, entityType: 'auth_user', entityId: userId, after: extra };
+    if (scopes.length === 0) {
+      await audit.record(base).catch(() => undefined);
+      return;
+    }
+    for (const sc of scopes) await audit.record({ ...base, orgId: sc.orgId, venueId: sc.venueId }).catch(() => undefined);
+  };
   const auth = betterAuth({
     appName: 'BookMyZone',
     baseURL: config.betterAuthUrl,
@@ -67,7 +84,7 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
               }).catch((err: unknown) => log(`password reset email failed: ${err instanceof Error ? err.message : 'unknown error'}`));
             },
             onPasswordReset: async ({ user }: { user: { id: string } }) => {
-              await audit?.record({ actorUserId: user.id, action: 'auth.password_reset', entityType: 'auth_user', entityId: user.id }).catch(() => undefined);
+              await recordResetEvent('auth.password_reset', user.id);
             },
           }
         : {}),
@@ -147,6 +164,12 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
         const action = events[ctx.path];
         if (!action) return;
         const email = typeof (ctx.body as { email?: unknown } | undefined)?.email === 'string' ? (ctx.body as { email: string }).email : null;
+        if (ctx.path === '/request-password-reset') {
+          // Scoped to the account's venues when the address belongs to an admin; the reply to the caller is the same either way.
+          const [u] = email ? await db.select({ id: authUser.id }).from(authUser).where(eq(authUser.email, email.trim().toLowerCase())).limit(1).catch(() => []) : [];
+          await recordResetEvent(action, u?.id ?? null, { emailHash: createHash('sha256').update((email ?? '').toLowerCase()).digest('hex').slice(0, 16) });
+          return;
+        }
         await audit
           .record({
             actorUserId: session?.user.id ?? null,

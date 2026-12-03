@@ -10,9 +10,9 @@ Round 2 final run, 2026-12-03, after FEAT-004, FEAT-005 and FEAT-006 were integr
 |---|---|---|
 | Typecheck | `npm run typecheck` | pass |
 | Lint | `npm run lint` | pass (0 errors) |
-| Unit | `npm run test:unit` | 11 files, **143 passed**, 0 failed |
-| Integration | `npm run test:integration` | 16 files, **196 passed**, 0 failed, about 78 s (real PostgreSQL, Redis, local SMTP capture, in-process S3 stub) |
-| Concurrency | `npm run test:concurrency` | 4 files, **37 passed**. Run 3 times in a row on the final source (3/3 green), after one earlier green run. No flake observed. |
+| Unit | `npm run test:unit` | 12 files, **148 passed**, 0 failed |
+| Integration | `npm run test:integration` | 16 files, **200 passed**, 0 failed, about 78 s (real PostgreSQL, Redis, local SMTP capture, in-process S3 stub) |
+| Concurrency | `npm run test:concurrency` | 4 files, **37 passed**. Run 3 times in a row before the review round 2 fixes (3/3 green); run once after them (green). |
 | E2E | `npm run test:e2e` | 1 file, **19 Playwright tests passed** (about 4.4 s of test time); the contract test asserts exactly 137 operations (`toBe(137)`, no longer a lower bound) |
 | Build | `npm run build` | pass |
 | Compiled smoke | `npm run smoke:dist` | pass, 3 consecutive runs: `GET /health/ready` 200 `{"status":"ok","checks":{"postgres":"up","redis":"up"}}`, no unhandled error |

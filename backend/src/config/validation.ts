@@ -69,6 +69,10 @@ const envSchema = z
       ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'SMTP_URL and MAIL_FROM are required in production when PASSWORD_RESET_ENABLED is true' });
     }
     if (env.SMTP_URL && !/^smtps?:\/\//.test(env.SMTP_URL)) ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'must start with smtp:// or smtps://' });
+    if (env.NODE_ENV === 'production' && (env.BACKUP_S3_BUCKET || env.EXPORT_S3_BUCKET)) {
+      if (!env.S3_SSE_KMS_KEY_ID) ctx.addIssue({ code: 'custom', path: ['S3_SSE_KMS_KEY_ID'], message: 'required in production when an S3 bucket is set (backups and exports must be encrypted with KMS)' });
+      if (env.S3_ENDPOINT && !env.S3_ENDPOINT.startsWith('https://')) ctx.addIssue({ code: 'custom', path: ['S3_ENDPOINT'], message: 'must be https in production' });
+    }
     if ((env.S3_ACCESS_KEY_ID === undefined) !== (env.S3_SECRET_ACCESS_KEY === undefined)) {
       ctx.addIssue({ code: 'custom', path: ['S3_ACCESS_KEY_ID'], message: 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together' });
     }

@@ -40,20 +40,33 @@ export class LocalFsStorage implements ObjectStorage {
   }
 
   async getBuffer(key: string): Promise<Buffer> {
+    const p = this.path(key);
     try {
-      return await readFile(this.path(key));
+      const data = await readFile(p);
+      const want = await this.sidecar(p);
+      if (!want || createHash('sha256').update(data).digest('hex') !== want) throw new StorageError('stored object failed its checksum', 'integrity');
+      return data;
     } catch (err) {
       throw notFoundOr(err);
     }
   }
 
   async getToFile(key: string, destPath: string): Promise<void> {
+    const p = this.path(key);
     try {
+      const want = await this.sidecar(p);
+      if (!want || (await sha256Of(p)) !== want) throw new StorageError('stored object failed its checksum', 'integrity');
       await mkdir(dirname(destPath), { recursive: true, mode: 0o700 });
-      await copyFile(this.path(key), destPath);
+      await copyFile(p, destPath);
     } catch (err) {
       throw notFoundOr(err);
     }
+  }
+
+  /** Recorded checksum of a stored file; null when the sidecar is missing. A missing object itself surfaces as not_found. */
+  private async sidecar(p: string): Promise<string | null> {
+    await stat(p);
+    return readFile(`${p}.sha256`, 'utf8').then((s) => s.trim(), () => null);
   }
 
   async head(key: string): Promise<ObjectHead | null> {

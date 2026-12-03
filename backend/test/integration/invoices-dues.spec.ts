@@ -292,4 +292,39 @@ describe('invoices, receipts, credit notes and dues (real PostgreSQL, mock gatew
     expect(audit.length).toBe(1);
     await f.patch('/invoice-settings', { expectedVersion: u.json.version, taxRateBps: null });
   });
+
+  it('[R2-review] a gateway payment for a due that was settled in cash meanwhile is recorded and flagged for refund', async () => {
+    const b = await cashBooking({ stationId: f.stationIds[3]!, startAt: nextSlot(), paid: '5000' });
+    const total = Number(b.total.amountMinor);
+    const order = await f.post('/payments/orders', { bookingId: b.id }, f.admin, idem());
+    expect(order.status, JSON.stringify(order.json)).toBe(201);
+    const cash = await f.post(`/bookings/${b.id}/payments/cash`, {}, f.admin, idem());
+    expect(cash.status, JSON.stringify(cash.json)).toBe(201);
+    expect(cash.json.balance.due.amountMinor).toBe('0');
+    const pay = gw.simulatePayment(order.json.providerOrderId);
+    const v = await f.post(`/payments/${order.json.id}/verify`, { providerOrderId: order.json.providerOrderId, providerPaymentId: pay.providerPaymentId, signature: pay.signature }, f.admin, idem());
+    expect(v.status, JSON.stringify(v.json)).toBe(200);
+    const att = await q(`select state, reason from attention_cases where booking_id = $1 and dedupe_key like 'payment_overcollected:%'`, [b.id]);
+    expect(att).toHaveLength(1);
+    expect(att[0].state).toBe('open');
+    expect((await q(`select sum(amount_minor)::int s from payments where booking_id = $1 and state = 'captured'`, [b.id]))[0].s).toBe(total + pay.amountMinor);
+  });
+
+  it('[R2-review] cursors with a well-formed shape but a non-UUID id are rejected as 400', async () => {
+    const bad = Buffer.from(JSON.stringify({ t: '2026-01-01T00:00:00Z', id: 'x' })).toString('base64url');
+    for (const path of ['/invoices', '/dues', '/report-runs', '/payments', '/refunds']) {
+      const r = await f.get(`${path}?cursor=${bad}`);
+      expect(r.status, `${path} ${JSON.stringify(r.json)}`).toBe(400);
+      expect(r.json.fieldErrors[0]).toMatchObject({ path: 'cursor' });
+    }
+  });
+
+  it('[R2-review] the business year start cannot change once documents exist, but an unchanged value is accepted', async () => {
+    const s = await f.get('/invoice-settings');
+    const same = await f.patch('/invoice-settings', { expectedVersion: s.json.version, yearStartMonth: s.json.yearStartMonth });
+    expect(same.status, JSON.stringify(same.json)).toBe(200);
+    const changed = await f.patch('/invoice-settings', { expectedVersion: same.json.version, yearStartMonth: s.json.yearStartMonth === 4 ? 5 : 4 });
+    expect(changed.status).toBe(400);
+    expect(changed.json.fieldErrors[0]).toMatchObject({ path: 'yearStartMonth', code: 'documents_issued' });
+  });
 });
