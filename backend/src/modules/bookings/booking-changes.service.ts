@@ -11,12 +11,14 @@ import { withinOpeningHours } from '../../common/time';
 import { DB, type Database } from '../../db/db.module';
 import { accessories, attentionCases, bookingAdjustments, bookingShifts, bookings, sessions } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
+import { DuesService } from '../billing/dues.service';
 import { ConfigService } from '../config/config.service';
 import { BookingContextService } from './booking-context.service';
 import { BookingsService } from './bookings.service';
 import { peakUsage } from './stock';
 import { quotes } from '../../db/schema';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
+import { IncludedUsageService } from '../memberships/included-usage.service';
 import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
 
 type BookingRow = typeof bookings.$inferSelect;
@@ -40,6 +42,8 @@ export class BookingChangesService {
     private readonly audit: AuditService,
     private readonly memberships: MembershipEvalService,
     private readonly loyalty: LoyaltyLedgerService,
+    private readonly included: IncludedUsageService,
+    private readonly dues: DuesService,
   ) {}
 
   /**
@@ -172,13 +176,16 @@ export class BookingChangesService {
     const body = parseInput(shiftBody, raw);
     const b = await this.bookingsSvc.lockBooking(tx, venue.id, bookingId);
     if (b.state !== 'confirmed' && b.state !== 'released_attention') throw new AppException('INVALID_TRANSITION', `A ${b.state} booking cannot be shifted`);
-    if (b.shiftCount >= 1) throw new AppException('SHIFT_LIMIT', 'This booking has already used its single manual shift');
-    assertVersion(Number(b.version), body.expectedVersion, 'booking');
     const now = this.clock.now();
+    const rules = await this.config.effectiveRules(venue.id, now, tx);
+    const maxShifts = rules.shift.maxSuccessfulShifts;
+    if (b.shiftCount >= maxShifts) {
+      throw new AppException('SHIFT_LIMIT', maxShifts === 0 ? 'Manual shifts are disabled by the shift policy' : 'This booking has already used its single manual shift', { details: { maxSuccessfulShifts: maxShifts } });
+    }
+    assertVersion(Number(b.version), body.expectedVersion, 'booking');
     const newStart = new Date(body.startAt);
     if (newStart <= b.scheduledStartAt) throw new AppException('INVALID_INTERVAL', 'A shift must move the booking to a later start');
     if (newStart < now) throw new AppException('INVALID_INTERVAL', 'A shift cannot start in the past');
-    const rules = await this.config.effectiveRules(venue.id, now, tx);
     if (newStart.getTime() > Math.max(now.getTime(), b.scheduledStartAt.getTime()) + rules.shift.searchHorizonHours * 3_600_000) {
       throw new AppException('INVALID_INTERVAL', `A shift can move at most ${rules.shift.searchHorizonHours} hours ahead`);
     }
@@ -201,7 +208,7 @@ export class BookingChangesService {
       if (pgCode(e) === '23505' && pgConstraint(e) === 'booking_shifts_one_success_uq') throw new AppException('SHIFT_LIMIT', 'This booking has already used its single manual shift');
       throw e;
     }
-    const [u] = await tx.update(bookings).set({ scheduledStartAt: newStart, scheduledEndAt: v.endAt, shiftCount: 1, state: 'confirmed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
+    const [u] = await tx.update(bookings).set({ scheduledStartAt: newStart, scheduledEndAt: v.endAt, shiftCount: b.shiftCount + 1, state: 'confirmed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
     if (b.state === 'released_attention') await this.bookingsSvc.resolveCases(tx, b.id, actor, 'shift');
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.shifted', entityType: 'booking', entityId: b.id, reason: body.reason, before: { startAt: b.scheduledStartAt, endAt: b.scheduledEndAt }, after: { startAt: newStart, endAt: v.endAt, shiftId } }, tx);
     return { booking: await this.bookingsSvc.serialize(tx, venue, u!), shiftUid: shiftId };
@@ -246,18 +253,21 @@ export class BookingChangesService {
     if (s.actualStartAt && end < s.actualStartAt) throw new AppException('INVALID_INTERVAL', 'actualEndAt cannot be before the session start');
     const [us] = await tx.update(sessions).set({ state: 'completed', actualEndAt: end, completionKey: idemKey, version: sql`${sessions.version} + 1`, updatedAt: now }).where(eq(sessions.id, s.id)).returning();
     const [ub] = await tx.update(bookings).set({ state: 'completed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
+    await this.dues.syncAttention(tx, venue.id, b.id, actor); // opens an outstanding_dues case when the session ends unpaid (U-9)
     // Overrun is surfaced for staff; it never extends billing and never overwrites the next reservation.
     if (end > b.scheduledEndAt) {
       await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: b.id, sessionId: s.id, kind: 'overrun', dedupeKey: `overrun:${s.id}`, reason: `Session ran ${Math.round((end.getTime() - b.scheduledEndAt.getTime()) / 60_000)} min past the booked end` }).onConflictDoNothing();
     }
     // Reservation is consumed (not a new redemption) and paid RESERVED minutes earn exactly once; overrun never earns.
     const consumedMinutes = await this.loyalty.consume(tx, venue, b.customerId, b.id);
+    // Included membership minutes/sessions are consumed once (the reservation becomes consumed); they are not paid minutes and never earn.
+    const includedConsumed = await this.included.consume(tx, venue.id, b.id);
     const [q] = await tx.select({ pv: quotes.policyVersions }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
     const pv = (q?.pv ?? {}) as { loyaltyVersionIds?: string[]; membershipVersionIds?: string[] };
-    const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes }, consumedMinutes,
+    const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes }, consumedMinutes + includedConsumed.coveredMinutes,
       { loyaltyVersionIds: pv.loyaltyVersionIds ?? [], membershipVersions: await this.memberships.loadVersions(tx, venue.id, pv.membershipVersionIds ?? []) }, end);
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'session.completed', entityType: 'session', entityId: s.id, after: { actualEndAt: end, consumedRewardMinutes: consumedMinutes, earnedGrants: earned.grants } }, tx);
-    return { session: this.sessionOut(us!), booking: await this.bookingsSvc.serialize(tx, venue, ub!), ledger: { consumedRewardMinutes: consumedMinutes, creditedPaidMinutes: earned.credited, earnedGrants: earned.grants } };
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'session.completed', entityType: 'session', entityId: s.id, after: { actualEndAt: end, consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, earnedGrants: earned.grants } }, tx);
+    return { session: this.sessionOut(us!), booking: await this.bookingsSvc.serialize(tx, venue, ub!), ledger: { consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, creditedPaidMinutes: earned.credited, earnedGrants: earned.grants } };
   }
 
   private async ledgerSummary(tx: Tx, venue: VenueScope, bookingId: string) {

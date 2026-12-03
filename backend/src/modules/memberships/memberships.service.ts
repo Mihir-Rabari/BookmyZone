@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
@@ -10,7 +10,7 @@ import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination'
 import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
-import { customerMemberships, customers, membershipPlans, membershipRules, membershipVersions, renewalConsents } from '../../db/schema';
+import { benefitProgress, customerMemberships, includedUsage, customers, membershipPlans, membershipRules, membershipVersions, renewalConsents } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { applyBenefits, evaluateAccess, validateRules } from '../benefits/rule-engine';
 import { BookingContextService } from '../bookings/booking-context.service';
@@ -19,6 +19,7 @@ import { mapDbError } from '../catalog/catalog.service';
 import { ConfigService } from '../config/config.service';
 import { PaymentsCoreService } from '../payments/payments-core.service';
 import { priceBooking } from '../pricing/engine';
+import { IncludedUsageService } from './included-usage.service';
 import { MembershipEvalService, toEvalContext, type ResourceContext } from './membership-eval.service';
 
 const DAY_MS = 86_400_000;
@@ -61,6 +62,7 @@ export class MembershipsService {
     private readonly payments: PaymentsCoreService,
     private readonly ctx: BookingContextService,
     private readonly config: ConfigService,
+    private readonly includedUsage: IncludedUsageService,
   ) {}
 
   // ------------------------------------------------------------ plans
@@ -220,12 +222,15 @@ export class MembershipsService {
     const access = evaluateAccess(ectx, [{ membershipId: 'preview', startsAt: new Date(startAt.getTime() - DAY_MS), endsAt: null, version: pv! }], current);
     const lines = priced.lines.map((l, i) => ({ lineNo: i + 1, kind: l.kind, amountMinor: l.amountMinor }));
     const benefits = access.allowed ? applyBenefits(lines, [pv!], ectx) : applyBenefits(lines, [], ectx);
+    const termEnd = v.validityDays ? new Date(startAt.getTime() - DAY_MS + v.validityDays * DAY_MS) : null;
+    const inc = access.allowed ? this.includedUsage.previewFor(pv!, ectx, b.durationMinutes, new Date(startAt.getTime() - DAY_MS), termEnd) : { allocations: [], coveredMinutes: 0, availability: [] };
     return {
       planId: p.id, planVersionId: v.id, versionNo: v.versionNo, assumes: 'the membership covers the whole interval',
       access, appliedRules: benefits.trace.filter((t) => t.outcome === 'applied'), rejectedRules: benefits.trace.filter((t) => t.outcome === 'rejected'), trace: benefits.trace,
       lines: benefits.lines.map((l) => ({ ...l, original: moneyOut(l.originalMinor, venue.currency), payable: moneyOut(l.payableMinor, venue.currency), discount: moneyOut(l.discountMinor, venue.currency) })),
       total: moneyOut(benefits.totalPayableMinor, venue.currency), originalTotal: moneyOut(lines.reduce((s, l) => s + l.amountMinor, 0), venue.currency),
       progress: rules.filter((r) => r.ruleKind === 'earn').map((r) => ({ ruleId: r.id, ...(r.effect as object), note: 'progress windows anchor at the first eligible credit and never overlap' })),
+      included: { coveredMinutes: inc.coveredMinutes, allocations: inc.allocations.map((a) => ({ ruleId: a.ruleId, unit: a.unit, amount: a.amount, coveredMinutes: a.coveredMinutes })), availability: inc.availability.map(({ membershipId: _m, ...x }) => x), note: 'assumes a fresh term with nothing used yet; U-5 default pending owner confirmation' },
       expiry: v.validityDays ? { validityDays: v.validityDays } : null,
     };
   }
@@ -264,6 +269,103 @@ export class MembershipsService {
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
     return { items: await Promise.all(items.map((m) => this.out(this.db, venue, m))), nextCursor: rows.length > limit && last ? encodeCursor({ t: last.createdAt.toISOString(), id: last.id }) : null };
+  }
+
+  /** Venue-wide membership list. `status` is the derived state, matching what each item reports. */
+  async listMemberships(venue: VenueScope, q: { status?: string; planId?: string; customerId?: string; expiringWithinDays?: string; cursor?: string; limit?: unknown }) {
+    const limit = parseLimit(q.limit);
+    const cursor = decodeCursor(q.cursor);
+    const now = this.clock.now();
+    const states = ['upcoming', 'active', 'expired', 'cancelled', 'pending_payment'];
+    if (q.status && !states.includes(q.status)) throw new AppException('INVALID_INPUT', 'Unknown membership status', { fieldErrors: [{ path: 'status', message: `must be one of ${states.join(', ')}` }] });
+    const uuidOk = (v: string | undefined, name: string) => {
+      if (v !== undefined && !z.uuid().safeParse(v).success) throw new AppException('INVALID_INPUT', `${name} must be a UUID`, { fieldErrors: [{ path: name, message: 'invalid' }] });
+      return v;
+    };
+    let expiringDays: number | undefined;
+    if (q.expiringWithinDays !== undefined) {
+      expiringDays = Number(q.expiringWithinDays);
+      if (!Number.isInteger(expiringDays) || expiringDays < 1 || expiringDays > 366) throw new AppException('INVALID_INPUT', 'expiringWithinDays must be 1..366', { fieldErrors: [{ path: 'expiringWithinDays', message: 'must be an integer 1..366' }] });
+    }
+    const live = and(sql`${customerMemberships.state} not in ('cancelled', 'pending_payment')`);
+    const derived: Record<string, SQL | undefined> = {
+      cancelled: eq(customerMemberships.state, 'cancelled'),
+      pending_payment: eq(customerMemberships.state, 'pending_payment'),
+      expired: and(live, isNotNull(customerMemberships.endsAt), lte(customerMemberships.endsAt, now)),
+      upcoming: and(live, gt(customerMemberships.startsAt, now), or(isNull(customerMemberships.endsAt), gt(customerMemberships.endsAt, now))),
+      active: and(live, lte(customerMemberships.startsAt, now), or(isNull(customerMemberships.endsAt), gt(customerMemberships.endsAt, now))),
+    };
+    const planId = uuidOk(q.planId, 'planId');
+    const customerId = uuidOk(q.customerId, 'customerId');
+    const rows = await this.db
+      .select({ m: customerMemberships, customerName: customers.displayName })
+      .from(customerMemberships)
+      .innerJoin(customers, and(eq(customers.venueId, customerMemberships.venueId), eq(customers.id, customerMemberships.customerId)))
+      .innerJoin(membershipVersions, eq(membershipVersions.id, customerMemberships.versionId))
+      .where(and(
+        eq(customerMemberships.venueId, venue.id),
+        q.status ? derived[q.status] : undefined,
+        planId ? eq(membershipVersions.planId, planId) : undefined,
+        customerId ? eq(customerMemberships.customerId, customerId) : undefined,
+        expiringDays !== undefined ? and(derived['active'], isNotNull(customerMemberships.endsAt), lte(customerMemberships.endsAt, new Date(now.getTime() + expiringDays * DAY_MS))) : undefined,
+        cursor ? or(lt(customerMemberships.createdAt, new Date(cursor.t)), and(eq(customerMemberships.createdAt, new Date(cursor.t)), lt(customerMemberships.id, cursor.id))) : undefined,
+      ))
+      .orderBy(desc(customerMemberships.createdAt), desc(customerMemberships.id))
+      .limit(limit + 1);
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    return {
+      items: await Promise.all(items.map(async ({ m, customerName }) => ({ ...(await this.out(this.db, venue, m)), customerName }))),
+      nextCursor: rows.length > limit && last ? encodeCursor({ t: last.m.createdAt.toISOString(), id: last.m.id }) : null,
+    };
+  }
+
+  /** Membership detail: purchased plan version snapshot, benefit usage for the term, and the active autopay consent. */
+  async getMembership(venue: VenueScope, id: string) {
+    const [m] = await this.db.select().from(customerMemberships).where(and(eq(customerMemberships.venueId, venue.id), eq(customerMemberships.id, id))).limit(1);
+    if (!m) throw new AppException('NOT_FOUND', 'Membership not found');
+    const base = await this.out(this.db, venue, m);
+    const [c] = await this.db.select({ name: customers.displayName }).from(customers).where(and(eq(customers.venueId, venue.id), eq(customers.id, m.customerId))).limit(1);
+    const [row] = await this.db.select({ v: membershipVersions, p: membershipPlans }).from(membershipVersions)
+      .innerJoin(membershipPlans, and(eq(membershipPlans.venueId, membershipVersions.venueId), eq(membershipPlans.id, membershipVersions.planId))).where(eq(membershipVersions.id, m.versionId)).limit(1);
+    const rules = await this.db.select().from(membershipRules).where(eq(membershipRules.versionId, m.versionId));
+    const ruleKind = new Map(rules.map((r) => [r.id, r.ruleKind]));
+    const progress = rules.length
+      ? await this.db.select().from(benefitProgress).where(and(
+        eq(benefitProgress.venueId, venue.id), eq(benefitProgress.customerId, m.customerId), inArray(benefitProgress.membershipRuleId, rules.map((r) => r.id)),
+        lt(benefitProgress.windowStart, m.endsAt ?? new Date(8.64e15)), gt(benefitProgress.windowEnd, m.startsAt),
+      )).orderBy(benefitProgress.windowStart)
+      : [];
+    // Included minutes/sessions of this term: reserved by open bookings, used = consumed plus forfeited (a confirmed no-show still counts).
+    const inc = await this.db.select({ ruleId: includedUsage.ruleId, unit: includedUsage.unit, state: includedUsage.state, amount: sql<number>`sum(${includedUsage.amount})::int` }).from(includedUsage)
+      .where(and(eq(includedUsage.venueId, venue.id), eq(includedUsage.membershipId, m.id))).groupBy(includedUsage.ruleId, includedUsage.unit, includedUsage.state);
+    const included = new Map<string, { ruleId: string; unit: string; reserved: number; used: number }>();
+    for (const r of inc) {
+      const k = `${r.ruleId}:${r.unit}`;
+      const e = included.get(k) ?? { ruleId: r.ruleId, unit: r.unit, reserved: 0, used: 0 };
+      if (r.state === 'reserved') e.reserved += r.amount;
+      if (r.state === 'consumed' || r.state === 'forfeited') e.used += r.amount;
+      included.set(k, e);
+    }
+    let consent: ReturnType<MembershipsService['consentOut']> | null = null;
+    if (m.renewalConsentId) {
+      const [rc] = await this.db.select().from(renewalConsents).where(and(eq(renewalConsents.venueId, venue.id), eq(renewalConsents.id, m.renewalConsentId))).limit(1);
+      if (rc && !rc.revokedAt) consent = this.consentOut(rc);
+    }
+    const v = row!.v;
+    return {
+      ...base, customerName: c?.name ?? '',
+      plan: {
+        planId: row!.p.id, name: row!.p.name, planVersionId: v.id, versionNo: v.versionNo, priceMinor: String(v.priceMinor), validityDays: v.validityDays, stackable: v.stackable, priority: v.priority, effectiveAt: v.effectiveAt.toISOString(),
+        rules: [...rules].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id)).map((r) => ({ id: r.id, ruleKind: r.ruleKind, priority: r.priority, predicate: r.predicate, effect: r.effect, enabled: r.enabled })),
+      },
+      benefitUsage: {
+        windows: progress.map((p) => ({ ruleId: p.membershipRuleId!, ruleKind: ruleKind.get(p.membershipRuleId!) ?? 'earn', windowStart: p.windowStart.toISOString(), windowEnd: p.windowEnd.toISOString(), paidMinutes: p.paidMinutes })),
+        paidMinutesTotal: progress.reduce((s, p) => s + p.paidMinutes, 0),
+        included: [...included.values()],
+      },
+      autopayConsent: consent,
+    };
   }
 
   /** Sells a membership term. Paid terms are `pending_payment` until the gateway captures (or cash is recorded immediately). */

@@ -17,6 +17,8 @@ export const JOB_KINDS = {
   rewardExpiry: 'reward_expiry',
   jobsGc: 'jobs_gc',
   backupDaily: 'backup_daily',
+  autopayRenewal: 'autopay_renewal',
+  reportDaily: 'report_daily',
 } as const;
 
 /** Binds the existing idempotent service methods to the durable queue. Each re-checks state under its own locks. */

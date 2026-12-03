@@ -159,12 +159,13 @@ function suite(title: string, harnessOverrides: Record<string, string | undefine
     it('check-in racing the show-up expiry sweep never produces both a session and a release', async () => {
       const clock = h.app.get(ClockService);
       const changes = h.app.get(BookingChangesService);
+      // New venues are seeded with show-up grace 10 minutes (AMD initial value).
       // (a) inside the grace window: sweep must not expire, every check-in converges on one session
       const s1 = await f.createStation('RC1');
       const t1 = slot(17);
       const b1 = (await f.bookAt({ stationId: s1, startAt: t1 })).json.booking;
-      clock.freeze(plus(t1, 14));
-      const a = await fire<{ status: number; json: any }>(8, (i) => i === 0 ? changes.sweepShowups().then((n) => ({ status: 200, json: { swept: n } })) : f.post(`/bookings/${b1.id}/check-in`, { actualArrivalAt: plus(t1, 14).toISOString(), expectedVersion: b1.version }, f.admin, idem()));
+      clock.freeze(plus(t1, 9));
+      const a = await fire<{ status: number; json: any }>(8, (i) => i === 0 ? changes.sweepShowups().then((n) => ({ status: 200, json: { swept: n } })) : f.post(`/bookings/${b1.id}/check-in`, { actualArrivalAt: plus(t1, 9).toISOString(), expectedVersion: b1.version }, f.admin, idem()));
       const ci = a.out.slice(1) as { status: number; json: any }[];
       const sess1 = await pool.query(`select count(*)::int n from sessions where booking_id = $1`, [b1.id]);
       const st1 = await pool.query(`select state from bookings where id = $1`, [b1.id]);
@@ -177,8 +178,8 @@ function suite(title: string, harnessOverrides: Record<string, string | undefine
       const s2 = await f.createStation('RC2');
       const t2 = slot(19);
       const b2 = (await f.bookAt({ stationId: s2, startAt: t2 })).json.booking;
-      clock.freeze(plus(t2, 16));
-      const b = await fire<{ status: number; json: any }>(8, (i) => i === 0 ? changes.sweepShowups().then((n) => ({ status: 200, json: { swept: n } })) : f.post(`/bookings/${b2.id}/check-in`, { actualArrivalAt: plus(t2, 16).toISOString(), expectedVersion: b2.version }, f.admin, idem()));
+      clock.freeze(plus(t2, 11));
+      const b = await fire<{ status: number; json: any }>(8, (i) => i === 0 ? changes.sweepShowups().then((n) => ({ status: 200, json: { swept: n } })) : f.post(`/bookings/${b2.id}/check-in`, { actualArrivalAt: plus(t2, 11).toISOString(), expectedVersion: b2.version }, f.admin, idem()));
       clock.freeze(null);
       const sess2 = await pool.query(`select count(*)::int n from sessions where booking_id = $1`, [b2.id]);
       const st2 = await pool.query(`select state from bookings where id = $1`, [b2.id]);

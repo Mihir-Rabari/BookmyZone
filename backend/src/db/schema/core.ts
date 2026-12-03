@@ -24,6 +24,11 @@ export const venues = pgTable(
     timezone: text('timezone').notNull(),
     currency: char('currency', { length: 3 }).notNull().default('INR'),
     active: boolean('active').notNull().default(true),
+    /** Tax rate in basis points on tax-inclusive prices (U-8). NULL = no tax printed on documents. */
+    taxRateBps: integer('tax_rate_bps'),
+    taxRegistrationNumber: text('tax_registration_number'),
+    /** First month (1..12) of the business year used in document numbers (U-8). 1 = calendar year. */
+    invoiceYearStartMonth: integer('invoice_year_start_month').notNull().default(1),
     version: versionCol(),
     ...timestamps(),
     ...archive(),
@@ -32,6 +37,8 @@ export const venues = pgTable(
     unique('venues_org_id_uq').on(t.orgId, t.id),
     index('venues_org_idx').on(t.orgId),
     check('venues_currency_chk', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('venues_tax_rate_chk', sql`${t.taxRateBps} is null or ${t.taxRateBps} between 0 and 10000`),
+    check('venues_year_start_chk', sql`${t.invoiceYearStartMonth} between 1 and 12`),
   ],
 );
 

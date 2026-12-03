@@ -7,6 +7,7 @@ import type { AppConfig } from '../../config/configuration';
 import type { Database } from '../../db/db.module';
 import type { AuditService } from '../audit/audit.service';
 import type { RedisService } from '../../integrations/redis/redis.module';
+import type { MailSender } from '../../integrations/mail/mail-sender';
 import { createHash } from 'node:crypto';
 import { authSession, authStepUp, authTwoFactor, authUser, authAccount, authVerification } from '../../db/schema';
 
@@ -18,8 +19,17 @@ import { authSession, authStepUp, authTwoFactor, authUser, authAccount, authVeri
  * - an after-hook recording TOTP verifications as step-up evidence for sensitive actions
  * - a before-hook forbidding 2FA removal while MFA is mandatory
  */
-export function createAuth(db: Database, config: AppConfig, audit?: AuditService, redis?: Pick<RedisService, 'incrWindowWithTtl'>) {
+/** Reset links expire quickly and work once (Better Auth consumes the token transactionally with the password change). */
+export const RESET_TOKEN_TTL_SECONDS = 30 * 60;
+/** Reset emails per address and hour; counted for every address, existing or not, so the limit leaks nothing. */
+export const RESET_EMAILS_PER_HOUR = 3;
+const isResetPath = (path: string) => path === '/request-password-reset' || path === '/reset-password' || path.startsWith('/reset-password/');
+
+export function createAuth(db: Database, config: AppConfig, audit?: AuditService, redis?: Pick<RedisService, 'incrWindowWithTtl'>, mail?: MailSender) {
   const prod = config.nodeEnv === 'production';
+  const resetEnabled = config.mail.passwordResetEnabled && mail?.kind === 'smtp';
+  const resetLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null });
+  const log = (msg: string) => process.stderr.write(`[auth] ${msg}\n`);
   const auth = betterAuth({
     appName: 'BookMyZone',
     baseURL: config.betterAuthUrl,
@@ -43,7 +53,24 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
       maxPasswordLength: 128,
       autoSignIn: false,
       revokeSessionsOnPasswordReset: true,
-      // Password reset needs an email provider (see BLOCKERS.md). Without sendResetPassword the endpoint is inert.
+      resetPasswordTokenExpiresIn: RESET_TOKEN_TTL_SECONDS,
+      // Gated by PASSWORD_RESET_ENABLED and a configured mail sender; without sendResetPassword Better Auth keeps the endpoint inert.
+      // The reply of /request-password-reset is identical for known and unknown addresses, and the mail is sent without awaiting it
+      // so response time does not reveal whether an account exists.
+      ...(resetEnabled
+        ? {
+            sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
+              void mail!.send({
+                to: user.email,
+                subject: 'Reset your BookMyZone password',
+                text: `A password reset was requested for your BookMyZone admin account.\n\nOpen this link to choose a new password (valid for ${RESET_TOKEN_TTL_SECONDS / 60} minutes, works once):\n${url}\n\nIf you did not ask for this, ignore this email; your password stays unchanged.`,
+              }).catch((err: unknown) => log(`password reset email failed: ${err instanceof Error ? err.message : 'unknown error'}`));
+            },
+            onPasswordReset: async ({ user }: { user: { id: string } }) => {
+              await audit?.record({ actorUserId: user.id, action: 'auth.password_reset', entityType: 'auth_user', entityId: user.id }).catch(() => undefined);
+            },
+          }
+        : {}),
     },
     session: {
       expiresIn: config.sessionTtlSeconds,
@@ -65,6 +92,8 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
       ...(redis ? { customStorage: redisRateLimitStorage(redis) } : { storage: 'memory' as const }),
       customRules: {
         '/sign-in/email': { window: 60, max: 5 },
+        '/request-password-reset': { window: 300, max: 5 },
+        '/reset-password': { window: 300, max: 10 },
         '/two-factor/verify-totp': { window: 60, max: 10 },
         '/two-factor/verify-backup-code': { window: 60, max: 5 },
       },
@@ -72,6 +101,23 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
     plugins: [twoFactor({ issuer: 'BookMyZone' })],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (isResetPath(ctx.path)) {
+          if (!resetEnabled) throw new APIError('NOT_FOUND', { message: 'Password reset is not enabled' });
+          // Better Auth only enforces trusted redirect origins outside test mode; enforce them here in every mode so a reset link can never point elsewhere.
+          const redirectTo = (ctx.body as { redirectTo?: unknown } | undefined)?.redirectTo;
+          if (ctx.path === '/request-password-reset') {
+            const trusted = (v: unknown): boolean => {
+              try { return typeof v === 'string' && config.trustedOrigins.includes(new URL(v).origin); } catch { return false; }
+            };
+            if (!trusted(redirectTo)) throw new APIError('BAD_REQUEST', { message: 'redirectTo must be on a trusted origin' });
+          }
+          const email = (ctx.body as { email?: unknown } | undefined)?.email;
+          if (ctx.path === '/request-password-reset' && typeof email === 'string' && config.authRateLimitEnabled) {
+            const key = `reset-email:${createHash('sha256').update(email.trim().toLowerCase()).digest('hex')}`;
+            const r = await resetLimiter.consume(key, { window: 3600, max: RESET_EMAILS_PER_HOUR });
+            if (!r.allowed) throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many reset requests; try again later' });
+          }
+        }
         if (config.mfaRequired && ctx.path === '/two-factor/disable') {
           throw new APIError('FORBIDDEN', { message: 'Two-factor authentication cannot be disabled while MFA is mandatory' });
         }
@@ -96,6 +142,7 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
           '/two-factor/verify-totp': failed ? 'auth.totp_failed' : 'auth.totp_verified',
           '/two-factor/enable': 'auth.two_factor_enroll_started',
           '/two-factor/disable': 'auth.two_factor_disabled',
+          '/request-password-reset': 'auth.password_reset_requested',
         };
         const action = events[ctx.path];
         if (!action) return;

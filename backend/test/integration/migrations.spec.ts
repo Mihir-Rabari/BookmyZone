@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import { runMigrations } from '../../src/db/migrate';
 import { createIsolatedDatabase } from '../helpers/test-app';
+
+/** Every migration in the drizzle journal is applied exactly once (counted from the journal so new migrations need no edit here). */
+const MIGRATION_COUNT = (JSON.parse(readFileSync(join(__dirname, '../../drizzle/meta/_journal.json'), 'utf8')) as { entries: unknown[] }).entries.length;
 
 const EXPECTED_TABLES = [
   'organizations', 'venues', 'auth_user', 'auth_session', 'auth_account', 'auth_verification', 'auth_two_factor', 'auth_step_up', 'admin_access',
@@ -12,7 +17,7 @@ const EXPECTED_TABLES = [
   'membership_rules', 'customer_memberships', 'renewal_consents', 'loyalty_programs', 'loyalty_versions', 'benefit_progress',
   'reward_grants', 'reward_reservations', 'benefit_ledger', 'payment_orders', 'payments', 'refunds', 'invoices',
   'invoice_lines', 'expenses', 'daily_closings', 'webhook_events', 'idempotency_keys', 'audit_events', 'outbox', 'job_runs',
-  'report_runs', 'backup_runs', 'export_runs',
+  'report_runs', 'backup_runs', 'export_runs', 'payment_intents', 'document_sequences',
 ];
 
 describe('migrations on real PostgreSQL', () => {
@@ -48,7 +53,7 @@ describe('migrations on real PostgreSQL', () => {
     await runMigrations(db.url);
     expect(await schemaFingerprint()).toBe(before);
     expect((await pool.query('select count(*)::int as n from drizzle.__drizzle_migrations')).rows[0].n).toBe(journalBefore);
-    expect(journalBefore).toBe(7);
+    expect(journalBefore).toBe(MIGRATION_COUNT);
   });
 
   it('serializes concurrent migrators with the advisory lock', async () => {
@@ -58,7 +63,7 @@ describe('migrations on real PostgreSQL', () => {
       const p = new Pool({ connectionString: fresh.url });
       const n = (await p.query('select count(*)::int as n from drizzle.__drizzle_migrations')).rows[0].n;
       await p.end();
-      expect(n).toBe(7);
+      expect(n).toBe(MIGRATION_COUNT);
     } finally {
       await fresh.drop();
     }

@@ -2,7 +2,7 @@
 
 **Status: NOT PRODUCTION READY. Backend feature work is complete for the agreed admin scope and all executable gates pass in this sandbox; the items under "Remaining gaps" are open.** No release claim is made.
 
-Date of runs: 2026-12-02. Environment: Node 22.23.4, PostgreSQL 17.12 (real server), Redis 7.2.5 (real server), pg_dump/pg_restore 17.5 (built from source), Linux x64. Every number below comes from commands that were run; full detail and timings are in TEST_REPORT.md.
+Date of runs: 2026-12-03 (round 2 integration run). Environment: Node 22.23.4, PostgreSQL 17.12 (real server), Redis 7.2.5 (real server), pg_dump/pg_restore 17 (`PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin`), Linux x64. Every number below comes from commands that were run; full detail is in TEST_REPORT.md.
 
 ## Commands run (from `backend/`) and results
 | Command | Result |
@@ -10,12 +10,13 @@ Date of runs: 2026-12-02. Environment: Node 22.23.4, PostgreSQL 17.12 (real serv
 | `npm run typecheck` | pass |
 | `npm run lint` | pass |
 | `npm run build` | pass |
-| `npm run test:unit` | 79/79 |
-| `npm run test:integration` (PG_BIN_DIR set, REQUIRE_PG_TOOLS=1) | 134/134 in 38 s, real PostgreSQL and Redis, includes backup and restore rehearsal |
-| `npm run test:concurrency` | 32/32 in 16.2 s (each scenario with Redis up and unreachable) |
-| `npm run test:e2e` | 19/19, compiled `dist/main.js` as a separate process, MFA required, job scheduler on |
-| `npm run smoke:dist` | `/health/ready` 200 |
-| `npm run openapi:check` | contract current: 122 operations; the e2e probe found all 122 routed in the running app |
+| `npm run test:unit` | 11 files, 143/143 |
+| `npm run test:integration` | 16 files, 196/196 in about 78 s, real PostgreSQL and Redis, includes S3-stub backup, SMTP capture and restore rehearsal |
+| `npm run test:concurrency` | 4 files, 37/37; run 3 times in a row on the final source (plus one earlier run), 3/3 green, no flake |
+| `npm run test:e2e` | 19/19, compiled `dist/main.js` as a separate process; the OpenAPI probe asserts exactly 137 operations, all routed |
+| `npm run smoke:dist` | `/health/ready` 200; 3 consecutive runs exit 0 with no unhandled error (see TEST_REPORT.md for the defect found) |
+| `npm run openapi:generate` then `openapi:check` | contract current: 137 operations, 0 planned (501) |
+| `npm run db:generate` | "No schema changes, nothing to migrate" (no drift; journal has 9 migrations, 0000 to 0008, applied in order from an empty database by integration/migrations.spec.ts) |
 | `npm run lint:infra` | pass (structure only) |
 | `npm audit --omit=dev` | 4 moderate (B-006), 0 high or critical |
 
@@ -45,21 +46,21 @@ Commands run in the authoring sandbox (root, kernel 6.1, read-only /run /etc /va
 Reproduce: `infra/sandbox-podman.sh podman build --isolation chroot --network host -f backend/Dockerfile -t bmz-backend:test .`, then `cd backend && PG_BIN_DIR=... IMAGE=localhost/bmz-backend:test ../infra/sandbox-podman.sh sh -c 'CONTAINER_BIN="$PODMAN_CMD" node scripts/with-services.mjs node scripts/smoke-container.mjs'`.
 
 ## Requirements status (REQUIREMENTS_TRACEABILITY.md, every row walked)
-Verified: 105 rows. Partial: 27 rows (implemented and tested in part; each row states the gap). Blocked: 2 (A-25 notifications, A-31 password reset; B-003). Deferred: 2 (U01, U02, frontend workstream). No row is Planned.
+Verified: 113 rows (including those marked Verified with a qualifier such as mock gateway or local SMTP capture). Partial: 20 rows (implemented and tested in part; each row states the gap). Blocked: 1 (A-25 notifications). Deferred: 2 (U01, U02, frontend workstream). No row is Planned. Round 2 moved A-31, A-13, A-15, A-17, A-23, A-24, M06 and O07 to Verified; O08 and A-27 stay Partial because S3 and KMS were exercised only against a stub.
 
 ## Remaining gaps (not hidden)
 1. **CI never executed on a runner; Docker daemon unavailable** (B-001). The image was built and smoke-tested with podman through `infra/sandbox-podman.sh` (see "Container and CI evidence"). The compose `api` profile, Docker/BuildKit and the workflow as a whole were not run. `.github/workflows/ci.yml` was linted and its steps replayed on the host.
 2. **No browser UI e2e** (B-007). API-level only.
 3. **Razorpay HTTP adapter never run against Razorpay** (B-004, B-011). Production gateway use is refused for the mock; this build rejects live keys, so production has cash only until a credential policy is decided.
 4. **AWS**: no RDS, ElastiCache, S3, KMS, TLS, alerting or push alerts (B-005, B-014). The S3/KMS adapter and the in-app daily backup are tested against a local S3 stub only; SMTP only against a local capture server (B-003). Restore rehearsal was measured on a tiny database only.
-5. **Not implemented**: invoices, receipts, dues (B-012); autopay (B-013); notifications (A-25); email invitations and password reset (B-003, B-008); persisted daily report revisions (O07); membership `included` effects (B-010); a dedicated extra-play flow (B12).
+5. **Not implemented**: notifications (A-25); staff invitation email (B-008); a dedicated extra-play flow (B12); PDF invoices. Delivered in round 2 but externally unverified: password reset email (local SMTP capture only, B-003), autopay `chargeMandate` (mock gateway only, B-013), S3 backup with KMS (stub only, B-005).
 6. **Not tested over HTTP**: accessory reward coverage, cross-station reward pricing (L04, L05), the exact-instant race between hold expiry and capture (P01), response-schema conformance against the OpenAPI document.
 7. **Not measured**: load and latency targets, report performance on large venues, SAST, container and secret scans, coverage thresholds.
 8. **Open business policies** in DECISIONS.md ("Open policy decisions", loyalty window anchoring, earliest-expiry-first, cancellation fee basis) are implemented as stated defaults awaiting owner approval.
 9. Contract probe proves routing only.
 
 ## Sign-off checklist
-- [ ] All acceptance IDs Verified or explicitly Deferred with reason: see counts above; 27 Partial rows remain with stated gaps. **Not complete.**
+- [ ] All acceptance IDs Verified or explicitly Deferred with reason: see counts above; 20 Partial rows remain with stated gaps. **Not complete.**
 - [x] TEST_REPORT.md contains measured output for every suite that was run
 - [ ] BLOCKERS.md items resolved or accepted by the owner: open, owner decision needed
 - [ ] No unapproved policy default in code: open policy defaults exist (item 8)

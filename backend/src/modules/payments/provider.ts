@@ -26,6 +26,12 @@ export interface ProviderRefundInfo extends ProviderRefund {
   idempotencyKey: string | null;
 }
 
+/** Result of a recurring (mandate) charge against an existing provider order. `failed` is a definitive decline, a thrown error is an unknown outcome. */
+export interface ProviderMandateCharge {
+  providerPayment: ProviderPayment;
+  failureReason: string | null;
+}
+
 /** Gateway port. Only a deterministic mock and a TEST-MODE-ONLY Razorpay adapter exist; no real money is ever moved. */
 export interface PaymentProvider {
   readonly name: 'mock' | 'razorpay';
@@ -37,6 +43,11 @@ export interface PaymentProvider {
   createRefund(i: { providerPaymentId: string; amountMinor: number; idempotencyKey: string }): Promise<ProviderRefund>;
   /** Refunds the gateway holds for a payment, used to settle a refund intent whose response was lost. */
   listPaymentRefunds(providerPaymentId: string): Promise<ProviderRefundInfo[]>;
+  /**
+   * Recurring charge against a provider order using a customer's stored mandate (autopay). `idempotencyKey` makes a repeated call return
+   * the same charge. Callers check `listOrderPayments` first after an unknown outcome. Never called inside a database transaction.
+   */
+  chargeMandate(i: { mandateId: string; providerOrderId: string; amountMinor: number; currency: string; idempotencyKey: string }): Promise<ProviderMandateCharge>;
   verifyPaymentSignature(providerOrderId: string, providerPaymentId: string, signature: string): boolean;
   verifyWebhookSignature(rawBody: Buffer, signature: string | undefined): boolean;
 }
@@ -76,9 +87,16 @@ export class MockPaymentProvider implements PaymentProvider {
   /** Test hook: when set, the next createRefund/createOrder performs its gateway side effect and then throws (response lost). */
   loseNextResponse = false;
   /** Counts gateway calls that created something, per kind (test hook for duplicate suppression). */
-  readonly calls = { createOrder: 0, createRefund: 0 };
+  readonly calls = { createOrder: 0, createRefund: 0, chargeMandate: 0 };
   /** When set, createRefund fails (test hook for provider outage handling). */
   failRefunds = false;
+  /** Test hook: mandate ids the customer revoked at the gateway; charges against them are declined. */
+  readonly revokedMandates = new Set<string>();
+  /** Test hook: when set, mandate charges are declined with this reason. */
+  declineMandateCharges: string | null = null;
+  /** Test hook: the next mandate charge is made at the gateway and then the response is lost. */
+  loseNextMandateResponse = false;
+  private readonly mandateCharges = new Map<string, ProviderMandateCharge>();
   /** State the gateway reports for new refunds (test hook; `failed` models a rejected refund that is reported rather than thrown). */
   refundState: ProviderRefund['state'] = 'processed';
 
@@ -118,6 +136,20 @@ export class MockPaymentProvider implements PaymentProvider {
     await this.afterRefundCreated?.(r, i.idempotencyKey);
     if (this.loseNextResponse) { this.loseNextResponse = false; throw new AppException('DEPENDENCY_UNAVAILABLE', 'The payment gateway is unreachable'); }
     return r;
+  }
+  async chargeMandate(i: { mandateId: string; providerOrderId: string; amountMinor: number; currency: string; idempotencyKey: string }): Promise<ProviderMandateCharge> {
+    assertNoOpenTransaction('chargeMandate');
+    const prior = this.mandateCharges.get(i.idempotencyKey);
+    if (prior) return prior;
+    const order = this.orders.get(i.providerOrderId);
+    if (!order) throw new AppException('DEPENDENCY_UNAVAILABLE', 'The payment gateway does not know this order');
+    const decline = this.revokedMandates.has(i.mandateId) ? 'mandate revoked at the gateway' : this.declineMandateCharges;
+    const pay = this.simulatePayment(i.providerOrderId, { amountMinor: i.amountMinor, currency: i.currency, status: decline ? 'failed' : 'captured', method: 'upi' });
+    const result: ProviderMandateCharge = { providerPayment: { providerPaymentId: pay.providerPaymentId, providerOrderId: pay.providerOrderId, amountMinor: pay.amountMinor, currency: pay.currency, status: pay.status, method: pay.method }, failureReason: decline };
+    this.mandateCharges.set(i.idempotencyKey, result);
+    this.calls.chargeMandate++;
+    if (this.loseNextMandateResponse) { this.loseNextMandateResponse = false; throw new AppException('DEPENDENCY_UNAVAILABLE', 'The payment gateway is unreachable'); }
+    return result;
   }
   verifyPaymentSignature(orderId: string, paymentId: string, signature: string): boolean {
     return safeEqualHex(hmacHex(this.keySecret, `${orderId}|${paymentId}`), signature);
@@ -200,6 +232,25 @@ export class RazorpayTestModeProvider implements PaymentProvider {
     const r = await this.call<{ id: string; status: string }>('POST', `/payments/${encodeURIComponent(i.providerPaymentId)}/refund`, { amount: i.amountMinor, notes: { intent_key: i.idempotencyKey } }, { 'X-Refund-Idempotency': i.idempotencyKey });
     if (!r) throw new AppException('DEPENDENCY_UNAVAILABLE', 'The payment gateway did not create the refund');
     return { providerRefundId: r.id, state: r.status === 'processed' ? 'processed' : r.status === 'failed' ? 'failed' : 'processing' };
+  }
+  /**
+   * UNVERIFIED against live Razorpay (test mode only, never exercised in CI): recurring charge via POST /payments/create/recurring on an
+   * existing order. The stored mandate id must be `<customer_id>|<token_id>` (Razorpay needs both). Razorpay's own duplicate protection is the
+   * order (an order can be paid once), and callers look the order's payments up before repeating a call.
+   */
+  async chargeMandate(i: { mandateId: string; providerOrderId: string; amountMinor: number; currency: string; idempotencyKey: string }): Promise<ProviderMandateCharge> {
+    const [customerId, tokenId] = i.mandateId.split('|');
+    if (!customerId || !tokenId) throw new AppException('INVALID_INPUT', 'A Razorpay mandate id must look like customer_id|token_id');
+    const r = await this.call<{ razorpay_payment_id?: string }>('POST', '/payments/create/recurring', {
+      email: 'autopay@bookmyzone.invalid', contact: '0000000000', amount: i.amountMinor, currency: i.currency, order_id: i.providerOrderId,
+      customer_id: customerId, token: tokenId, recurring: '1', description: 'Membership renewal', notes: { intent_key: i.idempotencyKey },
+    });
+    const paymentId = r?.razorpay_payment_id;
+    if (!paymentId) throw new AppException('DEPENDENCY_UNAVAILABLE', 'The payment gateway did not return a recurring payment');
+    // The create call only submits the charge; the settled status comes from the payment itself (webhook or reconciliation confirm it too).
+    const p = await this.fetchPayment(paymentId);
+    if (!p) throw new AppException('DEPENDENCY_UNAVAILABLE', 'The recurring payment is not visible yet');
+    return { providerPayment: p, failureReason: p.status === 'failed' ? 'declined by the gateway' : null };
   }
   verifyPaymentSignature(orderId: string, paymentId: string, signature: string): boolean {
     return safeEqualHex(hmacHex(this.keySecret, `${orderId}|${paymentId}`), signature);

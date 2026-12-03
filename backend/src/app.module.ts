@@ -21,6 +21,7 @@ import type { AppConfig } from './config/validation';
 import { DbModule } from './db/db.module';
 import { MailModule } from './integrations/mail/mail.module';
 import { StorageModule } from './integrations/storage/storage.module';
+import { AutopayModule } from './modules/autopay/autopay.module';
 import { BackupsModule } from './modules/backups/backups.module';
 import { RedisModule } from './integrations/redis/redis.module';
 import { AuditModule } from './modules/audit/audit.module';
@@ -74,6 +75,7 @@ export class AppModule {
         FinanceModule,
         JobsModule,
         BackupsModule,
+        AutopayModule,
         ReportsModule,
         StaffModule,
         PlannedRoutesModule,

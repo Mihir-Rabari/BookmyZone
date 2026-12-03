@@ -36,6 +36,14 @@ export class MembershipsController {
   @Get('customers/:id/memberships') @Doc('listCustomerMemberships')
   listFor(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Query() q: Record<string, string>) { return this.svc.listCustomerMemberships(req.venue!, id, { cursor: q['cursor'], limit: q['limit'] }); }
 
+  @Get('memberships') @Doc('listMemberships')
+  listAll(@Req() req: AdminRequest, @Query() q: Record<string, string>) {
+    return this.svc.listMemberships(req.venue!, { status: q['status'], planId: q['planId'], customerId: q['customerId'], expiringWithinDays: q['expiringWithinDays'], cursor: q['cursor'], limit: q['limit'] });
+  }
+
+  @Get('memberships/:id') @Doc('getMembership')
+  getOne(@Req() req: AdminRequest, @Param('id', uuid()) id: string) { return this.svc.getMembership(req.venue!, id); }
+
   @Post('customers/:id/memberships') @HttpCode(201) @Doc('createCustomerMembership')
   sell(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
     return this.idem.respond(req, res, body, 201, (tx) => this.svc.createCustomerMembership(tx, req.venue!, req.principal!.userId, id, body));

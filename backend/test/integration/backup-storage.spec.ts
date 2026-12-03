@@ -47,7 +47,7 @@ describe.skipIf(!haveTools)('storage-backed backups, scheduled daily backup, and
 
   const scratchDatabases = async () => (await pool.query(`select count(*)::int n from pg_database where datname like 'bmz_rehearsal_%'`)).rows[0].n as number;
 
-  it('uploads the dump and manifest to S3 with SSE-KMS and a checksum, and records the run', async () => {
+  it('[O08][A-27] uploads the dump and manifest to S3 with SSE-KMS and a checksum, and records the run', async () => {
     const res = await svc.runBackup();
     expect(res.storage).toBe('s3');
     const dump = stub.objects.get(`backups/${res.objectKey}`)!;
@@ -67,7 +67,7 @@ describe.skipIf(!haveTools)('storage-backed backups, scheduled daily backup, and
     expect(JSON.stringify(s.json)).not.toContain('.dump');
   });
 
-  it('restore rehearsal from S3 verifies the checksum chain, row counts and schema objects, even after the source changed', async () => {
+  it('[O08][A-27] restore rehearsal from S3 verifies the checksum chain, row counts and schema objects, even after the source changed', async () => {
     await f.createCustomer('Added after the S3 backup');
     const report = await svc.rehearse();
     expect(report.ok, JSON.stringify(report)).toBe(true);
@@ -80,7 +80,7 @@ describe.skipIf(!haveTools)('storage-backed backups, scheduled daily backup, and
     expect(await scratchDatabases()).toBe(0);
   });
 
-  it('rehearsal refuses a dump altered in the bucket and cleans up', async () => {
+  it('[O08][A-27] rehearsal refuses a dump altered in the bucket and cleans up', async () => {
     const res = await svc.runBackup();
     const key = `backups/${res.objectKey}`;
     const original = stub.objects.get(key)!.body;
@@ -105,7 +105,7 @@ describe.skipIf(!haveTools)('storage-backed backups, scheduled daily backup, and
     expect((await svc.rehearse(res.name)).ok).toBe(true);
   });
 
-  it('a failed S3 upload marks the run failed and leaves no manifest, so it is never listed as a backup', async () => {
+  it('[O08][A-27] a failed S3 upload marks the run failed and leaves no manifest, so it is never listed as a backup', async () => {
     const before = stub.objects.size;
     const sizeBefore = (await pool.query(`select count(*)::int n from backup_runs where status = 'failed'`)).rows[0].n;
     stub.failNext = { method: 'PUT', status: 403 };
@@ -114,7 +114,7 @@ describe.skipIf(!haveTools)('storage-backed backups, scheduled daily backup, and
     expect((await pool.query(`select count(*)::int n from backup_runs where status = 'failed'`)).rows[0].n).toBe(sizeBefore + 1);
   });
 
-  it('daily job: one per UTC day, runs through the durable queue, records the run, and drives stale detection', async () => {
+  it('[O08][A-27] daily job: one per UTC day, runs through the durable queue, records the run, and drives stale detection', async () => {
     const scheduler = h.app.get(JobSchedulerService);
     const jobs = h.app.get(JobsService);
     clock.freeze(new Date('2032-05-10T00:05:00Z'));
@@ -213,7 +213,7 @@ describe.skipIf(!haveTools)('local-storage backups, retention, disabled schedule
     expect((await pool.query(`select count(*)::int n from job_runs where kind = 'backup_daily'`)).rows[0].n).toBe(0);
   });
 
-  it('a failing scheduled backup is retried by the queue, recorded as failed, and shown (redacted) in the status', async () => {
+  it('[O08][A-27] a failing scheduled backup is retried by the queue, recorded as failed, and shown (redacted) in the status', async () => {
     const failing = await startHarness({ BACKUP_JOB_ENABLED: 'true', PG_BIN_DIR: join(dir, 'no-such-bin'), BACKUP_DIR: join(dir, 'failing') });
     try {
       const ff = await createFixture(failing, 'bkfail', { stations: 1 });

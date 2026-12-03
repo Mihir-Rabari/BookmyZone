@@ -1,25 +1,36 @@
 # Test report
 
-Only results from commands that were actually run are recorded. Scope of this revision: **FEAT-001 to FEAT-005** (FEAT-005 adds the e2e suite and the final verification run). Date of runs: 2026-12-02. Environment: Node v22.23.4, npm 11.4.2, PostgreSQL 17.12 (embedded-postgres binaries, real server), Redis 7.2.5 (built from source), Linux x64, no container runtime (BLOCKERS B-001, B-002).
+Only results from commands that were actually run are recorded. Scope of this revision: **round 1 FEAT-001 to FEAT-005 plus round 2 FEAT-003 to FEAT-006**. Date of the final runs: 2026-12-03 (earlier sections below were measured on 2026-12-02). Environment: Node v22.23.4, npm 11.4.2, PostgreSQL 17.12 (embedded-postgres binaries, real server), Redis 7.2.5 (built from source), Linux x64, no container runtime (BLOCKERS B-001, B-002).
 
 ## Commands and results (run from `backend/`)
 
+Round 2 final run, 2026-12-03, after FEAT-004, FEAT-005 and FEAT-006 were integrated in one tree (`PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin`). Round 1 numbers (79 unit, 134 integration, 32 concurrency) are superseded.
+
 | Gate | Command | Result |
 |---|---|---|
-| Typecheck | `npm run typecheck` | pass (0 errors, TypeScript 6.0.3 strict) |
-| Lint | `npm run lint` | pass (0 errors, 0 warnings) |
-| Unit | `npm run test:unit` | 7 files, **79 tests passed**, 0 failed, about 1 s |
-| Integration | `npm run test:integration` | 10 files, **134 tests passed**, 0 failed (one full run after the second review fixes), about 38 s (real PostgreSQL + real Redis) |
-| Concurrency | `npm run test:concurrency` | 2 files, **32 tests passed** (FEAT-002: 8 scenarios x Redis up/down; FEAT-003: 8 scenarios x Redis up/down), about 34 s. Run 4 times on the final source (one full verification run plus three repeat runs): 4/4 green. Measured outcomes below. |
-| E2E | `npm run test:e2e` | 1 file, **19 Playwright tests passed** (about 4.3 s of test time, 20 s including build and service start); API-level (APIRequestContext) against `dist/main.js`; see the FEAT-005 section |
-| Build | `npm run build` | pass (`nest build`) |
-| Compiled smoke | `npm run smoke:dist` | pass: migrations applied, `dist/main.js` booted, `GET /health/ready` returned `200 {"status":"ok","checks":{"postgres":"up","redis":"up"}}` |
-| OpenAPI drift | `npm run openapi:check` | pass (`contracts/openapi.json` current; OpenAPI 3.1.0, 122 operations, all implemented, 0 planned (FEAT-004 delivered the last 10: reports, exports, calendar, jobs/backups status, `/staff`)). The FEAT-002 swagger-parser validation was not re-run for this revision. |
-| Dependency audit | `npm audit --omit=dev` | 4 moderate advisories, all the esbuild dev-server advisory via better-auth/drizzle-kit (BLOCKERS B-006) |
-| Infra lint | `npm run lint:infra` | pass: `.github/workflows/ci.yml`, `docker-compose.dev.yml`, `backend/Dockerfile` (structure, `npm run` names, build contexts, non-root user, COPY sources) |
-| Docker build / compose / CI workflow | not run | no container runtime or CI runner (BLOCKERS B-001). Replaced by the host replay described under FEAT-004. |
+| Typecheck | `npm run typecheck` | pass |
+| Lint | `npm run lint` | pass (0 errors) |
+| Unit | `npm run test:unit` | 11 files, **143 passed**, 0 failed |
+| Integration | `npm run test:integration` | 16 files, **196 passed**, 0 failed, about 78 s (real PostgreSQL, Redis, local SMTP capture, in-process S3 stub) |
+| Concurrency | `npm run test:concurrency` | 4 files, **37 passed**. Run 3 times in a row on the final source (3/3 green), after one earlier green run. No flake observed. |
+| E2E | `npm run test:e2e` | 1 file, **19 Playwright tests passed** (about 4.4 s of test time); the contract test asserts exactly 137 operations (`toBe(137)`, no longer a lower bound) |
+| Build | `npm run build` | pass |
+| Compiled smoke | `npm run smoke:dist` | pass, 3 consecutive runs: `GET /health/ready` 200 `{"status":"ok","checks":{"postgres":"up","redis":"up"}}`, no unhandled error |
+| OpenAPI | `npm run openapi:generate`, `npm run openapi:check` | regenerated, then up to date; OpenAPI 3.1.0, 137 operations, 0 planned |
+| Migration drift | `npm run db:generate` | "No schema changes, nothing to migrate". Journal: 9 entries (0000 to 0008). integration/migrations.spec.ts applies all 9 to an empty database in order, re-runs as no-ops and serializes concurrent migrators. |
+| Dependency audit | `npm audit --omit=dev` | 4 moderate advisories (esbuild dev server via better-auth/drizzle-kit, B-006), 0 high or critical |
+| Infra lint | `npm run lint:infra` | pass |
+| Docker build / compose / CI workflow | not re-run in round 2 | see FINAL_VERIFICATION.md for the round 1 podman evidence (B-001) |
 
-Machine-readable output: `backend/reports/{unit,integration,concurrency}-junit.xml`, `backend/reports/concurrency-results.json` (FEAT-002 scenarios) and `backend/reports/concurrency-benefits-results.json` (FEAT-003 scenarios) (git-ignored, regenerated by each run).
+Per-file counts, integration: auth 20, backup-restore 4, backup-storage 10, booking-engine 11, booking-lifecycle 14, catalog-and-config 13, invoices-dues 11, jobs-reports-staff 19, memberships-loyalty 20, migrations 10, password-reset 7, payment-intents 10, payments-finance 19, redis-and-limits 4, round2-benefits-autopay-reports 15, round2-lists-and-config 9. Unit: benefits 31, booking-rules 17, config 5, infra-and-export-format 6, invoice-math 6, mail-adapter 12, pricing 10, rbac 6, redact-and-errors 7, round2-contract 15, storage-adapters 28.
+
+### Defects found and fixed in the round 2 integration run
+- **`smoke:dist` crashed on shutdown with an unhandled `error` event** (`terminating connection due to administrator command`, SQLSTATE 57P01), seen in every run before the fix. Cause 1: `smoke-dist.mjs` sent SIGTERM and exited without waiting, so `with-services` stopped PostgreSQL under a server that was still shutting down. Cause 2: the `pg` pool had no `error` listener, so a connection dropped by the server (restart, failover) was re-emitted as an unhandled event and would crash the API in production too. Fix: `createPool` in `src/db/db.module.ts` now logs pool and checked-out client errors, and `smoke-dist.mjs` waits for the server to exit. No retry was added.
+- **Autopay receipt (follow-up a)**: the successful autopay path already captures through `PaymentsService.settleOrder` and `capture`, which calls `InvoicesService.issueForPayment` in the same transaction as the payment insert (no gateway call in it). Only the failed-attempt row is inserted directly and needs no receipt. Test added: integration/round2-benefits-autopay-reports.spec.ts asserts exactly one receipt for the autopay payment.
+- **Customer total spend vs dues (follow-up c)**: total spend subtracts refunds that are not failed (as soon as requested, same basis as the refundable amount); dues count processed refunds only. The approved spec only says "derive from captured payments minus refunds" (docs/backend/spec-gaps-for-round2.md), so neither is contradicted. Left as is and recorded as unresolved in DECISIONS.md (owner to confirm both).
+
+### Acceptance tagging
+New and changed tests carry acceptance IDs in their titles: M06, A-17 (autopay), O07, A-24 (daily reports), A-15, M03 (included benefits), A-31 (password reset), O08, A-27 (S3 backup), A-13, A-23 (invoices and dues). The mapping to evidence is in REQUIREMENTS_TRACEABILITY.md.
 
 ## Integration test inventory
 

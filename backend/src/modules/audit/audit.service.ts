@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, gte, lt } from 'drizzle-orm';
 import { DB, type Database } from '../../db/db.module';
 import { auditEvents } from '../../db/schema';
 import { redact } from './redact';
@@ -17,6 +17,22 @@ export interface AuditInput {
   after?: unknown;
   correlationId?: string | null;
 }
+
+export interface AuditListFilter {
+  limit: number;
+  before?: Date;
+  /** User id (uuid) or system actor label such as `bootstrap`. */
+  actor?: string;
+  /** Exact action name, e.g. `booking.shifted`. */
+  action?: string;
+  entityType?: string;
+  /** Inclusive lower bound of occurredAt. */
+  from?: Date;
+  /** Exclusive upper bound of occurredAt. */
+  to?: Date;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Executor = Pick<Database, 'insert'>;
 
@@ -41,7 +57,7 @@ export class AuditService {
     });
   }
 
-  async list(venue: { id: string; orgId: string }, opts: { limit: number; before?: Date }) {
+  async list(venue: { id: string; orgId: string }, opts: AuditListFilter) {
     const rows = await this.db
       .select()
       .from(auditEvents)
@@ -50,6 +66,11 @@ export class AuditService {
           eq(auditEvents.orgId, venue.orgId),
           eq(auditEvents.venueId, venue.id),
           opts.before ? lt(auditEvents.occurredAt, opts.before) : undefined,
+          opts.actor ? (UUID_RE.test(opts.actor) ? eq(auditEvents.actorUserId, opts.actor) : eq(auditEvents.actorLabel, opts.actor)) : undefined,
+          opts.action ? eq(auditEvents.action, opts.action) : undefined,
+          opts.entityType ? eq(auditEvents.entityType, opts.entityType) : undefined,
+          opts.from ? gte(auditEvents.occurredAt, opts.from) : undefined,
+          opts.to ? lt(auditEvents.occurredAt, opts.to) : undefined,
         ),
       )
       .orderBy(desc(auditEvents.occurredAt), desc(auditEvents.id))

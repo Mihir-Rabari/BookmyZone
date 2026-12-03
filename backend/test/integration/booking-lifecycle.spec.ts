@@ -212,7 +212,8 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
 
     it('zero grace allows check-in only at the start instant and sweeps expire due bookings', async () => {
       const s = await f.createStation('C4');
-      const pub = await f.post('/policies/versions', { expectedVersion: 0, payload: { kind: 'showup', graceMinutes: 0 } }, f.admin, idem());
+      // New venues start with show-up version 1 (graceMinutes 10, seeded at venue creation).
+      const pub = await f.post('/policies/versions', { expectedVersion: 1, payload: { kind: 'showup', graceMinutes: 0 } }, f.admin, idem());
       expect(pub.status).toBe(201);
       const t0 = slot(22);
       const b = await book(s, t0);
@@ -224,7 +225,7 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       const cases = await pool.query(`select count(*)::int n from attention_cases where booking_id = $1`, [b.id]);
       expect(cases.rows[0].n).toBe(1);
       clock.freeze(null);
-      const back = await f.post('/policies/versions', { expectedVersion: 1, payload: { kind: 'showup', graceMinutes: 15 } }, f.admin, idem());
+      const back = await f.post('/policies/versions', { expectedVersion: 2, payload: { kind: 'showup', graceMinutes: 10 } }, f.admin, idem());
       expect(back.status).toBe(201);
     });
   });

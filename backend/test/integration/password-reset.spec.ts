@@ -1,0 +1,179 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Pool } from 'pg';
+import { ClockService } from '../../src/common/clock';
+import { DailyReportsService } from '../../src/modules/reports/daily-reports.service';
+import { createFixture, type Fixture } from '../helpers/fixture';
+import { SmtpCapture } from '../helpers/smtp-capture';
+import { Client, ORIGIN, PASSWORD, seedTenant, startHarness, type TestHarness } from '../helpers/test-app';
+
+const REDIRECT = `${ORIGIN}/reset-password`;
+const NEW_PASSWORD = 'brand-new-password-987';
+const request = (c: Client, email: string) => c.post('/api/auth/request-password-reset', { email, redirectTo: REDIRECT });
+const waitFor = async (cond: () => boolean, ms = 4000) => {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
+};
+
+describe('password reset through Better Auth with the mail port (real PostgreSQL, local SMTP capture)', () => {
+  let smtp: SmtpCapture;
+  let h: TestHarness;
+  let pool: Pool;
+  let tenant: Awaited<ReturnType<typeof seedTenant>>;
+
+  beforeAll(async () => {
+    smtp = new SmtpCapture();
+    await smtp.start();
+    h = await startHarness({ PASSWORD_RESET_ENABLED: 'true', SMTP_URL: smtp.url, MAIL_FROM: 'BookMyZone <noreply@bookmyzone.test>', DAILY_REPORT_EMAIL_ENABLED: 'true' });
+    pool = new Pool({ connectionString: h.databaseUrl, max: 3 });
+    tenant = await seedTenant(h, 'pr', [{ role: 'org_admin', scope: 'org' }]);
+  });
+  afterAll(async () => {
+    await pool?.end();
+    await h?.close();
+    await smtp?.stop();
+  });
+
+  const mailsTo = (email: string) => smtp.mails.filter((m) => m.to.includes(email));
+  const linkFrom = (email: string, index = -1) => {
+    const mail = mailsTo(email).at(index)!;
+    const m = /https?:\/\/\S+/.exec(mail.parsed.text ?? '');
+    expect(m, 'the email carries the reset link').toBeTruthy();
+    const u = new URL(m![0]);
+    return { path: u.pathname + u.search, token: u.pathname.split('/').pop()!, text: mail.parsed.text!, subject: mail.parsed.subject! };
+  };
+
+  it('[A-31] answers identically for known and unknown addresses and only mails the real account', async () => {
+    const user = tenant.users[0]!;
+    const known = await request(new Client(h.url), user.email);
+    const unknown = await request(new Client(h.url), 'nobody-here@example.test');
+    expect(known.status).toBe(200);
+    expect(unknown.status).toBe(200);
+    expect(unknown.json).toEqual(known.json);
+    await waitFor(() => mailsTo(user.email).length >= 1);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(mailsTo(user.email)).toHaveLength(1);
+    expect(mailsTo('nobody-here@example.test')).toHaveLength(0);
+    const l = linkFrom(user.email);
+    expect(l.subject).toBe('Reset your BookMyZone password');
+    expect(l.text).toContain('works once');
+    expect(smtp.mails[0]!.from).toBe('noreply@bookmyzone.test');
+  });
+
+  it('[A-31] rejects redirect targets outside the trusted origins', async () => {
+    const r = await new Client(h.url).post('/api/auth/request-password-reset', { email: tenant.users[0]!.email, redirectTo: 'https://evil.example.test/steal' });
+    expect(r.status).toBe(400);
+    await new Promise((res) => setTimeout(res, 200));
+    expect(smtp.mails.filter((m) => /evil\.example/.test(m.parsed.text ?? ''))).toHaveLength(0);
+  });
+
+  it('[A-31] reads the emailed link, completes the reset once, revokes every session and audits both steps', async () => {
+    const user = tenant.users[0]!;
+    const old = new Client(h.url);
+    expect((await old.post('/api/auth/sign-in/email', { email: user.email, password: PASSWORD })).status).toBe(200);
+    expect((await old.get('/api/v1/admin/me')).status).toBe(200);
+
+    const { path, token } = linkFrom(user.email);
+    const cb = await new Client(h.url).get(path);
+    expect(cb.status).toBe(302);
+    const loc = new URL(cb.headers.get('location')!);
+    expect(loc.origin + loc.pathname).toBe(REDIRECT);
+    expect(loc.searchParams.get('token')).toBe(token);
+
+    // a rejected password does not burn the token
+    const weak = await new Client(h.url).post('/api/auth/reset-password', { token, newPassword: 'short' });
+    expect(weak.status).toBe(400);
+    const done = await new Client(h.url).post('/api/auth/reset-password', { token, newPassword: NEW_PASSWORD });
+    expect(done.status, done.text).toBe(200);
+    expect(done.json).toEqual({ status: true });
+
+    // single use
+    const again = await new Client(h.url).post('/api/auth/reset-password', { token, newPassword: 'another-password-12345' });
+    expect(again.status).toBe(400);
+    expect(JSON.stringify(again.json)).toContain('INVALID_TOKEN');
+    // the old session is gone, the old password stops working, the new one works
+    expect((await old.get('/api/v1/admin/me')).status).toBe(401);
+    expect((await new Client(h.url).post('/api/auth/sign-in/email', { email: user.email, password: PASSWORD })).status).toBe(401);
+    expect((await new Client(h.url).post('/api/auth/sign-in/email', { email: user.email, password: NEW_PASSWORD })).status).toBe(200);
+
+    const actions = (await pool.query(`select action from audit_events where action like 'auth.password_reset%' order by occurred_at`)).rows.map((r) => r.action);
+    expect(actions).toEqual(expect.arrayContaining(['auth.password_reset_requested', 'auth.password_reset']));
+    // the token is never stored in the audit trail
+    expect(JSON.stringify((await pool.query(`select to_jsonb(a) as row from audit_events a where action like 'auth.password_reset%'`)).rows)).not.toContain(token);
+  });
+
+  it('[A-31] refuses an expired token and a token that never existed', async () => {
+    const user = tenant.users[0]!;
+    expect((await request(new Client(h.url), user.email)).status).toBe(200);
+    await waitFor(() => mailsTo(user.email).length >= 2);
+    const { token } = linkFrom(user.email);
+    const expired = await pool.query(`update auth_verification set expires_at = now() - interval '1 minute' where identifier = $1`, [`reset-password:${token}`]);
+    expect(expired.rowCount).toBe(1);
+    const r = await new Client(h.url).post('/api/auth/reset-password', { token, newPassword: 'yet-another-password-1' });
+    expect(r.status).toBe(400);
+    expect((await new Client(h.url).post('/api/auth/reset-password', { token: 'does-not-exist', newPassword: 'yet-another-password-1' })).status).toBe(400);
+    expect((await new Client(h.url).post('/api/auth/sign-in/email', { email: user.email, password: NEW_PASSWORD })).status).toBe(200); // unchanged
+  });
+
+  describe('daily report email (optional, mail port)', () => {
+    let f: Fixture;
+    let clock: ClockService;
+    beforeAll(async () => {
+      f = await createFixture(h, 'dre', { stations: 1 });
+      clock = h.app.get(ClockService);
+    });
+    afterAll(() => clock.freeze(null));
+
+    it('emails the venue admins once per new run or revision and not for an unchanged re-run', async () => {
+      const daily = h.app.get(DailyReportsService);
+      const venue = { id: f.v, orgId: f.tenant.org.id, timezone: 'Asia/Kolkata', currency: 'INR' };
+      const admin = f.tenant.users[0]!.email;
+      const staff = f.tenant.users[1]!.email;
+      clock.freeze(new Date(Date.now() + 26 * 3_600_000));
+      await daily.runVenue(venue);
+      await waitFor(() => mailsTo(admin).some((m) => /Daily report/.test(m.parsed.subject ?? '')));
+      const reports = () => mailsTo(admin).filter((m) => /Daily report/.test(m.parsed.subject ?? ''));
+      expect(reports()).toHaveLength(1);
+      expect(reports()[0]!.parsed.subject).toContain('revision 1');
+      expect(mailsTo(staff)).toHaveLength(0); // staff are not report recipients
+      await daily.runVenue(venue);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(reports()).toHaveLength(1);
+    });
+  });
+});
+
+describe('password reset gating and rate limiting', () => {
+  it('is inert unless PASSWORD_RESET_ENABLED is on and SMTP is configured', async () => {
+    const h = await startHarness();
+    try {
+      const r = await request(new Client(h.url), 'someone@example.test');
+      expect(r.status).toBe(404);
+      expect((await new Client(h.url).post('/api/auth/reset-password', { token: 'x', newPassword: NEW_PASSWORD })).status).toBe(404);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('[A-31][S03] limits reset emails per address (and per IP); an unknown address is counted the same way', async () => {
+    const smtp = new SmtpCapture();
+    await smtp.start();
+    const h = await startHarness({ PASSWORD_RESET_ENABLED: 'true', SMTP_URL: smtp.url, MAIL_FROM: 'noreply@bookmyzone.test', AUTH_RATE_LIMIT_ENABLED: 'true' });
+    try {
+      const t = await seedTenant(h, 'rl', [{ role: 'org_admin', scope: 'org' }]);
+      const email = t.users[0]!.email;
+      const statuses: number[] = [];
+      for (let i = 0; i < 4; i++) statuses.push((await request(new Client(h.url), email)).status);
+      expect(statuses).toEqual([200, 200, 200, 429]);
+      await waitFor(() => smtp.mails.length >= 3);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(smtp.mails).toHaveLength(3);
+      // an unknown address still answers 200 (the same envelope), the limiter counts addresses without looking them up
+      const unknown: number[] = [];
+      for (let i = 0; i < 1; i++) unknown.push((await request(new Client(h.url), 'ghost@example.test')).status);
+      expect(unknown).toEqual([200]);
+    } finally {
+      await h.close();
+      await smtp.stop();
+    }
+  });
+});

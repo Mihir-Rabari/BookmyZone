@@ -178,8 +178,12 @@ describe('durable jobs, reports, exports, calendar and staff access (real Postgr
     const today = () => localParts(new Date(), 'Asia/Kolkata').date;
 
     it('sales and cash reports agree with the daily-closing preview (same computation)', async () => {
-      const r = await f.bookAt({ stationId: f.stationIds[3]!, startAt: nextSlot(), method: 'cash' });
+      const start = nextSlot();
+      const r = await f.bookAt({ stationId: f.stationIds[3]!, startAt: start, method: 'cash' });
       expect(r.status).toBe(201);
+      // Money is reported by the venue-local date it was captured (now); bookings by the venue-local date they start, which is
+      // 20+ hours ahead and so falls on today or tomorrow depending on the time of day. Query each by its own computed date.
+      const bookingDate = localParts(start, 'Asia/Kolkata').date;
       const exp = await f.post('/expenses', { category: 'snacks', businessDate: today(), amount: { amountMinor: '2000', currency: 'INR' }, method: 'cash' });
       expect(exp.status).toBe(201);
       const q = `from=${today()}&to=${today()}`;
@@ -191,8 +195,9 @@ describe('durable jobs, reports, exports, calendar and staff access (real Postgr
       const cash = await f.get(`/reports?${q}&type=cash`);
       const preview = await f.get(`/daily-closing/${today()}/preview`);
       expect(cash.json.items[0].expectedCashSignedMinor).toBe(preview.json.expectedCashSignedMinor);
-      for (const type of ['bookings', 'occupancy', 'loyalty']) expect((await f.get(`/reports?${q}&type=${type}`)).status, type).toBe(200);
-      expect((await f.get(`/reports?${q}&type=bookings`)).json.totals.total).toBeGreaterThan(0);
+      const qb = `from=${bookingDate}&to=${bookingDate}`;
+      for (const type of ['bookings', 'occupancy', 'loyalty']) expect((await f.get(`/reports?${qb}&type=${type}`)).status, type).toBe(200);
+      expect((await f.get(`/reports?${qb}&type=bookings`)).json.totals.total).toBeGreaterThan(0);
     });
 
     it('validates type and range, and is venue scoped', async () => {

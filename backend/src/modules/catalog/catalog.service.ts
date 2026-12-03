@@ -11,6 +11,7 @@ import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import { accessoryAllocations, accessoryStation, assetCategories, assets, bookings, gameStation, stationTypes, stations } from '../../db/schema';
+import { customerStats } from '../billing/customer-stats';
 import { AuditService } from '../audit/audit.service';
 import { peakUsage } from '../bookings/stock';
 import { MembershipEvalService } from '../memberships/membership-eval.service';
@@ -58,6 +59,16 @@ export class CatalogService {
     return out;
   }
 
+  /** Customers carry read-only totals (total spend, booking count); other resources pass through untouched. */
+  private async withStats<T extends Record<string, unknown>>(d: ResourceDef, venue: VenueScope, items: T[], r: Pick<Database, 'execute'> = this.db): Promise<T[]> {
+    if (d.slug !== 'customers' || items.length === 0) return items;
+    const stats = await customerStats(r, venue.id, items.map((i) => i['id'] as string));
+    return items.map((i) => {
+      const x = stats.get(i['id'] as string)!;
+      return { ...i, totalSpend: { amountMinor: String(x.totalSpendMinor), currency: venue.currency }, bookingCount: x.bookingCount };
+    });
+  }
+
   private async compatMap(d: ResourceDef, venueId: string, ids: string[], r: Pick<Database, 'select'> = this.db): Promise<Map<string, string[]>> {
     const m = new Map<string, string[]>();
     if (!d.compat || ids.length === 0) return m;
@@ -86,7 +97,7 @@ export class CatalogService {
     const cm = await this.compatMap(d, venue.id, items.map((r) => r['id'] as string));
     const last = items[items.length - 1];
     return {
-      items: items.map((r) => this.toApi(d, r, cm.get(r['id'] as string))),
+      items: await this.withStats(d, venue, items.map((r) => this.toApi(d, r, cm.get(r['id'] as string)))),
       nextCursor: rows.length > limit && last ? encodeCursor({ t: (last['createdAt'] as Date).toISOString(), id: last['id'] as string }) : null,
     };
   }
@@ -103,7 +114,7 @@ export class CatalogService {
     const d = this.def(slug);
     const row = await this.fetch(d, venue.id, id);
     const cm = await this.compatMap(d, venue.id, [id]);
-    return this.toApi(d, row, cm.get(id));
+    return (await this.withStats(d, venue, [this.toApi(d, row, cm.get(id))]))[0]!;
   }
 
   private mapValues(d: ResourceDef, body: Record<string, unknown>): Row {
@@ -158,7 +169,7 @@ export class CatalogService {
       // Default (free) membership plan is assigned transactionally with the customer.
       if (slug === 'customers') await this.memberships.ensureDefault(tx, venue, row!['id'] as string);
       await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `${slug}.created`, entityType: slug, entityId: row!['id'] as string, after: this.toApi(d, row!, compat) }, tx);
-      return this.toApi(d, row!, compat);
+      return (await this.withStats(d, venue, [this.toApi(d, row!, compat)], tx))[0]!;
     } catch (e) {
       if (e instanceof AppException) throw e;
       return mapDbError(e);
@@ -184,7 +195,7 @@ export class CatalogService {
       if (d.compat && body['compatibleStationIds']) await this.setCompat(tx, d, venue.id, id, body['compatibleStationIds'] as string[]);
       const cm = await this.compatMap(d, venue.id, [id], tx);
       await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `${slug}.updated`, entityType: slug, entityId: id, before: this.toApi(d, before), after: this.toApi(d, row!, cm.get(id)) }, tx);
-      return this.toApi(d, row!, cm.get(id));
+      return (await this.withStats(d, venue, [this.toApi(d, row!, cm.get(id))], tx))[0]!;
     } catch (e) {
       if (e instanceof AppException) throw e;
       return mapDbError(e);
@@ -235,7 +246,7 @@ export class CatalogService {
     const body = parseInput(z.strictObject({ expectedVersion: z.number().int().min(1), reason: z.string().trim().max(500).optional() }), raw);
     const before = await this.fetch(d, venue.id, id, tx, true);
     assertVersion(before['version'] as number, body.expectedVersion, d.entity);
-    if (before['deletedAt']) return this.toApi(d, before);
+    if (before['deletedAt']) return (await this.withStats(d, venue, [this.toApi(d, before)], tx))[0]!;
     const b = await this.blockers(tx, d, venue.id, id);
     if (b.bookingIds.length || b.other) {
       throw new AppException('CONFIG_BOOKING_CONFLICT', `Cannot archive this ${d.entity}: ${b.other ?? 'future bookings depend on it'}`, { details: { affectedBookingIds: b.bookingIds.slice(0, 200), affectedCount: b.bookingIds.length } });
@@ -243,7 +254,7 @@ export class CatalogService {
     const [row] = (await tx.update(d.table as never).set({ deletedAt: this.clock.now(), deletedBy: actor, version: sql`${column(d.table, 'version')} + 1`, updatedAt: new Date() } as never)
       .where(eq(column(d.table, 'id'), id)).returning()) as Row[];
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `${slug}.archived`, entityType: slug, entityId: id, reason: body.reason ?? null }, tx);
-    return this.toApi(d, row!);
+    return (await this.withStats(d, venue, [this.toApi(d, row!)], tx))[0]!;
   }
 
   async restore(tx: Tx, venue: VenueScope, actor: string, slug: string, id: string, raw: unknown) {
@@ -251,14 +262,14 @@ export class CatalogService {
     const body = parseInput(z.strictObject({ expectedVersion: z.number().int().min(1) }), raw);
     const before = await this.fetch(d, venue.id, id, tx, true);
     assertVersion(before['version'] as number, body.expectedVersion, d.entity);
-    if (!before['deletedAt']) return this.toApi(d, before);
+    if (!before['deletedAt']) return (await this.withStats(d, venue, [this.toApi(d, before)], tx))[0]!;
     try {
       await this.checkRefs(tx, d, venue.id, { typeId: before['typeId'], categoryId: before['categoryId'] });
       const [row] = (await tx.update(d.table as never).set({ deletedAt: null, deletedBy: null, version: sql`${column(d.table, 'version')} + 1`, updatedAt: new Date() } as never)
         .where(eq(column(d.table, 'id'), id)).returning()) as Row[];
       await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `${slug}.restored`, entityType: slug, entityId: id }, tx);
       const cm = await this.compatMap(d, venue.id, [id], tx);
-      return this.toApi(d, row!, cm.get(id));
+      return (await this.withStats(d, venue, [this.toApi(d, row!, cm.get(id))], tx))[0]!;
     } catch (e) {
       if (e instanceof AppException) throw e;
       return mapDbError(e);

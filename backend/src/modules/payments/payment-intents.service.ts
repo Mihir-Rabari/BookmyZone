@@ -185,6 +185,7 @@ export class PaymentIntentsService {
     const [r] = await tx.select().from(refunds).where(eq(refunds.id, i.refundId!)).limit(1).for('no key update');
     if (r && (r.state === 'requested' || r.state === 'processing')) {
       await tx.update(refunds).set({ providerRefundId: r.providerRefundId ?? o.refund.providerRefundId, state: o.refund.state === 'processing' ? 'processing' : o.refund.state, version: sql`${refunds.version} + 1`, updatedAt: now }).where(eq(refunds.id, r.id));
+      if (o.refund.state === 'processed') await this.core.creditNoteForProcessedRefund(tx, r.id);
       if (o.refund.state === 'failed') {
         const [p] = await tx.select({ venueId: payments.venueId, bookingId: payments.bookingId }).from(payments).where(eq(payments.id, r.paymentId)).limit(1);
         if (p) await this.core.openRefundFailedCase(tx, p.venueId, r, p.bookingId);

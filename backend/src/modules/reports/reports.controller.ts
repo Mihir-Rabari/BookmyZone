@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import type { AdminRequest } from '../../common/auth/principal';
 import { IdempotencyService } from '../../common/db/idempotency.service';
 import { Doc } from '../../common/http/doc';
+import { DailyReportsService } from './daily-reports.service';
 import { ExportsService } from './exports.service';
 import { ReportsService } from './reports.service';
 
@@ -10,10 +11,16 @@ const uuid = () => new ParseUUIDPipe();
 
 @Controller('venues/:venueId')
 export class ReportsController {
-  constructor(private readonly reports: ReportsService, private readonly exports: ExportsService, private readonly idem: IdempotencyService) {}
+  constructor(private readonly reports: ReportsService, private readonly exports: ExportsService, private readonly idem: IdempotencyService, private readonly daily: DailyReportsService) {}
 
   @Get('reports') @Doc('getReports')
   getReports(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.reports.report(req.venue!, q); }
+
+  @Get('report-runs') @Doc('listReportRuns')
+  listRuns(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.daily.list(req.venue!, q); }
+
+  @Get('report-runs/:id') @Doc('getReportRun')
+  getRun(@Req() req: AdminRequest, @Param('id', uuid()) id: string) { return this.daily.get(req.venue!, id); }
 
   @Get('calendar') @Doc('getCalendar')
   calendar(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.reports.calendar(req.venue!, q); }

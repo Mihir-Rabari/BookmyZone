@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyReward, coverageAllows, creditProgress, earnableMinutes, selectReservation } from '../../src/modules/benefits/loyalty-engine';
 import { evaluatePredicate, validatePredicate, type EvalContext, type Predicate } from '../../src/modules/benefits/predicate';
-import { applyBenefits, chooseBenefits, evaluateAccess, validateRule, validateRules, type HeldMembership, type PlanVersionRules, type RuleDef } from '../../src/modules/benefits/rule-engine';
+import { applyBenefits, chooseBenefits, evaluateAccess, includedWindow, planIncluded, validateRule, validateRules, type HeldMembership, type PlanVersionRules, type RuleDef } from '../../src/modules/benefits/rule-engine';
 import { computeCancellation } from '../../src/modules/bookings/cancellation';
 import { DEFAULT_RULES } from '../../src/modules/config/policy-schemas';
 import { loadConfig } from '../../src/config/validation';
@@ -48,12 +48,16 @@ describe('predicate AST validation (no executable code, bounded)', () => {
     const wide = { all: Array.from({ length: 60 }, () => ({ range: { field: 'players', min: 1 } })) };
     expect(validatePredicate(wide).map((p) => p.code)).toContain('too_complex');
   });
-  it('validates rule effects per kind and rejects unsupported "included" rules', () => {
+  it('validates rule effects per kind and validates "included" rules', () => {
     expect(validateRule({ ruleKind: 'discount', effect: { type: 'percent', basisPoints: 1000 } }, 'r')).toEqual([]);
     expect(validateRule({ ruleKind: 'discount', effect: { type: 'percent', basisPoints: 20000 } }, 'r')).not.toEqual([]);
     expect(validateRule({ ruleKind: 'special_tariff', effect: { amountMinor: '-5' } }, 'r')).not.toEqual([]);
     expect(validateRule({ ruleKind: 'earn', effect: { thresholdMinutes: 60, rewardMinutes: 15, periodDays: 30, expiryDays: 90 } }, 'r')).toEqual([]);
-    expect(validateRule({ ruleKind: 'included', effect: { minutes: 60 } }, 'r').map((p) => p.code)).toContain('unsupported');
+    expect(validateRule({ ruleKind: 'included', effect: { minutes: 60 } }, 'r')).toEqual([]);
+    expect(validateRule({ ruleKind: 'included', effect: { sessions: 4, windowDays: 30 } }, 'r')).toEqual([]);
+    for (const effect of [{}, { minutes: 60, sessions: 2 }, { minutes: 0 }, { minutes: 1.5 }, { sessions: 2, windowDays: -1 }, { minutes: 60, extra: 1 }]) {
+      expect(validateRule({ ruleKind: 'included', effect }, 'r'), JSON.stringify(effect)).not.toEqual([]);
+    }
     expect(validateRules(Array.from({ length: 51 }, () => ({ ruleKind: 'access', effect: { type: 'deny' } })))[0]?.code).toBe('too_complex');
   });
 });
@@ -273,5 +277,35 @@ describe('payment provider signatures', () => {
     const env = { NODE_ENV: 'test', APP_ORIGIN: 'http://localhost:3000', API_BASE_URL: 'http://localhost:3001', BETTER_AUTH_URL: 'http://localhost:3001', BETTER_AUTH_SECRET: 'x'.repeat(32), DATABASE_URL: 'postgres://u:p@localhost:5432/d', PAYMENT_PROVIDER: 'razorpay', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: 'w' };
     expect(() => loadConfig({ ...env, RAZORPAY_KEY_ID: 'rzp_live_abc' } as NodeJS.ProcessEnv)).toThrow(/test-mode/);
     expect(loadConfig({ ...env, RAZORPAY_KEY_ID: 'rzp_test_abc' } as NodeJS.ProcessEnv).razorpayKeyId).toBe('rzp_test_abc');
+  });
+});
+
+describe('included minutes and sessions (U-5 default): windows and allocation', () => {
+  const start = new Date('2026-01-01T00:00:00Z');
+  const day = 86_400_000;
+  const g = (ruleId: string, unit: 'minutes' | 'sessions', remaining: number) => ({ ruleId, membershipId: 'm1', unit, remaining, windowStart: start, windowEnd: null });
+
+  it('uses the whole term as the window unless windowDays is set, and cuts consecutive windows from the term start', () => {
+    const end = new Date(start.getTime() + 90 * day);
+    expect(includedWindow(start, end, undefined, new Date(start.getTime() + 40 * day))).toEqual({ start, end });
+    const w2 = includedWindow(start, end, 30, new Date(start.getTime() + 40 * day));
+    expect(w2.start.getTime()).toBe(start.getTime() + 30 * day);
+    expect(w2.end!.getTime()).toBe(start.getTime() + 60 * day);
+    expect(includedWindow(start, new Date(start.getTime() + 45 * day), 30, new Date(start.getTime() + 44 * day)).end!.getTime()).toBe(start.getTime() + 45 * day);
+    expect(includedWindow(start, null, 30, new Date(start.getTime() + 29 * day)).start).toEqual(start);
+  });
+
+  it('covers a booking with minutes up to the remaining allowance, never beyond the duration', () => {
+    expect(planIncluded(60, [g('a', 'minutes', 45)])).toMatchObject({ coveredMinutes: 45, allocations: [{ ruleId: 'a', unit: 'minutes', amount: 45 }] });
+    expect(planIncluded(60, [g('a', 'minutes', 500)])).toMatchObject({ coveredMinutes: 60, allocations: [{ amount: 60 }] });
+    expect(planIncluded(60, [g('b', 'minutes', 20), g('a', 'minutes', 30)]).allocations.map((a) => [a.ruleId, a.amount])).toEqual([['a', 30], ['b', 20]]);
+    expect(planIncluded(60, [g('a', 'minutes', 0)])).toEqual({ allocations: [], coveredMinutes: 0 });
+  });
+
+  it('a session covers the whole booking for one unit and wins over minutes while a session is left', () => {
+    const p = planIncluded(90, [g('m', 'minutes', 30), g('s', 'sessions', 2)]);
+    expect(p.coveredMinutes).toBe(90);
+    expect(p.allocations).toEqual([expect.objectContaining({ ruleId: 's', unit: 'sessions', amount: 1, coveredMinutes: 90 })]);
+    expect(planIncluded(90, [g('m', 'minutes', 30), g('s', 'sessions', 0)]).coveredMinutes).toBe(30);
   });
 });

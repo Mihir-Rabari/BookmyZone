@@ -1,10 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
 import type { Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
+import { addDays, zonedToUtc } from '../../common/time';
 import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
 import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
@@ -48,6 +49,51 @@ export class OperationsService {
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
     return { items: items.map((c) => this.caseOut(c)), nextCursor: rows.length > limit && last ? encodeCursor({ t: last.createdAt.toISOString(), id: last.id }) : null };
+  }
+
+  /**
+   * Venue sessions, newest first. `date` is the venue-local calendar date of the session start
+   * (actual start, else arrival, else the booked start), converted to a UTC range with the venue time zone.
+   */
+  async listSessions(venue: VenueScope, q: { status?: string; stationId?: string; bookingId?: string; date?: string; cursor?: string; limit?: unknown }) {
+    const limit = parseLimit(q.limit);
+    const cursor = decodeCursor(q.cursor);
+    if (q.status && !['live', 'completed'].includes(q.status)) throw new AppException('INVALID_INPUT', 'status must be live or completed', { fieldErrors: [{ path: 'status', message: 'invalid' }] });
+    for (const [name, v] of [['stationId', q.stationId], ['bookingId', q.bookingId]] as const) {
+      if (v !== undefined && !z.uuid().safeParse(v).success) throw new AppException('INVALID_INPUT', `${name} must be a UUID`, { fieldErrors: [{ path: name, message: 'invalid' }] });
+    }
+    let range: [Date, Date] | undefined;
+    if (q.date !== undefined) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date) || Number.isNaN(Date.parse(`${q.date}T00:00:00Z`))) throw new AppException('INVALID_INPUT', 'date must be YYYY-MM-DD', { fieldErrors: [{ path: 'date', message: 'invalid' }] });
+      range = [zonedToUtc(q.date, 0, venue.timezone), zonedToUtc(addDays(q.date, 1), 0, venue.timezone)];
+    }
+    const at = sql`coalesce(${sessions.actualStartAt}, ${sessions.actualArrivalAt}, ${bookings.scheduledStartAt})`;
+    const rows = await this.db
+      .select({ s: sessions, b: bookings, label: stations.label })
+      .from(sessions)
+      .innerJoin(bookings, and(eq(bookings.venueId, sessions.venueId), eq(bookings.id, sessions.bookingId)))
+      .innerJoin(stations, and(eq(stations.venueId, bookings.venueId), eq(stations.id, bookings.stationId)))
+      .where(and(
+        eq(sessions.venueId, venue.id),
+        q.status ? eq(sessions.state, q.status as 'live' | 'completed') : undefined,
+        q.stationId ? eq(bookings.stationId, q.stationId) : undefined,
+        q.bookingId ? eq(sessions.bookingId, q.bookingId) : undefined,
+        range ? sql`${at} >= ${range[0]} and ${at} < ${range[1]}` : undefined,
+        cursor ? or(lt(sessions.createdAt, new Date(cursor.t)), and(eq(sessions.createdAt, new Date(cursor.t)), lt(sessions.id, cursor.id))) : undefined,
+      ))
+      .orderBy(desc(sessions.createdAt), desc(sessions.id))
+      .limit(limit + 1);
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    return {
+      items: items.map(({ s, b, label }) => ({
+        id: s.id, state: s.state, version: Number(s.version), bookingId: b.id, bookingReference: b.reference, customerId: b.customerId, stationId: b.stationId, stationLabel: label,
+        scheduled: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },
+        actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null,
+        createdAt: s.createdAt.toISOString(), updatedAt: s.updatedAt.toISOString(),
+      })),
+      nextCursor: rows.length > limit && last ? encodeCursor({ t: last.s.createdAt.toISOString(), id: last.s.id }) : null,
+    };
   }
 
   async resolve(tx: Tx, venue: VenueScope, actor: string, caseId: string, raw: unknown) {

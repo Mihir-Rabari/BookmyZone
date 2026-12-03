@@ -379,7 +379,8 @@ test.describe('contract', () => {
     expect(outside).toEqual([]); // no customer-facing routes exist
     test.info().annotations.push({ type: 'measured', description: `${count} operations probed, ${unrouted.length} unrouted` });
     expect(unrouted).toEqual([]);
-    expect(count).toBe(122);
+    // 122 round-1 operations plus 15 round-2 operations (invoices, receipts, dues, lists, autopay, included usage, password reset).
+    expect(count).toBe(137);
     await anon.dispose();
   });
 });

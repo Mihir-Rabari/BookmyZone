@@ -12,6 +12,7 @@ import { ConfigService } from '../config/config.service';
 import { priceBooking } from '../pricing/engine';
 import { applyReward, selectReservation } from '../benefits/loyalty-engine';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
+import { IncludedUsageService, serializeAllocation } from '../memberships/included-usage.service';
 import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
 import { BookingContextService } from './booking-context.service';
 
@@ -40,6 +41,7 @@ export class QuotesService {
     private readonly audit: AuditService,
     private readonly memberships: MembershipEvalService,
     private readonly loyalty: LoyaltyLedgerService,
+    private readonly included: IncludedUsageService,
   ) {}
 
   async create(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
@@ -61,17 +63,22 @@ export class QuotesService {
     const lines = priced.lines.map((l, i) => ({ lineNo: i + 1, kind: l.kind, amountMinor: l.amountMinor }));
     const ev = await this.memberships.evaluateForQuote(tx, venue, b.customerId, rc, lines);
     const benefitLines = ev.chosen.result.lines;
+    // Included membership minutes/sessions come first and are applied automatically; reward minutes only cover what is left.
+    const inc = await this.included.plan(tx, venue.id, ev.covering, ev.ctx, b.durationMinutes);
+    const includedMinutes = inc.coveredMinutes;
     let rewardMinutes = 0;
     let rewardPlan: { grantId: string; minutes: number }[] = [];
     if (b.rewardSelection) {
       rewardMinutes = b.rewardSelection.minutes;
-      if (rewardMinutes > b.durationMinutes) throw new AppException('INVALID_INPUT', 'Reward minutes cannot exceed the booked duration', { fieldErrors: [{ path: 'rewardSelection.minutes', message: 'exceeds duration', code: 'too_large' }] });
+      if (rewardMinutes + includedMinutes > b.durationMinutes) throw new AppException('INVALID_INPUT', 'Reward minutes cannot exceed the booked duration minus the included membership minutes', { fieldErrors: [{ path: 'rewardSelection.minutes', message: 'exceeds duration after included minutes', code: 'too_large' }], details: { includedMinutes } });
       const redeem = await this.loyalty.redeemableMinutes(tx, venue.id, b.customerId, { stationId: b.stationId, gameId: b.gameId ?? null, accessoryId: b.accessoryId ?? null, endAt: ev.ctx.endAt });
       const alloc = selectReservation(redeem.eligible, rewardMinutes, ev.ctx.endAt);
       if (!alloc) throw new AppException('REWARD_BALANCE_CONFLICT', 'Not enough valid reward minutes cover the whole interval', { details: { requestedMinutes: rewardMinutes, availableMinutes: redeem.totalMinutes } });
       rewardPlan = alloc;
     }
-    const rewarded = applyReward(benefitLines.map((l) => ({ lineNo: l.lineNo, payableMinor: l.payableMinor })), b.durationMinutes, rewardMinutes);
+    const payableLines = benefitLines.map((l) => ({ lineNo: l.lineNo, payableMinor: l.payableMinor }));
+    const rewarded = applyReward(payableLines, b.durationMinutes, rewardMinutes + includedMinutes);
+    const includedOnly = applyReward(payableLines, b.durationMinutes, includedMinutes);
     const totalMinor = rewarded.reduce((s, l) => s + l.payableMinor, 0);
     const benefitPayableMinor = ev.chosen.result.totalPayableMinor;
     const loyaltyVersionIds = await this.loyalty.currentVersionIds(tx, venue.id, now);
@@ -80,6 +87,7 @@ export class QuotesService {
       access: ev.access.trace,
       benefits: ev.chosen.result.trace,
       stacking: { mode: ev.chosen.mode, selectedPlanVersionIds: ev.chosen.selectedVersionIds, candidates: ev.chosen.candidates },
+      included: { minutes: includedMinutes, allocations: inc.allocations.map(serializeAllocation), availability: inc.availability, coverage: 'U-5 default (pending owner confirmation): reserved at booking, consumed at completion, forfeited at no-show, released on cancellation' },
       reward: { requestedMinutes: rewardMinutes, plan: rewardPlan, coverage: 'applied proportionally per line after membership benefits' },
     };
 
@@ -89,7 +97,7 @@ export class QuotesService {
       players: b.players, startAt, durationMinutes: b.durationMinutes, currency: venue.currency, totalMinor,
       resourceSnapshot: {
         station: { id: v.station.id, label: v.station.label, typeId: v.station.typeId }, game: v.game && { id: v.game.id, name: v.game.name, pricingMode: v.game.pricingMode }, accessory: v.accessory && { id: v.accessory.id, name: v.accessory.name, pricingMode: v.accessory.pricingMode },
-        rewardMinutes, benefitPayableMinor,
+        rewardMinutes, includedMinutes, includedAllocations: inc.allocations.map(serializeAllocation), benefitPayableMinor,
       },
       policyVersions: {
         tariffVersionId: tariff?.id ?? null, ...v.rules.versionIds,
@@ -102,18 +110,18 @@ export class QuotesService {
       const bl = benefitLines[i]!;
       const rl = rewarded[i]!;
       return {
-        venueId: venue.id, quoteId: q!.id, lineNo: i + 1, kind: l.kind, targetSnapshot: { id: l.targetId, mode: l.mode }, paidMinutes: b.durationMinutes - rewardMinutes, rewardMinutes,
+        venueId: venue.id, quoteId: q!.id, lineNo: i + 1, kind: l.kind, targetSnapshot: { id: l.targetId, mode: l.mode }, paidMinutes: b.durationMinutes - rewardMinutes - includedMinutes, rewardMinutes,
         amountMinor: l.amountMinor, discountMinor: l.amountMinor - rl.payableMinor,
-        provenance: { ...l.provenance, membershipDiscountMinor: bl.discountMinor, rewardValueMinor: rl.rewardValueMinor, appliedRuleIds: bl.appliedRuleIds },
+        provenance: { ...l.provenance, membershipDiscountMinor: bl.discountMinor, rewardValueMinor: rl.rewardValueMinor - includedOnly[i]!.rewardValueMinor, includedMinutes, includedValueMinor: includedOnly[i]!.rewardValueMinor, appliedRuleIds: bl.appliedRuleIds },
       };
     }));
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'quote.created', entityType: 'quote', entityId: q!.id, after: { totalMinor, rewardMinutes, benefitVersionIds: ev.chosen.selectedVersionIds } }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'quote.created', entityType: 'quote', entityId: q!.id, after: { totalMinor, rewardMinutes, includedMinutes, benefitVersionIds: ev.chosen.selectedVersionIds } }, tx);
     return {
       quoteId: q!.id,
       expiresAt: expiresAt.toISOString(),
-      lines: priced.lines.map((l, i) => ({ kind: l.kind, description: `${l.kind} ${l.mode}`, paidMinutes: b.durationMinutes - rewardMinutes, rewardMinutes, amount: moneyOut(l.amountMinor, venue.currency), discount: moneyOut(l.amountMinor - rewarded[i]!.payableMinor, venue.currency) })),
+      lines: priced.lines.map((l, i) => ({ kind: l.kind, description: `${l.kind} ${l.mode}`, paidMinutes: b.durationMinutes - rewardMinutes - includedMinutes, rewardMinutes, includedMinutes, amount: moneyOut(l.amountMinor, venue.currency), discount: moneyOut(l.amountMinor - rewarded[i]!.payableMinor, venue.currency) })),
       total: moneyOut(totalMinor, venue.currency),
-      eligibleBenefits: [{ mode: ev.chosen.mode, planVersionIds: ev.chosen.selectedVersionIds, membershipDiscount: moneyOut(lines.reduce((s, l) => s + l.amountMinor, 0) - benefitPayableMinor, venue.currency), reward: { minutes: rewardMinutes, plan: rewardPlan }, trace: trace.benefits }],
+      eligibleBenefits: [{ mode: ev.chosen.mode, planVersionIds: ev.chosen.selectedVersionIds, membershipDiscount: moneyOut(lines.reduce((s, l) => s + l.amountMinor, 0) - benefitPayableMinor, venue.currency), reward: { minutes: rewardMinutes, plan: rewardPlan }, included: { minutes: includedMinutes, allocations: trace.included.allocations, availability: inc.availability }, trace: trace.benefits }],
       policyVersions: q!.policyVersions,
     };
   }

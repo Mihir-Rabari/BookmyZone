@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { char, check, date, index, integer, jsonb, pgEnum, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { char, check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { minor, pk, scopeCols, tenantFk, timestamps, tz, versionCol } from './_helpers';
 import { authUser } from './auth';
 import { bookings } from './booking';
@@ -158,8 +158,15 @@ export const invoices = pgTable(
     bookingId: uuid('booking_id'),
     membershipId: uuid('membership_id'),
     number: text('number').notNull(),
+    /** Numbering series (INV, RCP, CN) and the business-year period the sequence belongs to (U-8). */
+    series: text('series').notNull(),
+    period: text('period').notNull(),
+    seq: integer('seq').notNull(),
     kind: text('kind').notNull().default('invoice'),
     correctsInvoiceId: uuid('corrects_invoice_id'),
+    /** Receipts point at the captured payment, credit notes at the processed refund (each at most once). */
+    paymentId: uuid('payment_id'),
+    refundId: uuid('refund_id').references(() => refunds.id),
     amountMinor: minor('amount_minor').notNull(),
     currency: char('currency', { length: 3 }).notNull(),
     issuedSnapshot: jsonb('issued_snapshot').notNull(),
@@ -170,10 +177,32 @@ export const invoices = pgTable(
     tenantFk('invoices_customer_fk', [t.venueId, t.customerId], [customers.venueId, customers.id]),
     tenantFk('invoices_booking_fk', [t.venueId, t.bookingId], [bookings.venueId, bookings.id]),
     tenantFk('invoices_membership_fk', [t.venueId, t.membershipId], [customerMemberships.venueId, customerMemberships.id]),
+    tenantFk('invoices_payment_fk', [t.venueId, t.paymentId], [payments.venueId, payments.id]),
+    tenantFk('invoices_corrects_fk', [t.venueId, t.correctsInvoiceId], [t.venueId, t.id]),
     uniqueIndex('invoices_number_uq').on(t.venueId, t.number),
+    uniqueIndex('invoices_series_seq_uq').on(t.venueId, t.series, t.period, t.seq),
+    uniqueIndex('invoices_payment_uq').on(t.paymentId).where(sql`${t.paymentId} is not null`),
+    uniqueIndex('invoices_refund_uq').on(t.refundId).where(sql`${t.refundId} is not null`),
+    uniqueIndex('invoices_booking_doc_uq').on(t.bookingId).where(sql`${t.kind} = 'invoice' and ${t.bookingId} is not null`),
+    uniqueIndex('invoices_membership_doc_uq').on(t.membershipId).where(sql`${t.kind} = 'invoice' and ${t.membershipId} is not null`),
+    index('invoices_issued_idx').on(t.venueId, t.issuedAt, t.id),
+    index('invoices_customer_idx').on(t.venueId, t.customerId),
+    check('invoices_link_chk', sql`(${t.kind} <> 'receipt' or ${t.paymentId} is not null) and (${t.kind} <> 'credit_note' or ${t.refundId} is not null)`),
     check('invoices_kind_chk', sql`${t.kind} in ('invoice','credit_note','receipt')`),
     check('invoices_amount_chk', sql`${t.amountMinor} >= 0`),
   ],
+);
+
+/** Gap-free counters, one row per venue, series and business-year period. Only ever advanced by exactly one (trigger enforced). */
+export const documentSequences = pgTable(
+  'document_sequences',
+  {
+    venueId: uuid('venue_id').notNull().references(() => venues.id),
+    series: text('series').notNull(),
+    period: text('period').notNull(),
+    lastValue: integer('last_value').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.venueId, t.series, t.period] }), check('document_sequences_value_chk', sql`${t.lastValue} >= 0`)],
 );
 
 export const invoiceLines = pgTable(

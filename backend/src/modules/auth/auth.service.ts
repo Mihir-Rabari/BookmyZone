@@ -6,6 +6,7 @@ import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
 import { adminAccess, organizations, venues } from '../../db/schema';
 import type { VenueScope } from '../../common/auth/principal';
+import { MAIL_SENDER, type MailSender } from '../../integrations/mail/mail-sender';
 import { RedisService } from '../../integrations/redis/redis.module';
 import { AuditService } from '../audit/audit.service';
 import { createAuth, lastStepUpAt, type BmzAuth } from './auth.factory';
@@ -20,8 +21,9 @@ export class AuthService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     audit: AuditService,
     redis: RedisService,
+    @Inject(MAIL_SENDER) mail: MailSender,
   ) {
-    this.auth = createAuth(db, config, audit, redis.configured ? redis : undefined);
+    this.auth = createAuth(db, config, audit, redis.configured ? redis : undefined, mail);
   }
 
   async getSession(headers: IncomingHttpHeaders) {

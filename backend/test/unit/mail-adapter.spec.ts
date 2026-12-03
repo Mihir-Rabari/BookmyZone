@@ -61,7 +61,7 @@ describe('mail configuration', () => {
     expect(() => loadConfig({ ...base, PASSWORD_RESET_ENABLED: 'true' } as NodeJS.ProcessEnv)).toThrow(/SMTP_URL/);
     expect(() => loadConfig({ ...base, PASSWORD_RESET_ENABLED: 'true', SMTP_URL: 'smtp://h:25' } as NodeJS.ProcessEnv)).toThrow(/MAIL_FROM/);
     const c = loadConfig({ ...base, PASSWORD_RESET_ENABLED: 'true', SMTP_URL: 'smtps://u:p@smtp.example.com:465', MAIL_FROM: 'no-reply@example.com' } as NodeJS.ProcessEnv);
-    expect(c.mail).toEqual({ smtpUrl: 'smtps://u:p@smtp.example.com:465', from: 'no-reply@example.com', passwordResetEnabled: true });
+    expect(c.mail).toEqual({ smtpUrl: 'smtps://u:p@smtp.example.com:465', from: 'no-reply@example.com', passwordResetEnabled: true, dailyReportEmailEnabled: false });
   });
 
   it('rejects a non-SMTP URL without echoing it', () => {

@@ -17,6 +17,8 @@ import {
 
 type Reader = Pick<Database, 'select'>;
 export type ConfigArea = 'policies' | 'pricing' | 'schedule';
+/** Clients may send an effectiveAt computed a moment ago; anything older than this is a past date and rejected. */
+const EFFECTIVE_AT_SKEW_MS = 5 * 60_000;
 const LIVE_STATES = ['pending_payment', 'confirmed', 'live', 'released_attention'] as const;
 
 @Injectable()
@@ -117,6 +119,17 @@ export class ConfigService {
     return [];
   }
 
+  /** FR 3.2: every enabled duration needs a price. Checked against the effective tariff when one exists (no tariff yet means nothing to compare). */
+  private async coverageProblems(venueId: string, area: ConfigArea, data: unknown, at: Date, r: Reader): Promise<{ path: string; message: string; code?: string }[]> {
+    if (area !== 'policies') return [];
+    const rules = data as { kind: string; allowedDurationsMinutes?: number[] };
+    if (rules.kind !== 'booking_rules' || !rules.allowedDurationsMinutes) return [];
+    const tariff = await this.effectiveTariff(venueId, at, r);
+    if (!tariff) return [];
+    const priced = new Set(tariff.lines.map((l) => l.durationMinutes));
+    return rules.allowedDurationsMinutes.flatMap((d, i) => (priced.has(d) ? [] : [{ path: `allowedDurationsMinutes.${i}`, message: `no tariff line covers ${d} minutes`, code: 'price_missing' }]));
+  }
+
   /** Future (not yet finished) bookings that would fall outside a candidate schedule. Pricing and policy changes never reprice or invalidate existing bookings. */
   private async affected(area: ConfigArea, venue: VenueScope, candidate: unknown, effectiveAt: Date, r: Reader): Promise<string[]> {
     if (area !== 'schedule') return [];
@@ -137,6 +150,9 @@ export class ConfigService {
     const candidate = 'payload' in wrapper ? wrapper['payload'] : body;
     const effectiveAt = typeof wrapper['effectiveAt'] === 'string' ? new Date(wrapper['effectiveAt']) : this.clock.now();
     const validationErrors = this.problems(area, candidate);
+    if (!validationErrors.length) validationErrors.push(...(await this.coverageProblems(venue.id, area, this.validate(area, candidate).data, effectiveAt, this.db)));
+    if (Number.isNaN(effectiveAt.getTime())) validationErrors.push({ path: 'effectiveAt', message: 'must be an ISO instant' });
+    else if (effectiveAt.getTime() < this.clock.now().getTime() - EFFECTIVE_AT_SKEW_MS) validationErrors.push({ path: 'effectiveAt', message: 'must not be in the past', code: 'effective_in_past' });
     const affectedBookingIds = validationErrors.length ? [] : await this.affected(area, venue, this.validate(area, candidate).data, effectiveAt, this.db);
     return { affectedBookingIds, validationErrors };
   }
@@ -145,6 +161,8 @@ export class ConfigService {
     const b = parseInput(publishBody, body);
     const effectiveAt = b.effectiveAt ? new Date(b.effectiveAt) : this.clock.now();
     const problems = this.problems(area, b.payload);
+    if (effectiveAt.getTime() < this.clock.now().getTime() - EFFECTIVE_AT_SKEW_MS) problems.push({ path: 'effectiveAt', message: 'must not be in the past', code: 'effective_in_past' });
+    if (!problems.length) problems.push(...(await this.coverageProblems(venue.id, area, this.validate(area, b.payload).data, effectiveAt, tx)));
     if (problems.length) throw new AppException('INVALID_CONFIG', 'Configuration is invalid', { fieldErrors: problems });
     const data = this.validate(area, b.payload).data!;
     const kind: string = area === 'policies' ? (data as { kind: string }).kind : area === 'schedule' ? 'schedule' : 'pricing';

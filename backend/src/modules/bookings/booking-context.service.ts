@@ -10,7 +10,7 @@ import {
   accessories, accessoryAllocations, accessoryStation, gameStation, games, stationAllocations, stationTypes, stations,
 } from '../../db/schema';
 import { ConfigService } from '../config/config.service';
-import type { EffectiveRules } from '../config/policy-schemas';
+import { durationDetails, isDurationAllowed, type EffectiveRules } from '../config/policy-schemas';
 import { peakUsage, type StockAllocation } from './stock';
 
 export type Reader = Pick<Database, 'select'>;
@@ -81,8 +81,8 @@ export class BookingContextService {
     const res = await this.loadResources(r, venue.id, req);
     const rules = await this.config.effectiveRules(venue.id, now, r);
     const rb = rules.booking_rules;
-    if (!Number.isInteger(req.durationMinutes) || req.durationMinutes <= 0 || req.durationMinutes % rb.slotIntervalMinutes !== 0) {
-      throw new AppException('INVALID_DURATION', `Duration must be a positive multiple of ${rb.slotIntervalMinutes} minutes`, { details: { slotIntervalMinutes: rb.slotIntervalMinutes } });
+    if (!isDurationAllowed(rb, req.durationMinutes)) {
+      throw new AppException('INVALID_DURATION', rb.allowedDurationsMinutes || rb.minDurationMinutes !== undefined || rb.maxDurationMinutes !== undefined ? `Duration is not one of the supported durations (${rb.allowedDurationsMinutes?.join(', ') ?? 'within the configured bounds'} minutes)` : `Duration must be a positive multiple of ${rb.slotIntervalMinutes} minutes`, { details: durationDetails(rb) });
     }
     if (!Number.isInteger(req.players) || req.players < 1 || req.players > res.station.maxPlayers) {
       throw new AppException('INVALID_PLAYER_COUNT', `Player count must be between 1 and ${res.station.maxPlayers}`, { details: { maxPlayers: res.station.maxPlayers } });

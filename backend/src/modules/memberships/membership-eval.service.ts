@@ -102,11 +102,11 @@ export class MembershipEvalService {
   }
 
   /** Access gate then deterministic benefit selection for quote lines. Membership must cover the whole interval to contribute. */
-  async evaluateForQuote(r: Reader, venue: VenueScope, customerId: string, rc: ResourceContext, lines: PriceLineIn[]): Promise<{ access: AccessResult; chosen: ChosenBenefits; coveringVersionIds: string[]; ctx: EvalContext }> {
+  async evaluateForQuote(r: Reader, venue: VenueScope, customerId: string, rc: ResourceContext, lines: PriceLineIn[]): Promise<{ access: AccessResult; chosen: ChosenBenefits; coveringVersionIds: string[]; covering: HeldMembership[]; ctx: EvalContext }> {
     const { access, held, ctx } = await this.assertAccess(r, venue, customerId, rc);
     const covering = held.filter((h) => h.startsAt <= ctx.startAt && (h.endsAt === null || h.endsAt >= ctx.endAt));
     const chosen = chooseBenefits(lines, covering.map((h) => h.version), ctx);
-    return { access, chosen, coveringVersionIds: covering.map((h) => h.version.versionId), ctx };
+    return { access, chosen, coveringVersionIds: covering.map((h) => h.version.versionId), covering, ctx };
   }
 
   /**

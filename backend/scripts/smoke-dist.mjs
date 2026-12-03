@@ -18,5 +18,8 @@ for (let i = 0; i < 50 && !ok; i++) {
     ok = r.status === 200;
   } catch {}
 }
+// Let the server shut down cleanly before the services are stopped under it.
+const exited = new Promise((r) => srv.once('exit', r));
 srv.kill('SIGTERM');
+await Promise.race([exited, new Promise((r) => setTimeout(r, 10_000))]);
 process.exit(ok ? 0 : 1);

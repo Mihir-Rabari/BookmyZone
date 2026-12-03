@@ -9,6 +9,7 @@ import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import { accessories, accessoryAllocations, accessoryStation, gameStation, games, stationAllocations, stations } from '../../db/schema';
 import { ConfigService } from '../config/config.service';
+import { durationDetails, isDurationAllowed } from '../config/policy-schemas';
 import { BookingContextService } from './booking-context.service';
 import { peakUsage } from './stock';
 
@@ -39,7 +40,7 @@ export class AvailabilityService {
     const now = this.clock.now();
     const rules = await this.config.effectiveRules(venue.id, now);
     const rb = rules.booking_rules;
-    if (b.durationMinutes % rb.slotIntervalMinutes !== 0) throw new AppException('INVALID_DURATION', `Duration must be a multiple of ${rb.slotIntervalMinutes} minutes`);
+    if (!isDurationAllowed(rb, b.durationMinutes)) throw new AppException('INVALID_DURATION', rb.allowedDurationsMinutes ? `Duration must be one of ${rb.allowedDurationsMinutes.join(', ')} minutes` : `Duration must be a multiple of ${rb.slotIntervalMinutes} minutes`, { details: durationDetails(rb) });
     const sched = await this.config.effectiveSchedule(venue.id, now);
 
     const candidates = await this.db.select().from(stations).where(and(

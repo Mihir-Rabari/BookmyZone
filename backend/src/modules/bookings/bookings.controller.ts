@@ -122,6 +122,11 @@ export class BookingsController {
     return out;
   }
 
+  @Get('sessions') @Doc('listSessions')
+  sessionList(@Req() req: AdminRequest, @Query() q: Record<string, string>) {
+    return this.ops.listSessions(req.venue!, { status: q['status'], stationId: q['stationId'], bookingId: q['bookingId'], date: q['date'], cursor: q['cursor'], limit: q['limit'] });
+  }
+
   @Get('live-floor') @Header('Cache-Control', 'no-store') @Doc('getLiveFloor')
   liveFloor(@Req() req: AdminRequest, @Query('at') at?: string) { return this.ops.liveFloor(req.venue!, at); }
 }

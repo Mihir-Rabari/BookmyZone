@@ -14,6 +14,10 @@ export const CADENCE: { kind: string; everySeconds: number; needsGateway?: boole
   { kind: 'export_cleanup', everySeconds: 3600 },
   /** One bucket per UTC day: the first tick after 00:00 UTC enqueues it; restarts and replicas dedupe on the bucket. */
   { kind: JOB_KINDS.backupDaily, everySeconds: 86_400, needsBackupEnabled: true },
+  /** Autopay renewals (U-3 default): charges consented, due memberships; one charge per source term and period, so repeats are harmless. */
+  { kind: JOB_KINDS.autopayRenewal, everySeconds: 900, needsGateway: true },
+  /** Daily reports: the handler works out which venue business dates are closed and idempotently persists a run or a revision for each. */
+  { kind: JOB_KINDS.reportDaily, everySeconds: 3600 },
 ];
 
 @Injectable()

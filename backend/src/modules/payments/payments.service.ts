@@ -11,9 +11,11 @@ import { parseInput } from '../../common/zod-body';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
 import {
-  attentionCases, bookingHolds, customerMemberships, membershipVersions, paymentIntents, paymentOrders, payments, quotes, refunds, venues, webhookEvents,
+  attentionCases, bookingHolds, bookings, customerMemberships, invoices, membershipVersions, paymentIntents, paymentOrders, payments, quotes, refunds, venues, webhookEvents,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
+import { COLLECTABLE_STATES, DuesService } from '../billing/dues.service';
+import { InvoicesService } from '../billing/invoices.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { moneyOut } from '../bookings/quotes.service';
 import { MembershipsService } from '../memberships/memberships.service';
@@ -45,6 +47,8 @@ export class PaymentsService {
     private readonly clock: ClockService,
     private readonly audit: AuditService,
     private readonly txs: TxService,
+    private readonly invoices: InvoicesService,
+    private readonly dues: DuesService,
   ) {}
 
   private assertGateway(): void {
@@ -72,12 +76,17 @@ export class PaymentsService {
     let target: { bookingId?: string; membershipId?: string };
     if (b.bookingId) {
       const booking = await this.bookings.lockBooking(tx, venue.id, b.bookingId);
-      if (booking.state === 'confirmed') throw new AppException('PAYMENT_STATE_CONFLICT', 'This booking is already paid');
-      if (booking.state !== 'pending_payment') throw new AppException('INVALID_TRANSITION', `A ${booking.state} booking cannot be paid`);
-      const [hold] = await tx.select().from(bookingHolds).where(and(eq(bookingHolds.bookingId, booking.id), eq(bookingHolds.state, 'active'))).limit(1);
-      if (!hold || hold.expiresAt <= now) throw new AppException('HOLD_EXPIRED', 'The booking hold has expired');
-      const [q] = await tx.select({ total: quotes.totalMinor }).from(quotes).where(eq(quotes.id, booking.quoteId)).limit(1);
-      amount = Number(q!.total); // the authoritative quote, never a client-supplied amount
+      if (booking.state === 'pending_payment') {
+        const [hold] = await tx.select().from(bookingHolds).where(and(eq(bookingHolds.bookingId, booking.id), eq(bookingHolds.state, 'active'))).limit(1);
+        if (!hold || hold.expiresAt <= now) throw new AppException('HOLD_EXPIRED', 'The booking hold has expired');
+        const [q] = await tx.select({ total: quotes.totalMinor }).from(quotes).where(eq(quotes.id, booking.quoteId)).limit(1);
+        amount = Number(q!.total); // the authoritative quote, never a client-supplied amount
+      } else if ((COLLECTABLE_STATES as readonly string[]).includes(booking.state)) {
+        // Collecting a due through the gateway: the amount is the server-computed outstanding balance (U-9), never client supplied.
+        const due = (await this.dues.balanceOf(tx, venue.id, booking.id)).dueMinor;
+        if (due <= 0) throw new AppException('PAYMENT_STATE_CONFLICT', 'This booking is already paid');
+        amount = due;
+      } else throw new AppException('INVALID_TRANSITION', `A ${booking.state} booking cannot be paid`);
       target = { bookingId: booking.id };
     } else {
       const [m] = await tx.select({ m: customerMemberships, price: membershipVersions.priceMinor }).from(customerMemberships)
@@ -141,8 +150,11 @@ export class PaymentsService {
       // A second payment for an order that was already paid: the customer was charged twice. Keep the record, ask staff to refund.
       await this.openAttention(tx, venue.id, { bookingId: order.bookingId, paymentId: p!.id }, `payment_duplicate:${p!.id}`, 'A second payment was captured for an already paid order; refund the duplicate');
     } else if (order.bookingId) {
+      const [bk] = await tx.select({ state: bookings.state }).from(bookings).where(eq(bookings.id, order.bookingId)).limit(1);
+      // A booking that is already confirmed or running is being paid for a due: there is nothing to confirm.
+      const dueCollection = !!bk && bk.state !== 'pending_payment' && (COLLECTABLE_STATES as readonly string[]).includes(bk.state);
       try {
-        await this.bookings.confirmPendingPayment(tx, venue, order.bookingId);
+        if (!dueCollection) await this.bookings.confirmPendingPayment(tx, venue, order.bookingId);
       } catch (e) {
         // Late capture after the hold expired or the booking was cancelled: the money is recorded, never silently confirmed.
         if (e instanceof AppException && (e.code === 'HOLD_EXPIRED' || e.code === 'PAYMENT_STATE_CONFLICT')) {
@@ -152,6 +164,8 @@ export class PaymentsService {
     } else if (order.membershipId) {
       await this.memberships.activateAfterPayment(tx, venue.id, order.membershipId);
     }
+    await this.invoices.issueForPayment(tx, venue, actor, p!);
+    if (order.bookingId) await this.dues.syncAttention(tx, venue.id, order.bookingId, actor);
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, actorLabel: actor ? null : `system:${source}`, action: 'payment.captured', entityType: 'payment', entityId: p!.id, after: { orderId: order.id, amountMinor: pp.amountMinor, source } }, tx);
     return { payment: p!, created: true };
   }
@@ -258,6 +272,7 @@ export class PaymentsService {
         }
         if (r.state === 'requested' || r.state === 'processing') {
           await tx.update(refunds).set({ state, providerRefundId: r.providerRefundId ?? ref.id, version: sql`${refunds.version} + 1`, updatedAt: this.clock.now() }).where(eq(refunds.id, r.id));
+          if (state === 'processed') await this.core.creditNoteForProcessedRefund(tx, r.id);
           if (state === 'failed') {
             const [pay2] = await tx.select({ venueId: payments.venueId, bookingId: payments.bookingId }).from(payments).where(eq(payments.id, r.paymentId)).limit(1);
             if (pay2) await this.core.openRefundFailedCase(tx, pay2.venueId, r, pay2.bookingId);
@@ -303,6 +318,34 @@ export class PaymentsService {
     return { checked: due.length, captured, mismatched, intents };
   }
 
+  /**
+   * Settles ONE order from what the gateway reports (used by autopay after a recurring charge, and safe to repeat): reads the order's
+   * payments with no transaction open, then captures the matching captured payment in its own short transaction. Idempotent per provider payment.
+   */
+  async settleOrder(venueId: string, orderId: string, source: string): Promise<{ captured: boolean; paymentId: string | null; mismatch: string | null }> {
+    this.assertGateway();
+    const [o] = await this.db.select().from(paymentOrders).where(and(eq(paymentOrders.venueId, venueId), eq(paymentOrders.id, orderId))).limit(1);
+    if (!o) throw new AppException('NOT_FOUND', 'Payment order not found');
+    if (!o.providerOrderId) return { captured: false, paymentId: null, mismatch: null };
+    const gatewayPayments = (await this.provider.listOrderPayments(o.providerOrderId)).filter((x) => x.status === 'captured');
+    if (gatewayPayments.length === 0) return { captured: false, paymentId: null, mismatch: null };
+    return this.txs.run(async (tx) => {
+      const [v] = await tx.select().from(venues).where(eq(venues.id, venueId)).limit(1);
+      const venue: VenueScope = { id: v!.id, orgId: v!.orgId, timezone: v!.timezone, currency: v!.currency.trim() };
+      const order = await this.lockOrder(tx, venueId, orderId);
+      for (const pp of gatewayPayments) {
+        const bad = this.mismatch(order, pp);
+        if (bad) {
+          await this.openAttention(tx, venue.id, { bookingId: order.bookingId }, `payment_mismatch:${pp.providerPaymentId}`, `${source}: payment ${pp.providerPaymentId} rejected: ${bad}`);
+          return { captured: false, paymentId: null, mismatch: bad };
+        }
+        const { payment } = await this.capture(tx, venue, order, pp, null, source);
+        return { captured: true, paymentId: payment.id, mismatch: null };
+      }
+      return { captured: false, paymentId: null, mismatch: null };
+    });
+  }
+
   // ------------------------------------------------------------ refunds and lists
 
   /** Refund phase 1 (inside the caller's transaction, no gateway call): records the refund as `requested` plus its payment intent. */
@@ -320,6 +363,26 @@ export class PaymentsService {
   async finishRefund(venue: VenueScope, phase1: { refundId: string; paymentVersion: number }) {
     const [r] = await this.intents.settleRefunds([phase1.refundId]);
     return { ...refundOut(r!, venue.currency), paymentVersion: phase1.paymentVersion };
+  }
+
+  /**
+   * Collect a due in cash (U-9): records a captured cash payment against the booking, bounded by the outstanding balance, and issues its
+   * receipt. Gateway collection goes through the normal order flow, which prices the order at the same balance.
+   */
+  async collectCashDue(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
+    const b = parseInput(z.strictObject({ amountMinor: z.string().regex(/^\d{1,15}$/).optional() }), raw);
+    const booking = await this.bookings.lockBooking(tx, venue.id, bookingId);
+    if (!(COLLECTABLE_STATES as readonly string[]).includes(booking.state)) throw new AppException('INVALID_TRANSITION', `A ${booking.state} booking cannot be paid`);
+    const before = await this.dues.balanceOf(tx, venue.id, booking.id);
+    if (before.dueMinor <= 0) throw new AppException('PAYMENT_STATE_CONFLICT', 'Nothing is outstanding on this booking');
+    const amount = b.amountMinor === undefined ? before.dueMinor : Number(b.amountMinor);
+    if (amount <= 0 || amount > before.dueMinor) {
+      throw new AppException('INVALID_INPUT', 'The amount must be between 1 and the outstanding balance', { fieldErrors: [{ path: 'amountMinor', message: 'must be positive and at most the outstanding balance', code: 'out_of_range' }], details: { dueMinor: String(before.dueMinor) } });
+    }
+    const payment = await this.core.recordCash(tx, venue, actor, { bookingId: booking.id }, amount);
+    const after = await this.dues.syncAttention(tx, venue.id, booking.id, actor);
+    const [receipt] = await tx.select({ id: invoices.id, number: invoices.number }).from(invoices).where(eq(invoices.paymentId, payment.id)).limit(1);
+    return { payment: paymentOut(payment), receiptId: receipt?.id ?? null, receiptNumber: receipt?.number ?? null, balance: { due: moneyOut(after.dueMinor, venue.currency) } };
   }
 
   async listPayments(venue: VenueScope, q: { cursor?: string; limit?: unknown }) {

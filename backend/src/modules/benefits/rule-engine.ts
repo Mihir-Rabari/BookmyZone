@@ -80,7 +80,9 @@ export function validateRule(raw: unknown, path: string): RuleProblem[] {
       if (e['repeatable'] !== undefined && typeof e['repeatable'] !== 'boolean') bad(`${path}.effect.repeatable`, 'must be a boolean');
       break;
     case 'included':
-      bad(`${path}.ruleKind`, 'included minutes/sessions are not supported by this release (BLOCKERS B-010)', 'unsupported');
+      only(['minutes', 'sessions', 'windowDays']);
+      if ((e['minutes'] === undefined) === (e['sessions'] === undefined)) bad(`${path}.effect`, 'exactly one of minutes or sessions is required', 'invalid');
+      for (const k of ['minutes', 'sessions', 'windowDays']) if (e[k] !== undefined && !(posInt(e[k]) && (e[k] as number) <= 1_000_000)) bad(`${path}.effect.${k}`, 'must be a positive integer');
       break;
   }
   return problems;
@@ -238,4 +240,58 @@ export function chooseBenefits(lines: PriceLineIn[], held: PlanVersionRules[], c
   }
   best.result.trace.unshift({ ruleId: null, planVersionId: null, kind: 'stacking', outcome: 'info', reason: `${best.mode === 'stacked' ? 'stackable plans combined' : 'best single plan chosen'} (lowest payable, then priority, then stable id)` });
   return { selectedVersionIds: best.versionIds, mode: best.mode, result: best.result, candidates: summary };
+}
+
+// ---------------------------------------------------------------- included minutes and sessions (U-5 default)
+
+export interface IncludedGrant {
+  ruleId: string;
+  membershipId: string;
+  unit: 'minutes' | 'sessions';
+  /** Units still available in the window (allowance minus reserved and consumed usage). */
+  remaining: number;
+  windowStart: Date;
+  windowEnd: Date | null;
+}
+export interface IncludedAllocation {
+  ruleId: string;
+  membershipId: string;
+  unit: 'minutes' | 'sessions';
+  amount: number;
+  coveredMinutes: number;
+  windowStart: Date;
+  windowEnd: Date | null;
+}
+
+/**
+ * Usage window of a membership term. Without `windowDays` the window is the whole term. With it the term is cut into consecutive
+ * windows of that many days anchored at the term start, the last one capped at the term end. `at` is the booking start.
+ */
+export function includedWindow(termStart: Date, termEnd: Date | null, windowDays: number | undefined, at: Date): { start: Date; end: Date | null } {
+  if (!windowDays) return { start: termStart, end: termEnd };
+  const span = windowDays * 86_400_000;
+  const idx = Math.max(0, Math.floor((at.getTime() - termStart.getTime()) / span));
+  const start = new Date(termStart.getTime() + idx * span);
+  const end = new Date(start.getTime() + span);
+  return { start, end: termEnd && termEnd < end ? termEnd : end };
+}
+
+/**
+ * Chooses what covers a booking. A session covers the whole booking and costs 1 session; it is used first when one is left.
+ * Otherwise included minutes are taken (grants in stable rule-id order) until the duration is covered or the minutes run out.
+ */
+export function planIncluded(durationMinutes: number, grants: IncludedGrant[]): { allocations: IncludedAllocation[]; coveredMinutes: number } {
+  const order = [...grants].filter((g) => g.remaining > 0).sort((a, b) => a.ruleId.localeCompare(b.ruleId) || a.membershipId.localeCompare(b.membershipId));
+  const base = (g: IncludedGrant) => ({ ruleId: g.ruleId, membershipId: g.membershipId, unit: g.unit, windowStart: g.windowStart, windowEnd: g.windowEnd });
+  const session = order.find((g) => g.unit === 'sessions');
+  if (session) return { allocations: [{ ...base(session), amount: 1, coveredMinutes: durationMinutes }], coveredMinutes: durationMinutes };
+  const allocations: IncludedAllocation[] = [];
+  let left = durationMinutes;
+  for (const g of order) {
+    if (left <= 0) break;
+    const take = Math.min(left, g.remaining);
+    allocations.push({ ...base(g), amount: take, coveredMinutes: take });
+    left -= take;
+  }
+  return { allocations, coveredMinutes: durationMinutes - left };
 }

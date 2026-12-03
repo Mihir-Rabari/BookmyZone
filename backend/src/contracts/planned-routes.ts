@@ -1,4 +1,11 @@
+import type { Type } from '@nestjs/common';
 import type { Permission } from '../modules/auth/rbac';
+import { bookingInvoiceBundle, cashDueResult, customerDues, documentDetail, documentPage, duesPage, invoiceSettings } from './invoice-schemas';
+import {
+  AttentionCasePageDto, BookingDto, BookingPageDto, CustomerMembershipDto, CustomerMembershipPageDto, LiveFloorDto, MembershipDetailDto,
+  MembershipListPageDto, SessionPageDto,
+} from './dto/response.dto';
+import { MembershipAutopayDto, ReportRunDetailDto, ReportRunPageDto } from './dto/round2.dto';
 import {
   anyObject, arr, entity, expectedVersion, isoInstant, localDate, minutes, money, obj, page, uuid, type Schema,
 } from './schemas';
@@ -14,11 +21,15 @@ export interface PlannedRoute {
   successStatus?: 200 | 201 | 202;
   request?: Schema;
   response?: Schema;
+  /** Extra prose appended to the operation description. */
+  description?: string;
+  /** Typed response model (class with @ApiProperty). Preferred over `response` for implemented routes. */
+  responseDto?: Type<unknown>;
   query?: { name: string; schema: Schema; required?: boolean; description?: string }[];
   /** Financial/booking mutations require an Idempotency-Key header. */
   idempotent?: boolean;
   /** Which later feature delivers the behaviour. */
-  plannedIn: 'FEAT-002' | 'FEAT-003' | 'FEAT-004';
+  plannedIn: 'FEAT-002' | 'FEAT-003' | 'FEAT-004' | 'FEAT-005';
 }
 
 const V = 'venues/:venueId';
@@ -37,11 +48,17 @@ interface Resource {
   required: string[];
   plannedIn: PlannedRoute['plannedIn'];
   archivable?: boolean;
+  /** Read-only response properties (not accepted on create or update). */
+  responseOnly?: Record<string, Schema>;
 }
 
 const RESOURCES: Resource[] = [
   { slug: 'customers', tag: 'customers', noun: 'customer', read: 'customer:read', write: 'customer:write', plannedIn: 'FEAT-002',
-    fields: { displayName: { type: 'string', minLength: 1 }, phone: { type: 'string' }, email: { type: 'string', format: 'email' }, notes: { type: 'string' } }, required: ['displayName'] },
+    fields: { displayName: { type: 'string', minLength: 1 }, phone: { type: 'string' }, email: { type: 'string', format: 'email' }, notes: { type: 'string' } }, required: ['displayName'],
+    responseOnly: {
+      totalSpend: { ...money, description: 'Captured payments of the customer (bookings and memberships) less non-failed refunds' },
+      bookingCount: { type: 'integer', minimum: 0, description: 'Bookings that were confirmed at some point and are not cancelled or expired (no-shows included)' },
+    } },
   { slug: 'station-types', tag: 'stations', noun: 'station type', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
     fields: { name: { type: 'string', minLength: 1 }, description: { type: 'string' }, active: { type: 'boolean' } }, required: ['name'] },
   { slug: 'stations', tag: 'stations', noun: 'station', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
@@ -68,7 +85,7 @@ function crud(r: Resource): PlannedRoute[] {
   const base = `${V}/${r.slug}`;
   const camel = r.slug.replace(/-(\w)/g, (_m, c: string) => c.toUpperCase());
   const Pascal = camel.charAt(0).toUpperCase() + camel.slice(1);
-  const item = entity(r.fields);
+  const item = entity({ ...r.fields, ...r.responseOnly });
   const routes: PlannedRoute[] = [
     { method: 'GET', path: base, operationId: `list${Pascal}`, summary: `List ${r.noun}s`, tag: r.tag, permission: r.read, plannedIn: r.plannedIn, response: page(item),
       query: [{ name: 'q', schema: { type: 'string' } }, { name: 'status', schema: { type: 'string', enum: ['active', 'archived', 'all'] } }, ...cursorQuery] },
@@ -89,7 +106,8 @@ function crud(r: Resource): PlannedRoute[] {
 }
 
 const slot = obj({ stationId: uuid, startAt: isoInstant, endAt: isoInstant, status: { type: 'string', enum: ['full', 'partial', 'unavailable'] }, availableMinutes: { type: 'integer' }, reasons: arr({ type: 'string' }) });
-const bookingRef = anyObject('Booking with original/current interval, quote, allocations, session, payments, shifts and permittedActions');
+/** Reference to the BookingDto component (registered by every route that returns a booking model). */
+const bookingRef: Schema = { $ref: '#/components/schemas/BookingDto' };
 const lineItem = obj({ kind: { type: 'string' }, description: { type: 'string' }, paidMinutes: { type: 'integer' }, rewardMinutes: { type: 'integer' }, amount: money, discount: money });
 const quote = obj({ quoteId: uuid, expiresAt: isoInstant, lines: arr(lineItem), total: money, eligibleBenefits: arr(anyObject('Benefit preview')), policyVersions: anyObject('Policy version ids used') });
 
@@ -101,11 +119,11 @@ const bookingRoutes: PlannedRoute[] = [
     request: obj({ customerId: uuid, stationId: uuid, players: { type: 'integer', minimum: 1 }, gameId: uuid, accessoryId: uuid, startAt: isoInstant, durationMinutes: minutes, walkIn: { type: 'boolean', description: 'Staff walk-in: skips online lead time and slot alignment' }, rewardSelection: anyObject('Optional reward reservation selection (FEAT-003)') }, ['customerId', 'stationId', 'players', 'startAt', 'durationMinutes']),
     response: quote },
   { method: 'POST', path: `${V}/bookings`, operationId: 'createBooking', summary: 'Create booking from a quote (atomic revalidation and allocation)', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', successStatus: 201, idempotent: true,
-    request: obj({ quoteId: uuid, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, expectedQuoteTotal: money, walkIn: { type: 'boolean' } }, ['quoteId', 'paymentMethod', 'expectedQuoteTotal']),
+    request: obj({ quoteId: uuid, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, expectedQuoteTotal: money, walkIn: { type: 'boolean' }, amountPaidMinor: { type: 'string', pattern: '^\\d+$', description: 'Cash only: amount taken now, at most the total; the rest becomes a due. Omitted = full total.' } }, ['quoteId', 'paymentMethod', 'expectedQuoteTotal']),
     response: obj({ booking: bookingRef, hold: anyObject('Present when payment is pending'), paymentOrder: anyObject('Present for gateway payments') }) },
-  { method: 'GET', path: `${V}/bookings`, operationId: 'listBookings', summary: 'List bookings', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', response: page(bookingRef),
+  { method: 'GET', path: `${V}/bookings`, operationId: 'listBookings', summary: 'List bookings', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', responseDto: BookingPageDto,
     query: [{ name: 'from', schema: isoInstant }, { name: 'to', schema: isoInstant }, { name: 'state', schema: { type: 'string' } }, { name: 'customerId', schema: uuid }, { name: 'stationId', schema: uuid }, ...cursorQuery] },
-  { method: 'GET', path: `${V}/bookings/:id`, operationId: 'getBooking', summary: 'Booking detail with permitted actions', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', response: bookingRef },
+  { method: 'GET', path: `${V}/bookings/:id`, operationId: 'getBooking', summary: 'Booking detail with permitted actions', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', responseDto: BookingDto },
   { method: 'POST', path: `${V}/bookings/:id/check-in`, operationId: 'checkInBooking', summary: 'Check in (idempotent; serialized with show-up expiry)', tag: 'sessions', permission: 'session:write', plannedIn: 'FEAT-002', idempotent: true,
     request: obj({ actualArrivalAt: isoInstant, expectedVersion, reason: { type: 'string' } }, ['actualArrivalAt', 'expectedVersion']), response: anyObject('Booking and session, or attention conflict') },
   { method: 'POST', path: `${V}/bookings/:id/shift-search`, operationId: 'searchBookingShift', summary: 'Search later full-duration slots (no state change)', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', successStatus: 200,
@@ -125,12 +143,21 @@ const bookingRoutes: PlannedRoute[] = [
   { method: 'GET', path: `${V}/holds`, operationId: 'listBookingHolds', summary: 'List active booking holds', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', response: page(anyObject('Hold')), query: cursorQuery },
   { method: 'POST', path: `${V}/holds/:id/release`, operationId: 'releaseBookingHold', summary: 'Release an active hold', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', idempotent: true,
     request: obj({ expectedVersion }, ['expectedVersion']), response: anyObject('Hold') },
-  { method: 'GET', path: `${V}/attention`, operationId: 'listAttentionCases', summary: 'List attention cases', tag: 'attention', permission: 'attention:read', plannedIn: 'FEAT-002', response: page(anyObject('Attention case')),
+  { method: 'GET', path: `${V}/attention`, operationId: 'listAttentionCases', summary: 'List attention cases', tag: 'attention', permission: 'attention:read', plannedIn: 'FEAT-002', responseDto: AttentionCasePageDto,
     query: [{ name: 'state', schema: { type: 'string', enum: ['open', 'resolved'] } }, { name: 'kind', schema: { type: 'string' } }, ...cursorQuery] },
   { method: 'POST', path: `${V}/attention/:id/resolve`, operationId: 'resolveAttentionCase', summary: 'Resolve an attention case with an explicit action', tag: 'attention', permission: 'attention:write', plannedIn: 'FEAT-002', idempotent: true,
     request: obj({ action: { type: 'string', enum: ['correct_checkin', 'shift', 'wait', 'cancel_refund', 'confirm_no_show'] }, reason: { type: 'string', minLength: 1 }, expectedVersion, actionPayload: anyObject('Action specific payload') }, ['action', 'reason', 'expectedVersion']),
     response: anyObject('Case and resulting entity') },
-  { method: 'GET', path: `${V}/live-floor`, operationId: 'getLiveFloor', summary: 'Live floor: allocation status, sessions and attention shown separately', tag: 'operations', permission: 'booking:read', plannedIn: 'FEAT-002', response: anyObject('Stations with status, live session, upcoming reservations and bill'),
+  { method: 'GET', path: `${V}/sessions`, operationId: 'listSessions', summary: 'List sessions (venue scoped, newest first)', tag: 'sessions', permission: 'booking:read', plannedIn: 'FEAT-005', responseDto: SessionPageDto,
+    description: 'Filters combine with AND. `date` is the venue-local business date of the session start (arrival when not started).',
+    query: [
+      { name: 'status', schema: { type: 'string', enum: ['live', 'completed'] }, description: 'Session state' },
+      { name: 'stationId', schema: uuid, description: 'Station of the booking' },
+      { name: 'bookingId', schema: uuid },
+      { name: 'date', schema: localDate },
+      ...cursorQuery,
+    ] },
+  { method: 'GET', path: `${V}/live-floor`, operationId: 'getLiveFloor', summary: 'Live floor: allocation status, sessions and attention shown separately', tag: 'operations', permission: 'booking:read', plannedIn: 'FEAT-002', responseDto: LiveFloorDto,
     query: [{ name: 'at', schema: isoInstant }] },
   { method: 'GET', path: `${V}/calendar`, operationId: 'getCalendar', summary: 'Unified calendar events (range bounded to 366 days)', tag: 'operations', permission: 'booking:read', plannedIn: 'FEAT-003',
     response: obj({ events: arr(obj({ id: uuid, type: { type: 'string' }, start: isoInstant, end: isoInstant, resourceId: uuid, status: { type: 'string' }, entityId: uuid })) }),
@@ -151,15 +178,27 @@ const configRoutes: PlannedRoute[] = ['policies', 'pricing', 'schedule'].flatMap
 });
 
 const memberRoutes: PlannedRoute[] = [
-  { method: 'GET', path: `${V}/customers/:id/memberships`, operationId: 'listCustomerMemberships', summary: 'Customer memberships', tag: 'memberships', permission: 'membership:read', plannedIn: 'FEAT-003', response: page(anyObject('Customer membership')) },
+  { method: 'GET', path: `${V}/customers/:id/memberships`, operationId: 'listCustomerMemberships', summary: 'Customer memberships', tag: 'memberships', permission: 'membership:read', plannedIn: 'FEAT-003', responseDto: CustomerMembershipPageDto, query: cursorQuery },
+  { method: 'GET', path: `${V}/memberships`, operationId: 'listMemberships', summary: 'List customer memberships for the venue', tag: 'memberships', permission: 'membership:read', plannedIn: 'FEAT-005', responseDto: MembershipListPageDto,
+    description: 'Filters combine with AND. `status` is the derived state (upcoming, active, expired, cancelled, pending_payment). `expiringWithinDays` lists active terms ending within that many days.',
+    query: [
+      { name: 'status', schema: { type: 'string', enum: ['upcoming', 'active', 'expired', 'cancelled', 'pending_payment'] } },
+      { name: 'planId', schema: uuid },
+      { name: 'customerId', schema: uuid },
+      { name: 'expiringWithinDays', schema: { type: 'integer', minimum: 1, maximum: 366 } },
+      ...cursorQuery,
+    ] },
+  { method: 'GET', path: `${V}/memberships/:id`, operationId: 'getMembership', summary: 'Membership detail with plan snapshot, benefit usage and autopay consent', tag: 'memberships', permission: 'membership:read', plannedIn: 'FEAT-005', responseDto: MembershipDetailDto },
   { method: 'POST', path: `${V}/customers/:id/memberships`, operationId: 'createCustomerMembership', summary: 'Sell/assign a membership', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
-    request: obj({ planVersionId: uuid, startAt: isoInstant, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] } }, ['planVersionId', 'startAt', 'paymentMethod']), response: anyObject('Customer membership') },
+    request: obj({ planVersionId: uuid, startAt: isoInstant, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] } }, ['planVersionId', 'startAt', 'paymentMethod']), responseDto: CustomerMembershipDto },
   { method: 'GET', path: `${V}/customers/:id/rewards`, operationId: 'listCustomerRewards', summary: 'Reward grants and balances', tag: 'loyalty', permission: 'loyalty:read', plannedIn: 'FEAT-003', response: anyObject('Grants and balances') },
   { method: 'POST', path: `${V}/customers/:id/rewards/adjust`, operationId: 'adjustCustomerRewards', summary: 'Manual reward adjustment (append-only ledger entry, never below zero)', tag: 'loyalty', permission: 'loyalty:write', plannedIn: 'FEAT-003', idempotent: true, successStatus: 201,
     request: obj({ grantId: uuid, minutesDelta: { type: 'integer', description: 'Non-zero signed minutes' }, reason: { type: 'string', minLength: 1 } }, ['grantId', 'minutesDelta', 'reason']), response: anyObject('Applied flag and resulting grant balance') },
   { method: 'GET', path: `${V}/customers/:id/ledger`, operationId: 'listCustomerLedger', summary: 'Benefit ledger (append-only)', tag: 'loyalty', permission: 'loyalty:read', plannedIn: 'FEAT-003', response: page(anyObject('Ledger entry')), query: cursorQuery },
-  { method: 'POST', path: `${V}/memberships/:id/renew`, operationId: 'renewMembership', summary: 'Renew membership (new term on the latest plan version; cash by default)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', idempotent: true, successStatus: 201, request: obj({ expectedVersion, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] } }, ['expectedVersion']), response: anyObject('Customer membership') },
-  { method: 'POST', path: `${V}/memberships/:id/cancel-renewal`, operationId: 'cancelMembershipRenewal', summary: 'Cancel future renewal (paid term continues)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', request: obj({ expectedVersion }, ['expectedVersion']), response: anyObject('Customer membership') },
+  { method: 'POST', path: `${V}/memberships/:id/renew`, operationId: 'renewMembership', summary: 'Renew membership (new term on the latest plan version; cash by default)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', idempotent: true, successStatus: 201, request: obj({ expectedVersion, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] } }, ['expectedVersion']), responseDto: CustomerMembershipDto },
+  { method: 'POST', path: `${V}/memberships/:id/cancel-renewal`, operationId: 'cancelMembershipRenewal', summary: 'Cancel future renewal (paid term continues)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', request: obj({ expectedVersion }, ['expectedVersion']), responseDto: CustomerMembershipDto },
+  { method: 'GET', path: `${V}/memberships/:id/autopay`, operationId: 'listMembershipAutopayCharges', summary: 'Autopay status and renewal charge attempts of a membership (U-3 default pending owner confirmation)', tag: 'memberships', permission: 'membership:read', plannedIn: 'FEAT-003',
+    responseDto: MembershipAutopayDto },
   { method: 'POST', path: `${V}/memberships/:id/consent`, operationId: 'recordRenewalConsent', summary: 'Record or revoke renewal consent (provider mandate required)', tag: 'memberships', permission: 'membership:write', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ providerMandateId: { type: 'string' }, scope: { type: 'string' }, evidenceRef: { type: 'string' }, revoke: { type: 'boolean' } }, ['providerMandateId', 'scope', 'evidenceRef']), response: anyObject('Consent') },
   { method: 'POST', path: `${V}/membership-plans/:id/preview`, operationId: 'previewMembershipPlan', summary: 'Explain plan effect on a booking context', tag: 'memberships', permission: 'membership:read', plannedIn: 'FEAT-003', successStatus: 200,
@@ -175,11 +214,30 @@ const moneyRoutes: PlannedRoute[] = [
     request: obj({ amountMinor: { type: 'string', pattern: '^\\d+$' }, reason: { type: 'string', minLength: 1 }, expectedVersion }, ['amountMinor', 'reason', 'expectedVersion']), response: anyObject('Refund') },
   { method: 'GET', path: `${V}/payments`, operationId: 'listPayments', summary: 'List payments', tag: 'payments', permission: 'payment:read', plannedIn: 'FEAT-003', response: page(anyObject('Payment')), query: cursorQuery },
   { method: 'GET', path: `${V}/refunds`, operationId: 'listRefunds', summary: 'List refunds', tag: 'payments', permission: 'payment:read', plannedIn: 'FEAT-003', response: page(anyObject('Refund')), query: cursorQuery },
+  { method: 'GET', path: `${V}/invoices`, operationId: 'listInvoices', summary: 'List invoices, receipts and credit notes (newest first)', tag: 'finance', permission: 'payment:read', plannedIn: 'FEAT-003', response: documentPage,
+    query: [{ name: 'kind', schema: { type: 'string', enum: ['invoice', 'receipt', 'credit_note'] } }, { name: 'customerId', schema: uuid }, { name: 'bookingId', schema: uuid }, { name: 'number', schema: { type: 'string' }, description: 'Exact document number' },
+      { name: 'from', schema: localDate, description: 'Venue-local issue date, inclusive' }, { name: 'to', schema: localDate, description: 'Venue-local issue date, inclusive' }, ...cursorQuery] },
+  { method: 'GET', path: `${V}/invoices/:id`, operationId: 'getInvoice', summary: 'One issued document with lines, tax and printable text (immutable)', tag: 'finance', permission: 'payment:read', plannedIn: 'FEAT-003', response: documentDetail },
+  { method: 'GET', path: `${V}/bookings/:id/invoice`, operationId: 'getBookingInvoice', summary: 'Invoice, receipts, credit notes and balance of a booking', tag: 'finance', permission: 'payment:read', plannedIn: 'FEAT-003', response: bookingInvoiceBundle },
+  { method: 'GET', path: `${V}/payments/:id/receipt`, operationId: 'getPaymentReceipt', summary: 'Receipt of a captured payment', tag: 'payments', permission: 'payment:read', plannedIn: 'FEAT-003', response: documentDetail },
+  { method: 'GET', path: `${V}/dues`, operationId: 'listDues', summary: 'Outstanding dues of the venue (live or completed bookings with an unpaid balance)', tag: 'finance', permission: 'payment:read', plannedIn: 'FEAT-003', response: duesPage,
+    query: [{ name: 'customerId', schema: uuid }, ...cursorQuery] },
+  { method: 'GET', path: `${V}/customers/:id/dues`, operationId: 'listCustomerDues', summary: 'Outstanding dues of one customer', tag: 'customers', permission: 'payment:read', plannedIn: 'FEAT-003', response: customerDues, query: cursorQuery },
+  { method: 'POST', path: `${V}/bookings/:id/payments/cash`, operationId: 'collectBookingDueCash', summary: 'Collect an outstanding due in cash (defaults to the full balance; issues a receipt)', tag: 'payments', permission: 'payment:record', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
+    request: obj({ amountMinor: { type: 'string', pattern: '^\\d+$', description: 'At most the outstanding balance' } }), response: cashDueResult },
+  { method: 'GET', path: `${V}/invoice-settings`, operationId: 'getInvoiceSettings', summary: 'Tax and numbering settings used on new documents', tag: 'finance', permission: 'finance:read', plannedIn: 'FEAT-003', response: invoiceSettings },
+  { method: 'PATCH', path: `${V}/invoice-settings`, operationId: 'updateInvoiceSettings', summary: 'Change tax and numbering settings (affects documents issued afterwards only; step-up required)', tag: 'finance', permission: 'config:write', plannedIn: 'FEAT-003',
+    request: obj({ expectedVersion, taxRateBps: { type: ['integer', 'null'], minimum: 0, maximum: 10000 }, taxRegistrationNumber: { type: ['string', 'null'], maxLength: 40 }, yearStartMonth: { type: 'integer', minimum: 1, maximum: 12 } }, ['expectedVersion']), response: invoiceSettings },
   { method: 'GET', path: `${V}/daily-closing/:date/preview`, operationId: 'previewDailyClosing', summary: 'Expected cash for a business date', tag: 'finance', permission: 'finance:read', plannedIn: 'FEAT-003', response: anyObject('Expected totals and unresolved sessions') },
   { method: 'POST', path: `${V}/daily-closing/:date`, operationId: 'closeBusinessDay', summary: 'Close a business day (append-only revision)', tag: 'finance', permission: 'finance:close', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ actualCash: money, reason: { type: 'string' }, expectedVersion }, ['actualCash', 'expectedVersion']), response: anyObject('Daily closing revision') },
   { method: 'GET', path: `${V}/reports`, operationId: 'getReports', summary: 'Daily/period reports', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-003', response: anyObject('Report'),
     query: [{ name: 'from', schema: localDate, required: true }, { name: 'to', schema: localDate, required: true }, { name: 'type', schema: { type: 'string', enum: ['sales', 'bookings', 'occupancy', 'loyalty', 'cash'] }, required: true }] },
+  { method: 'GET', path: `${V}/report-runs`, operationId: 'listReportRuns', summary: 'Persisted scheduled daily report runs and revisions', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-003',
+    responseDto: ReportRunPageDto,
+    query: [{ name: 'from', schema: localDate }, { name: 'to', schema: localDate }, { name: 'reportType', schema: { type: 'string', enum: ['daily_summary'] } }, ...cursorQuery] },
+  { method: 'GET', path: `${V}/report-runs/:id`, operationId: 'getReportRun', summary: 'One persisted report run with its stored content', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-003',
+    responseDto: ReportRunDetailDto },
   { method: 'POST', path: `${V}/exports`, operationId: 'createExport', summary: 'Create CSV/XLSX export job (step-up required, formula-injection safe)', tag: 'reporting', permission: 'export:create', plannedIn: 'FEAT-003', successStatus: 202, idempotent: true,
     request: obj({ type: { type: 'string', enum: ['bookings', 'sessions', 'customers', 'memberships', 'loyalty', 'payments', 'expenses', 'occupancy', 'closings'] }, format: { type: 'string', enum: ['csv', 'xlsx'] }, filters: anyObject('Date and status filters') }, ['type', 'format']), response: anyObject('Export job') },
   { method: 'GET', path: `${V}/exports/:id`, operationId: 'getExport', summary: 'Export status', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-003', response: anyObject('Export job') },

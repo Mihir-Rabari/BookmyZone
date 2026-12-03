@@ -1,5 +1,5 @@
 import { applyDecorators } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiExtraModels, ApiCookieAuth, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ALL_ROUTES } from '../../contracts/planned-routes';
 import { RequirePermission } from '../../modules/auth/decorators';
 import { ErrorEnvelopeDto } from '../errors/error-envelope.dto';
@@ -18,7 +18,7 @@ export function Doc(operationId: string): MethodDecorator {
     RequirePermission(r.permission),
     ApiTags(r.tag) as MethodDecorator,
     ApiCookieAuth() as MethodDecorator,
-    ApiOperation({ operationId: r.operationId, summary: r.summary, description: `Requires permission \`${r.permission}\`.` }),
+    ApiOperation({ operationId: r.operationId, summary: r.summary, description: `Requires permission \`${r.permission}\`.${r.description ? ` ${r.description}` : ''}` }),
   ];
   for (const name of [...r.path.matchAll(/:(\w+)/g)].map((m) => m[1]!)) {
     decorators.push(ApiParam({ name, required: true, schema: name === 'date' ? { type: 'string', format: 'date' } : { type: 'string', format: 'uuid' } }));
@@ -30,7 +30,8 @@ export function Doc(operationId: string): MethodDecorator {
     decorators.push(ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH.' }));
   }
   if (r.request) decorators.push(ApiBody({ schema: r.request as never }));
-  decorators.push(ApiResponse({ status: r.successStatus ?? 200, description: 'Success', ...(r.response ? { schema: r.response as never } : {}) }));
+  if (r.responseDto) decorators.push(ApiExtraModels(r.responseDto) as MethodDecorator);
+  decorators.push(ApiResponse({ status: r.successStatus ?? 200, description: 'Success', ...(r.responseDto ? { type: r.responseDto } : r.response ? { schema: r.response as never } : {}) }));
   for (const status of [400, 401, 403, 404, 409, 422, 429]) {
     decorators.push(ApiResponse({ status, description: 'Error envelope (see error catalog)', type: ErrorEnvelopeDto }));
   }

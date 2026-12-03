@@ -4,9 +4,10 @@ import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
 import type { Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
-import { attentionCases, paymentIntents, payments, refunds } from '../../db/schema';
+import { attentionCases, paymentIntents, payments, refunds, venues } from '../../db/schema';
 import type { Reader } from '../bookings/booking-context.service';
 import { AuditService } from '../audit/audit.service';
+import { InvoicesService } from '../billing/invoices.service';
 
 export type PaymentRow = typeof payments.$inferSelect;
 export type RefundRow = typeof refunds.$inferSelect;
@@ -33,6 +34,7 @@ export class PaymentsCoreService {
   constructor(
     private readonly clock: ClockService,
     private readonly audit: AuditService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   /** Cash taken at the desk is a captured payment immediately. */
@@ -42,6 +44,7 @@ export class PaymentsCoreService {
       venueId: venue.id, bookingId: t.bookingId ?? null, membershipId: t.membershipId ?? null, amountMinor, currency: venue.currency, method: 'cash', state: 'captured', capturedAt: now, recordedBy: actor,
     }).returning();
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment.cash_recorded', entityType: 'payment', entityId: p!.id, after: { amountMinor, bookingId: t.bookingId, membershipId: t.membershipId } }, tx);
+    await this.invoices.issueForPayment(tx, venue, actor, p!);
     return p!;
   }
 
@@ -51,6 +54,16 @@ export class PaymentsCoreService {
       venueId, bookingId, paymentId: refund.paymentId, kind: 'other', dedupeKey: `refund_failed:${refund.id}`,
       reason: 'The gateway refund failed; the customer has not been refunded. Retry the refund from the payment; once a retry succeeds, resolve this case from the attention list',
     }).onConflictDoNothing();
+  }
+
+  /** Issues the credit note of a refund that just became `processed` (gateway result, webhook). The caller holds the refund row lock; idempotent per refund. */
+  async creditNoteForProcessedRefund(tx: Tx, refundId: string): Promise<void> {
+    const [r] = await tx.select().from(refunds).where(eq(refunds.id, refundId)).limit(1);
+    if (!r || r.state !== 'processed') return;
+    const [p] = await tx.select().from(payments).where(eq(payments.id, r.paymentId)).limit(1);
+    const [v] = await tx.select().from(venues).where(eq(venues.id, r.venueId)).limit(1);
+    if (!p || !v) return;
+    await this.invoices.issueCreditNoteForRefund(tx, { id: v.id, orgId: v.orgId, timezone: v.timezone, currency: v.currency.trim() }, null, r, p);
   }
 
   async refundedMinor(r: Reader, venueId: string, paymentId: string): Promise<number> {
@@ -79,6 +92,8 @@ export class PaymentsCoreService {
     }
     await tx.update(payments).set({ version: sql`${payments.version} + 1`, updatedAt: this.clock.now() }).where(eq(payments.id, p.id));
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'refund.created', entityType: 'refund', entityId: row!.id, reason, after: { paymentId: p.id, amountMinor, state } }, tx);
+    // Money handed back at the desk is final now: correct the invoice with a credit note. Gateway refunds get theirs when they are processed.
+    if (state === 'processed') await this.invoices.issueCreditNoteForRefund(tx, venue, actor, row!, p);
     return row!;
   }
 

@@ -47,7 +47,7 @@ describe('memberships, rule engine and loyalty over HTTP (real PostgreSQL)', () 
       const bad = await f.post('/membership-plans', { name: 'Bad', rules: [{ ruleKind: 'discount', effect: { type: 'percent', basisPoints: 500 }, predicate: { exec: 'process.exit(1)' } }] });
       expect(bad.status).toBe(400);
       expect(bad.json.fieldErrors[0].path).toBe('rules.0.predicate');
-      const included = await f.post('/membership-plans', { name: 'Inc', rules: [{ ruleKind: 'included', effect: { minutes: 60 } }] });
+      const included = await f.post('/membership-plans', { name: 'Inc', rules: [{ ruleKind: 'included', effect: { minutes: 60, sessions: 2 } }] });
       expect(included.status).toBe(400);
       const paidNoValidity = await f.post('/membership-plans', { name: 'P', priceMinor: '100' });
       expect(paidNoValidity.status).toBe(400);

@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import { DB, type Database } from '../../db/db.module';
-import { adminAccess, authUser, organizations, venues } from '../../db/schema';
+import { adminAccess, authUser, organizations, policyVersions, venues } from '../../db/schema';
+import { NEW_VENUE_GRACE_MINUTES } from '../config/policy-schemas';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from './auth.service';
 import type { AdminRole } from './rbac';
@@ -34,16 +35,28 @@ export class AdminBootstrapService {
         .insert(venues)
         .values({ orgId: org!.id, name: input.venueName, timezone: input.timezone, currency: input.currency ?? 'INR' })
         .returning();
+      await this.seedVenueDefaults(tx, org!.id, venue!.id);
       return { org: org!, venue: venue! };
     });
   }
 
   async createVenue(input: { orgId: string; name: string; timezone: string; currency?: string }) {
-    const [venue] = await this.db
-      .insert(venues)
-      .values({ orgId: input.orgId, name: input.name, timezone: input.timezone, currency: input.currency ?? 'INR' })
-      .returning();
-    return venue!;
+    return this.db.transaction(async (tx) => {
+      const [venue] = await tx
+        .insert(venues)
+        .values({ orgId: input.orgId, name: input.name, timezone: input.timezone, currency: input.currency ?? 'INR' })
+        .returning();
+      await this.seedVenueDefaults(tx, input.orgId, venue!.id);
+      return venue!;
+    });
+  }
+
+  /**
+   * Newly created venues start with the amendment's initial show-up grace (10 minutes) as published show-up version 1.
+   * Existing venues without a published show-up policy keep the code default (15), so their behavior does not change.
+   */
+  private async seedVenueDefaults(tx: Pick<Database, 'insert'>, orgId: string, venueId: string) {
+    await tx.insert(policyVersions).values({ orgId, venueId, kind: 'showup', versionNo: 1, effectiveAt: new Date(0), payload: { kind: 'showup', graceMinutes: NEW_VENUE_GRACE_MINUTES } });
   }
 
   async createAdmin(input: CreateAdminInput): Promise<{ userId: string }> {

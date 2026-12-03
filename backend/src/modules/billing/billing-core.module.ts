@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { Global, Module } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
+import { DuesService } from './dues.service';
+import { InvoicesService } from './invoices.service';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
+import { IncludedUsageService } from '../memberships/included-usage.service';
 import { MembershipEvalService } from '../memberships/membership-eval.service';
 import { PaymentIntentsService } from '../payments/payment-intents.service';
 import { PaymentsCoreService } from '../payments/payments-core.service';
@@ -24,10 +27,13 @@ export function createPaymentProvider(c: AppConfig): PaymentProvider {
   providers: [
     { provide: PAYMENT_PROVIDER, inject: [APP_CONFIG], useFactory: createPaymentProvider },
     MembershipEvalService,
+    IncludedUsageService,
     LoyaltyLedgerService,
     PaymentsCoreService,
     PaymentIntentsService,
+    InvoicesService,
+    DuesService,
   ],
-  exports: [PAYMENT_PROVIDER, MembershipEvalService, LoyaltyLedgerService, PaymentsCoreService, PaymentIntentsService],
+  exports: [PAYMENT_PROVIDER, MembershipEvalService, IncludedUsageService, LoyaltyLedgerService, PaymentsCoreService, PaymentIntentsService, InvoicesService, DuesService],
 })
 export class BillingCoreModule {}
