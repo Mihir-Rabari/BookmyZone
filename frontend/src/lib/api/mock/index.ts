@@ -324,7 +324,9 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       durationMinutes: i.durationMinutes, total: quote.total, paymentMethod: method, shiftUid: null, permittedActions: [], quoteId: quote.quoteId,
     };
     db.bookings.push(b);
-    const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method, status: razor ? "pending" : "captured", amount: quote.total, refunded: money(0), createdAt: iso(now()) };
+    const paidNow = c.body.amountPaidMinor as string | undefined;
+    if (paidNow !== undefined && (method !== "cash" || BigInt(paidNow) <= 0n || BigInt(paidNow) > BigInt(quote.total.amountMinor))) throw err(400, "INVALID_INPUT", "Invalid input", { amountPaidMinor: ["Cash only, more than zero and at most the total"] });
+    const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method, status: razor ? "pending" : "captured", amount: paidNow ? money(BigInt(paidNow), quote.total.currency) : quote.total, refunded: money(0), createdAt: iso(now()) };
     db.payments.push(pay);
     audit("create", "booking", b.id);
     return {
@@ -552,6 +554,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const amt = BigInt(reqStr(c, "amountMinor"));
     if (!["captured", "partial_refund"].includes(p.status) || amt + BigInt(p.refunded.amountMinor) > BigInt(p.amount.amountMinor) || amt <= 0n)
       throw err(422, "REFUND_LIMIT", "Refund exceeds the amount paid");
+    if (c.body.override === true && String(c.body.reason ?? "").trim().length < 10) throw err(400, "INVALID_INPUT", "Invalid input", { reason: ["An override needs a reason of at least 10 characters"] });
     const rf: S.Refund = { id: id("rf"), version: 1, paymentId: p.id, status: "requested", amount: money(amt, p.amount.currency), reason: reqStr(c, "reason"), createdAt: iso(now()) };
     db.refunds.push(rf);
     p.refunded = money(BigInt(p.refunded.amountMinor) + amt, p.amount.currency);
@@ -617,7 +620,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
 
   // ---- invoices, receipts, dues, invoice settings, report runs, autopay ----
-  let invoiceSettings: S.InvoiceSettings = { version: 1, taxRateBps: 1800, taxRegistrationNumber: "29ABCDE1234F1Z5", yearStartMonth: 4 };
+  let invoiceSettings: S.InvoiceSettings = { version: 1, taxRateBps: null, taxRegistrationNumber: null, yearStartMonth: 4, placeOfSupply: null, hsnSac: null, taxInclusive: null };
   const docNo = (prefix: string, n: number) => `${prefix}-2025-${String(n).padStart(6, "0")}`;
   const paidFor = (bookingId: string) => db.payments.filter((p) => p.bookingId === bookingId && p.status !== "failed" && p.status !== "created" && p.status !== "pending").reduce((a, p) => a + BigInt(p.amount.amountMinor), 0n);
   const creditedFor = (bookingId: string) => db.refunds.filter((rf) => rf.status !== "failed" && db.payments.find((p) => p.id === rf.paymentId)?.bookingId === bookingId).reduce((a, rf) => a + BigInt(rf.amount.amountMinor), 0n);
@@ -689,6 +692,9 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       taxRateBps: rate === undefined ? invoiceSettings.taxRateBps : (rate as number | null),
       taxRegistrationNumber: c.body.taxRegistrationNumber === undefined ? invoiceSettings.taxRegistrationNumber : (c.body.taxRegistrationNumber as string | null),
       yearStartMonth: ys === undefined ? invoiceSettings.yearStartMonth : (ys as number),
+      placeOfSupply: c.body.placeOfSupply === undefined ? invoiceSettings.placeOfSupply : (c.body.placeOfSupply as string | null),
+      hsnSac: c.body.hsnSac === undefined ? invoiceSettings.hsnSac : (c.body.hsnSac as string | null),
+      taxInclusive: c.body.taxInclusive === undefined ? invoiceSettings.taxInclusive : (c.body.taxInclusive as boolean | null),
     };
     audit("update", "invoice-settings", "settings");
     return invoiceSettings;

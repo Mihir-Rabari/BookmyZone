@@ -391,6 +391,8 @@ export const bookingCreateInputSchema = z.object({
   paymentMethod: paymentMethodSchema,
   expectedQuoteTotal: moneySchema,
   walkIn: z.boolean().optional(),
+  /** U-9, published contract: cash only, amount taken now (at most the total). Omitted means the full total; the rest becomes a due. */
+  amountPaidMinor: z.string().regex(/^\d+$/).optional(),
 });
 export type BookingCreateInput = z.infer<typeof bookingCreateInputSchema>;
 
@@ -738,6 +740,10 @@ export const invoiceSettingsSchema = z.object({
   taxRegistrationNumber: z.string().nullable(),
   /** First month of the invoice number year, 1 to 12. */
   yearStartMonth: z.number().int(),
+  /** U-8, PROPOSED fields below: absent until the backend publishes them. Never prefilled. */
+  placeOfSupply: z.string().nullable().optional(),
+  hsnSac: z.string().nullable().optional(),
+  taxInclusive: z.boolean().nullable().optional(),
 });
 export type InvoiceSettings = z.infer<typeof invoiceSettingsSchema>;
 

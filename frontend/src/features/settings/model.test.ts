@@ -84,3 +84,22 @@ describe("settings policy model", () => {
     expect({ ...{ allowedDurationsMinutes: [30] }, ...r.values }.allowedDurationsMinutes).toBeUndefined();
   });
 });
+
+describe("cancellation policy (U-2)", () => {
+  it("defaults to a zero fee on the captured amount with a zero minute deadline", () => {
+    const d = draftFromValues({});
+    expect(d.feePercent).toBe("0");
+    expect(d.cancellationDeadlineMinutes).toBe("0");
+    expect(validatePolicies({ ...d, holdMinutes: "10", shiftAllowance: "1" }).values).toMatchObject({
+      cancellationFeePercent: 0,
+      cancellationFeeBasis: "captured_amount",
+      cancellationDeadlineMinutes: 0,
+    });
+  });
+  it("accepts a configured deadline and rejects a non-numeric one", () => {
+    const d = { ...draftFromValues({}), holdMinutes: "10", shiftAllowance: "1", cancellationDeadlineMinutes: "120" };
+    expect(validatePolicies(d).values).toMatchObject({ cancellationDeadlineMinutes: 120 });
+    expect(validatePolicies({ ...d, cancellationDeadlineMinutes: "-1" }).errors.cancellationDeadlineMinutes).toBeDefined();
+    expect(validatePolicies({ ...d, cancellationDeadlineMinutes: "" }).errors.cancellationDeadlineMinutes).toBeDefined();
+  });
+});

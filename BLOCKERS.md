@@ -33,3 +33,5 @@
 
 
 * Round 3 / FEAT-001: `backupRetentionDays` is validated and kept in the UI policy document, but the wire adapter has no backend field for it yet, so it is not sent to the real backend. The admin password reset endpoint is proposed, not verified. `docs/fullstack-evidence.md` still lists the removed desk user until the fullstack run is repeated against the updated backend.
+
+* Round 3 / FEAT-002: backend `IMPLEMENTATION_PROGRESS.md` has no "Round 3 contract changes" section yet. PROPOSED and unverified against any backend: policy fields `cancellationDeadlineMinutes` and `cancellationFeeBasis`, invoice settings `placeOfSupply`, `hsnSac`, `taxInclusive`, refund body `override`. A real backend with `additionalProperties: false` will reject them until published; the wire contract tests only cover published fields. Tax and GST configuration (rate, GSTIN, place of supply, HSN or SAC, inclusive or exclusive) must be confirmed by the owner or an accountant before use. No Razorpay or other external integration was exercised.

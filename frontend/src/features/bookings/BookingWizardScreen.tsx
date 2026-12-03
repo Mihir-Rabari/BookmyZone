@@ -21,6 +21,9 @@ import { useSession, useVenue, useVenueId } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
 import type { PaymentMethod, Quote } from "@/lib/api/schemas";
 import { useApi, useBooking, useResourceList, useVenueMutation } from "@/lib/query/hooks";
+import { CustomerDuesPanel } from "@/features/documents/DuesPanel";
+import { useCustomerDues } from "@/features/documents/hooks";
+import { parseMajorToMinor } from "@/features/payments/lib";
 import { ActionError } from "./action-error";
 import { HoldCountdown } from "./HoldCountdown";
 import { useExpired } from "./use-expired";
@@ -41,7 +44,29 @@ const schema = z.object({
   walkIn: z.boolean(),
   duration: z.coerce.number({ message: "Enter the duration in minutes" }).int("Use whole minutes").min(15, "At least 15 minutes").max(720, "At most 12 hours"),
   paymentMethod: z.enum(["cash", "upi", "razorpay"], { message: "Choose a payment method" }),
+  /** Blank means pay the full total now. Otherwise a part payment, and the rest stays as a due. */
+  paidNow: z.string(),
 });
+
+/** Returns the part payment in minor units, null for the full total, or an error message. */
+export function checkPaidNow(input: string, totalMinor: string): { minor: string | null; error?: string } {
+  if (input.trim() === "") return { minor: null };
+  const minor = parseMajorToMinor(input);
+  if (!minor) return { minor: null, error: "Enter an amount greater than zero, with at most 2 decimals" };
+  if (BigInt(minor) > BigInt(totalMinor)) return { minor: null, error: "Cannot exceed the total to pay" };
+  return { minor: BigInt(minor) === BigInt(totalMinor) ? null : minor };
+}
+
+function paidPreview(input: string, quote: Quote): string | null {
+  const r = checkPaidNow(input, quote.total.amountMinor);
+  if (r.error || !r.minor) return null;
+  return formatMoney({ amountMinor: String(BigInt(quote.total.amountMinor) - BigInt(r.minor)), currency: quote.total.currency });
+}
+
+function WizardDues({ customerId }: { customerId: string }) {
+  const dues = useCustomerDues(customerId, { limit: 20 });
+  return <CustomerDuesPanel query={dues} />;
+}
 type Values = z.input<typeof schema>;
 type Out = z.output<typeof schema>;
 
@@ -88,7 +113,7 @@ function Wizard() {
 
   const form = useForm<Values, unknown, Out>({
     resolver: zodResolver(schema),
-    defaultValues: { customerId: "", stationId: "", players: 1, gameId: "", accessoryId: NONE, start: isoToZonedLocal(defaultStartIso(DEFAULT_LEAD_MINUTES), venue.timezone), walkIn: false, duration: 60, paymentMethod: "cash" },
+    defaultValues: { customerId: "", stationId: "", players: 1, gameId: "", accessoryId: NONE, start: isoToZonedLocal(defaultStartIso(DEFAULT_LEAD_MINUTES), venue.timezone), walkIn: false, duration: 60, paymentMethod: "cash", paidNow: "" },
   });
   const v = useWatch({ control: form.control }) as Values;
   const { errors } = form.formState;
@@ -126,8 +151,8 @@ function Wizard() {
   });
   const create = useVenueMutation({
     intent: "booking.create",
-    mutationFn: (c, vars: { quote: Quote; paymentMethod: PaymentMethod; walkIn: boolean }) =>
-      c.api.bookings.create(c.venueId, { quoteId: vars.quote.quoteId, paymentMethod: vars.paymentMethod, expectedQuoteTotal: vars.quote.total, ...(vars.walkIn ? { walkIn: true } : {}) }, { idempotencyKey: c.idempotencyKey }),
+    mutationFn: (c, vars: { quote: Quote; paymentMethod: PaymentMethod; walkIn: boolean; paidNowMinor: string | null }) =>
+      c.api.bookings.create(c.venueId, { quoteId: vars.quote.quoteId, paymentMethod: vars.paymentMethod, expectedQuoteTotal: vars.quote.total, ...(vars.paidNowMinor ? { amountPaidMinor: vars.paidNowMinor } : {}), ...(vars.walkIn ? { walkIn: true } : {}) }, { idempotencyKey: c.idempotencyKey }),
   });
 
   const goTo = (n: number) => {
@@ -170,7 +195,12 @@ function Wizard() {
 
   const confirm = form.handleSubmit((values) => {
     if (!quote) return;
-    create.mutate({ quote, paymentMethod: values.paymentMethod, walkIn: values.walkIn });
+    const paid = values.paymentMethod === "cash" ? checkPaidNow(values.paidNow, quote.total.amountMinor) : values.paidNow.trim() === "" ? { minor: null } : { minor: null, error: "A part payment is for cash only. Choose Cash or leave this empty" };
+    if (paid.error) {
+      form.setError("paidNow", { message: paid.error });
+      return;
+    }
+    create.mutate({ quote, paymentMethod: values.paymentMethod, walkIn: values.walkIn, paidNowMinor: paid.minor });
   });
 
   if (result) {
@@ -377,6 +407,11 @@ function Wizard() {
                 )}
               />
               {quote ? <p className="text-sm">Total to pay: <strong>{formatMoney(quote.total)}</strong></p> : null}
+              <FormField label="Amount to pay now" error={errors.paidNow?.message} help="Leave empty to pay the full total. A smaller amount is a part payment, and the rest is tracked as a due for this customer.">
+                <Input inputMode="decimal" autoComplete="off" {...form.register("paidNow")} />
+              </FormField>
+              {quote && paidPreview(v.paidNow, quote) ? <p className="text-sm" data-testid="remaining-due">Remaining due after this payment: <strong>{paidPreview(v.paidNow, quote)}</strong></p> : null}
+              {v.customerId ? <WizardDues customerId={v.customerId} /> : null}
               <ActionError error={create.error} />
               {bookingConflict ? (
                 <Button variant="secondary" className="self-start" onClick={() => goTo(5)}>

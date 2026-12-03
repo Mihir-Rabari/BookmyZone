@@ -7,6 +7,11 @@ export const MAX_SHIFT_ALLOWANCE = 1;
 export const DEFAULT_SHOW_UP_GRACE_MINUTES = 10;
 export const DEFAULT_BACKUP_RETENTION_DAYS = 30;
 export const MAX_BACKUP_RETENTION_DAYS = 3650;
+/** U-2: no cancellation fee unless the owner sets one. */
+export const DEFAULT_CANCELLATION_FEE_PERCENT = 0;
+/** U-2: the fee is always computed on the amount captured. */
+export const CANCELLATION_FEE_BASIS = "captured_amount";
+export const MAX_CANCELLATION_DEADLINE_MINUTES = 60 * 24 * 30;
 
 export interface PolicyDraft {
   backupRetentionDays: string;
@@ -21,6 +26,8 @@ export interface PolicyDraft {
   feeMode: "percent" | "fixed";
   feePercent: string;
   feeFixed: string;
+  /** Minutes before the start after which the fee applies. 0 means the fee applies from the start time only. */
+  cancellationDeadlineMinutes: string;
 }
 
 const str = (v: unknown) => (typeof v === "number" ? String(v) : "");
@@ -39,7 +46,8 @@ export function draftFromValues(values: Record<string, unknown>): PolicyDraft {
     maxDuration: str(values.maxDurationMinutes),
     bookingHorizonDays: str(values.bookingHorizonDays),
     feeMode: mode,
-    feePercent: str(values.cancellationFeePercent),
+    feePercent: typeof values.cancellationFeePercent === "number" ? String(values.cancellationFeePercent) : String(DEFAULT_CANCELLATION_FEE_PERCENT),
+    cancellationDeadlineMinutes: typeof values.cancellationDeadlineMinutes === "number" ? String(values.cancellationDeadlineMinutes) : "0",
     feeFixed: fixed === null ? "" : minorToMajor(fixed),
   };
 }
@@ -107,6 +115,10 @@ export function validatePolicies(d: PolicyDraft): { errors: Record<string, strin
     else out.bookingHorizonDays = h;
   }
 
+  const deadline = int(d.cancellationDeadlineMinutes);
+  if (deadline === null || deadline > MAX_CANCELLATION_DEADLINE_MINUTES) errors.cancellationDeadlineMinutes = `Enter whole minutes from 0 to ${MAX_CANCELLATION_DEADLINE_MINUTES}`;
+  else out.cancellationDeadlineMinutes = deadline;
+  out.cancellationFeeBasis = CANCELLATION_FEE_BASIS;
   out.cancellationFeeMode = d.feeMode;
   if (d.feeMode === "percent") {
     const p = int(d.feePercent);

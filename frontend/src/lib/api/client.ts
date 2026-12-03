@@ -90,7 +90,7 @@ export interface ApiClient {
     list(v: V, params?: ListParams, o?: ReadOptions): Promise<Page<S.Payment>>;
     createOrder(v: V, input: { bookingId?: string; membershipId?: string }, m: MutationOptions): Promise<z.infer<typeof S.paymentOrderSchema>>;
     verify(v: V, id: string, input: { providerOrderId: string; providerPaymentId: string; signature: string }, m: MutationOptions): Promise<S.Payment>;
-    refund(v: V, id: string, input: { amountMinor: string; reason: string }, m: MutationOptions): Promise<S.Refund>;
+    refund(v: V, id: string, input: { amountMinor: string; reason: string; override?: boolean }, m: MutationOptions): Promise<S.Refund>;
   };
   refunds: { list(v: V, params?: ListParams, o?: ReadOptions): Promise<Page<S.Refund>> };
   dailyClosing: {
@@ -110,7 +110,7 @@ export interface ApiClient {
     forBooking(v: V, bookingId: string, o?: ReadOptions): Promise<S.BookingInvoice>;
     receipt(v: V, paymentId: string, o?: ReadOptions): Promise<S.InvoiceDocument>;
     settings(v: V, o?: ReadOptions): Promise<S.InvoiceSettings>;
-    updateSettings(v: V, input: { taxRateBps?: number | null; taxRegistrationNumber?: string | null; yearStartMonth?: number }, m: MutationOptions): Promise<S.InvoiceSettings>;
+    updateSettings(v: V, input: { taxRateBps?: number | null; taxRegistrationNumber?: string | null; yearStartMonth?: number; placeOfSupply?: string | null; hsnSac?: string | null; taxInclusive?: boolean | null }, m: MutationOptions): Promise<S.InvoiceSettings>;
   };
   dues: {
     list(v: V, params?: ListParams & { customerId?: string }, o?: ReadOptions): Promise<S.Dues>;

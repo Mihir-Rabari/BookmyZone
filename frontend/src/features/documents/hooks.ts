@@ -51,7 +51,7 @@ export function useInvoiceSettings() {
 export function useUpdateInvoiceSettings() {
   return useVenueMutation({
     intent: "invoice-settings.update",
-    mutationFn: (c, v: { input: { taxRateBps?: number | null; taxRegistrationNumber?: string | null; yearStartMonth?: number }; expectedVersion: number }) =>
+    mutationFn: (c, v: { input: { taxRateBps?: number | null; taxRegistrationNumber?: string | null; yearStartMonth?: number; placeOfSupply?: string | null; hsnSac?: string | null; taxInclusive?: boolean | null }; expectedVersion: number }) =>
       c.api.documents.updateSettings(c.venueId, v.input, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),
     invalidate: (venueId) => [queryKeys.venue(venueId).documents.settings, queryKeys.venue(venueId).audit()],
   });

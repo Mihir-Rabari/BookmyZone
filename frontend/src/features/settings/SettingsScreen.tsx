@@ -123,7 +123,13 @@ function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: C
                 <Input inputMode="decimal" value={draft.feeFixed} onChange={(e) => set("feeFixed", e.target.value)} />
               </FormField>
             )}
-            <p className="text-xs text-foreground-muted sm:col-span-2">Pending policy decision: the cancellation deadline and the fee basis for partly paid bookings are not final, so they are not configurable here yet.</p>
+            <FormField label="Cancellation deadline (minutes before start)" error={show("cancellationDeadlineMinutes")} help="A cancellation made later than this is charged the fee. Zero means no fee applies until the start time." required>
+              <Input inputMode="numeric" value={draft.cancellationDeadlineMinutes} onChange={(e) => set("cancellationDeadlineMinutes", e.target.value)} />
+            </FormField>
+            <FormField label="Fee basis" help="Fixed by policy: the fee is taken from the amount captured, so a partly paid booking is never charged more than was paid.">
+              <Select options={[{ value: "captured_amount", label: "Captured amount" }]} value="captured_amount" disabled />
+            </FormField>
+            <p className="text-xs text-foreground-muted sm:col-span-2">The default fee is zero: nothing is charged until you set a percentage or a fixed amount.</p>
           </CardContent>
         </Card>
       </div>

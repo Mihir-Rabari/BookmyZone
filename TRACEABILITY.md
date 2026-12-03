@@ -162,3 +162,5 @@ Specs: `frontend/e2e/fullstack/*.spec.ts`, run with `npx playwright test --proje
 
 Not driven against the real backend (B-012, B-014, B-015): attention resolution, no-show, adjust arrival, real dues, card and UPI payments, accessories on a booking, membership benefits in a quote, loyalty earn and redeem, report runs, calendar drag, staff management (no screen), Docker build, CI run.
 
+
+| U-2, U-8, U-9, U-11 financial forms | `features/settings/model.ts`, `features/documents/tax-model.ts`, `InvoiceSettingsPanel.tsx`, `payments/RefundForm.tsx`, `bookings/BookingWizardScreen.tsx` | `settings/model.test.ts`, `documents/tax-model.test.ts`, `documents/invoice-settings.test.tsx`, `payments/refund-override.test.tsx`, `bookings/__tests__/part-payment.test.ts`, `wire/domain.test.ts`, `e2e/financial-policy.spec.ts` |

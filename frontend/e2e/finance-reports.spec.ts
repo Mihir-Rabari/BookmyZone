@@ -131,13 +131,22 @@ test.describe("finance and reports", () => {
     const d = watch(page);
     await login(page, "/settings");
     const section = page.getByRole("region", { name: "Invoice settings" });
-    await section.getByLabel("Tax rate (%)").fill("12.5");
-    await section.getByRole("button", { name: "Save invoice settings" }).click();
-    await expect(page.getByText("Invoice settings saved")).toBeVisible();
-    await expect(section.getByLabel("Tax rate (%)")).toHaveValue("12.5");
+    await expect(section.getByTestId("accountant-notice")).toContainText("Verify with your accountant");
+    await expect(section.getByLabel("Tax rate (%)")).toHaveValue("");
     await section.getByLabel("Tax rate (%)").fill("120");
     await section.getByRole("button", { name: "Save invoice settings" }).click();
     await expect(section.getByText(/Enter a percentage from 0 to 100/)).toBeVisible();
+    await section.getByLabel("Tax rate (%)").fill("12.5");
+    await section.getByRole("button", { name: "Save invoice settings" }).click();
+    await expect(section.getByText("Enter the GSTIN")).toBeVisible();
+    await section.getByLabel("GSTIN").fill("22AAAAA0000A1Z5");
+    await section.getByLabel("Place of supply").fill("Karnataka");
+    await section.getByLabel("HSN or SAC code").fill("999692");
+    await section.getByRole("combobox", { name: "Prices are" }).click();
+    await page.getByRole("option", { name: "Tax inclusive" }).click();
+    await section.getByRole("button", { name: "Save invoice settings" }).click();
+    await expect(page.getByText("Invoice settings saved")).toBeVisible();
+    await expect(section.getByLabel("Tax rate (%)")).toHaveValue("12.5");
 
     await page.goto("/reports");
     const runs = page.getByRole("region", { name: "Scheduled report runs" });

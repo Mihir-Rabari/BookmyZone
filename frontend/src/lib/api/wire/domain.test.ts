@@ -303,6 +303,7 @@ describe("attention, live floor and calendar", () => {
     expect(walkSent).toMatchObject({ walkIn: true });
     expect(check(reqSchema("post", "quotes"), walkSent)).toBeNull();
     expect(check(reqSchema("post", "bookings"), { quoteId: ID, paymentMethod: "cash", expectedQuoteTotal: inr(25000), walkIn: true })).toBeNull();
+    expect(check(reqSchema("post", "bookings"), { quoteId: ID, paymentMethod: "cash", expectedQuoteTotal: inr(25000), amountPaidMinor: "10000" })).toBeNull();
   });
 });
 
