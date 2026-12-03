@@ -17,7 +17,8 @@ const minutesBetween = (a: string, b: string) => Math.max(0, Math.round((new Dat
 /** SessionDto to the UI session record. `customerName` comes from a customer lookup (the DTO has the id only). */
 export function sessionToUi(w: Json, customerName: string): Json {
   const scheduled = isObj(w.scheduled) ? w.scheduled : {};
-  const startedAt = str(w.actualStartAt) || str(w.actualArrivalAt) || str(scheduled.startAt);
+  // Only a recorded actual start counts: arrival and the booked start are different facts.
+  const startedAt = nullableStr(w.actualStartAt);
   const endedAt = nullableStr(w.actualEndAt);
   return {
     id: w.id,

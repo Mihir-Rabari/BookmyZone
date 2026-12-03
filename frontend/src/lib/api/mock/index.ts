@@ -389,7 +389,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (pay) {
       const rf: S.Refund = { id: id("rf"), version: 1, paymentId: pay.id, status: "requested", amount: pay.amount, reason: reqStr(c, "reason"), createdAt: iso(now()) };
       db.refunds.push(rf);
-      refund = { id: rf.id, status: rf.status };
+      refund = { status: rf.status, refunds: [{ id: rf.id, status: rf.status }] };
     }
     return bookingResult(b, { refund });
   });
@@ -409,7 +409,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const end = new Date(reqStr(c, "actualEndAt"));
     s.state = "completed";
     s.endedAt = iso(end);
-    s.actualMinutes = Math.max(0, Math.round((end.getTime() - new Date(s.startedAt).getTime()) / 60_000));
+    s.actualMinutes = Math.max(0, Math.round((end.getTime() - new Date(s.startedAt ?? end).getTime()) / 60_000));
     bump(s);
     const b = db.bookings.find((x) => x.id === s.bookingId);
     if (b) { b.state = "completed"; bump(b); }

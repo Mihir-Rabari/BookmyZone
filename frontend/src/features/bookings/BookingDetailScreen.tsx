@@ -121,7 +121,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
                 <Row label="State">
                   <StatusBadge kind="session" value={session.state} />
                 </Row>
-                <Row label="Started">{fmt(session.startedAt)}</Row>
+                <Row label="Started">{session.startedAt ? fmt(session.startedAt) : "Not started"}</Row>
                 <Row label="Ended">{session.endedAt ? fmt(session.endedAt) : "Still running"}</Row>
                 <Row label="Reserved">{formatDuration(session.reservedMinutes)}</Row>
                 <Row label="Actual">{session.actualMinutes === null ? "Not finished" : formatDuration(session.actualMinutes)}</Row>
@@ -164,8 +164,15 @@ export function BookingDetailScreen({ id }: { id: string }) {
             <CardTitle>Payments and allocations</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm">
-            {payments.length === 0 ? <p className="text-foreground-muted">No payments recorded.</p> : null}
-            {payments.map((p) => (
+            {payments === null ? (
+              <p className="text-foreground-muted">
+                Payment records are not available here.
+                {b.paid ? ` Captured ${formatMoney(b.paid.captured)}, refunded ${formatMoney(b.paid.refunded)}.` : ""}
+              </p>
+            ) : payments.length === 0 ? (
+              <p className="text-foreground-muted">No payments recorded.</p>
+            ) : null}
+            {(payments ?? []).map((p) => (
               <div key={p.id} className="flex items-center justify-between gap-2">
                 <span>
                   {p.method} {formatMoney(p.amount)}
@@ -175,7 +182,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
             ))}
             <div className="border-t pt-2">
               <p className="font-medium">Allocations</p>
-              {allocations.map((a) => (
+              {allocations === null ? <p className="text-foreground-muted">Allocations are not available here.</p> : null}
+              {(allocations ?? []).map((a) => (
                 <p key={a.id} className="text-foreground-muted">
                   {fmt(a.startAt)} to {formatInstant(a.endAt, venue.timezone, { timeStyle: "short" })} ({a.active ? "active" : "released"})
                 </p>

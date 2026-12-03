@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 #
 # Admin frontend image: three stages, Next.js standalone output, non root runtime, real adapter only.
-# NOT BUILT in the sandbox that wrote it (the container daemon is unusable there). The steps were replayed on the
-# host by hand, see IMPLEMENTATION_PROGRESS.md. Build with:  docker build -t bmz-admin-frontend frontend
+# NOT BUILT in the sandbox that wrote it (the container daemon is unusable there). The steps were replayed on a glibc
+# host with host Node, not on node:22-alpine (native SWC and libc are untested there), see IMPLEMENTATION_PROGRESS.md. Build with:  docker build -t bmz-admin-frontend frontend
 #
 # The browser calls /api/v1 and /api/auth on its own origin. Put a reverse proxy in front that sends /api/* to the
-# backend and everything else to this container (docs/backend/deployment.md). Do not rely on Next rewrites for that:
+# backend and everything else to this container (docs/backend/deployment.md in the bmz-backend repository, not in this one). Do not rely on Next rewrites for that:
 # see BLOCKERS.md B-013.
 
 ARG NODE_VERSION=22

@@ -20,10 +20,11 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"], ["html", { open: "never" }]],
   use: { baseURL: fullstack ? `http://localhost:${FULLSTACK_PORT}` : `http://localhost:${PORT}`, trace: "retain-on-failure" },
-  projects: [
-    { name: "chromium", testIgnore: /fullstack\//, use: { ...devices["Desktop Chrome"] } },
-    { name: "fullstack", testDir: "./e2e/fullstack", use: { ...devices["Desktop Chrome"] } },
-  ],
+  // The fullstack project exists only in a fullstack run, so a bare `playwright test` (mock server) never
+  // lists it and 99-evidence.spec.ts cannot overwrite docs/fullstack-evidence.md.
+  projects: fullstack
+    ? [{ name: "fullstack", testDir: "./e2e/fullstack", use: { ...devices["Desktop Chrome"] } }]
+    : [{ name: "chromium", testIgnore: /fullstack\//, use: { ...devices["Desktop Chrome"] } }],
   webServer: fullstack
     ? {
         // Real backend copy (embedded PostgreSQL, Redis, MFA required) plus the real adapter production build.

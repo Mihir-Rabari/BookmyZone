@@ -34,7 +34,7 @@ export function SessionsScreen() {
       { id: "station", header: "Station", accessorFn: (s) => s.stationName },
       { id: "customer", header: "Customer", accessorFn: (s) => s.customerName },
       { id: "state", header: "Status", accessorFn: (s) => s.state, cell: ({ row }) => <StatusBadge kind="session" value={row.original.state} /> },
-      { id: "started", header: "Started", accessorFn: (s) => s.startedAt, cell: ({ row }) => formatInstant(row.original.startedAt, venue.timezone) },
+      { id: "started", header: "Started", accessorFn: (s) => s.startedAt ?? "", cell: ({ row }) => (row.original.startedAt ? formatInstant(row.original.startedAt, venue.timezone) : "Not started") },
       { id: "ended", header: "Ended", enableSorting: false, cell: ({ row }) => (row.original.endedAt ? formatInstant(row.original.endedAt, venue.timezone) : "Running") },
       { id: "reserved", header: "Reserved", accessorFn: (s) => s.reservedMinutes, cell: ({ row }) => formatDuration(row.original.reservedMinutes) },
       {

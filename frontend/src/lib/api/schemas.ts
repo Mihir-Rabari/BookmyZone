@@ -354,7 +354,8 @@ export const sessionRecordSchema = z.object({
   stationName: z.string(),
   customerName: z.string(),
   state: z.enum(["live", "completed"]),
-  startedAt: isoInstant,
+  /** Null when the session has no recorded actual start. */
+  startedAt: isoInstant.nullable(),
   endedAt: isoInstant.nullable(),
   reservedMinutes: z.number().int(),
   actualMinutes: z.number().int().nullable(),
@@ -364,11 +365,13 @@ export type SessionRecord = z.infer<typeof sessionRecordSchema>;
 export const bookingDetailSchema = z.object({
   booking: bookingSchema,
   quote: quoteSchema.nullable(),
-  allocations: z.array(
-    z.object({ id: z.string(), stationId: z.string(), startAt: isoInstant, endAt: isoInstant, active: z.boolean() }),
-  ),
+  /** Null when the API does not provide allocations for a booking (the published contract does not). */
+  allocations: z
+    .array(z.object({ id: z.string(), stationId: z.string(), startAt: isoInstant, endAt: isoInstant, active: z.boolean() }))
+    .nullable(),
   session: sessionRecordSchema.nullable(),
-  payments: z.array(paymentSchema),
+  /** Null when the API does not provide payment rows for a booking (the published contract has a summary only). */
+  payments: z.array(paymentSchema).nullable(),
   shifts: z.array(
     z.object({ shiftUid: z.string(), fromStartAt: isoInstant, toStartAt: isoInstant, reason: z.string(), at: isoInstant }),
   ),
@@ -412,7 +415,8 @@ export const cancelPreviewSchema = z.object({
 export const bookingActionResultSchema = z.object({
   booking: bookingSchema,
   shiftUid: z.string().nullable().optional(),
-  refund: z.object({ id: z.string(), status: z.string() }).nullable().optional(),
+  /** Overall refund state and every refund the action created. */
+  refund: z.object({ status: z.string(), refunds: z.array(z.object({ id: z.string(), status: z.string() })) }).nullable().optional(),
   forfeiture: z.union([moneySchema, z.object({ payment: z.string(), reward: z.string().optional() })]).nullable().optional(),
 });
 

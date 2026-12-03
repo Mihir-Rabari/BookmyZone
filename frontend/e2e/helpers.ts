@@ -11,7 +11,7 @@ export interface Diagnostics {
 /**
  * A request failure is benign only when ALL of these hold (DECISIONS.md D-018):
  * 1. errorText is net::ERR_ABORTED (not a refused/reset/DNS failure),
- * 2. it is a GET for a Next.js static chunk or a `?_rsc=` route prefetch (never an API call),
+ * 2. it is a GET for a Next.js static chunk or a `?_rsc=` route prefetch, and the path is not under `/api/`,
  * 3. the test itself started a main-frame navigation (page.goto) that has not finished loading.
  * Cause: the sidebar `<Link>`s prefetch route payloads and chunks when they enter the viewport.
  * A full-document navigation unloads the page and the browser cancels whatever is in flight.
@@ -21,7 +21,30 @@ export interface Diagnostics {
 export function isBenignNavigationAbort(method: string, url: string, errorText: string | undefined, navigating: boolean): boolean {
   if (!navigating || method !== "GET" || errorText !== "net::ERR_ABORTED") return false;
   const u = new URL(url);
+  if (u.pathname.startsWith("/api/")) return false;
   return u.pathname.startsWith("/_next/static/") || u.searchParams.has("_rsc");
+}
+
+/** A navigation that never reaches `load` stops counting as "under way" after this long. */
+export const NAVIGATION_WINDOW_MS = 15_000;
+
+/**
+ * Tracks whether a test-caused main-frame navigation is under way. It starts on a main-frame navigation
+ * request and ends on `load`, on the failure of that navigation request (superseded, aborted, refused),
+ * or after NAVIGATION_WINDOW_MS, so a navigation that never fires `load` cannot hide later aborts.
+ */
+export function trackNavigation(page: Page, now: () => number = Date.now): () => boolean {
+  let startedAt: number | null = null;
+  page.on("request", (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) startedAt = now();
+  });
+  page.on("load", () => {
+    startedAt = null;
+  });
+  page.on("requestfailed", (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) startedAt = null;
+  });
+  return () => startedAt !== null && now() - startedAt <= NAVIGATION_WINDOW_MS;
 }
 
 /** Collect console errors and failed/4xx-5xx requests so tests can assert none occurred. */
@@ -31,16 +54,10 @@ export function watch(page: Page): Diagnostics {
     if (m.type() === "error") d.consoleErrors.push(m.text());
   });
   page.on("pageerror", (e) => d.consoleErrors.push(`pageerror: ${e.message}`));
-  let navigating = false;
-  page.on("request", (r) => {
-    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navigating = true;
-  });
-  page.on("load", () => {
-    navigating = false;
-  });
+  const navigating = trackNavigation(page);
   page.on("requestfailed", (r) => {
     const errorText = r.failure()?.errorText;
-    if (isBenignNavigationAbort(r.method(), r.url(), errorText, navigating)) return;
+    if (isBenignNavigationAbort(r.method(), r.url(), errorText, navigating())) return;
     d.failedRequests.push(`${r.method()} ${r.url()} ${errorText}`);
   });
   page.on("response", (r) => {

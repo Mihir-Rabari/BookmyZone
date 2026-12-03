@@ -299,7 +299,7 @@ export function CancelDialog({ booking, open, onOpenChange, onDone }: DialogProp
                 { booking, previewId: preview.previewId, reason: reasonText.trim() },
                 {
                   onSuccess: (r) => {
-                    toast({ title: "Booking cancelled", description: r.refund ? `Refund ${r.refund.status}` : "No payment to refund", tone: "success" });
+                    toast({ title: "Booking cancelled", description: r.refund ? (r.refund.refunds.length > 1 ? `${r.refund.refunds.length} refunds, ${r.refund.status}` : `Refund ${r.refund.status}`) : "No payment to refund", tone: "success" });
                     onOpenChange(false);
                     onDone?.();
                   },

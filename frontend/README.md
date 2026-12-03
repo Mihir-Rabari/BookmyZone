@@ -11,7 +11,7 @@ Admin-only Next.js (App Router) app. Specs: `../docs/frontend/*.md`. Backend con
 | `npm run lint` | ESLint plus the no-raw-hex check. |
 | `npm run typecheck` | `tsc --noEmit`. |
 | `npm run test` | Vitest unit, component and mock contract tests. |
-| `npm run test:e2e` | Playwright (starts `next dev` in mock mode on port 3100). Screenshots go to `e2e/screenshots/`. |
+| `npm run test:e2e` | Playwright, `--project=chromium` only (builds the mock e2e target with `next build` and serves it with `next start` on port 3100). Screenshots go to `e2e/screenshots/`. |
 | `npx playwright test --project=fullstack` (or `npm run test:fullstack`) | Real backend run (D-022): copies `bmz-backend/backend`, starts PostgreSQL and Redis, enrolls MFA through the UI and drives every workflow in light and dark. Writes `docs/fullstack-evidence.md` and `docs/fullstack-screenshots/`. Needs `npm ci` in the backend first. |
 | `docker build -t bmz-admin-frontend frontend` | Multi-stage image (standalone output, non root). Never built where it was written, see BLOCKERS B-014. |
 | `npm run build` | Regenerates tokens, then `next build`. Fails if `NEXT_PUBLIC_API_MODE=mock`. |
@@ -72,5 +72,5 @@ Button (variants primary, secondary, ghost, destructive, link; sizes sm, md, lg,
 ## Backend contract and release checks
 * `contracts/openapi.json` is a read-only copy of the backend OpenAPI document. `npm run api:generate` writes `src/lib/api/generated/schema.d.ts`. The HTTP client goes through `src/lib/api/wire` (see `../DECISIONS.md` D-011 to D-013 and `../BLOCKERS.md`).
 * Run with a real backend: `BMZ_BACKEND_URL=http://localhost:3000 npm run dev` (no mock flag). Run with the mock: `NEXT_PUBLIC_API_MODE=mock npm run dev`, sign in with `admin@bookmyzone.test` / `demo-password`, MFA `123456` (dev and test only).
-* Release verification: `npm run lint && npm run typecheck && npm run test && npm run build && npm run check:bundle && npx playwright test`. Screenshots land in `e2e/screenshots`.
+* Release verification: `npm run lint && npm run typecheck && npm run test && npm run build && npm run check:bundle && npx playwright test --project=chromium`. Screenshots land in `e2e/screenshots`.
 * Figma status: only the two accent colors (`#00C853` light, `#00FF6E` dark) are verified. All other tokens are provisional and no Figma fidelity is claimed.

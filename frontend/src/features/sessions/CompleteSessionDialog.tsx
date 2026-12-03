@@ -40,10 +40,11 @@ export function CompleteSessionDialog({
     // The input has minute resolution but the session start has seconds: an end typed in the minute the session
     // started in is not "before" it. It is sent as the start so the server sees a valid, zero length interval.
     const endMs = new Date(actualEndAt).getTime();
-    const startMs = new Date(session.startedAt).getTime();
-    if (Math.floor(endMs / 60_000) < Math.floor(startMs / 60_000)) return form.setError("end", { message: "The end cannot be before the session start" });
+    const startedAt = session.startedAt;
+    const startMs = startedAt ? new Date(startedAt).getTime() : null;
+    if (startMs !== null && Math.floor(endMs / 60_000) < Math.floor(startMs / 60_000)) return form.setError("end", { message: "The end cannot be before the session start" });
     complete.mutate(
-      { actualEndAt: endMs < startMs ? session.startedAt : actualEndAt },
+      { actualEndAt: startedAt && startMs !== null && endMs < startMs ? startedAt : actualEndAt },
       {
         onSuccess: (r) => {
           toast({ title: "Session completed", description: r.ledgerOutcome, tone: "success" });

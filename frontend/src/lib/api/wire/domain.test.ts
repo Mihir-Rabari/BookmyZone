@@ -120,6 +120,28 @@ describe("bookings", () => {
     const d = S.bookingDetailSchema.parse(await wire.request({ method: "GET", path: ui(`bookings/${ID}`) }));
     expect(d.session).toMatchObject({ state: "live", stationName: "Console 1", customerName: "Asha", reservedMinutes: 60, endedAt: null });
     expect(d.shifts).toEqual([{ shiftUid: ID2, fromStartAt: T, toStartAt: "2026-03-01T10:30:00.000Z", reason: "Customer asked", at: T }]);
+    // The contract carries no payment rows or allocations: they are unavailable (null), not empty lists.
+    expect(d.payments).toBeNull();
+    expect(d.allocations).toBeNull();
+  });
+
+  it("cancel reports every refund it created, not only the first", async () => {
+    const out = { booking: { ...BOOKING, state: "cancelled" }, refund: { requiredMinor: "100", refundedMinor: "100", feeMinor: "0", state: "processing", refunds: [{ id: ID2, state: "requested" }, { id: ID, state: "succeeded" }] } };
+    const { wire } = recorder(withLookups(() => out));
+    const r = S.bookingActionResultSchema.parse(await wire.request({ method: "POST", path: ui(`bookings/${ID}/cancel`), body: { reason: "r", expectedVersion: 3 }, idempotencyKey: "k" }));
+    expect(r.refund).toEqual({ status: "processing", refunds: [{ id: ID2, status: "requested" }, { id: ID, status: "succeeded" }] });
+  });
+
+  it("invents nothing: no actual start stays null, absent minute totals stay absent", async () => {
+    const bare: Record<string, unknown> = { ...BOOKING };
+    delete bare.includedMinutes;
+    delete bare.rewardMinutes;
+    const dto = { ...bare, state: "live", session: { id: ID2, state: "live", version: 1, actualArrivalAt: T, actualStartAt: null, actualEndAt: null } };
+    const { wire } = recorder(withLookups(() => dto));
+    const d = S.bookingDetailSchema.parse(await wire.request({ method: "GET", path: ui(`bookings/${ID}`) }));
+    expect(d.session?.startedAt).toBeNull();
+    expect(d.booking).not.toHaveProperty("includedMinutes");
+    expect(d.booking).not.toHaveProperty("rewardMinutes");
   });
 
   it("create keeps the published request body and maps booking, hold and order", async () => {
@@ -143,7 +165,7 @@ describe("bookings", () => {
       ["check-in", checkIn, (r) => expect(r.booking.state).toBe("live")],
       ["adjust-arrival", BOOKING, (r) => expect(r.booking.id).toBe(ID)],
       ["shift", shifted, (r) => expect(r.shiftUid).toBe(ID2)],
-      ["cancel", cancelled, (r) => expect(r.refund).toEqual({ id: ID2, status: "processing" })],
+      ["cancel", cancelled, (r) => expect(r.refund).toEqual({ status: "processing", refunds: [{ id: ID2, status: "requested" }] })],
       ["no-show", noShow, (r) => expect(r.forfeiture).toEqual({ payment: "forfeited", reward: "forfeited" })],
     ];
     for (const [action, out, assert] of cases) {

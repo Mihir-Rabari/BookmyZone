@@ -64,8 +64,8 @@ export function bookingToUi(w: Json, L: Lookups): Json {
     durationMinutes: w.reservedMinutes,
     total: isObj(w.total) ? w.total : null,
     shiftUid: lastShift ? str(lastShift.id) : null,
-    includedMinutes: num(w.includedMinutes),
-    rewardMinutes: num(w.rewardMinutes),
+    ...(typeof w.includedMinutes === "number" ? { includedMinutes: w.includedMinutes } : {}),
+    ...(typeof w.rewardMinutes === "number" ? { rewardMinutes: w.rewardMinutes } : {}),
     ...(payment && isObj(payment.captured) && isObj(payment.refunded) ? { paid: { captured: payment.captured, refunded: payment.refunded } } : {}),
     reference: str(w.reference),
     permittedActions: Array.isArray(w.permittedActions) ? w.permittedActions : [],
@@ -76,8 +76,8 @@ export function bookingToUi(w: Json, L: Lookups): Json {
 export function bookingSessionToUi(w: Json, L: Lookups): Json | null {
   const s = isObj(w.session) ? w.session : null;
   if (!s) return null;
-  const current = isObj(w.current) ? w.current : {};
-  const startedAt = str(s.actualStartAt) || str(s.actualArrivalAt) || str(current.startAt);
+  // Only a recorded actual start counts: arrival and the booked start are different facts.
+  const startedAt = nullableStr(s.actualStartAt);
   const endedAt = nullableStr(s.actualEndAt);
   return {
     id: s.id,
@@ -94,14 +94,14 @@ export function bookingSessionToUi(w: Json, L: Lookups): Json | null {
   };
 }
 
-/** `GET /bookings/{id}` to the UI detail. The contract has no stored quote, allocations or payment rows on a booking. */
+/** `GET /bookings/{id}` to the UI detail. The contract has no stored quote, allocations or payment rows on a booking: they are null (unavailable), not empty. */
 export function bookingDetailToUi(w: Json, L: Lookups): Json {
   return {
     booking: bookingToUi(w, L),
     quote: null,
-    allocations: [],
+    allocations: null,
     session: bookingSessionToUi(w, L),
-    payments: [],
+    payments: null,
     shifts: arr(w.shifts).map((s) => ({ shiftUid: s.id, fromStartAt: s.oldStartAt, toStartAt: s.newStartAt, reason: s.reason, at: s.createdAt })),
   };
 }
@@ -120,12 +120,12 @@ export function bookingCreateToUi(w: Json, L: Lookups): Json {
 export function bookingActionToUi(w: Json, L: Lookups): Json {
   const booking = bookingToUi(w.booking as Json, L);
   const refund = isObj(w.refund) ? w.refund : null;
-  const first = refund ? arr(refund.refunds)[0] : undefined;
+  const refunds = refund ? arr(refund.refunds).map((r) => ({ id: str(r.id), status: str(r.state) })) : [];
   const forfeiture = isObj(w.forfeiture) ? w.forfeiture : null;
   return {
     booking,
     shiftUid: typeof w.shiftUid === "string" ? w.shiftUid : null,
-    refund: refund && first ? { id: first.id, status: str(refund.state, str(first.state)) } : null,
+    refund: refund && refunds.length ? { status: str(refund.state, refunds[0]!.status), refunds } : null,
     forfeiture: forfeiture ? { payment: str(forfeiture.payment), reward: str(forfeiture.reward) } : null,
   };
 }

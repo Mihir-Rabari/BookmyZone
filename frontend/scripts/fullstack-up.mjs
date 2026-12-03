@@ -24,6 +24,11 @@ const pgBin = process.env.PG_BIN_DIR ?? (existsSync("/projects/sandbox/.bmz-tool
 
 if (!existsSync(join(backendSrc, "package.json"))) throw new Error(`backend not found at ${backendSrc}`);
 if (!existsSync(join(backendSrc, "node_modules"))) throw new Error(`run \`npm ci\` in ${backendSrc} first`);
+// workDir is deleted below: refuse anything that is not clearly a throwaway fullstack directory, or that contains a source tree.
+const contains = (outer, inner) => inner === outer || inner.startsWith(outer + "/");
+if (!/fullstack/i.test(workDir) || contains(workDir, backendSrc) || contains(workDir, frontendDir)) {
+  throw new Error(`refusing to delete FULLSTACK_DIR=${workDir}: its path must contain "fullstack" and must not contain the backend or frontend`);
+}
 rmSync(workDir, { recursive: true, force: true });
 mkdirSync(workDir, { recursive: true });
 

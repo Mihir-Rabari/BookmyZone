@@ -2,7 +2,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 import { createHmac } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isBenignNavigationAbort } from "../helpers";
+import { isBenignNavigationAbort, trackNavigation } from "../helpers";
 
 export const WORK_DIR = process.env.FULLSTACK_DIR ?? "/projects/sandbox/.bmz-fullstack";
 export type UserKey = "owner" | "manager" | "desk";
@@ -53,7 +53,11 @@ export function secretOf(user: UserKey): string {
   return all[user]!;
 }
 
-/** A code that was not used in the previous 30 s window may still be refused by the server: wait for the next window when told to. */
+/**
+ * Current TOTP code. It does not wait for a new 30 s window: the backend accepted a code that was already used
+ * in the same window in every run so far (back to back sign ins of one user), and waiting made the run about five
+ * times slower (21.8 min against 4.4 min measured). If a backend starts refusing replays, the sign in fails loudly.
+ */
 export async function freshCode(user: UserKey): Promise<string> {
   return totp(secretOf(user));
 }
@@ -87,9 +91,7 @@ function attach(page: Page): Diag & { unexpected(): string[] } {
   page.on("request", (r) => { if (isApi(r.url())) inflight.add(r); });
   page.on("requestfinished", (r) => { inflight.delete(r); });
   page.on("requestfailed", (r) => { inflight.delete(r); });
-  let navigating = false;
-  page.on("request", (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navigating = true; });
-  page.on("load", () => { navigating = false; });
+  const navigating = trackNavigation(page);
   page.on("console", (m) => {
     if (m.type() !== "error") return;
     // The browser echoes every failed fetch as "Failed to load resource ... status of N". Name it by status and
@@ -101,7 +103,7 @@ function attach(page: Page): Diag & { unexpected(): string[] } {
   page.on("pageerror", (e) => record(`pageerror: ${e.message}`, d.consoleErrors));
   page.on("requestfailed", (r) => {
     const t = r.failure()?.errorText;
-    if (isBenignNavigationAbort(r.method(), r.url(), t, navigating)) return;
+    if (isBenignNavigationAbort(r.method(), r.url(), t, navigating())) return;
     record(`${r.method()} ${new URL(r.url()).pathname} ${t}`, d.failedRequests);
   });
   const bodies: Promise<void>[] = [];
