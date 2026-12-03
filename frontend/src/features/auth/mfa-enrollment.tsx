@@ -40,7 +40,7 @@ type View =
  * enable (password) -> scan QR -> verify code -> save backup codes; also re-show the QR and disable.
  * The QR is rendered in the browser from the provisioning URI. The secret never leaves the page.
  */
-export function MfaEnrollment() {
+export function MfaEnrollment({ onEnrolled }: { onEnrolled?: () => void } = {}) {
   const { session } = useSession();
   const qc = useQueryClient();
   const enabled = session?.mfaVerified === true;
@@ -101,6 +101,7 @@ export function MfaEnrollment() {
             await refreshSession();
             setNotice("Authenticator app is on. Keep your backup codes somewhere safe.");
             setView({ step: "idle" });
+            onEnrolled?.();
           }}
         />
       ) : null}

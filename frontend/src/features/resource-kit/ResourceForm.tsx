@@ -20,6 +20,7 @@ import { buildSchema, initialValues, type FieldDef, type FormValues } from "./fi
 export function ResourceForm({
   fields,
   entity,
+  initial,
   submitLabel,
   extraValidate,
   onSubmit,
@@ -28,6 +29,8 @@ export function ResourceForm({
 }: {
   fields: readonly FieldDef[];
   entity?: Record<string, unknown>;
+  /** Starting values for a new record (for example a checked "Online and bookable"). Ignored when editing. */
+  initial?: Record<string, unknown>;
   submitLabel: string;
   /** Cross-field or data-dependent validation. Return a map of field name to message. */
   extraValidate?: (values: FormValues) => Promise<Record<string, string> | null> | Record<string, string> | null;
@@ -41,7 +44,7 @@ export function ResourceForm({
   const schema = useMemo(() => buildSchema(visible), [visible]);
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as never,
-    defaultValues: initialValues(visible, entity),
+    defaultValues: initialValues(visible, entity ?? initial),
   });
   const [formError, setFormError] = useState<string | null>(null);
   const { errors, isSubmitting } = form.formState;

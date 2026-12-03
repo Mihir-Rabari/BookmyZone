@@ -44,7 +44,7 @@ function NoVenueAccess() {
 }
 
 function Guard({ children }: { children: ReactNode }) {
-  const { status, mfaRequired, can, noVenueAccess } = useSession();
+  const { status, mfaRequired, mfaEnrollment, can, noVenueAccess } = useSession();
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -52,8 +52,8 @@ function Guard({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (status !== "anonymous") return;
     const next = encodeURIComponent(search ? `${pathname}?${search}` : pathname);
-    router.replace(mfaRequired ? `/mfa?next=${next}` : `/login?next=${next}`);
-  }, [status, mfaRequired, router, pathname, search]);
+    router.replace(mfaEnrollment ? `/mfa/setup?next=${next}` : mfaRequired ? `/mfa?next=${next}` : `/login?next=${next}`);
+  }, [status, mfaRequired, mfaEnrollment, router, pathname, search]);
 
   if (status !== "authenticated") {
     return (

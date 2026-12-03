@@ -138,7 +138,10 @@ export function createDomainRoutes(inner: Transport) {
         if (action === "shift-search") return shiftSearchToUi((await send(req, path)) as Json);
         if (action === "cancel-preview") return cancelPreviewToUi((await send(req, path)) as Json);
         if (["check-in", "adjust-arrival", "shift", "cancel", "no-show"].includes(action)) {
-          const w = asBooking(await send(req, path));
+          // An empty optional note (check-in) must be left out: the backend rejects `reason: ""` (min length 1).
+          const clean: Json = { ...body };
+          if (typeof clean.reason === "string" && clean.reason.trim() === "") delete clean.reason;
+          const w = asBooking(await send(req, path, clean));
           return bookingActionToUi(w, await lookups(venue, [str((w.booking as Json).customerId)]));
         }
       }
@@ -286,7 +289,19 @@ export function createDomainRoutes(inner: Transport) {
         return planToUi(w, cur, seg[2] === "archive");
       }
       if (req.method === "POST" && seg[2] === "preview") {
-        const w = (await send(req, `${v}/membership-plans/${seg[1]}/preview`)) as Json;
+        // The backend evaluates a concrete booking: station, players, start and duration are all required, and the
+        // schema is strict (no stationTypeId; the station implies it).
+        const c = isObj(body.bookingContext) ? body.bookingContext : {};
+        const problems: { path: string; message: string }[] = [];
+        if (typeof c.stationId !== "string" || !c.stationId) problems.push({ path: "stationId", message: "Choose a station" });
+        if (typeof c.startAt !== "string" || !c.startAt) problems.push({ path: "startAt", message: "Enter the start of the booking" });
+        if (!Number.isInteger(c.durationMinutes) || Number(c.durationMinutes) < 1) problems.push({ path: "durationMinutes", message: "Enter the duration in minutes" });
+        if (!Number.isInteger(c.players) || Number(c.players) < 1) problems.push({ path: "players", message: "Enter the exact player count, 1 or more" });
+        if (problems.length) throw invalid(problems);
+        const bookingContext: Json = { stationId: c.stationId, players: c.players, startAt: c.startAt, durationMinutes: c.durationMinutes };
+        if (typeof c.gameId === "string") bookingContext.gameId = c.gameId;
+        if (typeof c.accessoryId === "string") bookingContext.accessoryId = c.accessoryId;
+        const w = (await send(req, `${v}/membership-plans/${seg[1]}/preview`, { bookingContext })) as Json;
         return planPreviewToUi(w, (money) => formatMoney(money as { amountMinor: string; currency: string }));
       }
     }

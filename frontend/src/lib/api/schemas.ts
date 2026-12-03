@@ -47,6 +47,8 @@ export type Session = z.infer<typeof sessionSchema>;
 export const loginResultSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ok"), session: sessionSchema }),
   z.object({ status: z.literal("mfa_required") }),
+  /** Signed in with a password but the account has no authenticator app yet (the backend requires one). */
+  z.object({ status: z.literal("mfa_enrollment_required") }),
 ]);
 export type LoginResult = z.infer<typeof loginResultSchema>;
 
@@ -265,6 +267,8 @@ export const quoteInputSchema = z.object({
   startAt: isoInstant,
   durationMinutes: z.number().int().min(1),
   rewardSelection: z.string().optional(),
+  /** Admin walk-in: the start may be right now (no grid or lead time rule). Must match on the quote and the booking. */
+  walkIn: z.boolean().optional(),
 });
 export type QuoteInput = z.infer<typeof quoteInputSchema>;
 
@@ -375,6 +379,7 @@ export const bookingCreateInputSchema = z.object({
   quoteId: z.string(),
   paymentMethod: paymentMethodSchema,
   expectedQuoteTotal: moneySchema,
+  walkIn: z.boolean().optional(),
 });
 export type BookingCreateInput = z.infer<typeof bookingCreateInputSchema>;
 

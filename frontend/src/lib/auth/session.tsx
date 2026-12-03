@@ -11,13 +11,15 @@ import { can, type Permission } from "@/lib/permissions";
 
 export type SessionState =
   | { kind: "authenticated"; session: Session }
-  | { kind: "anonymous"; mfaRequired: boolean };
+  | { kind: "anonymous"; mfaRequired: boolean; mfaEnrollment?: boolean };
 
 export const ANONYMOUS: SessionState = { kind: "anonymous", mfaRequired: false };
 
 interface SessionContextValue {
   status: "loading" | "authenticated" | "anonymous";
   mfaRequired: boolean;
+  /** Signed in, but the account must set up an authenticator app before it can use the admin. */
+  mfaEnrollment: boolean;
   session: Session | null;
   venueId: string | null;
   noVenueAccess: boolean;
@@ -34,7 +36,8 @@ export async function fetchSessionState(): Promise<SessionState> {
     return { kind: "authenticated", session: await getApiClient().auth.session() };
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) {
-      return { kind: "anonymous", mfaRequired: e.code === "MFA_REQUIRED" };
+      const details = e.details as { reason?: unknown } | undefined;
+      return { kind: "anonymous", mfaRequired: e.code === "MFA_REQUIRED", mfaEnrollment: e.code === "MFA_REQUIRED" && details?.reason === "enrollment_required" };
     }
     throw e;
   }
@@ -74,6 +77,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       status: q.isPending ? "loading" : session ? "authenticated" : "anonymous",
       mfaRequired: state?.kind === "anonymous" && state.mfaRequired,
+      mfaEnrollment: state?.kind === "anonymous" && state.mfaEnrollment === true,
       session,
       venueId: venueId ?? null,
       noVenueAccess,

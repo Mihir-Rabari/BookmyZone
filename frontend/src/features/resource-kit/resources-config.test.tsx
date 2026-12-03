@@ -60,6 +60,23 @@ describe("Stations", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  // Found against the real backend: the checkbox started unchecked and its false overrode the create default,
+  // so every new station was saved offline (active: false) and could not be booked.
+  it("starts the create form with Online and bookable checked and sends it", async () => {
+    const user = userEvent.setup();
+    const { real } = renderWithMock(<StationsScreen />);
+    const create = vi.spyOn(real.resources, "create");
+    await user.click(await screen.findByRole("button", { name: /New station/ }));
+    expect(await screen.findByRole("checkbox", { name: "Online and bookable" })).toBeChecked();
+    await user.type(screen.getByLabelText(/^Name/), "PC 9");
+    await user.type(screen.getByLabelText(/Player capacity/), "2");
+    await user.click(screen.getByRole("combobox", { name: /Station type/ }));
+    await user.click((await screen.findAllByRole("option"))[0]);
+    await user.click(screen.getByRole("button", { name: "Create station" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][2]).toMatchObject({ name: "PC 9", online: true });
+  });
+
   it("shows an error state with retry when the list fails", async () => {
     renderWithMock(<StationsScreen />, (api) => ({
       ...api,

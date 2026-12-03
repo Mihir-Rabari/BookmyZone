@@ -9,8 +9,10 @@ import { z } from "zod";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { ErrorState, ForbiddenState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -22,10 +24,12 @@ import { useApi, useBooking, useResourceList, useVenueMutation } from "@/lib/que
 import { ActionError } from "./action-error";
 import { HoldCountdown } from "./HoldCountdown";
 import { useExpired } from "./use-expired";
-import { isoToZonedLocal, zonedLocalToIso } from "./time";
+import { defaultStartIso, isoToZonedLocal, zonedLocalToIso } from "./time";
 
 export const WIZARD_STEPS = ["Customer", "Station", "Players", "Game", "Accessory", "Date, time and duration", "Quote", "Payment"] as const;
 const NONE = "none";
+/** The backend default for online and admin phone bookings: a start must be at least this far ahead (walk-ins are exempt). */
+const DEFAULT_LEAD_MINUTES = 10;
 
 const schema = z.object({
   customerId: z.string().min(1, "Choose a customer"),
@@ -34,6 +38,7 @@ const schema = z.object({
   gameId: z.string().min(1, "Choose a game"),
   accessoryId: z.string(),
   start: z.string().min(1, "Choose a start date and time"),
+  walkIn: z.boolean(),
   duration: z.coerce.number({ message: "Enter the duration in minutes" }).int("Use whole minutes").min(15, "At least 15 minutes").max(720, "At most 12 hours"),
   paymentMethod: z.enum(["cash", "upi", "razorpay"], { message: "Choose a payment method" }),
 });
@@ -83,7 +88,7 @@ function Wizard() {
 
   const form = useForm<Values, unknown, Out>({
     resolver: zodResolver(schema),
-    defaultValues: { customerId: "", stationId: "", players: 1, gameId: "", accessoryId: NONE, start: isoToZonedLocal(new Date().toISOString(), venue.timezone), duration: 60, paymentMethod: "cash" },
+    defaultValues: { customerId: "", stationId: "", players: 1, gameId: "", accessoryId: NONE, start: isoToZonedLocal(defaultStartIso(DEFAULT_LEAD_MINUTES), venue.timezone), walkIn: false, duration: 60, paymentMethod: "cash" },
   });
   const v = useWatch({ control: form.control }) as Values;
   const { errors } = form.formState;
@@ -115,13 +120,14 @@ function Wizard() {
         accessoryId: v.accessoryId === NONE ? undefined : v.accessoryId,
         startAt: startIso!,
         durationMinutes: Number(v.duration),
+        ...(v.walkIn ? { walkIn: true } : {}),
       }),
     onSuccess: setQuote,
   });
   const create = useVenueMutation({
     intent: "booking.create",
-    mutationFn: (c, vars: { quote: Quote; paymentMethod: PaymentMethod }) =>
-      c.api.bookings.create(c.venueId, { quoteId: vars.quote.quoteId, paymentMethod: vars.paymentMethod, expectedQuoteTotal: vars.quote.total }, { idempotencyKey: c.idempotencyKey }),
+    mutationFn: (c, vars: { quote: Quote; paymentMethod: PaymentMethod; walkIn: boolean }) =>
+      c.api.bookings.create(c.venueId, { quoteId: vars.quote.quoteId, paymentMethod: vars.paymentMethod, expectedQuoteTotal: vars.quote.total, ...(vars.walkIn ? { walkIn: true } : {}) }, { idempotencyKey: c.idempotencyKey }),
   });
 
   const goTo = (n: number) => {
@@ -164,7 +170,7 @@ function Wizard() {
 
   const confirm = form.handleSubmit((values) => {
     if (!quote) return;
-    create.mutate({ quote, paymentMethod: values.paymentMethod });
+    create.mutate({ quote, paymentMethod: values.paymentMethod, walkIn: values.walkIn });
   });
 
   if (result) {
@@ -293,6 +299,26 @@ function Wizard() {
               <FormField label="Start" error={errors.start?.message} help={`Venue time (${venue.timezone}).`} required>
                 <Input type="datetime-local" {...form.register("start")} />
               </FormField>
+              <Controller
+                control={form.control}
+                name="walkIn"
+                render={({ field }) => (
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id="f-walkIn"
+                        checked={Boolean(field.value)}
+                        onCheckedChange={(c) => {
+                          field.onChange(c === true);
+                          if (c === true) form.setValue("start", isoToZonedLocal(new Date().toISOString(), venue.timezone));
+                        }}
+                      />
+                      <Label htmlFor="f-walkIn">Walk-in, starts now</Label>
+                    </div>
+                    <p className="text-xs text-foreground-muted">A walk-in can start right now. Other bookings must start on the booking grid, with the minimum notice set in Settings.</p>
+                  </div>
+                )}
+              />
               <FormField label="Duration (minutes)" error={errors.duration?.message} help="The full reserved duration is priced and held." required>
                 <Input type="number" inputMode="numeric" min={15} step={15} {...form.register("duration")} />
               </FormField>

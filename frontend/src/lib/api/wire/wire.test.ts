@@ -141,6 +141,22 @@ describe("wire adapter against contracts/openapi.json", () => {
     await expect(none.wire.request({ method: "GET", path: "/api/auth/get-session" })).rejects.toBeInstanceOf(ApiError);
   });
 
+  it("reports a correct password on an account without an authenticator as mfa_enrollment_required, not a failed login", async () => {
+    const enroll = recorder((r) => {
+      if (r.path === "/api/auth/sign-in/email") return { token: "t", user: { id: "u1" } };
+      if (r.path === "/api/auth/get-session") return { session: {}, user: { id: "u1", name: "Asha", email: "a@example.test" } };
+      throw new ApiError({ status: 401, code: "MFA_REQUIRED", message: "enroll", details: { reason: "enrollment_required" } });
+    });
+    expect(loginResultSchema.parse(await enroll.wire.request({ method: "POST", path: "/api/auth/sign-in/email", body: {} }))).toEqual({ status: "mfa_enrollment_required" });
+    // any other MFA_REQUIRED reason (for example a step up) is still an error
+    const stepUp = recorder((r) => {
+      if (r.path === "/api/auth/sign-in/email") return { token: "t" };
+      if (r.path === "/api/auth/get-session") return { session: {}, user: { id: "u1" } };
+      throw new ApiError({ status: 401, code: "MFA_REQUIRED", message: "step up", details: { reason: "step_up_required" } });
+    });
+    await expect(stepUp.wire.request({ method: "POST", path: "/api/auth/sign-in/email", body: {} })).rejects.toBeInstanceOf(ApiError);
+  });
+
   it("only adds the /admin prefix to other API paths", async () => {
     const { wire, calls } = recorder(() => ({ items: [], nextCursor: null }));
     await wire.request({ method: "GET", path: `/api/v1/venues/${VENUE}/jobs/status` });
@@ -688,6 +704,24 @@ describe("operations mappers against the published DTOs", () => {
     id: ID, orgId: ID, venueId: VENUE, actorUserId: ID, actorLabel: null, action: "booking.shifted", entityType: "booking", entityId: ID, reason: null,
     beforeRedacted: null, afterRedacted: null, correlationId: null, occurredAt: T,
   };
+
+  // Found against the real backend: the UI sends the plan id, the backend sells a plan VERSION (404 "Plan version not found").
+  it("sells a membership with the plan's current version id and the published request body", async () => {
+    const VERSION = "99999999-2222-4333-8444-555555555555";
+    const ID2 = "88888888-2222-4333-8444-555555555555";
+    const { wire, calls } = recorder((r) => {
+      if (r.method === "GET") return { id: ID2, planVersionId: VERSION, version: 1, name: "Gold" };
+      return MEMBERSHIP;
+    });
+    const out = await wire.request({
+      method: "POST", path: ui(`customers/${ID}/memberships`), idempotencyKey: "k",
+      body: { planVersionId: ID2, startAt: T, paymentMethod: "cash" },
+    });
+    expect(calls.find((c) => c.method === "GET")!.path).toBe(`/api/v1/admin/venues/${VENUE}/membership-plans/${ID2}`);
+    const sent = calls.find((c) => c.method === "POST")!;
+    expect(sent.body).toEqual({ planVersionId: VERSION, startAt: T, paymentMethod: "cash" });
+    expect(customerMembershipSchema.parse(out)).toMatchObject({ planName: "Gold" });
+  });
 
   it("maps a session and resolves the customer name from the customer endpoint", async () => {
     expect(check(okSchema("get", "sessions"), { items: [SESSION], nextCursor: null })).toBeNull();

@@ -66,3 +66,17 @@ export function addDays(date: string, days: number): string {
 export function secondsUntil(target: string, serverNowMs: number): number {
   return Math.max(0, Math.ceil((new Date(target).getTime() - serverNowMs) / 1000));
 }
+
+/**
+ * The next 15 minute boundary at or after `from`. The backend only accepts starts on the slot grid
+ * (policy booking_rules, 15 minutes by default), so the wizard starts from a valid time instead of "now".
+ */
+export function nextQuarterHour(from: Date): Date {
+  const q = 15 * 60_000;
+  return new Date(Math.ceil(from.getTime() / q) * q);
+}
+
+/** Default start of a new booking: the first grid slot that is at least `leadMinutes` from now. */
+export function defaultStartIso(leadMinutes: number, now: Date = new Date()): string {
+  return nextQuarterHour(new Date(now.getTime() + leadMinutes * 60_000)).toISOString();
+}

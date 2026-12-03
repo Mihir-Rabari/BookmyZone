@@ -155,6 +155,18 @@ describe("bookings", () => {
     }
   });
 
+  // Found against the real backend: the check-in dialog sends the empty note as reason "" (400, min length 1).
+  it("leaves an empty optional check-in note out of the request", async () => {
+    const out = { booking: { ...BOOKING, state: "live" }, session: { id: ID, state: "live", version: 1, actualArrivalAt: T, actualStartAt: T, actualEndAt: null } };
+    const { wire, calls } = recorder(withLookups(() => out));
+    await wire.request({ method: "POST", path: ui(`bookings/${ID}/check-in`), body: { actualArrivalAt: T, reason: "", expectedVersion: 3 }, idempotencyKey: "k" });
+    const sent = calls.find((c) => c.method === "POST")!.body as Record<string, unknown>;
+    expect(sent).toEqual({ actualArrivalAt: T, expectedVersion: 3 });
+    expect(check(reqSchema("post", "bookings/{id}/check-in"), sent)).toBeNull();
+    await wire.request({ method: "POST", path: ui(`bookings/${ID}/check-in`), body: { actualArrivalAt: T, reason: "Late bus", expectedVersion: 3 }, idempotencyKey: "k" });
+    expect((calls.filter((c) => c.method === "POST")[1]!.body as Record<string, unknown>).reason).toBe("Late bus");
+  });
+
   it("maps shift search slots and the cancel preview", async () => {
     const search = { originalDurationMinutes: 60, slots: [{ stationId: ID, startAt: T, endAt: T2, status: "full", availableMinutes: 60, reasons: [] }, { stationId: ID, startAt: T, endAt: T2, status: "unavailable", availableMinutes: 0, reasons: ["station_busy"] }] };
     expect(check(respSchema("post", "bookings/{id}/shift-search"), search)).toBeNull();
@@ -262,6 +274,13 @@ describe("attention, live floor and calendar", () => {
     expect(q.lines[0]).toEqual({ label: "Console 1, 60 min", amount: inr(30000) });
     expect(q.eligibleBenefits.join(" ")).toMatch(/15 reward minutes.*30 included membership minutes/);
     expect(q.policyVersions).toEqual({ pricing: ID, cancellation: "2" });
+    // Walk-in (starts now, no grid or lead time rule) is sent unchanged on both the quote and the booking.
+    const w = recorder(withLookups(() => quote));
+    await w.wire.request({ method: "POST", path: ui("quotes"), body: { ...input, rewardSelection: undefined, walkIn: true } });
+    const walkSent = w.calls.find((c) => c.path.endsWith("/quotes"))!.body;
+    expect(walkSent).toMatchObject({ walkIn: true });
+    expect(check(reqSchema("post", "quotes"), walkSent)).toBeNull();
+    expect(check(reqSchema("post", "bookings"), { quoteId: ID, paymentMethod: "cash", expectedQuoteTotal: inr(25000), walkIn: true })).toBeNull();
   });
 });
 
@@ -546,7 +565,16 @@ describe("membership plans and loyalty programs", () => {
     const r = S.planPreviewSchema.parse(await p.wire.request({ method: "POST", path: ui(`membership-plans/${ID}/preview`), body: { bookingContext: { stationId: ID, players: 2, startAt: T, durationMinutes: 60 } } }));
     expect(r).toMatchObject({ eligible: true, appliedRuleIds: [ID], rejectedRules: [{ ruleId: ID2, reason: "outside schedule" }] });
     expect(r.explanation).toMatch(/instead of/);
-    const denied = S.planPreviewSchema.parse(await recorder((q) => (q.path.endsWith("/venues") ? VENUES : { ...preview, access: { allowed: false, reason: "membership_required", trace: [] } })).wire.request({ method: "POST", path: ui(`membership-plans/${ID}/preview`), body: { bookingContext: {} } }));
+    // Found against the real backend: the context was dropped, so the server answered 400 for the missing stationId.
+    const sent = p.calls.find((c) => c.path.endsWith("/preview"))!;
+    expect(sent.body).toEqual({ bookingContext: { stationId: ID, players: 2, startAt: T, durationMinutes: 60 } });
+    expect(check(reqSchema("post", "membership-plans/{id}/preview"), sent.body)).toBeNull();
+    // The UI station type is a filter only: the backend context is a strict object and must not receive it.
+    const withType = recorder((q) => (q.path.endsWith("/venues") ? VENUES : preview));
+    await withType.wire.request({ method: "POST", path: ui(`membership-plans/${ID}/preview`), body: { bookingContext: { stationTypeId: ID2, stationId: ID, players: 1, startAt: T, durationMinutes: 30 } } });
+    expect(withType.calls.find((c) => c.path.endsWith("/preview"))!.body).toEqual({ bookingContext: { stationId: ID, players: 1, startAt: T, durationMinutes: 30 } });
+    await expect(recorder((q) => (q.path.endsWith("/venues") ? VENUES : preview)).wire.request({ method: "POST", path: ui(`membership-plans/${ID}/preview`), body: { bookingContext: {} } })).rejects.toMatchObject({ code: "INVALID_INPUT", fieldErrors: { stationId: ["Choose a station"] } });
+    const denied = S.planPreviewSchema.parse(await recorder((q) => (q.path.endsWith("/venues") ? VENUES : { ...preview, access: { allowed: false, reason: "membership_required", trace: [] } })).wire.request({ method: "POST", path: ui(`membership-plans/${ID}/preview`), body: { bookingContext: { stationId: ID, players: 1, startAt: T, durationMinutes: 60 } } }));
     expect(denied.eligible).toBe(false);
     expect(denied.explanation).toMatch(/another plan is required/);
   });

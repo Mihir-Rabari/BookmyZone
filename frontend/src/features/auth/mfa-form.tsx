@@ -31,6 +31,8 @@ export function MfaForm() {
       router.replace(next);
     } catch (e) {
       if (e instanceof ApiError && e.fieldErrors?.code) form.setError("code", { message: e.fieldErrors.code[0] });
+      // Better Auth answers a wrong code with 401 INVALID_CODE: the person is still signed in and can retry.
+      else if (e instanceof ApiError && e.code === "INVALID_CODE") form.setError("code", { message: "That code is not correct. Try the current code from your authenticator app." });
       else if (e instanceof ApiError && e.status === 401) router.replace("/login");
       else setFormError(describeError(e).message);
     }

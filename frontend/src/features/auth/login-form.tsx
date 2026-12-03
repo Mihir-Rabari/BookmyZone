@@ -36,6 +36,11 @@ export function LoginForm() {
         router.replace(`/mfa?next=${encodeURIComponent(next)}`);
         return;
       }
+      if (result.status === "mfa_enrollment_required") {
+        qc.setQueryData(queryKeys.session, { kind: "anonymous", mfaRequired: true, mfaEnrollment: true });
+        router.replace(`/mfa/setup?next=${encodeURIComponent(next)}`);
+        return;
+      }
       qc.setQueryData(queryKeys.session, { kind: "authenticated", session: result.session });
       router.replace(next);
     } catch (e) {

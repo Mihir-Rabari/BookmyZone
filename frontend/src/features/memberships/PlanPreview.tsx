@@ -26,7 +26,9 @@ export function PlanPreview({ plan }: { plan: MembershipPlan }) {
   const [accessoryId, setAccessoryId] = useState(ANY);
   const [players, setPlayers] = useState("1");
   const [startLocal, setStartLocal] = useState("");
+  const [duration, setDuration] = useState("60");
   const [playersError, setPlayersError] = useState<string | undefined>();
+  const [errors, setErrors] = useState<{ station?: string; start?: string; duration?: string }>({});
   const api = useApi();
 
   const run = useVenueMutation({
@@ -42,12 +44,19 @@ export function PlanPreview({ plan }: { plan: MembershipPlan }) {
       return;
     }
     setPlayersError(undefined);
-    const ctx: Record<string, unknown> = { players: Number(players) };
+    // The server prices and evaluates a concrete booking, so a station, a start and a length are required.
+    const next: typeof errors = {};
+    if (stationId === ANY) next.station = "Choose a station";
+    if (!startLocal) next.start = "Enter when the booking starts";
+    if (!/^\d+$/.test(duration) || Number(duration) < 1) next.duration = "Enter whole minutes, 1 or more";
+    setErrors(next);
+    if (Object.keys(next).length) return;
+    const ctx: Record<string, unknown> = { players: Number(players), durationMinutes: Number(duration) };
     if (stationTypeId !== ANY) ctx.stationTypeId = stationTypeId;
     if (stationId !== ANY) ctx.stationId = stationId;
     if (gameId !== ANY) ctx.gameId = gameId;
     if (accessoryId !== ANY) ctx.accessoryId = accessoryId;
-    if (startLocal) ctx.startAt = new Date(startLocal).toISOString();
+    ctx.startAt = new Date(startLocal).toISOString();
     run.mutate(ctx);
   };
 
@@ -65,8 +74,8 @@ export function PlanPreview({ plan }: { plan: MembershipPlan }) {
         <FormField label="Station type">
           <Select options={withAny("Any station type", opts.stationTypes)} value={stationTypeId} onValueChange={setStationTypeId} />
         </FormField>
-        <FormField label="Station">
-          <Select options={withAny("Any station", opts.stations)} value={stationId} onValueChange={setStationId} />
+        <FormField label="Station" error={errors.station} required>
+          <Select options={withAny("Choose a station", opts.stations)} value={stationId} onValueChange={setStationId} />
         </FormField>
         <FormField label="Game">
           <Select options={withAny("Any game", opts.games)} value={gameId} onValueChange={setGameId} />
@@ -77,8 +86,11 @@ export function PlanPreview({ plan }: { plan: MembershipPlan }) {
         <FormField label="Players" error={playersError} required>
           <Input inputMode="numeric" value={players} onChange={(e) => setPlayers(e.target.value)} />
         </FormField>
-        <FormField label="Start (optional)" help="Venue local time. Used for day and time windows.">
+        <FormField label="Start" error={errors.start} help="Venue local time. Used for day and time windows." required>
           <Input type="datetime-local" value={startLocal} onChange={(e) => setStartLocal(e.target.value)} />
+        </FormField>
+        <FormField label="Duration (minutes)" error={errors.duration} required>
+          <Input inputMode="numeric" value={duration} onChange={(e) => setDuration(e.target.value)} />
         </FormField>
         <div className="sm:col-span-2">
           <Button type="submit" loading={run.isPending}>

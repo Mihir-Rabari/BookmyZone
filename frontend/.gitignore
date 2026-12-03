@@ -1,5 +1,6 @@
 .next
 .next-e2e
+.next-fullstack
 node_modules
 test-results
 playwright-report

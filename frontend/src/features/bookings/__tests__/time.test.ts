@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, isoToZonedDate, isoToZonedLocal, secondsUntil, zonedDateStartIso, zonedLocalToIso } from "../time";
+import { addDays, nextQuarterHour, isoToZonedDate, isoToZonedLocal, secondsUntil, zonedDateStartIso, zonedLocalToIso } from "../time";
 
 describe("venue timezone helpers", () => {
   it("converts venue wall clock to UTC and back (Asia/Kolkata, +05:30)", () => {
@@ -20,5 +20,13 @@ describe("venue timezone helpers", () => {
   it("computes remaining seconds against a server clock and never goes negative", () => {
     expect(secondsUntil("2030-01-01T10:10:00Z", new Date("2030-01-01T10:00:00Z").getTime())).toBe(600);
     expect(secondsUntil("2030-01-01T10:10:00Z", new Date("2030-01-01T11:00:00Z").getTime())).toBe(0);
+  });
+});
+
+describe("nextQuarterHour", () => {
+  it("rounds up to the slot grid and keeps an exact boundary", () => {
+    expect(nextQuarterHour(new Date("2030-01-07T10:01:00.000Z")).toISOString()).toBe("2030-01-07T10:15:00.000Z");
+    expect(nextQuarterHour(new Date("2030-01-07T10:15:00.000Z")).toISOString()).toBe("2030-01-07T10:15:00.000Z");
+    expect(nextQuarterHour(new Date("2030-01-07T10:59:59.999Z")).toISOString()).toBe("2030-01-07T11:00:00.000Z");
   });
 });

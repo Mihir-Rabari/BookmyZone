@@ -224,6 +224,7 @@ function Inner<K extends ResourceKind, L>(cfg: ResourceCrudConfig<K, L>) {
               key={entity ? (entity as unknown as Row).id : "new"}
               fields={fields}
               entity={entity as unknown as Record<string, unknown> | undefined}
+              initial={cfg.defaults}
               submitLabel={entity ? "Save changes" : `Create ${noun}`}
               extraValidate={cfg.validate ? async (v) => cfg.validate!(v, await loadImpact(), entity) : undefined}
               onSubmit={submit}

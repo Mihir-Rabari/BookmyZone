@@ -102,11 +102,18 @@ test.describe("memberships", () => {
     // reopen and preview: no station type chosen, so the server denies and explains why
     await page.getByRole("button", { name: "Edit and preview Solo tactical pass" }).click();
     const edit = page.getByRole("dialog");
+    // The server evaluates a concrete booking: a station and a start are required.
+    await edit.getByRole("button", { name: "Check eligibility" }).click();
+    await expect(edit.getByText("Choose a station")).toHaveCount(2); // the field error and the placeholder
+    await expect(edit.getByText("Enter when the booking starts")).toBeVisible();
+    await edit.getByLabel(/^Start/).fill("2030-01-07T10:00");
+    await pick(page, /^Station$/, "Console 1");
     await edit.getByRole("button", { name: "Check eligibility" }).click();
     const result = edit.getByTestId("preview-result");
     await expect(result).toContainText("Not eligible");
     await expect(result).toContainText("Solo on PC");
     await pick(page, "Station type", "Gaming PC");
+    await pick(page, /^Station$/, "PC 3");
     await pick(page, "Game", "Tactical Squad");
     await edit.getByRole("button", { name: "Check eligibility" }).click();
     await expect(result).toContainText("Eligible");

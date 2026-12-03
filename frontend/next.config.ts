@@ -16,7 +16,10 @@ export default function config(phase: string): NextConfig {
   }
   return {
     // Keeps the e2e artifacts away from `.next`, which `npm run check:bundle` inspects.
-    distDir: e2e ? ".next-e2e" : ".next",
+    // BMZ_FULLSTACK=1 builds the real-adapter bundle that the fullstack Playwright project drives.
+    distDir: e2e ? ".next-e2e" : process.env.BMZ_FULLSTACK === "1" ? ".next-fullstack" : ".next",
+    // BMZ_STANDALONE=1 is set by the Dockerfile: a self contained server in .next/standalone.
+    ...(process.env.BMZ_STANDALONE === "1" ? { output: "standalone" as const } : {}),
     env: { NEXT_PUBLIC_BMZ_E2E: e2e ? "1" : "0" },
     reactStrictMode: true,
     poweredByHeader: false,

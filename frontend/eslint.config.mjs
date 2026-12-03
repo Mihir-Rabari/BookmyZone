@@ -22,5 +22,5 @@ export default defineConfig([
       ],
     },
   },
-  globalIgnores([".next/**", ".next-e2e/**", "out/**", "build/**", "next-env.d.ts", "playwright-report/**", "test-results/**", "e2e/screenshots/**"]),
+  globalIgnores([".next/**", ".next-e2e/**", ".next-fullstack/**", "docs/fullstack-screenshots/**", "out/**", "build/**", "next-env.d.ts", "playwright-report/**", "test-results/**", "e2e/screenshots/**"]),
 ]);

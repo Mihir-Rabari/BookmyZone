@@ -179,6 +179,11 @@ const OPS_PATH = new RegExp(
 );
 const RESOURCE_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(${WIRE_KINDS.join("|")})(?:/([^/]+?)(?:/(archive|restore))?)?$`);
 
+/** True for the backend's "enroll an authenticator first" answer (401 MFA_REQUIRED, details.reason enrollment_required). */
+export function isEnrollmentRequired(e: unknown): boolean {
+  return e instanceof ApiError && e.code === "MFA_REQUIRED" && isObj(e.details) && e.details.reason === "enrollment_required";
+}
+
 /** Wrap a transport so UI-model requests are served by the published backend contract. */
 export function createWireTransport(inner: Transport): Transport {
   const wirePath = (p: string) => (p.startsWith(`${UI_PREFIX}/`) ? `${WIRE_PREFIX}${p.slice(UI_PREFIX.length)}` : p);
@@ -387,7 +392,14 @@ export function createWireTransport(inner: Transport): Transport {
       if (path === "/api/auth/sign-in/email") {
         const res = await inner.request(req);
         if (isObj(res) && res.twoFactorRedirect) return { status: "mfa_required" };
-        return { status: "ok", session: await session() };
+        try {
+          return { status: "ok", session: await session() };
+        } catch (e) {
+          // The password was right but the account has no authenticator yet: /me answers 401 MFA_REQUIRED
+          // with details.reason "enrollment_required". That is not a failed login (B-009).
+          if (isEnrollmentRequired(e)) return { status: "mfa_enrollment_required" };
+          throw e;
+        }
       }
       if (path === "/api/auth/two-factor/verify-totp") {
         await inner.request(req);
@@ -441,6 +453,14 @@ export function createWireTransport(inner: Transport): Transport {
           return { items: page.items.map(membershipToUi), nextCursor: page.nextCursor ?? null };
         }
         if (rest.endsWith("/consent")) throw consentUnsupported();
+        if (rest.startsWith("customers/") && req.method === "POST") {
+          // The UI picks a plan (its field is named planVersionId for the mock). The backend sells an immutable plan
+          // version, so resolve the plan's current version first. Sending the plan id answers 404 "Plan version not found".
+          const b = isObj(req.body) ? req.body : {};
+          const plan = (await get(`/venues/${venue}/membership-plans/${encodeURIComponent(String(b.planVersionId ?? ""))}`)) as Json;
+          if (typeof plan.planVersionId !== "string") throw new ApiError({ status: 502, code: "CONTRACT_MISMATCH", message: "The plan response has no current version" });
+          return membershipToUi((await inner.request({ ...out, body: { ...b, planVersionId: plan.planVersionId } })) as Json);
+        }
         if (rest.startsWith("customers/") && req.method === "GET") {
           const items: Json[] = [];
           let cursor: string | undefined;

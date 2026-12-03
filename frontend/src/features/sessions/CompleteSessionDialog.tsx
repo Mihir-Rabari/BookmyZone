@@ -37,9 +37,13 @@ export function CompleteSessionDialog({
   const submit = form.handleSubmit((v) => {
     const actualEndAt = zonedLocalToIso(v.end, venue.timezone);
     if (!actualEndAt) return form.setError("end", { message: "Enter a valid date and time" });
-    if (new Date(actualEndAt) < new Date(session.startedAt)) return form.setError("end", { message: "The end cannot be before the session start" });
+    // The input has minute resolution but the session start has seconds: an end typed in the minute the session
+    // started in is not "before" it. It is sent as the start so the server sees a valid, zero length interval.
+    const endMs = new Date(actualEndAt).getTime();
+    const startMs = new Date(session.startedAt).getTime();
+    if (Math.floor(endMs / 60_000) < Math.floor(startMs / 60_000)) return form.setError("end", { message: "The end cannot be before the session start" });
     complete.mutate(
-      { actualEndAt },
+      { actualEndAt: endMs < startMs ? session.startedAt : actualEndAt },
       {
         onSuccess: (r) => {
           toast({ title: "Session completed", description: r.ledgerOutcome, tone: "success" });
