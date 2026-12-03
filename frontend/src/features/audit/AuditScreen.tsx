@@ -8,6 +8,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Icon } from "@/design-system/icons";
 import type { AuditEntry } from "@/lib/api/schemas";
@@ -35,11 +36,13 @@ const ENTITY_OPTIONS = [
 
 export function AuditScreen() {
   const venue = useVenue();
-  const [f, setF, reset] = useUrlState({ entityType: ALL, from: "", to: "" });
+  const [f, setF, reset] = useUrlState({ entityType: ALL, actor: "", action: "", from: "", to: "" });
   const pager = useCursorPager();
   const invalidRange = Boolean(f.from && f.to && f.to < f.from);
   const query = useAuditLog({
     entityType: f.entityType === ALL ? undefined : f.entityType,
+    actor: f.actor.trim() || undefined,
+    action: f.action.trim() || undefined,
     from: f.from || undefined,
     to: f.to || undefined,
     cursor: pager.cursor,
@@ -64,6 +67,12 @@ export function AuditScreen() {
         <FilterBar label="Audit filters" onReset={() => { reset(); pager.reset(); }}>
           <FormField label="Entity">
             <Select options={ENTITY_OPTIONS} value={f.entityType} onValueChange={(v) => { pager.reset(); setF({ entityType: v }); }} />
+          </FormField>
+          <FormField label="Actor" help="User id or system label, exact match">
+            <Input value={f.actor} onChange={(e) => { pager.reset(); setF({ actor: e.target.value }); }} />
+          </FormField>
+          <FormField label="Action" help="Exact name, for example booking.shifted">
+            <Input value={f.action} onChange={(e) => { pager.reset(); setF({ action: e.target.value }); }} />
           </FormField>
           <FormField label="From">
             <DatePicker value={f.from} onChange={(v) => { pager.reset(); setF({ from: v }); }} placeholder="Any date" />

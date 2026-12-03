@@ -406,7 +406,7 @@ export interface paths {
         };
         /**
          * Last backup status (redacted)
-         * @description Planned in FEAT-004. Requires permission `jobs:read`.
+         * @description Requires permission `jobs:read`.
          */
         get: operations["getBackupStatus"];
         put?: never;
@@ -541,6 +541,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/venues/{venueId}/bookings/{id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoice, receipts, credit notes and balance of a booking
+         * @description Requires permission `payment:read`.
+         */
+        get: operations["getBookingInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/venues/{venueId}/bookings/{id}/no-show": {
         parameters: {
             query?: never;
@@ -555,6 +575,26 @@ export interface paths {
          * @description Requires permission `booking:write`.
          */
         post: operations["confirmBookingNoShow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/bookings/{id}/payments/cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Collect an outstanding due in cash (defaults to the full balance; issues a receipt)
+         * @description Requires permission `payment:record`.
+         */
+        post: operations["collectBookingDueCash"];
         delete?: never;
         options?: never;
         head?: never;
@@ -610,7 +650,7 @@ export interface paths {
         };
         /**
          * Unified calendar events (range bounded to 366 days)
-         * @description Planned in FEAT-004. Requires permission `booking:read`.
+         * @description Requires permission `booking:read`.
          */
         get: operations["getCalendar"];
         put?: never;
@@ -689,6 +729,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/venues/{venueId}/customers/{id}/dues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Outstanding dues of one customer
+         * @description Requires permission `payment:read`.
+         */
+        get: operations["listCustomerDues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/venues/{venueId}/customers/{id}/ledger": {
         parameters: {
             query?: never;
@@ -698,7 +758,7 @@ export interface paths {
         };
         /**
          * Benefit ledger (append-only)
-         * @description Planned in FEAT-003. Requires permission `loyalty:read`.
+         * @description Requires permission `loyalty:read`.
          */
         get: operations["listCustomerLedger"];
         put?: never;
@@ -718,13 +778,13 @@ export interface paths {
         };
         /**
          * Customer memberships
-         * @description Planned in FEAT-003. Requires permission `membership:read`.
+         * @description Requires permission `membership:read`.
          */
         get: operations["listCustomerMemberships"];
         put?: never;
         /**
          * Sell/assign a membership
-         * @description Planned in FEAT-003. Requires permission `membership:write`.
+         * @description Requires permission `membership:write`.
          */
         post: operations["createCustomerMembership"];
         delete?: never;
@@ -762,11 +822,31 @@ export interface paths {
         };
         /**
          * Reward grants and balances
-         * @description Planned in FEAT-003. Requires permission `loyalty:read`.
+         * @description Requires permission `loyalty:read`.
          */
         get: operations["listCustomerRewards"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/customers/{id}/rewards/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Manual reward adjustment (append-only ledger entry, never below zero)
+         * @description Requires permission `loyalty:write`.
+         */
+        post: operations["adjustCustomerRewards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -784,7 +864,7 @@ export interface paths {
         put?: never;
         /**
          * Close a business day (append-only revision)
-         * @description Planned in FEAT-003. Requires permission `finance:close`.
+         * @description Requires permission `finance:close`.
          */
         post: operations["closeBusinessDay"];
         delete?: never;
@@ -802,9 +882,29 @@ export interface paths {
         };
         /**
          * Expected cash for a business date
-         * @description Planned in FEAT-003. Requires permission `finance:read`.
+         * @description Requires permission `finance:read`.
          */
         get: operations["previewDailyClosing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/dues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Outstanding dues of the venue (live or completed bookings with an unpaid balance)
+         * @description Requires permission `payment:read`.
+         */
+        get: operations["listDues"];
         put?: never;
         post?: never;
         delete?: never;
@@ -822,13 +922,13 @@ export interface paths {
         };
         /**
          * List expenses
-         * @description Planned in FEAT-003. Requires permission `finance:read`.
+         * @description Requires permission `finance:read`.
          */
         get: operations["listExpenses"];
         put?: never;
         /**
          * Create expense
-         * @description Planned in FEAT-003. Requires permission `expense:write`.
+         * @description Requires permission `expense:write`.
          */
         post: operations["createExpenses"];
         delete?: never;
@@ -846,7 +946,7 @@ export interface paths {
         };
         /**
          * Get expense
-         * @description Planned in FEAT-003. Requires permission `finance:read`.
+         * @description Requires permission `finance:read`.
          */
         get: operations["getExpenses"];
         put?: never;
@@ -856,7 +956,7 @@ export interface paths {
         head?: never;
         /**
          * Update expense (allowlisted fields, optimistic concurrency)
-         * @description Planned in FEAT-003. Requires permission `expense:write`.
+         * @description Requires permission `expense:write`.
          */
         patch: operations["updateExpenses"];
         trace?: never;
@@ -872,7 +972,7 @@ export interface paths {
         put?: never;
         /**
          * Create CSV/XLSX export job (step-up required, formula-injection safe)
-         * @description Planned in FEAT-004. Requires permission `export:create`.
+         * @description Requires permission `export:create`.
          */
         post: operations["createExport"];
         delete?: never;
@@ -890,7 +990,7 @@ export interface paths {
         };
         /**
          * Export status
-         * @description Planned in FEAT-004. Requires permission `report:read`.
+         * @description Requires permission `report:read`.
          */
         get: operations["getExport"];
         put?: never;
@@ -910,7 +1010,7 @@ export interface paths {
         };
         /**
          * Authorized short-lived download
-         * @description Planned in FEAT-004. Requires permission `export:create`.
+         * @description Requires permission `export:create`.
          */
         get: operations["downloadExport"];
         put?: never;
@@ -1049,6 +1149,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/venues/{venueId}/invoice-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tax and numbering settings used on new documents
+         * @description Requires permission `finance:read`.
+         */
+        get: operations["getInvoiceSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change tax and numbering settings (affects documents issued afterwards only; step-up required)
+         * @description Requires permission `config:write`.
+         */
+        patch: operations["updateInvoiceSettings"];
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List invoices, receipts and credit notes (newest first)
+         * @description Requires permission `payment:read`.
+         */
+        get: operations["listInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One issued document with lines, tax and printable text (immutable)
+         * @description Requires permission `payment:read`.
+         */
+        get: operations["getInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/venues/{venueId}/jobs/status": {
         parameters: {
             query?: never;
@@ -1058,7 +1222,7 @@ export interface paths {
         };
         /**
          * Background job health (redacted)
-         * @description Planned in FEAT-004. Requires permission `jobs:read`.
+         * @description Requires permission `jobs:read`.
          */
         get: operations["getJobStatus"];
         put?: never;
@@ -1098,13 +1262,13 @@ export interface paths {
         };
         /**
          * List loyalty programs
-         * @description Planned in FEAT-003. Requires permission `loyalty:read`.
+         * @description Requires permission `loyalty:read`.
          */
         get: operations["listLoyaltyPrograms"];
         put?: never;
         /**
          * Create loyalty program
-         * @description Planned in FEAT-003. Requires permission `loyalty:write`.
+         * @description Requires permission `loyalty:write`.
          */
         post: operations["createLoyaltyPrograms"];
         delete?: never;
@@ -1122,7 +1286,7 @@ export interface paths {
         };
         /**
          * Get loyalty program
-         * @description Planned in FEAT-003. Requires permission `loyalty:read`.
+         * @description Requires permission `loyalty:read`.
          */
         get: operations["getLoyaltyPrograms"];
         put?: never;
@@ -1132,7 +1296,7 @@ export interface paths {
         head?: never;
         /**
          * Update loyalty program (allowlisted fields, optimistic concurrency)
-         * @description Planned in FEAT-003. Requires permission `loyalty:write`.
+         * @description Requires permission `loyalty:write`.
          */
         patch: operations["updateLoyaltyPrograms"];
         trace?: never;
@@ -1148,7 +1312,7 @@ export interface paths {
         put?: never;
         /**
          * Archive loyalty program after conflict preview
-         * @description Planned in FEAT-003. Requires permission `loyalty:write`.
+         * @description Requires permission `loyalty:write`.
          */
         post: operations["archiveLoyaltyPrograms"];
         delete?: never;
@@ -1168,7 +1332,7 @@ export interface paths {
         put?: never;
         /**
          * Restore loyalty program (revalidates uniqueness and compatibility)
-         * @description Planned in FEAT-003. Requires permission `loyalty:write`.
+         * @description Requires permission `loyalty:write`.
          */
         post: operations["restoreLoyaltyPrograms"];
         delete?: never;
@@ -1234,13 +1398,13 @@ export interface paths {
         };
         /**
          * List membership plans
-         * @description Planned in FEAT-003. Requires permission `membership:read`.
+         * @description Requires permission `membership:read`.
          */
         get: operations["listMembershipPlans"];
         put?: never;
         /**
          * Create membership plan
-         * @description Planned in FEAT-003. Requires permission `membership:write`.
+         * @description Requires permission `membership:write`.
          */
         post: operations["createMembershipPlans"];
         delete?: never;
@@ -1258,7 +1422,7 @@ export interface paths {
         };
         /**
          * Get membership plan
-         * @description Planned in FEAT-003. Requires permission `membership:read`.
+         * @description Requires permission `membership:read`.
          */
         get: operations["getMembershipPlans"];
         put?: never;
@@ -1268,7 +1432,7 @@ export interface paths {
         head?: never;
         /**
          * Update membership plan (allowlisted fields, optimistic concurrency)
-         * @description Planned in FEAT-003. Requires permission `membership:write`.
+         * @description Requires permission `membership:write`.
          */
         patch: operations["updateMembershipPlans"];
         trace?: never;
@@ -1284,7 +1448,7 @@ export interface paths {
         put?: never;
         /**
          * Archive membership plan after conflict preview
-         * @description Planned in FEAT-003. Requires permission `membership:write`.
+         * @description Requires permission `membership:write`.
          */
         post: operations["archiveMembershipPlans"];
         delete?: never;
@@ -1304,7 +1468,7 @@ export interface paths {
         put?: never;
         /**
          * Explain plan effect on a booking context
-         * @description Planned in FEAT-003. Requires permission `membership:read`.
+         * @description Requires permission `membership:read`.
          */
         post: operations["previewMembershipPlan"];
         delete?: never;
@@ -1324,9 +1488,69 @@ export interface paths {
         put?: never;
         /**
          * Restore membership plan (revalidates uniqueness and compatibility)
-         * @description Planned in FEAT-003. Requires permission `membership:write`.
+         * @description Requires permission `membership:write`.
          */
         post: operations["restoreMembershipPlans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/memberships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List customer memberships for the venue
+         * @description Requires permission `membership:read`. Filters combine with AND. `status` is the derived state (upcoming, active, expired, cancelled, pending_payment). `expiringWithinDays` lists active terms ending within that many days.
+         */
+        get: operations["listMemberships"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/memberships/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Membership detail with plan snapshot, benefit usage and autopay consent
+         * @description Requires permission `membership:read`.
+         */
+        get: operations["getMembership"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/memberships/{id}/autopay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Autopay status and renewal charge attempts of a membership (U-3 default pending owner confirmation)
+         * @description Requires permission `membership:read`.
+         */
+        get: operations["listMembershipAutopayCharges"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1344,7 +1568,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel future renewal (paid term continues)
-         * @description Planned in FEAT-003. Requires permission `membership:write`.
+         * @description Requires permission `membership:write`.
          */
         post: operations["cancelMembershipRenewal"];
         delete?: never;
@@ -1364,7 +1588,7 @@ export interface paths {
         put?: never;
         /**
          * Record or revoke renewal consent (provider mandate required)
-         * @description Planned in FEAT-003. Requires permission `membership:write`.
+         * @description Requires permission `membership:write`.
          */
         post: operations["recordRenewalConsent"];
         delete?: never;
@@ -1383,8 +1607,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Renew membership (new term)
-         * @description Planned in FEAT-003. Requires permission `membership:write`.
+         * Renew membership (new term on the latest plan version; cash by default)
+         * @description Requires permission `membership:write`.
          */
         post: operations["renewMembership"];
         delete?: never;
@@ -1402,9 +1626,29 @@ export interface paths {
         };
         /**
          * List payments
-         * @description Planned in FEAT-003. Requires permission `payment:read`.
+         * @description Requires permission `payment:read`.
          */
         get: operations["listPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/payments/{id}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Receipt of a captured payment
+         * @description Requires permission `payment:read`.
+         */
+        get: operations["getPaymentReceipt"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1424,7 +1668,7 @@ export interface paths {
         put?: never;
         /**
          * Refund (step-up required, locks payment, caps at refundable amount)
-         * @description Planned in FEAT-003. Requires permission `refund:create`.
+         * @description Requires permission `refund:create`.
          */
         post: operations["createRefund"];
         delete?: never;
@@ -1444,7 +1688,7 @@ export interface paths {
         put?: never;
         /**
          * Verify provider signature and captured state
-         * @description Planned in FEAT-003. Requires permission `payment:record`.
+         * @description Requires permission `payment:record`.
          */
         post: operations["verifyPayment"];
         delete?: never;
@@ -1464,7 +1708,7 @@ export interface paths {
         put?: never;
         /**
          * Create payment order from authoritative quote
-         * @description Planned in FEAT-003. Requires permission `payment:record`.
+         * @description Requires permission `payment:record`.
          */
         post: operations["createPaymentOrder"];
         delete?: never;
@@ -1622,9 +1866,49 @@ export interface paths {
         };
         /**
          * List refunds
-         * @description Planned in FEAT-003. Requires permission `payment:read`.
+         * @description Requires permission `payment:read`.
          */
         get: operations["listRefunds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/report-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Persisted scheduled daily report runs and revisions
+         * @description Requires permission `report:read`.
+         */
+        get: operations["listReportRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/report-runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One persisted report run with its stored content
+         * @description Requires permission `report:read`.
+         */
+        get: operations["getReportRun"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1642,7 +1926,7 @@ export interface paths {
         };
         /**
          * Daily/period reports
-         * @description Planned in FEAT-004. Requires permission `report:read`.
+         * @description Requires permission `report:read`.
          */
         get: operations["getReports"];
         put?: never;
@@ -1713,6 +1997,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/venues/{venueId}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List sessions (venue scoped, newest first)
+         * @description Requires permission `booking:read`. Filters combine with AND. `date` is the venue-local business date of the session start (arrival when not started).
+         */
+        get: operations["listSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/venues/{venueId}/sessions/{id}/complete": {
         parameters: {
             query?: never;
@@ -1742,13 +2046,13 @@ export interface paths {
         };
         /**
          * Admin access grants for the venue
-         * @description Planned in FEAT-004. Requires permission `staff:manage`.
+         * @description Requires permission `staff:manage`.
          */
         get: operations["listStaffAccess"];
         put?: never;
         /**
          * Grant admin access (controlled invitation; step-up required)
-         * @description Planned in FEAT-004. Requires permission `staff:manage`.
+         * @description Requires permission `staff:manage`.
          */
         post: operations["inviteStaffAccess"];
         delete?: never;
@@ -1772,7 +2076,7 @@ export interface paths {
         head?: never;
         /**
          * Change role or deactivate access (step-up required)
-         * @description Planned in FEAT-004. Requires permission `staff:manage`.
+         * @description Requires permission `staff:manage`.
          */
         patch: operations["updateStaffAccess"];
         trace?: never;
@@ -1953,6 +2257,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/razorpay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signed Razorpay callback (no session; authenticity is the HMAC over the raw body)
+         * @description Duplicate event ids produce no second effect. Invalid signature answers 403 FORBIDDEN. Mismatched amount/currency/order is recorded and rejected without capturing.
+         */
+        post: operations["receiveRazorpayWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -1991,12 +2315,254 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AttentionCaseDto: {
+            /** Format: uuid */
+            bookingId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "missed_checkin" | "late_arrival" | "overrun" | "payment_mismatch" | "outstanding_dues" | "job_dead" | "other";
+            reason: string | null;
+            /** @description Action that resolved the case */
+            resolution: string | null;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            /** Format: uuid */
+            sessionId: string | null;
+            /** @enum {string} */
+            state: "open" | "resolved";
+            version: number;
+        };
+        AttentionCasePageDto: {
+            items: components["schemas"]["AttentionCaseDto"][];
+            nextCursor: string | null;
+        };
+        AuditEventDto: {
+            /** @example booking.shifted */
+            action: string;
+            actorLabel: string | null;
+            /** Format: uuid */
+            actorUserId: string | null;
+            /** @description Redacted state after the change */
+            afterRedacted: {
+                [key: string]: unknown;
+            } | null;
+            /** @description Redacted state before the change */
+            beforeRedacted: {
+                [key: string]: unknown;
+            } | null;
+            correlationId: string | null;
+            entityId: string | null;
+            /** @example booking */
+            entityType: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            orgId: string | null;
+            reason: string | null;
+            /** Format: uuid */
+            venueId: string | null;
+        };
+        AuditPageDto: {
+            items: components["schemas"]["AuditEventDto"][];
+            /**
+             * Format: date-time
+             * @description ISO timestamp to pass as `cursor`; null on last page
+             */
+            nextCursor: string | null;
+        };
+        AutopayChargeDto: {
+            amount: components["schemas"]["MoneyDto"];
+            attempts: number;
+            /** Format: uuid */
+            consentId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            customerId: string;
+            /** @description Why the charge failed or was skipped */
+            failureReason: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The renewal term (pending_payment until the charge is captured)
+             */
+            newMembershipId: string | null;
+            /** Format: uuid */
+            paymentId: string | null;
+            /** Format: uuid */
+            paymentOrderId: string | null;
+            /**
+             * Format: date-time
+             * @description End of the source term; with the source membership it is the idempotency key of the renewal
+             */
+            periodStart: string;
+            /**
+             * Format: uuid
+             * @description The paid term being renewed
+             */
+            sourceMembershipId: string;
+            /** @enum {string} */
+            state: "requested" | "charging" | "succeeded" | "failed" | "skipped";
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+        };
+        AutopayConsentStateDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+        };
+        BookingAdjustmentDto: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** Format: date-time */
+            newStartAt: string;
+            /** Format: date-time */
+            oldStartAt: string;
+            reason: string;
+        };
+        BookingDto: {
+            /** Format: uuid */
+            accessoryId: string | null;
+            adjustments: components["schemas"]["BookingAdjustmentDto"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Current interval after shifts and arrival adjustments */
+            current: components["schemas"]["IntervalDto"];
+            /** Format: uuid */
+            customerId: string;
+            /** Format: uuid */
+            gameId: string | null;
+            hold: components["schemas"]["BookingHoldSummaryDto"] | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Minutes covered by included membership minutes or sessions (reserved or consumed; U-5 default pending owner confirmation) */
+            includedMinutes: number;
+            /** @description Interval at creation */
+            original: components["schemas"]["IntervalDto"];
+            payment: components["schemas"]["BookingPaymentSummaryDto"];
+            /** @description Actions the UI may offer now (check_in, shift, cancel, ...) */
+            permittedActions: string[];
+            players: number;
+            /** Format: uuid */
+            quoteId: string;
+            /** @example BMZ-7K3M9Q2X */
+            reference: string;
+            reservedMinutes: number;
+            /** @description Reserved reward minutes */
+            rewardMinutes: number;
+            session: components["schemas"]["BookingSessionSummaryDto"] | null;
+            /** @description Successful manual shifts used (bounded by the shift policy) */
+            shiftCount: number;
+            shifts: components["schemas"]["BookingShiftDto"][];
+            /** @enum {string} */
+            state: "pending_payment" | "confirmed" | "live" | "completed" | "cancelled" | "no_show" | "expired" | "released_attention";
+            /** Format: uuid */
+            stationId: string;
+            total: components["schemas"]["MoneyDto"] | null;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Optimistic concurrency token */
+            version: number;
+            walkIn: boolean;
+        };
+        BookingHoldSummaryDto: {
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "active" | "released" | "expired" | "converted";
+            version: number;
+        };
+        BookingPageDto: {
+            items: components["schemas"]["BookingDto"][];
+            /** @description Opaque cursor; null on last page */
+            nextCursor: string | null;
+        };
+        BookingPaymentSummaryDto: {
+            captured: components["schemas"]["MoneyDto"];
+            refunded: components["schemas"]["MoneyDto"];
+        };
+        BookingSessionSummaryDto: {
+            /** Format: date-time */
+            actualArrivalAt: string | null;
+            /** Format: date-time */
+            actualEndAt: string | null;
+            /** Format: date-time */
+            actualStartAt: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "live" | "completed";
+            version: number;
+        };
+        BookingShiftDto: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            newStartAt: string;
+            /** Format: date-time */
+            oldStartAt: string;
+            reason: string;
+        };
+        CustomerMembershipDto: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            customerId: string;
+            /** Format: date-time */
+            endsAt: string | null;
+            /** Format: uuid */
+            id: string;
+            isDefaultPlan: boolean;
+            /** Format: uuid */
+            planId: string | null;
+            planName: string | null;
+            /** Format: uuid */
+            planVersionId: string;
+            /** @example INR */
+            priceCurrency: string;
+            /** @description Plan price in minor units at the purchased version */
+            priceMinor: string;
+            /** Format: uuid */
+            renewalConsentId: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /**
+             * @description Derived from the stored state and the current time
+             * @enum {string}
+             */
+            state: "upcoming" | "active" | "expired" | "cancelled" | "pending_payment";
+            /** @enum {string} */
+            storedState: "upcoming" | "active" | "expired" | "cancelled" | "pending_payment";
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+            versionNo: number | null;
+        };
+        CustomerMembershipPageDto: {
+            items: components["schemas"]["CustomerMembershipDto"][];
+            nextCursor: string | null;
+        };
         ErrorEnvelopeDto: {
             /**
              * @example STATION_CONFLICT
              * @enum {string}
              */
-            code: "INVALID_INPUT" | "INVALID_INTERVAL" | "INVALID_DURATION" | "INVALID_PLAYER_COUNT" | "INVALID_CONFIG" | "AUTH_REQUIRED" | "SESSION_EXPIRED" | "MFA_REQUIRED" | "FORBIDDEN" | "PREMIUM_ACCESS_REQUIRED" | "NOT_FOUND" | "STATION_CONFLICT" | "ACCESSORY_STOCK_EXHAUSTED" | "VERSION_CONFLICT" | "IDEMPOTENCY_MISMATCH" | "SHIFT_LIMIT" | "HOLD_EXPIRED" | "REWARD_BALANCE_CONFLICT" | "PAYMENT_STATE_CONFLICT" | "CONFIG_BOOKING_CONFLICT" | "INCOMPATIBLE_GAME" | "INCOMPATIBLE_ACCESSORY" | "RESOURCE_INACTIVE" | "PRICE_MISSING" | "OUTSIDE_WORKING_HOURS" | "SHOWUP_EXPIRED" | "MEMBERSHIP_INTERVAL_INVALID" | "REWARD_EXPIRED" | "SHIFT_PARTIAL_ONLY" | "INVALID_TRANSITION" | "REFUND_LIMIT" | "RATE_LIMITED" | "NOT_IMPLEMENTED" | "DEPENDENCY_UNAVAILABLE" | "INTERNAL_ERROR";
+            code: "INVALID_INPUT" | "INVALID_INTERVAL" | "INVALID_DURATION" | "INVALID_PLAYER_COUNT" | "INVALID_CONFIG" | "AUTH_REQUIRED" | "SESSION_EXPIRED" | "MFA_REQUIRED" | "FORBIDDEN" | "PREMIUM_ACCESS_REQUIRED" | "NOT_FOUND" | "STATION_CONFLICT" | "ACCESSORY_STOCK_EXHAUSTED" | "VERSION_CONFLICT" | "IDEMPOTENCY_MISMATCH" | "SHIFT_LIMIT" | "HOLD_EXPIRED" | "REWARD_BALANCE_CONFLICT" | "INCLUDED_BALANCE_CONFLICT" | "PAYMENT_STATE_CONFLICT" | "CONFIG_BOOKING_CONFLICT" | "INCOMPATIBLE_GAME" | "INCOMPATIBLE_ACCESSORY" | "RESOURCE_INACTIVE" | "PRICE_MISSING" | "OUTSIDE_WORKING_HOURS" | "SHOWUP_EXPIRED" | "MEMBERSHIP_INTERVAL_INVALID" | "REWARD_EXPIRED" | "SHIFT_PARTIAL_ONLY" | "INVALID_TRANSITION" | "REFUND_LIMIT" | "RATE_LIMITED" | "NOT_IMPLEMENTED" | "DEPENDENCY_UNAVAILABLE" | "INTERNAL_ERROR";
             /** @description Quote this when reporting a problem */
             correlationId: string;
             /** @description Safe, non-sensitive details only */
@@ -2013,6 +2579,281 @@ export interface components {
             message: string;
             /** @example durationMinutes */
             path: string;
+        };
+        IntervalDto: {
+            /** Format: date-time */
+            endAt: string;
+            /** Format: date-time */
+            startAt: string;
+        };
+        LiveFloorAllocationDto: {
+            /** Format: uuid */
+            allocationId: string;
+            /** Format: uuid */
+            bookingId: string | null;
+            /** Format: date-time */
+            endAt: string;
+            /** Format: uuid */
+            maintenanceId: string | null;
+            /** Format: date-time */
+            startAt: string;
+            /** @description Booking state, or `maintenance` for a maintenance window */
+            state: string;
+        };
+        LiveFloorDto: {
+            /** Format: date-time */
+            at: string;
+            /** @description Open attention cases, separate from allocation and sessions */
+            attention: components["schemas"]["AttentionCaseDto"][];
+            liveSessions: components["schemas"]["LiveSessionDto"][];
+            stations: components["schemas"]["LiveFloorStationDto"][];
+        };
+        LiveFloorStationDto: {
+            active: boolean;
+            /** @description Physical allocation covering the instant */
+            allocation: components["schemas"]["LiveFloorAllocationDto"] | null;
+            label: string;
+            /** @description Next upcoming allocation */
+            next: components["schemas"]["LiveFloorAllocationDto"] | null;
+            /** @description Running session on this station, shown separately from the allocation */
+            session: components["schemas"]["LiveSessionDto"] | null;
+            /** Format: uuid */
+            stationId: string;
+        };
+        LiveSessionDto: {
+            /** Format: date-time */
+            actualStartAt: string | null;
+            /** Format: uuid */
+            bookingId: string;
+            /** Format: uuid */
+            id: string;
+        };
+        MembershipAutopayDto: {
+            /** @description True while a non-revoked consent is attached */
+            autopayActive: boolean;
+            consent: components["schemas"]["AutopayConsentStateDto"] | null;
+            items: components["schemas"]["AutopayChargeDto"][];
+            /** Format: uuid */
+            membershipId: string;
+        };
+        MembershipBenefitUsageDto: {
+            /** @description Sum of paid minutes across the windows */
+            paidMinutesTotal: number;
+            /** @description Progress windows recorded for this term (earn-type rules). Included minutes and sessions are not reported until consumption semantics are decided (U-5). */
+            windows: components["schemas"]["MembershipBenefitWindowDto"][];
+        };
+        MembershipBenefitWindowDto: {
+            /** @description Paid minutes counted in this window */
+            paidMinutes: number;
+            /** Format: uuid */
+            ruleId: string;
+            ruleKind: string;
+            /** Format: date-time */
+            windowEnd: string;
+            /** Format: date-time */
+            windowStart: string;
+        };
+        MembershipDetailDto: {
+            /** @description Active autopay consent, or null (no consent means no automatic charge) */
+            autopayConsent: components["schemas"]["RenewalConsentDto"] | null;
+            benefitUsage: components["schemas"]["MembershipBenefitUsageDto"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            /** Format: date-time */
+            endsAt: string | null;
+            /** Format: uuid */
+            id: string;
+            isDefaultPlan: boolean;
+            plan: components["schemas"]["MembershipPlanSnapshotDto"];
+            /** Format: uuid */
+            planId: string | null;
+            planName: string | null;
+            /** Format: uuid */
+            planVersionId: string;
+            /** @example INR */
+            priceCurrency: string;
+            /** @description Plan price in minor units at the purchased version */
+            priceMinor: string;
+            /** Format: uuid */
+            renewalConsentId: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /**
+             * @description Derived from the stored state and the current time
+             * @enum {string}
+             */
+            state: "upcoming" | "active" | "expired" | "cancelled" | "pending_payment";
+            /** @enum {string} */
+            storedState: "upcoming" | "active" | "expired" | "cancelled" | "pending_payment";
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+            versionNo: number | null;
+        };
+        MembershipListItemDto: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            customerId: string;
+            customerName: string;
+            /** Format: date-time */
+            endsAt: string | null;
+            /** Format: uuid */
+            id: string;
+            isDefaultPlan: boolean;
+            /** Format: uuid */
+            planId: string | null;
+            planName: string | null;
+            /** Format: uuid */
+            planVersionId: string;
+            /** @example INR */
+            priceCurrency: string;
+            /** @description Plan price in minor units at the purchased version */
+            priceMinor: string;
+            /** Format: uuid */
+            renewalConsentId: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /**
+             * @description Derived from the stored state and the current time
+             * @enum {string}
+             */
+            state: "upcoming" | "active" | "expired" | "cancelled" | "pending_payment";
+            /** @enum {string} */
+            storedState: "upcoming" | "active" | "expired" | "cancelled" | "pending_payment";
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+            versionNo: number | null;
+        };
+        MembershipListPageDto: {
+            items: components["schemas"]["MembershipListItemDto"][];
+            nextCursor: string | null;
+        };
+        MembershipPlanSnapshotDto: {
+            /** Format: date-time */
+            effectiveAt: string;
+            name: string;
+            /** Format: uuid */
+            planId: string;
+            /** Format: uuid */
+            planVersionId: string;
+            priceMinor: string;
+            priority: number;
+            /** @description Rules of the purchased (immutable) plan version: id, ruleKind, priority, predicate, effect, enabled */
+            rules: {
+                [key: string]: unknown;
+            }[];
+            stackable: boolean;
+            validityDays: number | null;
+            versionNo: number;
+        };
+        MoneyDto: {
+            /** @description Integer minor units (paise) as a decimal string */
+            amountMinor: string;
+            /** @example INR */
+            currency: string;
+        };
+        RenewalConsentDto: {
+            /** Format: date-time */
+            consentAt: string;
+            /** Format: uuid */
+            customerId: string;
+            evidenceRef: string;
+            /** Format: uuid */
+            id: string;
+            providerMandateId: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+            scope: string;
+        };
+        ReportRunDetailDto: {
+            /**
+             * Format: date
+             * @description Venue-local business date
+             */
+            businessDate: string;
+            /** @description SHA-256 of the canonical report content */
+            checksum: string | null;
+            /** @description Stored report: reportType, businessDate, timezone, currency and sections sales, bookings, occupancy, loyalty, cash */
+            content: {
+                [key: string]: unknown;
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Highest revision stored for this venue and business date */
+            latestRevision: number;
+            /** @enum {string} */
+            reportType: "daily_summary";
+            /** @description Starts at 1; a later revision exists when data changed after the day closed */
+            revision: number;
+            rowCount: number | null;
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed";
+            /** Format: uuid */
+            venueId: string;
+        };
+        ReportRunDto: {
+            /**
+             * Format: date
+             * @description Venue-local business date
+             */
+            businessDate: string;
+            /** @description SHA-256 of the canonical report content */
+            checksum: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            reportType: "daily_summary";
+            /** @description Starts at 1; a later revision exists when data changed after the day closed */
+            revision: number;
+            rowCount: number | null;
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed";
+            /** Format: uuid */
+            venueId: string;
+        };
+        ReportRunPageDto: {
+            items: components["schemas"]["ReportRunDto"][];
+            nextCursor: string | null;
+        };
+        SessionDto: {
+            /** Format: date-time */
+            actualArrivalAt: string | null;
+            /** Format: date-time */
+            actualEndAt: string | null;
+            /** Format: date-time */
+            actualStartAt: string | null;
+            /** Format: uuid */
+            bookingId: string;
+            bookingReference: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            customerId: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Booked interval (current, after shifts and adjustments) */
+            scheduled: components["schemas"]["IntervalDto"];
+            /** @enum {string} */
+            state: "live" | "completed";
+            /** Format: uuid */
+            stationId: string;
+            stationLabel: string;
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+        };
+        SessionPageDto: {
+            items: components["schemas"]["SessionDto"][];
+            nextCursor: string | null;
         };
     };
     responses: never;
@@ -4229,13 +5070,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        items: {
-                            [key: string]: unknown;
-                        }[];
-                        /** @description Opaque cursor; null on last page */
-                        nextCursor: string | null;
-                    };
+                    "application/json": components["schemas"]["AttentionCasePageDto"];
                 };
             };
             /** @description Error envelope (see error catalog) */
@@ -4414,6 +5249,16 @@ export interface operations {
                 limit?: number;
                 /** @description ISO timestamp returned as nextCursor */
                 cursor?: string;
+                /** @description Acting admin user id (uuid) or system actor label (for example `bootstrap`) */
+                actor?: string;
+                /** @description Exact action name, for example `booking.shifted` */
+                action?: string;
+                /** @description Entity type, for example `booking` */
+                entityType?: string;
+                /** @description Inclusive lower bound of occurredAt */
+                from?: string;
+                /** @description Exclusive upper bound of occurredAt */
+                to?: string;
             };
             header?: never;
             path: {
@@ -4423,12 +5268,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Page of audit events: { items, nextCursor } */
+            /** @description Page of audit events */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AuditPageDto"];
+                };
             };
         };
     };
@@ -4647,15 +5494,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     listBookings: {
@@ -4683,13 +5521,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        items: {
-                            [key: string]: unknown;
-                        }[];
-                        /** @description Opaque cursor; null on last page */
-                        nextCursor: string | null;
-                    };
+                    "application/json": components["schemas"]["BookingPageDto"];
                 };
             };
             /** @description Error envelope (see error catalog) */
@@ -4772,6 +5604,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Cash only: amount taken now, at most the total; the rest becomes a due. Omitted = full total. */
+                    amountPaidMinor?: string;
                     expectedQuoteTotal: {
                         /** @description Integer minor units (paise) as a decimal string */
                         amountMinor: string;
@@ -4794,10 +5628,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description Booking with original/current interval, quote, allocations, session, payments, shifts and permittedActions */
-                        booking?: {
-                            [key: string]: unknown;
-                        };
+                        booking?: components["schemas"]["BookingDto"];
                         /** @description Present when payment is pending */
                         hold?: {
                             [key: string]: unknown;
@@ -4892,9 +5723,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BookingDto"];
                 };
             };
             /** @description Error envelope (see error catalog) */
@@ -4996,9 +5825,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BookingDto"];
                 };
             };
             /** @description Error envelope (see error catalog) */
@@ -5382,6 +6209,403 @@ export interface operations {
             };
         };
     };
+    getBookingInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        balance: {
+                            billed: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            credited: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            due: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            paid: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                        };
+                        /** Format: uuid */
+                        bookingId: string;
+                        creditNotes: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId: string | null;
+                            /** Format: uuid */
+                            correctsInvoiceId: string | null;
+                            customer: {
+                                displayName: string;
+                                /** Format: uuid */
+                                id: string;
+                            };
+                            /** Format: uuid */
+                            customerId: string;
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            issuedAt: string;
+                            /** @enum {string} */
+                            kind: "invoice" | "receipt" | "credit_note";
+                            lines: {
+                                amount: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                description: string;
+                                lineNo: number;
+                                net?: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                } | null;
+                                tax?: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                } | null;
+                            }[];
+                            /** Format: uuid */
+                            membershipId: string | null;
+                            number: string;
+                            /** Format: uuid */
+                            paymentId: string | null;
+                            printable: {
+                                /** @enum {string} */
+                                contentType: "text/plain";
+                                text: string;
+                            };
+                            /** @description Credit notes only */
+                            reason: string | null;
+                            /** @description Booking reference or membership plan name */
+                            reference: string | null;
+                            /** Format: uuid */
+                            refundId: string | null;
+                            relatedInvoiceNumber: string | null;
+                            tax: {
+                                net: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                rateBps: number;
+                                registrationNumber?: string | null;
+                                tax: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                            } | null;
+                            taxInclusive: boolean;
+                            total: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            venue: {
+                                name: string;
+                                taxRegistrationNumber: string | null;
+                            };
+                        }[];
+                        invoice: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId: string | null;
+                            /** Format: uuid */
+                            correctsInvoiceId: string | null;
+                            customer: {
+                                displayName: string;
+                                /** Format: uuid */
+                                id: string;
+                            };
+                            /** Format: uuid */
+                            customerId: string;
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            issuedAt: string;
+                            /** @enum {string} */
+                            kind: "invoice" | "receipt" | "credit_note";
+                            lines: {
+                                amount: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                description: string;
+                                lineNo: number;
+                                net?: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                } | null;
+                                tax?: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                } | null;
+                            }[];
+                            /** Format: uuid */
+                            membershipId: string | null;
+                            number: string;
+                            /** Format: uuid */
+                            paymentId: string | null;
+                            printable: {
+                                /** @enum {string} */
+                                contentType: "text/plain";
+                                text: string;
+                            };
+                            /** @description Credit notes only */
+                            reason: string | null;
+                            /** @description Booking reference or membership plan name */
+                            reference: string | null;
+                            /** Format: uuid */
+                            refundId: string | null;
+                            relatedInvoiceNumber: string | null;
+                            tax: {
+                                net: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                rateBps: number;
+                                registrationNumber?: string | null;
+                                tax: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                            } | null;
+                            taxInclusive: boolean;
+                            total: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            venue: {
+                                name: string;
+                                taxRegistrationNumber: string | null;
+                            };
+                        } | null;
+                        receipts: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId: string | null;
+                            /** Format: uuid */
+                            correctsInvoiceId: string | null;
+                            customer: {
+                                displayName: string;
+                                /** Format: uuid */
+                                id: string;
+                            };
+                            /** Format: uuid */
+                            customerId: string;
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            issuedAt: string;
+                            /** @enum {string} */
+                            kind: "invoice" | "receipt" | "credit_note";
+                            lines: {
+                                amount: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                description: string;
+                                lineNo: number;
+                                net?: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                } | null;
+                                tax?: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                } | null;
+                            }[];
+                            /** Format: uuid */
+                            membershipId: string | null;
+                            number: string;
+                            /** Format: uuid */
+                            paymentId: string | null;
+                            printable: {
+                                /** @enum {string} */
+                                contentType: "text/plain";
+                                text: string;
+                            };
+                            /** @description Credit notes only */
+                            reason: string | null;
+                            /** @description Booking reference or membership plan name */
+                            reference: string | null;
+                            /** Format: uuid */
+                            refundId: string | null;
+                            relatedInvoiceNumber: string | null;
+                            tax: {
+                                net: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                rateBps: number;
+                                registrationNumber?: string | null;
+                                tax: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                            } | null;
+                            taxInclusive: boolean;
+                            total: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            venue: {
+                                name: string;
+                                taxRegistrationNumber: string | null;
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
     confirmBookingNoShow: {
         parameters: {
             query?: never;
@@ -5413,6 +6637,142 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    collectBookingDueCash: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description At most the outstanding balance */
+                    amountMinor?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        balance: {
+                            due: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                        };
+                        payment: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId?: string | null;
+                            /** Format: date-time */
+                            capturedAt?: string | null;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            createdAt: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            membershipId?: string | null;
+                            /** @enum {string} */
+                            method: "cash" | "upi" | "razorpay";
+                            /** Format: uuid */
+                            orderId?: string | null;
+                            providerPaymentId?: string | null;
+                            state: string;
+                            version: number;
+                        };
+                        /** Format: uuid */
+                        receiptId: string | null;
+                        receiptNumber: string | null;
                     };
                 };
             };
@@ -5516,10 +6876,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description Booking with original/current interval, quote, allocations, session, payments, shifts and permittedActions */
-                        booking?: {
-                            [key: string]: unknown;
-                        };
+                        booking?: components["schemas"]["BookingDto"];
                         /** Format: uuid */
                         shiftUid?: string;
                     };
@@ -5821,15 +7178,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     listCustomers: {
@@ -5856,6 +7204,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: {
+                            /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
+                            bookingCount?: number;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -5868,6 +7218,13 @@ export interface operations {
                             id: string;
                             notes?: string;
                             phone?: string;
+                            /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
+                            totalSpend?: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -5974,6 +7331,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
+                        bookingCount?: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -5986,6 +7345,13 @@ export interface operations {
                         id: string;
                         notes?: string;
                         phone?: string;
+                        /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
+                        totalSpend?: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -6080,6 +7446,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
+                        bookingCount?: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -6092,6 +7460,13 @@ export interface operations {
                         id: string;
                         notes?: string;
                         phone?: string;
+                        /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
+                        totalSpend?: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -6198,6 +7573,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
+                        bookingCount?: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -6210,6 +7587,13 @@ export interface operations {
                         id: string;
                         notes?: string;
                         phone?: string;
+                        /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
+                        totalSpend?: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -6312,6 +7696,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
+                        bookingCount?: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -6324,6 +7710,13 @@ export interface operations {
                         id: string;
                         notes?: string;
                         phone?: string;
+                        /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
+                        totalSpend?: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -6331,6 +7724,144 @@ export interface operations {
                         updatedAt?: string;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    listCustomerDues: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        count: number;
+                        /** Format: uuid */
+                        customerId: string;
+                        items: {
+                            billed: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId: string;
+                            bookingReference: string;
+                            credited: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            customerId: string;
+                            customerName: string;
+                            due: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            paid: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            scheduledStartAt: string;
+                            state: string;
+                        }[];
+                        nextCursor: string | null;
+                        totalDue: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
                     };
                 };
             };
@@ -6407,8 +7938,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -6485,15 +8016,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6505,11 +8027,14 @@ export interface operations {
     };
     listCustomerMemberships: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -6521,13 +8046,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        items: {
-                            [key: string]: unknown;
-                        }[];
-                        /** @description Opaque cursor; null on last page */
-                        nextCursor: string | null;
-                    };
+                    "application/json": components["schemas"]["CustomerMembershipPageDto"];
                 };
             };
             /** @description Error envelope (see error catalog) */
@@ -6586,15 +8105,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6612,8 +8122,8 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -6639,9 +8149,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CustomerMembershipDto"];
                 };
             };
             /** @description Error envelope (see error catalog) */
@@ -6700,15 +8208,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6744,6 +8243,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
+                        bookingCount?: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -6756,6 +8257,13 @@ export interface operations {
                         id: string;
                         notes?: string;
                         phone?: string;
+                        /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
+                        totalSpend?: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -6836,8 +8344,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -6917,8 +8425,100 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
+        };
+    };
+    adjustCustomerRewards: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    grantId: string;
+                    /** @description Non-zero signed minutes */
+                    minutesDelta: number;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
             /** @description Error envelope (see error catalog) */
-            501: {
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6936,8 +8536,8 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                venueId: string;
                 date: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -7031,15 +8631,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     previewDailyClosing: {
@@ -7047,8 +8638,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 date: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -7128,8 +8719,135 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
+        };
+    };
+    listDues: {
+        parameters: {
+            query?: {
+                customerId?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        count: number;
+                        items: {
+                            billed: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId: string;
+                            bookingReference: string;
+                            credited: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            customerId: string;
+                            customerName: string;
+                            due: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            paid: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            scheduledStartAt: string;
+                            state: string;
+                        }[];
+                        nextCursor: string | null;
+                        totalDue: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                    };
+                };
+            };
             /** @description Error envelope (see error catalog) */
-            501: {
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7254,15 +8972,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7405,15 +9114,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     getExpenses: {
@@ -7421,8 +9121,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -7530,15 +9230,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     updateExpenses: {
@@ -7546,8 +9237,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -7677,15 +9368,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     createExport: {
@@ -7789,15 +9471,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     getExport: {
@@ -7805,8 +9478,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -7879,15 +9552,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7902,8 +9566,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -7976,15 +9640,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8866,6 +10521,511 @@ export interface operations {
             };
         };
     };
+    getInvoiceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Tax rate in basis points contained in tax-inclusive prices; null prints no tax (U-8, pending owner confirmation) */
+                        taxRateBps: number | null;
+                        /** @description Printed only when a tax rate is set */
+                        taxRegistrationNumber: string | null;
+                        version: number;
+                        /** @description First month of the business year used in document numbers; 1 = calendar year */
+                        yearStartMonth: number;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    updateInvoiceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Optimistic concurrency token from the last read */
+                    expectedVersion: number;
+                    taxRateBps?: number | null;
+                    taxRegistrationNumber?: string | null;
+                    yearStartMonth?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Tax rate in basis points contained in tax-inclusive prices; null prints no tax (U-8, pending owner confirmation) */
+                        taxRateBps: number | null;
+                        /** @description Printed only when a tax rate is set */
+                        taxRegistrationNumber: string | null;
+                        version: number;
+                        /** @description First month of the business year used in document numbers; 1 = calendar year */
+                        yearStartMonth: number;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    listInvoices: {
+        parameters: {
+            query?: {
+                kind?: "invoice" | "receipt" | "credit_note";
+                customerId?: string;
+                bookingId?: string;
+                /** @description Exact document number */
+                number?: string;
+                /** @description Venue-local issue date, inclusive */
+                from?: string;
+                /** @description Venue-local issue date, inclusive */
+                to?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId: string | null;
+                            /** Format: uuid */
+                            correctsInvoiceId: string | null;
+                            /** Format: uuid */
+                            customerId: string;
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            issuedAt: string;
+                            /** @enum {string} */
+                            kind: "invoice" | "receipt" | "credit_note";
+                            /** Format: uuid */
+                            membershipId: string | null;
+                            /** @example INV-2026-000001 */
+                            number: string;
+                            /** Format: uuid */
+                            paymentId: string | null;
+                            /** Format: uuid */
+                            refundId: string | null;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    getInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        amount: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        /** Format: uuid */
+                        bookingId: string | null;
+                        /** Format: uuid */
+                        correctsInvoiceId: string | null;
+                        customer: {
+                            displayName: string;
+                            /** Format: uuid */
+                            id: string;
+                        };
+                        /** Format: uuid */
+                        customerId: string;
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        issuedAt: string;
+                        /** @enum {string} */
+                        kind: "invoice" | "receipt" | "credit_note";
+                        lines: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            description: string;
+                            lineNo: number;
+                            net?: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
+                            tax?: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
+                        }[];
+                        /** Format: uuid */
+                        membershipId: string | null;
+                        number: string;
+                        /** Format: uuid */
+                        paymentId: string | null;
+                        printable: {
+                            /** @enum {string} */
+                            contentType: "text/plain";
+                            text: string;
+                        };
+                        /** @description Credit notes only */
+                        reason: string | null;
+                        /** @description Booking reference or membership plan name */
+                        reference: string | null;
+                        /** Format: uuid */
+                        refundId: string | null;
+                        relatedInvoiceNumber: string | null;
+                        tax: {
+                            net: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            rateBps: number;
+                            registrationNumber?: string | null;
+                            tax: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                        } | null;
+                        taxInclusive: boolean;
+                        total: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        venue: {
+                            name: string;
+                            taxRegistrationNumber: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
     getJobStatus: {
         parameters: {
             query?: never;
@@ -8951,15 +11111,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     getLiveFloor: {
@@ -8981,9 +11132,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["LiveFloorDto"];
                 };
             };
             /** @description Error envelope (see error catalog) */
@@ -9174,15 +11323,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     createLoyaltyPrograms: {
@@ -9320,15 +11460,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     getLoyaltyPrograms: {
@@ -9336,8 +11467,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -9446,15 +11577,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     updateLoyaltyPrograms: {
@@ -9462,8 +11584,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -9595,15 +11717,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     archiveLoyaltyPrograms: {
@@ -9611,8 +11724,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -9729,15 +11842,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     restoreLoyaltyPrograms: {
@@ -9745,8 +11849,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -9855,15 +11959,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10532,15 +12627,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     createMembershipPlans: {
@@ -10664,15 +12750,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     getMembershipPlans: {
@@ -10680,8 +12757,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -10783,15 +12860,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     updateMembershipPlans: {
@@ -10799,8 +12867,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -10918,15 +12986,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     archiveMembershipPlans: {
@@ -10934,8 +12993,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -11045,15 +13104,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     previewMembershipPlan: {
@@ -11061,8 +13111,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -11151,15 +13201,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     restoreMembershipPlans: {
@@ -11167,8 +13208,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -11277,35 +13318,25 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
-    cancelMembershipRenewal: {
+    listMemberships: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "upcoming" | "active" | "expired" | "cancelled" | "pending_payment";
+                planId?: string;
+                customerId?: string;
+                expiringWithinDays?: number;
+                cursor?: string;
+                limit?: number;
+            };
             header?: never;
             path: {
                 venueId: string;
-                id: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Optimistic concurrency token from the last read */
-                    expectedVersion: number;
-                };
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Success */
             200: {
@@ -11313,9 +13344,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MembershipListPageDto"];
                 };
             };
             /** @description Error envelope (see error catalog) */
@@ -11381,8 +13410,264 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
+        };
+    };
+    getMembership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipDetailDto"];
+                };
+            };
             /** @description Error envelope (see error catalog) */
-            501: {
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    listMembershipAutopayCharges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipAutopayDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    cancelMembershipRenewal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Optimistic concurrency token from the last read */
+                    expectedVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerMembershipDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11400,8 +13685,8 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -11490,15 +13775,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     renewMembership: {
@@ -11509,8 +13785,8 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -11519,19 +13795,19 @@ export interface operations {
                 "application/json": {
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;
+                    /** @enum {string} */
+                    paymentMethod?: "cash" | "upi" | "razorpay";
                 };
             };
         };
         responses: {
             /** @description Success */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CustomerMembershipDto"];
                 };
             };
             /** @description Error envelope (see error catalog) */
@@ -11590,15 +13866,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11700,8 +13967,178 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
+        };
+    };
+    getPaymentReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        amount: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        /** Format: uuid */
+                        bookingId: string | null;
+                        /** Format: uuid */
+                        correctsInvoiceId: string | null;
+                        customer: {
+                            displayName: string;
+                            /** Format: uuid */
+                            id: string;
+                        };
+                        /** Format: uuid */
+                        customerId: string;
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        issuedAt: string;
+                        /** @enum {string} */
+                        kind: "invoice" | "receipt" | "credit_note";
+                        lines: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            description: string;
+                            lineNo: number;
+                            net?: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
+                            tax?: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
+                        }[];
+                        /** Format: uuid */
+                        membershipId: string | null;
+                        number: string;
+                        /** Format: uuid */
+                        paymentId: string | null;
+                        printable: {
+                            /** @enum {string} */
+                            contentType: "text/plain";
+                            text: string;
+                        };
+                        /** @description Credit notes only */
+                        reason: string | null;
+                        /** @description Booking reference or membership plan name */
+                        reference: string | null;
+                        /** Format: uuid */
+                        refundId: string | null;
+                        relatedInvoiceNumber: string | null;
+                        tax: {
+                            net: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            rateBps: number;
+                            registrationNumber?: string | null;
+                            tax: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                        } | null;
+                        taxInclusive: boolean;
+                        total: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        venue: {
+                            name: string;
+                            taxRegistrationNumber: string | null;
+                        };
+                    };
+                };
+            };
             /** @description Error envelope (see error catalog) */
-            501: {
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11719,8 +14156,8 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -11809,15 +14246,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     verifyPayment: {
@@ -11828,8 +14256,8 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -11910,15 +14338,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12018,15 +14437,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12865,8 +15275,176 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
+        };
+    };
+    listReportRuns: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                reportType?: "daily_summary";
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRunPageDto"];
+                };
+            };
             /** @description Error envelope (see error catalog) */
-            501: {
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    getReportRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRunDetailDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12881,7 +15459,7 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                type: string;
+                type: "sales" | "bookings" | "occupancy" | "loyalty" | "cash";
             };
             header?: never;
             path: {
@@ -12958,15 +15536,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13269,6 +15838,100 @@ export interface operations {
             };
         };
     };
+    listSessions: {
+        parameters: {
+            query?: {
+                /** @description Session state */
+                status?: "live" | "completed";
+                /** @description Station of the booking */
+                stationId?: string;
+                bookingId?: string;
+                date?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionPageDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
     completeSession: {
         parameters: {
             query?: never;
@@ -13464,15 +16127,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     inviteStaffAccess: {
@@ -13572,15 +16226,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
             };
-            /** @description Error envelope (see error catalog) */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
         };
     };
     updateStaffAccess: {
@@ -13588,8 +16233,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                venueId: string;
                 id: string;
+                venueId: string;
             };
             cookie?: never;
         };
@@ -13672,15 +16317,6 @@ export interface operations {
             };
             /** @description Error envelope (see error catalog) */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15047,6 +17683,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelopeDto"];
                 };
+            };
+        };
+    };
+    receiveRazorpayWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-razorpay-signature": string;
+                "x-razorpay-event-id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One of processed, duplicate, ignored, rejected_mismatch, unknown_order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

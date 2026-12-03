@@ -19,6 +19,7 @@ import {
   changedKinds, policiesToUi, policiesToWire, policyCurrent, policyFieldPath, policyHistory, policyVersion, pricingToUi, pricingToWire,
   resolutionToWire, scheduleToUi, scheduleToWire, type ConfigArea, type ConfigProblem, type UiConfigDoc,
 } from "./config";
+import { auditQuery, auditToUi, consentUnsupported, membershipToUi, sessionQuery, sessionToUi } from "./ops";
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -102,7 +103,15 @@ export function toUiItem(kind: WireKind, w: Json, status: Status, typeOfStation?
     case "asset-categories":
       return { ...base(w, status), name: w.name };
     case "customers":
-      return { ...base(w, status), name: w.displayName, phone: w.phone ?? "", email: w.email ?? null, notes: w.notes ?? null };
+      return {
+        ...base(w, status),
+        name: w.displayName,
+        phone: w.phone ?? "",
+        email: w.email ?? null,
+        notes: w.notes ?? null,
+        ...(isObj(w.totalSpend) ? { totalSpend: w.totalSpend } : {}),
+        ...(typeof w.bookingCount === "number" ? { bookingCount: w.bookingCount } : {}),
+      };
     case "maintenance":
       return {
         ...base(w, w.status === "cancelled" ? "archived" : "active"),
@@ -161,6 +170,9 @@ function renameFieldErrors(kind: WireKind, e: unknown): unknown {
 const POLICY_LABEL: Record<string, string> = { booking_rules: "booking rules", showup: "show-up grace", hold: "payment hold", shift: "shift search", cancellation: "cancellation fee" };
 const ACTIVE_KINDS = new Set<WireKind>(["station-types", "stations", "games", "accessories", "asset-categories"]);
 const CONFIG_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(pricing|policies|schedule)(?:/(versions|preview))?$`);
+const OPS_PATH = new RegExp(
+  `^${UI_PREFIX}/venues/([^/]+)/(sessions|audit|memberships(?:/[^/]+(?:/(?:renew|cancel-renewal|consent))?)?|customers/[^/]+/memberships)$`,
+);
 const RESOURCE_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(${WIRE_KINDS.join("|")})(?:/([^/]+?)(?:/(archive|restore))?)?$`);
 
 /** Wrap a transport so UI-model requests are served by the published backend contract. */
@@ -289,13 +301,13 @@ export function createWireTransport(inner: Transport): Transport {
   }
   const isProblems = (c: { unit: string; payload: Json }[] | ConfigProblem[]): c is ConfigProblem[] => c.length > 0 && "path" in c[0];
 
-  async function configPreview(venue: string, area: ConfigArea, values: Json) {
+  async function configPreview(venue: string, area: ConfigArea, values: Json, effectiveAt?: string) {
     const c = await candidates(venue, area, values);
     if (isProblems(c)) return { affectedBookingIds: [], validationErrors: c };
     const affected = new Set<string>();
     const validationErrors: ConfigProblem[] = [];
     for (const { unit, payload } of c) {
-      const r = (await inner.request({ method: "POST", path: `${WIRE_PREFIX}/venues/${venue}/${area}/preview`, body: { payload } })) as { affectedBookingIds?: string[]; validationErrors?: Json[] };
+      const r = (await inner.request({ method: "POST", path: `${WIRE_PREFIX}/venues/${venue}/${area}/preview`, body: { payload, ...(effectiveAt ? { effectiveAt } : {}) } })) as { affectedBookingIds?: string[]; validationErrors?: Json[] };
       for (const id of r.affectedBookingIds ?? []) affected.add(id);
       for (const e of r.validationErrors ?? []) {
         const path = String(e.path ?? "");
@@ -310,6 +322,7 @@ export function createWireTransport(inner: Transport): Transport {
     const values = isObj(body.values) ? body.values : {};
     const expectedVersion = typeof body.expectedVersion === "number" ? body.expectedVersion : 0;
     const resolution = resolutionToWire(body.resolution);
+    const effectiveAt = typeof body.effectiveAt === "string" ? body.effectiveAt : undefined;
     const c = await candidates(venue, area, values);
     if (isProblems(c)) throw new ApiError({ status: 400, code: "INVALID_CONFIG", message: "Configuration is invalid", fieldErrors: fieldErrorsOf(c) });
     const raw = (await get(`/venues/${venue}/${area}`)) as Json;
@@ -318,7 +331,7 @@ export function createWireTransport(inner: Transport): Transport {
         await inner.request({
           method: "POST",
           path: `${WIRE_PREFIX}/venues/${venue}/${area}/versions`,
-          body: { expectedVersion: expected, payload, ...(resolution ? { resolution } : {}) },
+          body: { expectedVersion: expected, payload, ...(effectiveAt ? { effectiveAt } : {}), ...(resolution ? { resolution } : {}) },
           idempotencyKey: req.idempotencyKey ? (area === "policies" ? `${req.idempotencyKey}:${unit}` : req.idempotencyKey) : undefined,
         });
       } catch (e) {
@@ -389,8 +402,52 @@ export function createWireTransport(inner: Transport): Transport {
         const area = areaRaw as ConfigArea;
         if (req.method === "GET" && !sub) return configDoc(venue, area);
         if (req.method === "GET" && sub === "versions") return configHistory(venue, area);
-        if (req.method === "POST" && sub === "preview") return configPreview(venue, area, isObj(req.body) && isObj(req.body.values) ? req.body.values : {});
+        if (req.method === "POST" && sub === "preview") return configPreview(venue, area, isObj(req.body) && isObj(req.body.values) ? req.body.values : {}, isObj(req.body) && typeof req.body.effectiveAt === "string" ? req.body.effectiveAt : undefined);
         if (req.method === "POST" && sub === "versions") return configPublish(venue, area, req);
+      }
+
+      // ---- operations endpoints with published DTOs (sessions, memberships, audit) ----
+      const op = OPS_PATH.exec(path);
+      if (op) {
+        const [, venue, rest] = op;
+        const out = { ...req, path: wirePath(path) };
+        if (rest === "sessions" && req.method === "GET") {
+          const page = (await inner.request({ ...out, query: sessionQuery(req.query) })) as { items: Json[]; nextCursor: string | null };
+          const names = new Map<string, string>();
+          await Promise.all(
+            [...new Set(page.items.map((i) => String(i.customerId)))].map(async (cid) => {
+              try {
+                names.set(cid, String(((await get(`/venues/${venue}/customers/${cid}`)) as Json).displayName ?? ""));
+              } catch {
+                /* the name stays unknown; the row still shows */
+              }
+            }),
+          );
+          return { items: page.items.map((w) => sessionToUi(w, names.get(String(w.customerId)) || "Customer name unavailable")), nextCursor: page.nextCursor ?? null };
+        }
+        if (rest === "audit" && req.method === "GET") {
+          const venues = (await get("/venues")) as { items?: Json[] };
+          const tz = String((venues.items ?? []).find((v) => v.id === venue)?.timezone ?? "UTC");
+          const page = (await inner.request({ ...out, query: auditQuery(req.query, tz) })) as { items: Json[]; nextCursor: string | null };
+          return { items: page.items.map(auditToUi), nextCursor: page.nextCursor ?? null };
+        }
+        if (rest === "memberships" && req.method === "GET") {
+          const page = (await inner.request(out)) as { items: Json[]; nextCursor: string | null };
+          return { items: page.items.map(membershipToUi), nextCursor: page.nextCursor ?? null };
+        }
+        if (rest.endsWith("/consent")) throw consentUnsupported();
+        if (rest.startsWith("customers/") && req.method === "GET") {
+          const items: Json[] = [];
+          let cursor: string | undefined;
+          for (let i = 0; i < 10; i++) {
+            const page = (await inner.request({ ...out, query: { ...req.query, limit: 100, cursor } })) as { items: Json[]; nextCursor: string | null };
+            items.push(...page.items);
+            if (!page.nextCursor) break;
+            cursor = page.nextCursor;
+          }
+          return items.map(membershipToUi);
+        }
+        return membershipToUi((await inner.request(out)) as Json);
       }
 
       // ---- implemented catalog resources ----

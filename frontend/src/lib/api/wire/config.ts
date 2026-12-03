@@ -47,46 +47,53 @@ interface WireLine {
 
 /** The hourly rate of the UI is the price of the 60 minute line; the contract has no prorated rate. */
 const HOUR = 60;
-const isEditable = (l: WireLine, types: Set<string>) => l.targetKind === "station_type" && l.mode === "base" && l.playerCount === null && types.has(l.targetId);
+const isEditable = (l: WireLine, types: Set<string>) => l.targetKind === "station_type" && l.mode === "base" && types.has(l.targetId);
 
+/**
+ * Tariff lines of the contract: one total price per (target, mode, player count, duration). A line with a player count
+ * overrides the line without one for that party size (backend pricing/engine.ts). The UI shows these as "player prices".
+ */
 export function pricingToUi(raw: unknown, currency: string, activeTypeIds: Set<string>): { values: Json; unsupported: string[] } {
   const lines = arr(isObj(raw) ? raw.currentLines : undefined) as unknown as WireLine[];
   const editable = lines.filter((l) => isEditable(l, activeTypeIds));
-  const perType = new Map<string, Map<number, string>>();
+  const perType = new Map<string, Map<string, string>>();
   for (const l of editable) {
-    const m = perType.get(l.targetId) ?? new Map<number, string>();
-    m.set(l.durationMinutes, String(l.amountMinor));
+    const m = perType.get(l.targetId) ?? new Map<string, string>();
+    m.set(`${l.playerCount ?? 0}|${l.durationMinutes}`, String(l.amountMinor));
     perType.set(l.targetId, m);
   }
-  const signature = (m: Map<number, string>) => JSON.stringify([...m].sort((a, b) => a[0] - b[0]));
+  const signature = (m: Map<string, string>) => JSON.stringify([...m].sort((a, b) => a[0].localeCompare(b[0])));
   const sigs = new Set([...perType.values()].map(signature));
   if (sigs.size > 1 || (perType.size > 0 && perType.size < activeTypeIds.size)) {
     throw unsupportedError("Prices differ between station types. This screen sets one tariff for every station type, so it cannot show or edit them without losing data.");
   }
-  const shared = [...perType.values()][0] ?? new Map<number, string>();
+  const shared = [...(perType.values().next().value ?? new Map<string, string>())].map(([k, amount]) => {
+    const [players, minutes] = k.split("|").map(Number);
+    return { players, minutes, priceMinor: Number(amount) };
+  });
   const values: Json = {
     currency,
-    durationTariffs: [...shared].filter(([m]) => m !== HOUR).sort((a, b) => a[0] - b[0]).map(([minutes, amount]) => ({ minutes, priceMinor: Number(amount) })),
-    playerSurcharges: [],
+    durationTariffs: shared.filter((t) => t.players === 0 && t.minutes !== HOUR).sort((a, b) => a.minutes - b.minutes).map(({ minutes, priceMinor }) => ({ minutes, priceMinor })),
+    playerPrices: shared.filter((t) => t.players > 0).sort((a, b) => a.players - b.players || a.minutes - b.minutes),
     preservedLines: lines.filter((l) => !isEditable(l, activeTypeIds)),
   };
-  const rate = shared.get(HOUR);
-  if (rate !== undefined) values.ratePerHourMinor = Number(rate);
-  return { values, unsupported: ["playerSurcharges"] };
+  const rate = shared.find((t) => t.players === 0 && t.minutes === HOUR);
+  if (rate) values.ratePerHourMinor = rate.priceMinor;
+  return { values, unsupported: [] };
 }
 
 export function pricingToWire(values: Json, currency: string, activeTypeIds: string[]): { payload?: Json; problems: ConfigProblem[] } {
   const problems: ConfigProblem[] = [];
   if (typeof values.currency === "string" && values.currency !== currency) problems.push({ path: "currency", message: `The currency is set on the venue (${currency}) and cannot be changed here` });
-  if (arr(values.playerSurcharges).length > 0) problems.push({ path: "playerSurcharges", message: "The backend tariff has no per hour player surcharge. Prices per player count are not supported on this screen" });
   if (activeTypeIds.length === 0) problems.push({ path: "lines", message: "Create a station type before setting prices" });
   if (problems.length) return { problems };
-  const prices: [number, number][] = [];
-  if (typeof values.ratePerHourMinor === "number") prices.push([HOUR, values.ratePerHourMinor]);
-  for (const t of arr(values.durationTariffs)) prices.push([Number(t.minutes), Number(t.priceMinor)]);
+  const prices: [number | null, number, number][] = [];
+  if (typeof values.ratePerHourMinor === "number") prices.push([null, HOUR, values.ratePerHourMinor]);
+  for (const t of arr(values.durationTariffs)) prices.push([null, Number(t.minutes), Number(t.priceMinor)]);
+  for (const t of arr(values.playerPrices)) prices.push([Number(t.players), Number(t.minutes), Number(t.priceMinor)]);
   const lines = [
     ...activeTypeIds.flatMap((targetId) =>
-      prices.map(([durationMinutes, amount]) => ({ targetKind: "station_type", targetId, playerCount: null, durationMinutes, amountMinor: String(amount), mode: "base" })),
+      prices.map(([playerCount, durationMinutes, amount]) => ({ targetKind: "station_type", targetId, playerCount, durationMinutes, amountMinor: String(amount), mode: "base" })),
     ),
     ...arr(values.preservedLines),
   ];
@@ -102,6 +109,10 @@ const KIND_LABEL_TO_FIELDS: Record<string, string> = {
   horizonDays: "bookingHorizonDays",
   leadTimeMinutes: "bookingLeadTimeMinutes",
   searchHorizonHours: "shiftSearchHorizonHours",
+  maxSuccessfulShifts: "shiftAllowance",
+  allowedDurationsMinutes: "allowedDurationsMinutes",
+  minDurationMinutes: "minDurationMinutes",
+  maxDurationMinutes: "maxDurationMinutes",
   freeUntilMinutesBefore: "cancellationFreeUntilMinutesBefore",
   fixedMinor: "cancellationFeeFixedMinor",
   percent: "cancellationFeePercent",
@@ -119,10 +130,16 @@ export function policiesToUi(byKind: Partial<Record<PolicyKind, Json>>): { value
     v.gridMinutes = rules.slotIntervalMinutes;
     v.bookingHorizonDays = rules.horizonDays;
     v.bookingLeadTimeMinutes = rules.leadTimeMinutes;
+    if (Array.isArray(rules.allowedDurationsMinutes)) v.allowedDurationsMinutes = rules.allowedDurationsMinutes;
+    if (typeof rules.minDurationMinutes === "number") v.minDurationMinutes = rules.minDurationMinutes;
+    if (typeof rules.maxDurationMinutes === "number") v.maxDurationMinutes = rules.maxDurationMinutes;
   }
   if (byKind.showup) v.showUpGraceMinutes = byKind.showup.graceMinutes;
   if (byKind.hold) v.holdMinutes = byKind.hold.holdMinutes;
-  if (byKind.shift) v.shiftSearchHorizonHours = byKind.shift.searchHorizonHours;
+  if (byKind.shift) {
+    v.shiftSearchHorizonHours = byKind.shift.searchHorizonHours;
+    if (typeof byKind.shift.maxSuccessfulShifts === "number") v.shiftAllowance = byKind.shift.maxSuccessfulShifts;
+  }
   const c = byKind.cancellation;
   if (c) {
     v.cancellationFeeMode = c.mode === "fixed" ? "fixed" : "percent";
@@ -135,7 +152,7 @@ export function policiesToUi(byKind: Partial<Record<PolicyKind, Json>>): { value
     }
     v.cancellationFreeUntilMinutesBefore = c.freeUntilMinutesBefore;
   }
-  return { values: v, unsupported: ["shiftAllowance", "allowedDurationsMinutes"] };
+  return { values: v, unsupported: [] };
 }
 
 const defined = (o: Json): Json => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined && x !== null));
@@ -147,10 +164,10 @@ export function policiesToWire(values: Json): Record<PolicyKind, Json> {
   if (mode === "fixed") cancellation.fixedMinor = String(values.cancellationFeeFixedMinor);
   if (mode === "percent") cancellation.percent = values.cancellationFeePercent;
   return {
-    booking_rules: defined({ kind: "booking_rules", slotIntervalMinutes: values.gridMinutes, leadTimeMinutes: values.bookingLeadTimeMinutes, horizonDays: values.bookingHorizonDays }),
+    booking_rules: defined({ kind: "booking_rules", slotIntervalMinutes: values.gridMinutes, leadTimeMinutes: values.bookingLeadTimeMinutes, horizonDays: values.bookingHorizonDays, allowedDurationsMinutes: values.allowedDurationsMinutes, minDurationMinutes: values.minDurationMinutes, maxDurationMinutes: values.maxDurationMinutes }),
     showup: defined({ kind: "showup", graceMinutes: values.showUpGraceMinutes }),
     hold: defined({ kind: "hold", holdMinutes: values.holdMinutes }),
-    shift: defined({ kind: "shift", searchHorizonHours: values.shiftSearchHorizonHours }),
+    shift: defined({ kind: "shift", searchHorizonHours: values.shiftSearchHorizonHours, maxSuccessfulShifts: values.shiftAllowance }),
     cancellation: defined(cancellation),
   };
 }
@@ -209,9 +226,8 @@ export function scheduleToUi(payload: unknown): { values: Json; unsupported: str
   const values: Json = {};
   const weekly = arr(p.weekly);
   for (const day of DAYS) {
-    const rows = weekly.filter((w) => w.weekday === WEEKDAY[day]);
-    if (rows.length > 1) throw unsupportedError(`${day[0].toUpperCase()}${day.slice(1)} has ${rows.length} opening windows. This screen supports one window per day, so it cannot show or edit them without losing data.`);
-    values[day] = rows.length === 1 ? { open: hhmm(rows[0].opensLocal), close: hhmm(rows[0].closesLocal) } : { closed: true };
+    const rows = weekly.filter((w) => w.weekday === WEEKDAY[day]).sort((a, b) => hhmm(a.opensLocal).localeCompare(hhmm(b.opensLocal)));
+    values[day] = rows.length > 0 ? { windows: rows.map((r) => ({ open: hhmm(r.opensLocal), close: hhmm(r.closesLocal) })) } : { closed: true };
   }
   const holidays: Json[] = [];
   const closures: Json[] = [];
@@ -227,8 +243,8 @@ export function scheduleToUi(payload: unknown): { values: Json; unsupported: str
 export function scheduleToWire(values: Json): Json {
   const weekly = DAYS.flatMap((day) => {
     const d = values[day];
-    if (!isObj(d) || d.closed === true || typeof d.open !== "string" || typeof d.close !== "string") return [];
-    return [{ weekday: WEEKDAY[day], opensLocal: d.open, closesLocal: d.close, overnight: d.close < d.open }];
+    if (!isObj(d) || d.closed === true) return [];
+    return arr(d.windows).flatMap((w) => (typeof w.open === "string" && typeof w.close === "string" ? [{ weekday: WEEKDAY[day], opensLocal: w.open, closesLocal: w.close, overnight: w.close < w.open }] : []));
   });
   const exceptions = [
     ...arr(values.holidays).map((h) => ({ startDate: h.date, endDate: h.date, closed: true, label: h.name })),

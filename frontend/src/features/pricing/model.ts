@@ -5,14 +5,15 @@ export interface PricingDraft {
   /** Base hourly rate in major units, for example "200.00". */
   rate: string;
   durations: { minutes: string; price: string }[];
-  players: { players: string; extra: string }[];
+  /** Total price for exactly this party size and duration. Overrides the duration tariff for that party size. */
+  players: { players: string; minutes: string; price: string }[];
 }
 
 export interface PricingValues {
   ratePerHourMinor: number;
   currency: string;
   durationTariffs: { minutes: number; priceMinor: number }[];
-  playerSurcharges: { players: number; extraPerHourMinor: number }[];
+  playerPrices: { players: number; minutes: number; priceMinor: number }[];
   [extra: string]: unknown;
 }
 
@@ -24,7 +25,7 @@ export function draftFromValues(values: Record<string, unknown>): PricingDraft {
     currency: typeof values.currency === "string" ? values.currency : "INR",
     rate: rate === null ? "" : minorToMajor(rate),
     durations: rows<{ minutes: number; priceMinor: number }>(values.durationTariffs).map((t) => ({ minutes: String(t.minutes), price: minorToMajor(t.priceMinor) })),
-    players: rows<{ players: number; extraPerHourMinor: number }>(values.playerSurcharges).map((t) => ({ players: String(t.players), extra: minorToMajor(t.extraPerHourMinor) })),
+    players: rows<{ players: number; minutes: number; priceMinor: number }>(values.playerPrices).map((t) => ({ players: String(t.players), minutes: String(t.minutes), price: minorToMajor(t.priceMinor) })),
   };
 }
 
@@ -32,7 +33,7 @@ export type PricingErrors = Record<string, string>;
 
 /**
  * Validates a draft. Tariffs must be monotonic: a longer duration never costs less in total,
- * and more players never reduce the per-hour surcharge. Keys are like "durations.1.price".
+ * and for the same duration more players never cost less. Keys are like "durations.1.price".
  */
 export function validatePricing(d: PricingDraft): { errors: PricingErrors; values: PricingValues | null } {
   const errors: PricingErrors = {};
@@ -62,23 +63,26 @@ export function validatePricing(d: PricingDraft): { errors: PricingErrors; value
 
   const pl = d.players.map((r, i) => {
     const players = /^\d+$/.test(r.players.trim()) ? Number(r.players) : NaN;
-    const extra = majorToMinor(r.extra);
+    const minutes = /^\d+$/.test(r.minutes.trim()) ? Number(r.minutes) : NaN;
+    const priceMinor = majorToMinor(r.price);
     if (!(players >= 1)) errors[`players.${i}.players`] = "Enter a whole number of players, at least 1";
-    if (extra === null) errors[`players.${i}.extra`] = "Enter an amount such as 50.00";
-    return { i, players, extra };
+    if (!(minutes >= 1)) errors[`players.${i}.minutes`] = "Enter whole minutes, at least 1";
+    if (priceMinor === null) errors[`players.${i}.price`] = "Enter an amount such as 250.00";
+    return { i, players, minutes, priceMinor };
   });
-  const seenPlayers = new Set<number>();
+  const seenPlayers = new Set<string>();
   for (const r of pl) {
-    if (!(r.players >= 1)) continue;
-    if (seenPlayers.has(r.players)) errors[`players.${r.i}.players`] = "Each player count can appear once";
-    seenPlayers.add(r.players);
+    if (!(r.players >= 1) || !(r.minutes >= 1)) continue;
+    const key = `${r.players}|${r.minutes}`;
+    if (seenPlayers.has(key)) errors[`players.${r.i}.players`] = "Each player count and duration can appear once";
+    seenPlayers.add(key);
   }
-  const sortedPl = pl.filter((r) => r.players >= 1 && r.extra !== null && !errors[`players.${r.i}.players`]).sort((a, b) => a.players - b.players);
-  for (let k = 1; k < sortedPl.length; k++) {
-    if (sortedPl[k].extra! < sortedPl[k - 1].extra!) {
-      errors[`players.${sortedPl[k].i}.extra`] = `${sortedPl[k].players} players cannot cost less per hour than ${sortedPl[k - 1].players} players`;
-    }
+  const okPl = pl.filter((r) => r.players >= 1 && r.minutes >= 1 && r.priceMinor !== null && !errors[`players.${r.i}.players`]);
+  for (const r of okPl) {
+    const fewer = okPl.filter((o) => o.minutes === r.minutes && o.players < r.players).sort((a, b) => b.players - a.players)[0];
+    if (fewer && r.priceMinor! < fewer.priceMinor!) errors[`players.${r.i}.price`] = `${r.players} players cannot cost less for ${r.minutes} minutes than ${fewer.players} players`;
   }
+  const sortedPl = okPl.sort((a, b) => a.players - b.players || a.minutes - b.minutes);
 
   if (Object.keys(errors).length > 0) return { errors, values: null };
   return {
@@ -87,7 +91,7 @@ export function validatePricing(d: PricingDraft): { errors: PricingErrors; value
       ratePerHourMinor: rate!,
       currency: d.currency,
       durationTariffs: sortedDur.map((r) => ({ minutes: r.minutes, priceMinor: r.priceMinor! })),
-      playerSurcharges: sortedPl.map((r) => ({ players: r.players, extraPerHourMinor: r.extra! })),
+      playerPrices: sortedPl.map((r) => ({ players: r.players, minutes: r.minutes, priceMinor: r.priceMinor! })),
     },
   };
 }
@@ -97,31 +101,15 @@ export interface QuoteEstimate {
   totalMinor: number;
 }
 
-const roundDiv = (n: number, d: number) => Math.floor((n * 2 + d) / (d * 2));
-
 /**
- * Estimate from DRAFT tariffs: an exact duration tariff wins, otherwise the hourly rate is prorated.
- * The surcharge applies for the highest configured player count not above the party size.
- * The server quote is authoritative (memberships and rewards are not modeled here).
+ * Estimate from DRAFT tariffs, the way the backend prices a configured duration: a price for exactly the party size
+ * wins, otherwise the price without a party size. The hourly rate is the 60 minute price and nothing is prorated:
+ * null when the duration has no price. The server quote is authoritative (memberships and rewards are not modeled here).
  */
-export function estimateQuote(v: PricingValues, players: number, minutes: number): QuoteEstimate {
-  const lines: QuoteEstimate["lines"] = [];
-  const exact = v.durationTariffs.find((t) => t.minutes === minutes);
-  const base = exact ? exact.priceMinor : roundDiv(v.ratePerHourMinor * minutes, 60);
-  lines.push({ label: exact ? `${minutes} minute tariff` : `${minutes} minutes at the hourly rate`, amountMinor: base });
-  const tier = [...v.playerSurcharges].filter((t) => t.players <= players).sort((a, b) => b.players - a.players)[0];
-  if (tier && tier.extraPerHourMinor > 0) {
-    lines.push({ label: `Player surcharge (${tier.players}+ players)`, amountMinor: roundDiv(tier.extraPerHourMinor * minutes, 60) });
-  }
-  return { lines, totalMinor: lines.reduce((s, l) => s + l.amountMinor, 0) };
-}
-
-/**
- * Estimate for a backend that prices only configured durations (no prorating, no surcharge):
- * the hourly rate is the 60 minute price. Null when the duration has no price.
- */
-export function estimateConfigured(v: PricingValues, minutes: number): QuoteEstimate | null {
-  const exact = minutes === 60 ? v.ratePerHourMinor : v.durationTariffs.find((t) => t.minutes === minutes)?.priceMinor;
-  if (exact === undefined) return null;
-  return { lines: [{ label: `${minutes} minute tariff`, amountMinor: exact }], totalMinor: exact };
+export function estimateQuote(v: PricingValues, players: number, minutes: number): QuoteEstimate | null {
+  const forParty = v.playerPrices.find((t) => t.players === players && t.minutes === minutes);
+  if (forParty) return { lines: [{ label: `${minutes} minute tariff for ${players} players`, amountMinor: forParty.priceMinor }], totalMinor: forParty.priceMinor };
+  const base = minutes === 60 ? v.ratePerHourMinor : v.durationTariffs.find((t) => t.minutes === minutes)?.priceMinor;
+  if (base === undefined) return null;
+  return { lines: [{ label: `${minutes} minute tariff`, amountMinor: base }], totalMinor: base };
 }

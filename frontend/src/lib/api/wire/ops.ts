@@ -1,0 +1,96 @@
+/**
+ * Mappers of the wire adapter for the operations endpoints that publish DTOs in the contract:
+ * `GET /sessions`, `GET /memberships`, `GET /memberships/{id}`, `GET /customers/{id}/memberships`,
+ * membership mutations and `GET /audit`. UI model on one side, published DTO on the other
+ * (BLOCKERS.md B-005, B-007). Fields the DTO does not carry stay absent; nothing is invented.
+ */
+import { ApiError } from "../errors";
+import { zonedDateStartIso, addDays } from "@/features/bookings/time";
+
+export type Json = Record<string, unknown>;
+const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
+const nullableStr = (v: unknown) => (typeof v === "string" ? v : null);
+
+const minutesBetween = (a: string, b: string) => Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000));
+
+/** SessionDto to the UI session record. `customerName` comes from a customer lookup (the DTO has the id only). */
+export function sessionToUi(w: Json, customerName: string): Json {
+  const scheduled = isObj(w.scheduled) ? w.scheduled : {};
+  const startedAt = str(w.actualStartAt) || str(w.actualArrivalAt) || str(scheduled.startAt);
+  const endedAt = nullableStr(w.actualEndAt);
+  return {
+    id: w.id,
+    version: w.version,
+    bookingId: w.bookingId,
+    stationId: w.stationId,
+    stationName: str(w.stationLabel),
+    customerName,
+    state: w.state,
+    startedAt,
+    endedAt,
+    reservedMinutes: minutesBetween(str(scheduled.startAt), str(scheduled.endAt)),
+    actualMinutes: endedAt && typeof w.actualStartAt === "string" ? minutesBetween(w.actualStartAt, endedAt) : null,
+  };
+}
+
+export function sessionQuery(q: Record<string, unknown> | undefined): Record<string, string | number | boolean | undefined> {
+  const out: Record<string, string | number | boolean | undefined> = {};
+  for (const [k, v] of Object.entries(q ?? {})) {
+    if (v === undefined || v === "") continue;
+    out[k === "state" ? "status" : k] = v as string | number | boolean;
+  }
+  return out;
+}
+
+/** CustomerMembershipDto, MembershipListItemDto or MembershipDetailDto to the UI membership. */
+export function membershipToUi(w: Json): Json {
+  const consent = isObj(w.autopayConsent) ? w.autopayConsent : null;
+  const hasConsent = w.autopayConsent !== undefined ? consent !== null : typeof w.renewalConsentId === "string";
+  return {
+    id: w.id,
+    version: w.version,
+    customerId: w.customerId,
+    planVersionId: w.planVersionId,
+    planName: typeof w.planName === "string" ? w.planName : "Plan no longer available",
+    status: w.state,
+    startAt: w.startsAt,
+    endAt: nullableStr(w.endsAt),
+    autopayConsent: hasConsent ? "granted" : "none",
+  };
+}
+
+/** The contract records consent with provider mandate details the UI cannot collect, so it is refused instead of faked. */
+export function consentUnsupported(): ApiError {
+  return new ApiError({
+    status: 422,
+    code: "CONSENT_DETAILS_REQUIRED",
+    message: "Recording autopay consent needs the provider mandate id, scope and evidence reference. This screen cannot collect them yet. Nothing was changed.",
+  });
+}
+
+/** AuditEventDto to the UI audit entry. */
+export function auditToUi(w: Json): Json {
+  return {
+    id: w.id,
+    at: w.occurredAt,
+    actor: str(w.actorLabel) || str(w.actorUserId) || "system",
+    action: w.action,
+    entityType: w.entityType,
+    entityId: str(w.entityId),
+    reason: nullableStr(w.reason),
+    correlationId: str(w.correlationId),
+  };
+}
+
+/** UI filters (dates are venue local days) to the contract filters (`from` inclusive and `to` exclusive instants). */
+export function auditQuery(q: Record<string, unknown> | undefined, timeZone: string): Record<string, string | number | boolean | undefined> {
+  const out: Record<string, string | number | boolean | undefined> = {};
+  for (const [k, v] of Object.entries(q ?? {})) {
+    if (v === undefined || v === "") continue;
+    if (k === "from" && typeof v === "string") out.from = zonedDateStartIso(v, timeZone);
+    else if (k === "to" && typeof v === "string") out.to = zonedDateStartIso(addDays(v, 1), timeZone);
+    else out[k] = v as string | number | boolean;
+  }
+  return out;
+}

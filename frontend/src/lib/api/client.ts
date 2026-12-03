@@ -100,17 +100,17 @@ export interface ApiClient {
     create(v: V, input: { type: string; format: "csv" | "xlsx"; filters?: Record<string, string> }, m: MutationOptions): Promise<S.ExportJob>;
     get(v: V, id: string, o?: ReadOptions): Promise<S.ExportJob>;
   };
-  audit: { list(v: V, params?: ListParams & { entityType?: string; from?: string; to?: string }, o?: ReadOptions): Promise<Page<S.AuditEntry>> };
+  audit: { list(v: V, params?: ListParams & { entityType?: string; actor?: string; action?: string; from?: string; to?: string }, o?: ReadOptions): Promise<Page<S.AuditEntry>> };
   ops: {
     jobsStatus(v: V, o?: ReadOptions): Promise<z.infer<typeof S.jobsStatusSchema>>;
     backupsStatus(v: V, o?: ReadOptions): Promise<z.infer<typeof S.backupsStatusSchema>>;
   };
   config: {
     get(v: V, kind: S.ConfigKind, o?: ReadOptions): Promise<S.ConfigDoc>;
-    preview(v: V, kind: S.ConfigKind, values: Record<string, unknown>): Promise<z.infer<typeof S.configPreviewSchema>>;
+    preview(v: V, kind: S.ConfigKind, values: Record<string, unknown>, effectiveAt?: string): Promise<z.infer<typeof S.configPreviewSchema>>;
     /** Published versions, newest first. PROVISIONAL: GET /:kind/versions is not yet in api-contracts.md. */
     versions(v: V, kind: S.ConfigKind, o?: ReadOptions): Promise<S.ConfigDoc[]>;
-    publish(v: V, kind: S.ConfigKind, input: { values: Record<string, unknown>; resolution?: string }, m: MutationOptions): Promise<S.ConfigDoc>;
+    publish(v: V, kind: S.ConfigKind, input: { values: Record<string, unknown>; resolution?: string; effectiveAt?: string }, m: MutationOptions): Promise<S.ConfigDoc>;
   };
 }
 
@@ -245,8 +245,8 @@ export function createApiClient(t: Transport): ApiClient {
     },
     config: {
       get: (venue, kind, o) => get(S.configDocSchema, `${v(venue)}/${kind}`, undefined, o),
-      preview: (venue, kind, values) =>
-        call(S.configPreviewSchema, { method: "POST", path: `${v(venue)}/${kind}/preview`, body: { values } }),
+      preview: (venue, kind, values, effectiveAt) =>
+        call(S.configPreviewSchema, { method: "POST", path: `${v(venue)}/${kind}/preview`, body: { values, ...(effectiveAt ? { effectiveAt } : {}) } }),
       versions: (venue, kind, o) => get(z.array(S.configDocSchema), `${v(venue)}/${kind}/versions`, undefined, o),
       publish: (venue, kind, input, m) => mutate(S.configDocSchema, `${v(venue)}/${kind}/versions`, input, m),
     },

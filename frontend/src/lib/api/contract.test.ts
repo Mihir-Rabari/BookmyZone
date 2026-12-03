@@ -13,11 +13,8 @@ import { locateSpec } from "../../../scripts/locate-spec";
  */
 const specPath = locateSpec();
 
-const KNOWN_DRIFT = [
-  "get /api/v1/admin/venues/{}/sessions",
-  "get /api/v1/admin/venues/{}/memberships",
-  "get /api/v1/admin/venues/{}/memberships/{}",
-];
+/** Reviewed drift (BLOCKERS B-005). Empty since the backend published sessions and memberships. */
+const KNOWN_DRIFT: string[] = [];
 
 describe.skipIf(!specPath || !/\.json$/.test(specPath ?? ""))("OpenAPI contract", () => {
   it("every client endpoint exists in the backend OpenAPI paths", async () => {

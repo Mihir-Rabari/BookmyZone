@@ -35,12 +35,25 @@ describe("settings policy model", () => {
     d.allowedDurations = "90, 30, 60";
     expect(validatePolicies(d).values?.allowedDurationsMinutes).toEqual([30, 60, 90]);
   });
-  it("skips fields the backend contract cannot express and never sends them", () => {
-    const d = draftFromValues({ showUpGraceMinutes: 10, holdMinutes: 10, cancellationFeePercent: 0 });
+  it("limits the shift allowance to the backend bound and sends it", () => {
+    const d = draftFromValues({ ...policies, shiftAllowance: 0 });
+    expect(validatePolicies(d).values?.shiftAllowance).toBe(0);
+    d.shiftAllowance = "2";
+    expect(validatePolicies(d).errors.shiftAllowance).toMatch(/at most 1/);
+    d.shiftAllowance = "";
     expect(validatePolicies(d).errors.shiftAllowance).toBeDefined();
-    const r = validatePolicies(d, ["shiftAllowance", "allowedDurationsMinutes"]);
+  });
+  it("validates duration bounds against the list and clears removed values", () => {
+    const d = draftFromValues({ ...policies, gridMinutes: 15, allowedDurationsMinutes: [30, 60], minDurationMinutes: 30, maxDurationMinutes: 120 });
+    expect(d).toMatchObject({ allowedDurations: "30, 60", minDuration: "30", maxDuration: "120" });
+    expect(validatePolicies(d).values).toMatchObject({ allowedDurationsMinutes: [30, 60], minDurationMinutes: 30, maxDurationMinutes: 120 });
+    d.maxDuration = "45";
+    expect(validatePolicies(d).errors.allowedDurations).toMatch(/at most 45/);
+    d.maxDuration = "20";
+    expect(validatePolicies(d).errors.maxDuration).toMatch(/at least/);
+    const cleared = { ...d, allowedDurations: "", minDuration: "", maxDuration: "" };
+    const r = validatePolicies(cleared);
     expect(r.errors).toEqual({});
-    expect(r.values).not.toHaveProperty("shiftAllowance");
-    expect(r.values).not.toHaveProperty("allowedDurationsMinutes");
+    expect({ ...{ allowedDurationsMinutes: [30] }, ...r.values }.allowedDurationsMinutes).toBeUndefined();
   });
 });

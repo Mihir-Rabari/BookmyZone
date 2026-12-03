@@ -10,7 +10,7 @@ import { ConfigScreenShell } from "@/features/config-kit/ConfigScreenShell";
 import { Icon } from "@/design-system/icons";
 import type { ConfigDoc } from "@/lib/api/schemas";
 import { formatMoney } from "@/lib/formatting";
-import { draftFromValues, estimateConfigured, estimateQuote, validatePricing, type PricingDraft } from "./model";
+import { draftFromValues, estimateQuote, validatePricing, type PricingDraft } from "./model";
 
 export function PricingScreen() {
   return (
@@ -21,7 +21,6 @@ export function PricingScreen() {
 }
 
 function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<unknown> }) {
-  const noSurcharges = doc.unsupported?.includes("playerSurcharges") ?? false;
   const initial = useMemo(() => draftFromValues(doc.values), [doc]);
   const [draft, setDraft] = useState<PricingDraft>(initial);
   const [qPlayers, setQPlayers] = useState("2");
@@ -33,7 +32,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
 
   const players = /^\d+$/.test(qPlayers) ? Number(qPlayers) : NaN;
   const minutes = /^\d+$/.test(qMinutes) ? Number(qMinutes) : NaN;
-  const estimate = !values || !(minutes >= 1) ? null : noSurcharges ? estimateConfigured(values, minutes) : players >= 1 ? estimateQuote(values, players, minutes) : null;
+  const estimate = !values || !(minutes >= 1) || !(players >= 1) ? null : estimateQuote(values, players, minutes);
   const merged = values ? { ...doc.values, ...values } : null;
 
   const setDur = (i: number, patch: Partial<PricingDraft["durations"][number]>) => {
@@ -51,7 +50,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
         <Card>
           <CardHeader><CardTitle>Base rate</CardTitle></CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
-            <FormField label={`Hourly rate (${draft.currency})`} error={show("rate")} required help={noSurcharges ? "The price of a 60 minute booking." : "Used for any duration without its own tariff."}>
+            <FormField label={`Hourly rate (${draft.currency})`} error={show("rate")} required help="The price of a 60 minute booking.">
               <Input inputMode="decimal" value={draft.rate} onChange={(e) => { setTouched(true); setDraft((d) => ({ ...d, rate: e.target.value })); }} />
             </FormField>
             <FormField label="Currency" error={show("currency")} required>
@@ -64,7 +63,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
           <CardHeader><CardTitle>Duration tariffs</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-foreground-muted">Total price for a booking of exactly this length. A longer duration cannot cost less than a shorter one.</p>
-            {draft.durations.length === 0 ? <p className="text-sm text-foreground-muted">{noSurcharges ? "No other durations are priced. Only durations with a price can be booked." : "No duration tariffs. The hourly rate applies to every duration."}</p> : null}
+            {draft.durations.length === 0 ? <p className="text-sm text-foreground-muted">No other durations are priced. Only durations with a price can be booked.</p> : null}
             {draft.durations.map((r, i) => (
               <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
                 <FormField label={`Duration ${i + 1} (minutes)`} error={show(`durations.${i}.minutes`)}>
@@ -82,27 +81,30 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
           </CardContent>
         </Card>
 
-        {noSurcharges ? null : <Card>
-          <CardHeader><CardTitle>Player surcharges</CardTitle></CardHeader>
+        <Card>
+          <CardHeader><CardTitle>Player prices</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <p className="text-sm text-foreground-muted">Extra per hour from this many players. More players cannot reduce the surcharge.</p>
-            {draft.players.length === 0 ? <p className="text-sm text-foreground-muted">No player surcharges.</p> : null}
+            <p className="text-sm text-foreground-muted">Total price for a booking of this length when exactly this many people play. It replaces the duration tariff for that party size. More players cannot cost less for the same duration.</p>
+            {draft.players.length === 0 ? <p className="text-sm text-foreground-muted">No player prices. The duration tariffs apply to every party size.</p> : null}
             {draft.players.map((r, i) => (
-              <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
-                <FormField label={`Players ${i + 1} (from)`} error={show(`players.${i}.players`)}>
+              <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-start gap-2">
+                <FormField label={`Players ${i + 1}`} error={show(`players.${i}.players`)}>
                   <Input inputMode="numeric" value={r.players} onChange={(e) => setPl(i, { players: e.target.value })} />
                 </FormField>
-                <FormField label={`Extra per hour ${i + 1}`} error={show(`players.${i}.extra`)}>
-                  <Input inputMode="decimal" value={r.extra} onChange={(e) => setPl(i, { extra: e.target.value })} />
+                <FormField label={`Player price duration ${i + 1} (minutes)`} error={show(`players.${i}.minutes`)}>
+                  <Input inputMode="numeric" value={r.minutes} onChange={(e) => setPl(i, { minutes: e.target.value })} />
                 </FormField>
-                <Button type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove player surcharge ${i + 1}`} onClick={() => setDraft((d) => ({ ...d, players: d.players.filter((_, k) => k !== i) }))}>Remove</Button>
+                <FormField label={`Player price total ${i + 1}`} error={show(`players.${i}.price`)}>
+                  <Input inputMode="decimal" value={r.price} onChange={(e) => setPl(i, { price: e.target.value })} />
+                </FormField>
+                <Button type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove player price ${i + 1}`} onClick={() => setDraft((d) => ({ ...d, players: d.players.filter((_, k) => k !== i) }))}>Remove</Button>
               </div>
             ))}
-            <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => { setTouched(true); setDraft((d) => ({ ...d, players: [...d.players, { players: "", extra: "" }] })); }}>
-              <Icon name="add" /> Add player surcharge
+            <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => { setTouched(true); setDraft((d) => ({ ...d, players: [...d.players, { players: "", minutes: "", price: "" }] })); }}>
+              <Icon name="add" /> Add player price
             </Button>
           </CardContent>
-        </Card>}
+        </Card>
       </div>
 
       <div className="flex flex-col gap-4">
@@ -127,7 +129,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
                 </div>
               </dl>
             ) : (
-              <p className="text-sm text-foreground-muted">Fix the errors above and enter players and minutes to see an estimate.</p>
+              <p className="text-sm text-foreground-muted">Enter players and minutes that have a price to see an estimate.</p>
             )}
             <p className="text-xs text-foreground-muted">Estimated from the tariffs on this page. Real quotes come from the server and also apply memberships and rewards. Existing bookings keep their original quote.</p>
           </CardContent>

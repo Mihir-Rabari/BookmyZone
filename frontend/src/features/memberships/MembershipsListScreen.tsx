@@ -19,12 +19,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Icon } from "@/design-system/icons";
 import { describeError } from "@/lib/api";
 import type { CustomerMembership, MembershipPlan } from "@/lib/api/schemas";
-import { formatDuration, formatInstant, formatMoney } from "@/lib/formatting";
+import { formatDuration, formatMoney } from "@/lib/formatting";
 import { useResourceList, useResourceMutations } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
 import { useVenue } from "@/lib/auth/session";
 import { useCursorPages } from "../customers/use-cursor-pages";
 import { useMembershipList } from "./hooks";
+import { formatTerm, hasUsage } from "./term";
 import { PlanBuilder } from "./PlanBuilder";
 
 const ALL = "all";
@@ -222,8 +223,10 @@ function TermsTab() {
     },
     { id: "plan", header: "Plan", accessorKey: "planName" },
     { id: "status", header: "Status", cell: ({ row }) => <StatusBadge kind="membership" value={row.original.status} /> },
-    { id: "term", header: "Term", cell: ({ row }) => `${formatInstant(row.original.startAt, tz, { dateStyle: "medium" })} to ${formatInstant(row.original.endAt, tz, { dateStyle: "medium" })}` },
-    { id: "used", header: "Hours used", cell: ({ row }) => `${formatDuration(row.original.redeemedMinutes)} of ${formatDuration(row.original.includedMinutes)}` },
+    { id: "term", header: "Term", cell: ({ row }) => formatTerm(row.original, tz) },
+    ...(hasUsage(list.data?.items ?? [])
+      ? [{ id: "used", header: "Hours used", cell: ({ row }: { row: { original: CustomerMembership } }) => (row.original.includedMinutes === undefined || row.original.redeemedMinutes === undefined ? "" : `${formatDuration(row.original.redeemedMinutes)} of ${formatDuration(row.original.includedMinutes)}`) }]
+      : []),
     {
       id: "consent",
       header: "Autopay",

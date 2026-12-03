@@ -97,10 +97,10 @@ Spec source: `docs/frontend/screen-specifications.md`, `docs/frontend/user-workf
 | Accessories, invalid stock reduction prevented against allocated bookings | `features/accessories/AccessoriesScreen.tsx` | unit (Accessories), e2e |
 | Inventory: categories, serial, warranty, condition, stock total/allocated/maintenance/available by interval | `features/inventory/InventoryScreen.tsx`, `inventory/stock.ts` | `inventory/stock.test.ts`, e2e |
 | Maintenance with booking conflict preview | `features/maintenance/MaintenanceScreen.tsx`, `maintenance/conflicts.ts` | `inventory/stock.test.ts`, e2e |
-| Pricing: versioned tariffs, monotonic validation, quote preview | `features/pricing/model.ts`, `PricingScreen.tsx` | `pricing/model.test.ts`, unit, e2e |
-| Working hours: per day, overnight, holidays, closures, impact preview | `features/working-hours/model.ts`, `WorkingHoursScreen.tsx` | `working-hours/model.test.ts`, e2e |
-| Settings: grace incl. zero, grid, durations, horizon, hold, fee fixed or percent, theme, MFA state, job and backup status | `features/settings/model.ts`, `SettingsScreen.tsx` | `settings/model.test.ts`, unit, e2e |
-| Publish with expectedVersion, explicit resolution, version conflict handling, version history | `features/config-kit/ConfigPublishPanel.tsx` | unit (Pricing), e2e |
+| Pricing: versioned tariffs, player prices per duration, monotonic validation, quote preview | `features/pricing/model.ts`, `PricingScreen.tsx`, `wire/config.ts` | `pricing/model.test.ts`, `wire.test.ts` (pricing, ajv vs contract and tariff mirror), e2e |
+| Working hours: several windows per day, overnight, overlap rule, holidays, closures, impact preview | `features/working-hours/model.ts`, `WorkingHoursScreen.tsx`, `wire/config.ts` | `working-hours/model.test.ts`, `wire.test.ts` (schedule, overlap mirror), e2e |
+| Settings: grace incl. zero, shift allowance (0 or 1), grid, allowed durations with min and max, horizon, hold, fee fixed or percent, theme, MFA state, job and backup status | `features/settings/model.ts`, `SettingsScreen.tsx`, `wire/config.ts` | `settings/model.test.ts`, `wire.test.ts` (policies, booking_rules and shift mirrors), e2e |
+| Publish with expectedVersion, effectiveAt scheduling, explicit resolution, version conflict handling, version history | `features/config-kit/ConfigPublishPanel.tsx`, `wire/index.ts` | unit (Pricing), `wire.test.ts` (effectiveAt), e2e (past effectiveAt rejected) |
 | Data driven forms (no PC or PS5 specifics) | `features/resource-kit/fields.ts`, `ResourceForm.tsx` | `resource-kit/fields.test.ts` |
 
 ### Notes and gaps
@@ -138,3 +138,4 @@ Spec source: `docs/frontend/screen-specifications.md` rows Payments/refunds, Exp
 * Expense reversal uses the generic archive endpoint, which carries no reason field.
 * Audit filters actor and action are not offered because the contract lists only entity type and time range.
 * The audit entity filter also lists `expenses`, `policies`, `pricing`, `schedule` as entity type names used by the mock; confirm against the backend.
+* Operations DTO mappers (FEAT-002): sessions, memberships, customer memberships, membership renew and cancel renewal, audit filters, customer total spend and booking count: `lib/api/wire/ops.ts`, `wire/index.ts`; tests `wire/wire.test.ts` "operations mappers against the published DTOs" (fixtures validated against `contracts/openapi.json`). Consent is refused client side (D-020). Invoices, receipts and dues are in the contract but have no UI yet (BLOCKERS B-007).

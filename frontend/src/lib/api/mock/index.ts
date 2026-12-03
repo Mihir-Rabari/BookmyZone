@@ -477,7 +477,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       if (m.status === "active" && new Date(m.startAt) < to && new Date(m.endAt) > from)
         events.push({ id: `ev-${m.id}`, type: "maintenance", start: m.startAt, end: m.endAt, resourceId: m.stationId, status: "scheduled", entityId: m.id, title: m.name });
     for (const m of db.memberships)
-      if (new Date(m.endAt) >= from && new Date(m.endAt) <= to)
+      if (m.endAt && new Date(m.endAt) >= from && new Date(m.endAt) <= to)
         events.push({ id: `ev-exp-${m.id}`, type: "membership_expiry", start: m.endAt, end: m.endAt, resourceId: null, status: m.status, entityId: m.id, title: `${m.planName} expires` });
     return { events: events.filter((e) => !types || types.includes(e.type)) };
   });
@@ -505,7 +505,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       audit(suffix, "membership", m.id);
       return m;
     });
-  mAction("renew", (m) => { m.endAt = iso(addMin(new Date(m.endAt), 30 * 1440)); m.renewalCancelled = false; });
+  mAction("renew", (m) => { m.endAt = iso(addMin(new Date(m.endAt ?? now()), 30 * 1440)); m.renewalCancelled = false; });
   mAction("cancel-renewal", (m) => { m.renewalCancelled = true; });
   mAction("consent", (m, c) => { m.autopayConsent = c.body.granted === true ? "granted" : "revoked"; });
   r("POST", `${V}/membership-plans/:id/preview`, (c) => {
@@ -601,7 +601,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
 
   // ---- audit, ops, config ----
-  r("GET", `${V}/audit`, (c) => page(db.audit.filter((a) => !c.query.entityType || a.entityType === c.query.entityType), c));
+  r("GET", `${V}/audit`, (c) => page(db.audit.filter((a) => (!c.query.entityType || a.entityType === c.query.entityType) && (!c.query.actor || a.actor === c.query.actor) && (!c.query.action || a.action === c.query.action)), c));
   r("GET", `${V}/jobs/status`, () => ({ jobs: [{ name: "hold-expiry", state: "succeeded", lastRunAt: iso(addMin(now(), -1)) }, { name: "attention-scan", state: "running", lastRunAt: iso(now()) }] }));
   r("GET", `${V}/backups/status`, () => ({ lastBackupAt: iso(addMin(now(), -600)), state: "ok" }));
   for (const kind of ["policies", "pricing", "schedule"] as const) {
@@ -611,6 +611,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     r("POST", `${V}/${kind}/preview`, (c) => {
       const values = (c.body.values ?? {}) as Record<string, unknown>;
       const errors = Object.entries(values).filter(([, v]) => typeof v === "number" && v < 0).map(([k]) => ({ path: k, message: "Must not be negative" }));
+      if (typeof c.body.effectiveAt === "string" && new Date(c.body.effectiveAt).getTime() < now().getTime() - 5 * 60_000) errors.push({ path: "effectiveAt", message: "must not be in the past" });
       return { affectedBookingIds: errors.length ? [] : db.bookings.filter((b) => b.state === "confirmed").map((b) => b.id), validationErrors: errors };
     });
     r("POST", `${V}/${kind}/versions`, (c) => {
@@ -618,6 +619,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       if (c.body.expectedVersion !== cur.version) throw err(409, "VERSION_CONFLICT", "Configuration changed since you loaded it");
       const values = (c.body.values ?? {}) as Record<string, unknown>;
       if (Object.values(values).some((v) => typeof v === "number" && v < 0)) throw err(400, "INVALID_CONFIG", "Invalid configuration");
+      if (typeof c.body.effectiveAt === "string" && new Date(c.body.effectiveAt).getTime() < now().getTime() - 5 * 60_000) throw err(400, "INVALID_CONFIG", "Configuration is invalid");
       const hasConflicts = db.bookings.some((b) => b.state === "confirmed") && kind === "schedule" && !c.body.resolution;
       if (hasConflicts) throw err(409, "CONFIG_BOOKING_CONFLICT", "Existing bookings are affected. Provide a resolution.");
       db.config[kind] = { kind, version: cur.version + 1, publishedAt: iso(now()), values };

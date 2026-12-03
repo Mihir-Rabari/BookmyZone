@@ -253,7 +253,7 @@ export function createSeed(now: () => Date): MockDb {
     config: {
       policies: cfg("policies", { showUpGraceMinutes: 10, shiftAllowance: 1, cancellationFeePercent: 0, holdMinutes: 10 }),
       pricing: cfg("pricing", { ratePerHourMinor: 20000, currency: "INR" }),
-      schedule: cfg("schedule", { monday: { open: "10:00", close: "23:00" }, sunday: { open: "10:00", close: "23:00" } }),
+      schedule: cfg("schedule", { monday: { windows: [{ open: "10:00", close: "23:00" }] }, sunday: { windows: [{ open: "10:00", close: "23:00" }] } }),
     },
     idempotency: new Map(),
   };

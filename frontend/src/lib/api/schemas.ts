@@ -469,13 +469,16 @@ export const customerMembershipSchema = z.object({
   customerId: z.string(),
   planVersionId: z.string(),
   planName: z.string(),
-  status: z.enum(["upcoming", "active", "expired", "cancelled"]),
+  status: z.enum(["upcoming", "active", "expired", "cancelled", "pending_payment"]),
   startAt: isoInstant,
-  endAt: isoInstant,
-  includedMinutes: z.number().int(),
-  redeemedMinutes: z.number().int(),
+  /** Null: the term has no end (the contract allows it). */
+  endAt: isoInstant.nullable(),
+  /** Not in the published membership DTOs (included minutes are not supported by the backend, B-010): only the mock provides them. */
+  includedMinutes: z.number().int().optional(),
+  redeemedMinutes: z.number().int().optional(),
   autopayConsent: z.enum(["none", "granted", "revoked"]),
-  renewalCancelled: z.boolean(),
+  /** Not in the published DTOs: only the mock provides it. */
+  renewalCancelled: z.boolean().optional(),
 });
 export type CustomerMembership = z.infer<typeof customerMembershipSchema>;
 

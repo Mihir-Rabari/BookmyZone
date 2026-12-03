@@ -171,11 +171,13 @@ describe("Working hours", () => {
   it("shows per day hours, flags overnight and blocks invalid closures", async () => {
     const user = userEvent.setup();
     renderWithMock(<WorkingHoursScreen />);
-    const closes = await screen.findByLabelText("Monday closes");
+    const closes = await screen.findByLabelText("Monday window 1 closes");
     expect(closes).toHaveValue("23:00");
     await user.clear(closes);
     await user.type(closes, "02:00");
     expect(await screen.findByText("Closes next day")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add monday window" }));
+    expect(screen.getByLabelText("Monday window 2 opens")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Add closure/ }));
     expect(screen.getByLabelText("Closure 1 reason")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Preview impact" })).toBeDisabled();

@@ -12,7 +12,7 @@ import { ConfigPublishPanel } from "@/features/config-kit/ConfigPublishPanel";
 import { ConfigScreenShell } from "@/features/config-kit/ConfigScreenShell";
 import { Icon } from "@/design-system/icons";
 import type { ConfigDoc } from "@/lib/api/schemas";
-import { DAYS, draftFromValues, isOvernight, validateHours, type Day, type HoursDraft } from "./model";
+import { DAYS, draftFromValues, isOvernight, validateHours, type Day, type HoursDraft, type WindowDraft } from "./model";
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -36,6 +36,7 @@ function HoursEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<un
     setDraft(fn);
   };
   const setDay = (day: Day, patch: Partial<HoursDraft["days"][Day]>) => edit((d) => ({ ...d, days: { ...d.days, [day]: { ...d.days[day], ...patch } } }));
+  const setWindow = (day: Day, i: number, patch: Partial<WindowDraft>) => setDay(day, { windows: draft.days[day].windows.map((w, k) => (k === i ? { ...w, ...patch } : w)) });
   const merged = values ? { ...doc.values, ...values } : null;
 
   return (
@@ -44,28 +45,39 @@ function HoursEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<un
         <Card>
           <CardHeader><CardTitle>Weekly hours</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <p className="text-sm text-foreground-muted">Times are in the venue time zone. A closing time earlier than the opening time means the venue closes after midnight.</p>
+            <p className="text-sm text-foreground-muted">Times are in the venue time zone. A day can have several opening windows, for example a morning and an evening shift. A closing time earlier than the opening time means the window runs past midnight. Windows must not overlap.</p>
             {DAYS.map((day) => {
               const v = draft.days[day];
               return (
-                <fieldset key={day} className="grid items-start gap-3 rounded-md border p-3 sm:grid-cols-[8rem_1fr_1fr_auto]">
+                <fieldset key={day} className="flex flex-col gap-2 rounded-md border p-3">
                   <legend className="sr-only">{cap(day)}</legend>
-                  <div className="flex items-center gap-2 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="w-24 text-sm font-medium" aria-hidden="true">{cap(day)}</span>
-                  </div>
-                  <FormField label={`${cap(day)} opens`} error={show(`${day}.open`)}>
-                    <Input type="time" value={v.open} disabled={v.closed} onChange={(e) => setDay(day, { open: e.target.value })} />
-                  </FormField>
-                  <FormField label={`${cap(day)} closes`} error={show(`${day}.close`)}>
-                    <Input type="time" value={v.close} disabled={v.closed} onChange={(e) => setDay(day, { close: e.target.value })} />
-                  </FormField>
-                  <div className="flex flex-col gap-2 pt-1">
                     <div className="flex items-center gap-2">
                       <Checkbox id={`closed-${day}`} checked={v.closed} onCheckedChange={(c) => setDay(day, { closed: c === true })} />
                       <Label htmlFor={`closed-${day}`}>{cap(day)} closed</Label>
                     </div>
-                    {isOvernight(v) ? <Badge tone="info"><Icon name="moon" className="h-3.5 w-3.5" />Closes next day</Badge> : null}
                   </div>
+                  {show(`${day}.windows`) ? <p role="alert" className="text-sm text-tone-danger-fg">{show(`${day}.windows`)}</p> : null}
+                  {v.closed ? null : v.windows.map((w, i) => (
+                    <div key={i} className="grid items-start gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                      <FormField label={`${cap(day)} window ${i + 1} opens`} error={show(`${day}.${i}.open`)}>
+                        <Input type="time" value={w.open} onChange={(e) => setWindow(day, i, { open: e.target.value })} />
+                      </FormField>
+                      <FormField label={`${cap(day)} window ${i + 1} closes`} error={show(`${day}.${i}.close`)}>
+                        <Input type="time" value={w.close} onChange={(e) => setWindow(day, i, { close: e.target.value })} />
+                      </FormField>
+                      <div className="flex flex-col gap-2 pt-6">
+                        <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${day} window ${i + 1}`} onClick={() => setDay(day, { windows: v.windows.filter((_, k) => k !== i) })}>Remove</Button>
+                        {isOvernight(w) ? <Badge tone="info"><Icon name="moon" className="h-3.5 w-3.5" />Closes next day</Badge> : null}
+                      </div>
+                    </div>
+                  ))}
+                  {v.closed ? null : (
+                    <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => setDay(day, { windows: [...v.windows, { open: "", close: "" }] })}>
+                      <Icon name="add" /> Add {day} window
+                    </Button>
+                  )}
                 </fieldset>
               );
             })}

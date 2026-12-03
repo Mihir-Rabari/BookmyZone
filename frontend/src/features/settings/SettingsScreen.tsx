@@ -38,11 +38,10 @@ export function SettingsScreen() {
 }
 
 function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: ConfigDoc; reload: () => Promise<unknown>; partialNotice: string | null; onPartialPublish: (m: string | null) => void }) {
-  const unsupported = useMemo(() => doc.unsupported ?? [], [doc]);
   const initial = useMemo(() => draftFromValues(doc.values), [doc]);
   const [draft, setDraft] = useState<PolicyDraft>(initial);
   const [touched, setTouched] = useState(false);
-  const { errors, values } = useMemo(() => validatePolicies(draft, unsupported), [draft, unsupported]);
+  const { errors, values } = useMemo(() => validatePolicies(draft), [draft]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const set = <K extends keyof PolicyDraft>(k: K, v: PolicyDraft[K]) => {
     setTouched(true);
@@ -60,11 +59,9 @@ function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: C
             <FormField label="Show-up grace (minutes)" error={show("showUpGraceMinutes")} required help="Zero allows check-in at the start time only.">
               <Input inputMode="numeric" value={draft.showUpGraceMinutes} onChange={(e) => set("showUpGraceMinutes", e.target.value)} />
             </FormField>
-            {unsupported.includes("shiftAllowance") ? null : (
-              <FormField label="Shifts allowed per booking" error={show("shiftAllowance")} required>
-                <Input inputMode="numeric" value={draft.shiftAllowance} onChange={(e) => set("shiftAllowance", e.target.value)} />
-              </FormField>
-            )}
+            <FormField label="Shifts allowed per booking" error={show("shiftAllowance")} required help="Shared by customer and admin shifts. The backend allows 0 or 1.">
+              <Input inputMode="numeric" value={draft.shiftAllowance} onChange={(e) => set("shiftAllowance", e.target.value)} />
+            </FormField>
             <FormField label="Payment hold (minutes)" error={show("holdMinutes")} required help="A hold ends at the earlier of this time after creation and the booking start.">
               <Input inputMode="numeric" value={draft.holdMinutes} onChange={(e) => set("holdMinutes", e.target.value)} />
             </FormField>
@@ -79,13 +76,17 @@ function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: C
             <FormField label="Booking horizon (days)" error={show("bookingHorizonDays")} help="How far ahead bookings are allowed. Empty means not configured.">
               <Input inputMode="numeric" value={draft.bookingHorizonDays} onChange={(e) => set("bookingHorizonDays", e.target.value)} />
             </FormField>
-            {unsupported.includes("allowedDurationsMinutes") ? null : (
-              <div className="sm:col-span-2">
-                <FormField label="Allowed durations (minutes)" error={show("allowedDurations")} help="Comma separated, for example 30, 60, 90, 120. Empty means not configured.">
-                  <Input value={draft.allowedDurations} onChange={(e) => set("allowedDurations", e.target.value)} />
-                </FormField>
-              </div>
-            )}
+            <FormField label="Shortest duration (minutes)" error={show("minDuration")} help="Empty means no minimum.">
+              <Input inputMode="numeric" value={draft.minDuration} onChange={(e) => set("minDuration", e.target.value)} />
+            </FormField>
+            <FormField label="Longest duration (minutes)" error={show("maxDuration")} help="Empty means no maximum.">
+              <Input inputMode="numeric" value={draft.maxDuration} onChange={(e) => set("maxDuration", e.target.value)} />
+            </FormField>
+            <div className="sm:col-span-2">
+              <FormField label="Allowed durations (minutes)" error={show("allowedDurations")} help="Comma separated, for example 30, 60, 90, 120. Every duration needs a price, and a publish is rejected if one has none. Empty allows any multiple of the grid.">
+                <Input value={draft.allowedDurations} onChange={(e) => set("allowedDurations", e.target.value)} />
+              </FormField>
+            </div>
           </CardContent>
         </Card>
         <Card>

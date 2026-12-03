@@ -141,10 +141,21 @@ test.describe("configuration", () => {
     await expect(page.getByText(/cannot cost less than 60 minutes/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Preview impact" })).toBeDisabled();
     await page.getByLabel("Total price 2").fill("350");
+    await page.getByRole("button", { name: "Add player price" }).click();
+    await page.getByLabel("Players 1", { exact: true }).fill("4");
+    await page.getByLabel("Player price duration 1 (minutes)").fill("120");
+    await page.getByLabel("Player price total 1").fill("300");
+    await expect(page.getByText(/\d players cannot cost less for \d+ minutes than/)).toHaveCount(0);
     await page.getByLabel("Players", { exact: true }).fill("2");
     await page.getByLabel("Minutes", { exact: true }).fill("120");
     await expect(page.getByTestId("quote-preview")).toContainText("350.00");
+    await page.getByLabel("Players", { exact: true }).fill("4");
+    await expect(page.getByTestId("quote-preview")).toContainText("300.00");
 
+    await page.getByLabel("Effective from").fill("2020-01-01T10:00");
+    await page.getByRole("button", { name: "Preview impact" }).click();
+    await expect(page.getByTestId("impact-preview")).toContainText("effectiveAt: must not be in the past");
+    await page.getByLabel("Effective from").fill("");
     await page.getByRole("button", { name: "Preview impact" }).click();
     await expect(page.getByTestId("impact-preview")).toBeVisible();
     await expect(page.getByRole("button", { name: "Publish version 2" })).toBeDisabled();
@@ -164,9 +175,15 @@ test.describe("configuration", () => {
     await login(page);
     await nav(page, "Working Hours");
     await page.getByLabel("Tuesday closed").click();
-    await page.getByLabel("Tuesday opens").fill("18:00");
-    await page.getByLabel("Tuesday closes").fill("02:00");
+    await page.getByLabel("Tuesday window 1 opens").fill("18:00");
+    await page.getByLabel("Tuesday window 1 closes").fill("02:00");
     await expect(page.getByText("Closes next day")).toBeVisible();
+    await page.getByRole("button", { name: "Add monday window" }).click();
+    await page.getByLabel("Monday window 2 opens").fill("12:00");
+    await page.getByLabel("Monday window 2 closes").fill("14:00");
+    await expect(page.getByText("Opening windows must not overlap")).toBeVisible();
+    await page.getByRole("button", { name: "Remove monday window 2" }).click();
+    await expect(page.getByText("Opening windows must not overlap")).toHaveCount(0);
     await page.getByRole("button", { name: "Add holiday" }).click();
     await page.getByLabel("Holiday 1 date").fill("2030-01-26");
     await page.getByLabel("Holiday 1 name").fill("Republic Day");
@@ -192,7 +209,7 @@ test.describe("configuration", () => {
     await nav(page, "Settings");
     const grace = page.getByLabel(/Show-up grace/);
     await grace.fill("-1");
-    await expect(page.getByText(/Enter whole minutes from 0 to 1440/)).toBeVisible();
+    await expect(page.getByText(/Enter whole minutes from 0 to 240/)).toBeVisible();
     await grace.fill("0");
     await pick(page, "Fee type", "Fixed amount");
     await expect(page.getByLabel(/Fixed fee amount/)).toBeVisible();

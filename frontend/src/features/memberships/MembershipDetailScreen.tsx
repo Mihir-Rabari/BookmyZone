@@ -59,16 +59,18 @@ export function MembershipDetailScreen({ id }: { id: string }) {
             </div>
             <dl className="grid gap-2 text-sm sm:grid-cols-2">
               <div><dt className="text-foreground-muted">Starts</dt><dd>{formatInstant(m.startAt, venue.timezone)}</dd></div>
-              <div><dt className="text-foreground-muted">Ends</dt><dd>{formatInstant(m.endAt, venue.timezone)}</dd></div>
+              <div><dt className="text-foreground-muted">Ends</dt><dd>{m.endAt ? formatInstant(m.endAt, venue.timezone) : "No end date"}</dd></div>
               <div><dt className="text-foreground-muted">Plan version</dt><dd>{m.planVersionId}</dd></div>
-              <div><dt className="text-foreground-muted">Renewal</dt><dd>{m.renewalCancelled ? "Renewal cancelled" : "Renewal allowed"}</dd></div>
+              {m.renewalCancelled === undefined ? null : <div><dt className="text-foreground-muted">Renewal</dt><dd>{m.renewalCancelled ? "Renewal cancelled" : "Renewal allowed"}</dd></div>}
             </dl>
           </Card>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <StatCard label="Included" value={formatDuration(m.includedMinutes)} icon="clock" />
-            <StatCard label="Redeemed" value={formatDuration(m.redeemedMinutes)} icon="sessions" />
-            <StatCard label="Remaining" value={formatDuration(Math.max(0, m.includedMinutes - m.redeemedMinutes))} icon="memberships" />
-          </div>
+          {m.includedMinutes === undefined || m.redeemedMinutes === undefined ? null : (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <StatCard label="Included" value={formatDuration(m.includedMinutes)} icon="clock" />
+              <StatCard label="Redeemed" value={formatDuration(m.redeemedMinutes)} icon="sessions" />
+              <StatCard label="Remaining" value={formatDuration(Math.max(0, m.includedMinutes - m.redeemedMinutes))} icon="memberships" />
+            </div>
+          )}
           {actionError ? <p role="alert" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">{actionError}</p> : null}
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setConfirm("renew")} loading={actions.renew.isPending}>Renew membership</Button>

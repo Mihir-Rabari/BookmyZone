@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { LoadingState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
@@ -12,6 +13,7 @@ import { Icon } from "@/design-system/icons";
 import { ApiError, describeError } from "@/lib/api";
 import type { ConfigDoc, ConfigKind } from "@/lib/api/schemas";
 import { useVenue, useVenueId } from "@/lib/auth/session";
+import { zonedLocalToIso } from "@/features/bookings/time";
 import { RESOLUTIONS } from "./resolutions";
 import { formatInstant } from "@/lib/formatting";
 import { useApi, useVenueMutation } from "@/lib/query/hooks";
@@ -67,7 +69,10 @@ export function ConfigPublishPanel({
   const tz = useVenue().timezone;
   const { toast } = useToast();
   const qc = useQueryClient();
-  const draftKey = JSON.stringify(draft);
+  const [effectiveLocal, setEffectiveLocal] = useState("");
+  const effectiveAt = effectiveLocal ? zonedLocalToIso(effectiveLocal, tz) : null;
+  const effectiveInvalid = effectiveLocal !== "" && effectiveAt === null;
+  const draftKey = JSON.stringify([draft, effectiveLocal]);
   const [storedPreview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -86,17 +91,17 @@ export function ConfigPublishPanel({
 
   const publish = useVenueMutation({
     intent: `config.publish.${kind}`,
-    mutationFn: (c, v: { values: Record<string, unknown>; resolution?: string; expectedVersion: number }) =>
-      c.api.config.publish(c.venueId, kind, { values: v.values, resolution: v.resolution }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),
+    mutationFn: (c, v: { values: Record<string, unknown>; resolution?: string; effectiveAt?: string; expectedVersion: number }) =>
+      c.api.config.publish(c.venueId, kind, { values: v.values, resolution: v.resolution, effectiveAt: v.effectiveAt }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),
     invalidate: (v) => [queryKeys.venue(v).config(kind)],
   });
 
   const runPreview = async () => {
-    if (!draft) return;
+    if (!draft || effectiveInvalid) return;
     setPreviewing(true);
     setPreviewError(null);
     try {
-      const r = await api.config.preview(venueId, kind, draft);
+      const r = await api.config.preview(venueId, kind, draft, effectiveAt ?? undefined);
       setPreview({ key: draftKey, ...r });
     } catch (e) {
       setPreviewError(describeError(e).message);
@@ -108,18 +113,19 @@ export function ConfigPublishPanel({
   const affected = preview?.affectedBookingIds ?? [];
   const needsResolution = affected.length > 0 || forceResolution;
   const previewErrors = preview?.validationErrors ?? [];
-  const canPublish = Boolean(draft) && dirty && preview !== null && previewErrors.length === 0 && (!needsResolution || Boolean(resolution));
+  const canPublish = Boolean(draft) && !effectiveInvalid && dirty && preview !== null && previewErrors.length === 0 && (!needsResolution || Boolean(resolution));
 
   const doPublish = async () => {
     if (!draft) return;
     setPublishError(null);
     onPartialPublish?.(null);
     try {
-      const next = await publish.mutateAsync({ values: draft, resolution: needsResolution ? resolution : undefined, expectedVersion: doc.version });
+      const next = await publish.mutateAsync({ values: draft, resolution: needsResolution ? resolution : undefined, effectiveAt: effectiveAt ?? undefined, expectedVersion: doc.version });
       toast({ title: `Version ${next.version} published`, tone: "success" });
       setPreview(null);
       setForceResolution(false);
       setResolution(undefined);
+      setEffectiveLocal("");
       void versions.refetch();
     } catch (e) {
       if (e instanceof ApiError && e.code === "VERSION_CONFLICT") {
@@ -172,6 +178,14 @@ export function ConfigPublishPanel({
             </div>
           </div>
         ) : null}
+
+        <FormField
+          label="Effective from"
+          error={effectiveInvalid ? "Enter a valid date and time" : undefined}
+          help={`Venue time (${tz}). Leave empty to apply now. A later time schedules the version; bookings made before then keep their quote. Past times are rejected.`}
+        >
+          <Input type="datetime-local" value={effectiveLocal} onChange={(e) => setEffectiveLocal(e.target.value)} />
+        </FormField>
 
         {invalidReason && dirty ? <p role="alert" className="text-sm text-tone-danger-fg">{invalidReason}</p> : null}
         {previewError ? <p role="alert" className="text-sm text-tone-danger-fg">Could not preview: {previewError}</p> : null}

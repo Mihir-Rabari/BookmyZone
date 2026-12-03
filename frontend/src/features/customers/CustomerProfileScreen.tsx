@@ -19,6 +19,7 @@ import type { Booking, CustomerMembership } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
 import { formatDuration, formatInstant, formatMoney } from "@/lib/formatting";
 import { useBookings, useCustomerMemberships, useResource, useResourceMutations } from "@/lib/query/hooks";
+import { formatTerm, hasUsage } from "../memberships/term";
 import { AddMembershipDialog } from "./AddMembershipDialog";
 import { CustomerFormDialog } from "./CustomerFormDialog";
 import { RewardsPanel } from "./RewardsPanel";
@@ -141,10 +142,12 @@ function MembershipsSection({ customerId, disabled }: { customerId: string; disa
   const columns: ColumnDef<CustomerMembership, unknown>[] = [
     { id: "plan", header: "Plan", accessorKey: "planName" },
     { id: "status", header: "Status", cell: ({ row }) => <StatusBadge kind="membership" value={row.original.status} /> },
-    { id: "term", header: "Term", cell: ({ row }) => `${formatInstant(row.original.startAt, venue.timezone, { dateStyle: "medium" })} to ${formatInstant(row.original.endAt, venue.timezone, { dateStyle: "medium" })}` },
-    { id: "included", header: "Included", cell: ({ row }) => formatDuration(row.original.includedMinutes) },
-    { id: "redeemed", header: "Redeemed", cell: ({ row }) => formatDuration(row.original.redeemedMinutes) },
-    { id: "remaining", header: "Remaining", cell: ({ row }) => formatDuration(Math.max(0, row.original.includedMinutes - row.original.redeemedMinutes)) },
+    { id: "term", header: "Term", cell: ({ row }) => formatTerm(row.original, venue.timezone) },
+    ...(hasUsage(q.data ?? []) ? [
+      { id: "included", header: "Included", cell: ({ row }: { row: { original: CustomerMembership } }) => (row.original.includedMinutes === undefined ? "" : formatDuration(row.original.includedMinutes)) },
+      { id: "redeemed", header: "Redeemed", cell: ({ row }: { row: { original: CustomerMembership } }) => (row.original.redeemedMinutes === undefined ? "" : formatDuration(row.original.redeemedMinutes)) },
+      { id: "remaining", header: "Remaining", cell: ({ row }: { row: { original: CustomerMembership } }) => (row.original.includedMinutes === undefined || row.original.redeemedMinutes === undefined ? "" : formatDuration(Math.max(0, row.original.includedMinutes - row.original.redeemedMinutes))) },
+    ] : []),
     { id: "consent", header: "Autopay", cell: ({ row }) => ({ none: "No consent", granted: "Consent granted", revoked: "Consent revoked" })[row.original.autopayConsent] },
     {
       id: "open",
