@@ -12,9 +12,9 @@ import { LoyaltyModule } from './modules/loyalty/loyalty.module';
 import { MembershipsModule } from './modules/memberships/memberships.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
+import { AdminsModule } from './modules/admins/admins.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { ReportsModule } from './modules/reports/reports.module';
-import { StaffModule } from './modules/staff/staff.module';
 import { PlannedRoutesModule } from './contracts/planned.module';
 import { ConfigModule } from './config/configuration';
 import type { AppConfig } from './config/validation';
@@ -73,11 +73,11 @@ export class AppModule {
         LoyaltyModule,
         PaymentsModule,
         FinanceModule,
+        AdminsModule,
         JobsModule,
         BackupsModule,
         AutopayModule,
         ReportsModule,
-        StaffModule,
         PlannedRoutesModule,
       ],
     };

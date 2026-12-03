@@ -75,7 +75,7 @@ describe('round 2: session and membership lists, audit filters, policy fields (r
       expect(p2.json.nextCursor).toBeNull();
 
       // staff can read (booking:read)
-      expect((await f.get('/sessions', f.staff)).status).toBe(200);
+      expect((await f.get('/sessions', f.venueAdmin)).status).toBe(200);
       for (const bad of ['status=open', 'stationId=nope', 'bookingId=1', 'date=2024-13-99', 'limit=0', 'cursor=%%%']) {
         const r = await f.get(`/sessions?${bad}`);
         expect(r.status, bad).toBe(400);
@@ -172,7 +172,7 @@ describe('round 2: session and membership lists, audit filters, policy fields (r
       expect(di.json.benefitUsage.included).toEqual([{ ruleId: inc.json.rules[0].id, unit: 'minutes', reserved: 60, used: 0 }]);
 
       expect((await f.get('/memberships/00000000-0000-4000-8000-000000000000')).status).toBe(404);
-      expect((await f.get('/memberships', f.staff)).status).toBe(200);
+      expect((await f.get('/memberships', f.venueAdmin)).status).toBe(200);
       const other = await seedTenant(h, 'r2m-other', [{ role: 'org_admin', scope: 'org' }]);
       const oc = await login(h, other.users[0]!.email);
       expect((await oc.get(`/api/v1/admin/venues/${other.venue1.id}/memberships/${m1.json.id}`)).status).toBe(404);
@@ -195,7 +195,7 @@ describe('round 2: session and membership lists, audit filters, policy fields (r
       expect(byActor.json.items.every((e: any) => e.actorUserId === adminId)).toBe(true);
       const bySystem = await f.get('/audit?actor=bootstrap');
       expect(bySystem.json.items.length).toBeGreaterThan(0);
-      expect(bySystem.json.items.every((e: any) => e.actorLabel === 'bootstrap' && e.action === 'staff.admin_created')).toBe(true);
+      expect(bySystem.json.items.every((e: any) => e.actorLabel === 'bootstrap' && e.action === 'admin.created')).toBe(true);
       const byEntity = await f.get('/audit?entityType=booking&action=booking.created');
       expect(byEntity.json.items.every((e: any) => e.entityType === 'booking')).toBe(true);
       expect((await f.get('/audit?to=2001-01-01T00:00:00Z')).json.items).toHaveLength(0);

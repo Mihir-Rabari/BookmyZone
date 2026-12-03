@@ -93,7 +93,7 @@ test.describe('authentication and MFA', () => {
     expect(r.status()).toBe(403);
   });
 
-  test('staff signs in and enrolls MFA as well', async () => {
+  test('a venue admin signs in and enrolls MFA as well', async () => {
     expect((await signIn(staff, 'desk@e2e.test')).status).toBe(200);
     const enable = await call(staff, 'post', '/api/auth/two-factor/enable', { password: PASSWORD });
     const secret = secretFromUri(enable.json.totpURI);
@@ -211,12 +211,11 @@ test.describe('setup, booking, payment, session, cancellation, refund, finance, 
     expect(done.json.session.state).toBe('completed');
   });
 
-  test('[A-13] refund needs the reason, is staff-forbidden and bounded by the paid amount', async () => {
+  test('[A-13] refund needs the reason and is bounded by the paid amount', async () => {
     const pays = await call(admin, 'get', `${ADMIN}/payments`);
     const cash = pays.json.items.find((p: { method: string; state: string; amount: { amountMinor: string } }) => p.method === 'cash' && p.state === 'captured');
     expect(cash).toBeTruthy();
     const url = `${ADMIN}/payments/${cash.id}/refunds`;
-    expect((await call(staff, 'post', url, { amountMinor: '100', reason: 'x', expectedVersion: cash.version }, idem())).status).toBe(403);
     expect((await call(admin, 'post', url, { amountMinor: '100', expectedVersion: cash.version }, idem())).status).toBe(400);
     const over = await call(admin, 'post', url, { amountMinor: String(Number(cash.amount.amountMinor) + 1), reason: 'too much', expectedVersion: cash.version }, idem());
     expect(over.status).toBeGreaterThanOrEqual(400);
@@ -229,7 +228,6 @@ test.describe('setup, booking, payment, session, cancellation, refund, finance, 
   test('[A-23] expense, daily closing preview and append-only closing revisions', async () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
     expect((await call(admin, 'post', `${ADMIN}/expenses`, { category: 'Snacks', businessDate: today, amount: money('2000'), method: 'cash' })).status).toBe(201);
-    expect((await call(staff, 'get', `${ADMIN}/daily-closing/${today}/preview`)).status).toBe(403);
     const prev = await call(admin, 'get', `${ADMIN}/daily-closing/${today}/preview`);
     expect(prev.status, JSON.stringify(prev.json)).toBe(200);
     const expected = Number(prev.json.expectedCashSignedMinor);
@@ -249,7 +247,6 @@ test.describe('setup, booking, payment, session, cancellation, refund, finance, 
     }
     const evil = await call(admin, 'post', `${ADMIN}/customers`, { displayName: '=HYPERLINK("http://evil.example","x")', phone: '+91 91111 22222' });
     expect(evil.status).toBe(201);
-    expect((await call(staff, 'post', `${ADMIN}/exports`, { type: 'customers', format: 'csv' }, idem())).status).toBe(403);
     const created = await call(admin, 'post', `${ADMIN}/exports`, { type: 'customers', format: 'csv' }, idem());
     expect(created.status, JSON.stringify(created.json)).toBe(202);
     let status: { status: string; checksumSha256?: string; sha256?: string };
@@ -280,23 +277,33 @@ test.describe('setup, booking, payment, session, cancellation, refund, finance, 
   });
 });
 
-test.describe('staff access, isolation and injection', () => {
-  test('[A-22] grant, change role and deactivate venue access for an existing account', async () => {
-    const list = await call(admin, 'get', `${ADMIN}/staff`);
-    expect(list.status).toBe(200);
-    const g = await call(admin, 'post', `${ADMIN}/staff`, { email: 'NewHire@e2e.test', role: 'staff' }, idem());
-    expect(g.status, JSON.stringify(g.json)).toBe(201);
-    const id = g.json.id;
-    const up = await call(admin, 'patch', `${ADMIN}/staff/${id}`, { expectedVersion: 1, role: 'venue_admin' });
-    expect(up.status, JSON.stringify(up.json)).toBe(200);
-    expect((await call(admin, 'patch', `${ADMIN}/staff/${id}`, { expectedVersion: 1, role: 'staff' })).status).toBe(409);
-    const off = await call(admin, 'patch', `${ADMIN}/staff/${id}`, { expectedVersion: 2, active: false });
-    expect(off.status, JSON.stringify(off.json)).toBe(200);
-    expect((await call(staff, 'post', `${ADMIN}/staff`, { email: 'x@e2e.test', role: 'staff' }, idem())).status).toBe(403);
+test.describe('admin-only access, password reset, isolation and injection', () => {
+  test('[U-12] the staff endpoints no longer exist', async () => {
+    expect((await call(admin, 'get', `${ADMIN}/staff`)).status).toBe(404);
+    expect((await call(admin, 'post', `${ADMIN}/staff`, { email: 'x@e2e.test', role: 'staff' }, idem())).status).toBe(404);
   });
 
-  test('[AU-02] staff cannot read audit or finance admin routes; a sibling venue is invisible to venue-scoped staff', async () => {
-    expect((await call(staff, 'get', `${ADMIN}/audit`)).status).toBe(403);
+  test('[U-13] an admin resets another admin\'s password: old password and sessions die, the temporary password works, the audit has the reason', async () => {
+    const live = await newClient();
+    expect((await signIn(live, 'newhire@e2e.test')).status).toBe(200);
+    const session = await call(live, 'get', '/api/auth/get-session');
+    const userId = session.json.user.id as string;
+    const r = await call(admin, 'post', `/api/v1/admin/venues/${V2}/admins/${userId}/password-reset`, { reason: 'e2e reset' });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    expect((await call(live, 'get', '/api/auth/get-session')).json).toBeNull(); // the old session was revoked
+    const fresh = await newClient();
+    expect((await signIn(fresh, 'newhire@e2e.test')).status).toBeGreaterThanOrEqual(400); // old password
+    expect((await signIn(fresh, 'newhire@e2e.test', r.json.temporaryPassword)).status).toBe(200);
+    const audit = await call(admin, 'get', `/api/v1/admin/venues/${V2}/audit?action=admin.password_reset`);
+    expect(audit.status, JSON.stringify(audit.json)).toBe(200);
+    expect(audit.json.items).toHaveLength(1);
+    expect(audit.json.items[0].reason).toBe('e2e reset');
+    expect(JSON.stringify(audit.json)).not.toContain(r.json.temporaryPassword);
+    await live.dispose();
+    await fresh.dispose();
+  });
+
+  test('[AU-02] a venue-scoped admin cannot read the sibling venue and unknown venues look identical', async () => {
     const other = await call(staff, 'get', `/api/v1/admin/venues/${V2}/stations`);
     expect(other.status).toBe(404);
     const fake = await call(staff, 'get', `/api/v1/admin/venues/${randomUUID()}/stations`);
@@ -382,7 +389,8 @@ test.describe('contract', () => {
     test.info().annotations.push({ type: 'measured', description: `${count} operations probed, ${unrouted.length} unrouted` });
     expect(unrouted).toEqual([]);
     // 122 round-1 operations plus 15 round-2 operations (invoices, receipts, dues, lists, autopay, included usage, password reset).
-    expect(count).toBe(137);
+    // Round 3: minus 3 staff routes (U-12), plus password reset and customer dues collection.
+    expect(count).toBe(136);
     await anon.dispose();
   });
 });

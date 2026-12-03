@@ -1,5 +1,5 @@
 // Black-box e2e runner. Run via with-services.mjs (real PostgreSQL and Redis). Steps:
-//  1. migrate and seed one organization, two venues, an org admin and a venue staff user using the COMPILED build
+//  1. migrate and seed one organization, two venues, an org admin and venue admins using the COMPILED build
 //  2. boot dist/main.js as a separate process (mock gateway, MFA required, jobs enabled)
 //  3. run Playwright (APIRequestContext) against it, then stop the server
 // There is no admin frontend in this repository, so no browser pages are driven (see TEST_REPORT.md).
@@ -33,8 +33,8 @@ try {
   const { org, venue } = await svc.createOrganizationWithVenue({ orgName: 'E2E Org', venueName: 'E2E Venue 1', timezone: 'Asia/Kolkata' });
   const venue2 = await svc.createVenue({ orgId: org.id, name: 'E2E Venue 2', timezone: 'Asia/Kolkata' });
   await svc.createAdmin({ email: 'owner@e2e.test', name: 'Owner', password: PASSWORD, orgId: org.id, venueId: null, role: 'org_admin' });
-  await svc.createAdmin({ email: 'desk@e2e.test', name: 'Desk', password: PASSWORD, orgId: org.id, venueId: venue.id, role: 'staff' });
-  await svc.createAdmin({ email: 'newhire@e2e.test', name: 'New Hire', password: PASSWORD, orgId: org.id, venueId: venue2.id, role: 'staff' });
+  await svc.createAdmin({ email: 'desk@e2e.test', name: 'Desk', password: PASSWORD, orgId: org.id, venueId: venue.id, role: 'venue_admin' });
+  await svc.createAdmin({ email: 'newhire@e2e.test', name: 'New Hire', password: PASSWORD, orgId: org.id, venueId: venue2.id, role: 'venue_admin' });
   await seedApp.close();
 
   // A server left over from an earlier run on this port would answer the readiness probe and then die mid-test (the first

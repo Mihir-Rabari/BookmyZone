@@ -29,6 +29,10 @@ interface VenueDocSettings {
   name: string;
   taxRateBps: number | null;
   taxRegistrationNumber: string | null;
+  taxInclusive: boolean;
+  placeOfSupply: string | null;
+  hsnSac: string | null;
+  hsnSacMembership: string | null;
   yearStartMonth: number;
 }
 
@@ -51,7 +55,7 @@ export class InvoicesService {
    * the year start changes underneath it.
    */
   private async settings(tx: Tx, venueId: string): Promise<VenueDocSettings> {
-    const [v] = await tx.select({ name: venues.name, taxRateBps: venues.taxRateBps, taxRegistrationNumber: venues.taxRegistrationNumber, yearStartMonth: venues.invoiceYearStartMonth }).from(venues).where(eq(venues.id, venueId)).limit(1).for('share');
+    const [v] = await tx.select({ name: venues.name, taxRateBps: venues.taxRateBps, taxRegistrationNumber: venues.taxRegistrationNumber, taxInclusive: venues.taxInclusive, placeOfSupply: venues.taxPlaceOfSupply, hsnSac: venues.taxHsnSac, hsnSacMembership: venues.taxHsnSacMembership, yearStartMonth: venues.invoiceYearStartMonth }).from(venues).where(eq(venues.id, venueId)).limit(1).for('share');
     return v!;
   }
 
@@ -66,6 +70,11 @@ export class InvoicesService {
 
   private taxBlock(s: VenueDocSettings, t: ReturnType<typeof taxForLines>) {
     return s.taxRateBps === null ? null : { rateBps: s.taxRateBps, taxMinor: t.taxMinor, netMinor: t.netMinor, registrationNumber: s.taxRegistrationNumber };
+  }
+
+  /** HSN/SAC printed for a document: memberships may carry their own code, everything else uses the venue default. */
+  private hsnSacFor(s: VenueDocSettings, membershipId: string | null): string | null {
+    return s.taxRateBps === null ? null : ((membershipId ? s.hsnSacMembership : null) ?? s.hsnSac);
   }
 
   private async customerBlock(tx: Tx, venueId: string, customerId: string) {
@@ -109,10 +118,12 @@ export class InvoicesService {
     const n = await this.nextNumber(tx, venue, d.series, issuedAt, d.s.yearStartMonth);
     const t = taxForLines(d.lines.map((l) => l.amountMinor), d.s.taxRateBps);
     const customer = await this.customerBlock(tx, venue.id, d.customerId);
+    const taxed = d.s.taxRateBps !== null;
+    const hsnSac = this.hsnSacFor(d.s, d.membershipId);
     const snapshot = {
       schemaVersion: 1, number: n.number, kind: d.kind, issuedAt: issuedAt.toISOString(), timezone: venue.timezone, currency: venue.currency, taxInclusive: true,
-      venue: { name: d.s.name, taxRegistrationNumber: d.s.taxRateBps === null ? null : d.s.taxRegistrationNumber }, customer,
-      lines: d.lines.map((l, i) => ({ lineNo: i + 1, description: l.description, amountMinor: String(l.amountMinor), ...(d.s.taxRateBps === null ? {} : { taxMinor: String(t.lines[i]!.taxMinor), netMinor: String(t.lines[i]!.netMinor) }) })),
+      venue: { name: d.s.name, taxRegistrationNumber: taxed ? d.s.taxRegistrationNumber : null, placeOfSupply: taxed ? d.s.placeOfSupply : null }, customer,
+      lines: d.lines.map((l, i) => ({ lineNo: i + 1, description: l.description, amountMinor: String(l.amountMinor), ...(taxed ? { taxMinor: String(t.lines[i]!.taxMinor), netMinor: String(t.lines[i]!.netMinor), rateBps: d.s.taxRateBps, hsnSac } : {}) })),
       totals: { totalMinor: String(t.totalMinor), tax: this.taxBlock(d.s, t) ? { rateBps: d.s.taxRateBps, taxMinor: String(t.taxMinor), netMinor: String(t.netMinor) } : null },
       ...d.extra,
     };

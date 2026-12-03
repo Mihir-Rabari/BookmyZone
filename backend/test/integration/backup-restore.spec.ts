@@ -61,7 +61,6 @@ describe.skipIf(!haveTools)('backup and restore rehearsal against real PostgreSQ
     expect(s.json.recent[0]).toMatchObject({ status: 'succeeded', failed: false });
     expect(JSON.stringify(s.json)).not.toContain('.dump'); // object key is redacted
     expect(s.json.recent[0].checksumPrefix).toBe(res.sha256.slice(0, 12));
-    expect((await f.get('/backups/status', f.staff)).status).toBe(403);
   });
 
   it('restore rehearsal: row counts of every table and schema object counts match the backup snapshot, even after the source changed', async () => {

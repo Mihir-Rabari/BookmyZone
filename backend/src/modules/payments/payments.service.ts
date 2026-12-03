@@ -11,10 +11,10 @@ import { parseInput } from '../../common/zod-body';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
 import {
-  attentionCases, bookingHolds, bookings, customerMemberships, invoices, membershipVersions, paymentIntents, paymentOrders, payments, quotes, refunds, venues, webhookEvents,
+  attentionCases, bookingHolds, bookings, customerMemberships, customers, invoices, membershipVersions, paymentIntents, paymentOrders, payments, quotes, refunds, venues, webhookEvents,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
-import { COLLECTABLE_STATES, DuesService } from '../billing/dues.service';
+import { COLLECTABLE_STATES, DUE_STATES, DuesService } from '../billing/dues.service';
 import { InvoicesService } from '../billing/invoices.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { moneyOut } from '../bookings/quotes.service';
@@ -403,6 +403,42 @@ export class PaymentsService {
     const after = await this.dues.syncAttention(tx, venue.id, booking.id, actor);
     const [receipt] = await tx.select({ id: invoices.id, number: invoices.number }).from(invoices).where(eq(invoices.paymentId, payment.id)).limit(1);
     return { payment: paymentOut(payment), receiptId: receipt?.id ?? null, receiptNumber: receipt?.number ?? null, balance: { due: moneyOut(after.dueMinor, venue.currency) } };
+  }
+
+  /**
+   * Part-payment of a customer's dues in cash (U-9): the amount is applied to the oldest outstanding bookings first, each allocation is a
+   * captured cash payment with its own receipt, and the total is bounded by what the customer owes. Bookings are locked oldest first,
+   * the same order for every caller, so concurrent collections cannot deadlock.
+   */
+  async collectCustomerDuesCash(tx: Tx, venue: VenueScope, actor: string, customerId: string, raw: unknown) {
+    const b = parseInput(z.strictObject({ amountMinor: z.string().regex(/^\d{1,15}$/) }), raw);
+    const [c] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.venueId, venue.id), eq(customers.id, customerId))).limit(1);
+    if (!c) throw new AppException('NOT_FOUND', 'Customer not found');
+    const ids = await this.dues.dueBookingIds(tx, venue.id, customerId);
+    const locked: { id: string; reference: string; dueMinor: number }[] = [];
+    for (const id of ids) {
+      const booking = await this.bookings.lockBooking(tx, venue.id, id);
+      const bal = await this.dues.balanceOf(tx, venue.id, id);
+      if (bal.dueMinor > 0 && (DUE_STATES as readonly string[]).includes(booking.state)) locked.push({ id, reference: booking.reference, dueMinor: bal.dueMinor });
+    }
+    const totalDue = locked.reduce((s, x) => s + x.dueMinor, 0);
+    let left = Number(b.amountMinor);
+    if (totalDue <= 0) throw new AppException('PAYMENT_STATE_CONFLICT', 'Nothing is outstanding for this customer');
+    if (left <= 0 || left > totalDue) {
+      throw new AppException('INVALID_INPUT', 'The amount must be between 1 and the customer\'s outstanding dues', { fieldErrors: [{ path: 'amountMinor', message: 'must be positive and at most the outstanding dues', code: 'out_of_range' }], details: { dueMinor: String(totalDue) } });
+    }
+    const collected = left;
+    const allocations = [];
+    for (const x of locked) {
+      if (left <= 0) break;
+      const take = Math.min(left, x.dueMinor);
+      const payment = await this.core.recordCash(tx, venue, actor, { bookingId: x.id }, take);
+      const after = await this.dues.syncAttention(tx, venue.id, x.id, actor);
+      const [receipt] = await tx.select({ id: invoices.id, number: invoices.number }).from(invoices).where(eq(invoices.paymentId, payment.id)).limit(1);
+      allocations.push({ bookingId: x.id, bookingReference: x.reference, paymentId: payment.id, amount: moneyOut(take, venue.currency), receiptId: receipt?.id ?? null, receiptNumber: receipt?.number ?? null, dueAfter: moneyOut(after.dueMinor, venue.currency) });
+      left -= take;
+    }
+    return { customerId, collected: moneyOut(collected, venue.currency), remainingDue: moneyOut(totalDue - collected, venue.currency), allocations };
   }
 
   async listPayments(venue: VenueScope, q: { cursor?: string; limit?: unknown }) {

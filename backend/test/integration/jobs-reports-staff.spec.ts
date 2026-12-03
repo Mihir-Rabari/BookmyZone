@@ -12,7 +12,7 @@ import { JobSchedulerService } from '../../src/modules/jobs/job-scheduler.servic
 import { JobsService, MAX_ATTEMPTS } from '../../src/modules/jobs/jobs.service';
 import { ADMIN, createFixture, idem, login, slot, type Fixture } from '../helpers/fixture';
 import { days, grantBalance, seedGrant } from '../helpers/benefits';
-import { PASSWORD, seedTenant, startHarness, type TestHarness } from '../helpers/test-app';
+import { Client, PASSWORD, seedTenant, startHarness, type TestHarness } from '../helpers/test-app';
 
 const plus = (d: Date, min: number) => new Date(d.getTime() + min * 60_000);
 
@@ -99,7 +99,6 @@ describe('durable jobs, reports, exports, calendar and staff access (real Postgr
       expect(res.json.queue.dead).toBeGreaterThanOrEqual(1);
       expect(res.json.kinds.find((k: { kind: string }) => k.kind === 'test_fail')).toMatchObject({ dead: 1 });
       expect(JSON.stringify(res.json)).not.toMatch(/must-not-leak|secret-detail/);
-      expect((await f.get('/jobs/status', f.staff)).status).toBe(403);
     });
 
     it('the scheduler enqueues one job per kind and time bucket, however often it ticks', async () => {
@@ -239,8 +238,7 @@ describe('durable jobs, reports, exports, calendar and staff access (real Postgr
       return s.json;
     };
 
-    it('requires export:create (staff cannot), runs as a job, downloads with a verified checksum, and audits', async () => {
-      expect((await create({ type: 'customers', format: 'csv' }, f.staff)).status).toBe(403);
+    it('requires export:create, runs as a job, downloads with a verified checksum, and audits', async () => {
       const res = await create({ type: 'customers', format: 'csv' });
       expect(res.status, JSON.stringify(res.json)).toBe(202);
       expect(res.json.status).toBe('queued');
@@ -254,8 +252,6 @@ describe('durable jobs, reports, exports, calendar and staff access (real Postgr
       expect(body.length).toBe(dl.json.sizeBytes);
       expect(body.toString('utf8')).toContain('Asha');
       expect(dl.json.checksumSha256).toBe(done.checksumSha256);
-      expect((await f.get(`/exports/${res.json.id}`, f.staff)).status).toBe(200); // report:read may see status
-      expect((await f.get(`/exports/${res.json.id}/download`, f.staff)).status).toBe(403);
       const audit = await rows(`select action from audit_events where entity_id = $1 order by occurred_at`, [res.json.id]);
       expect(audit.map((a) => a.action)).toEqual(['export.requested', 'export.downloaded']);
     });
@@ -339,61 +335,58 @@ describe('durable jobs, reports, exports, calendar and staff access (real Postgr
     });
   });
 
-  describe('staff access', () => {
-    const email = () => `newhire-${randomUUID().slice(0, 8)}@example.test`;
-    it('lists grants, grants venue access to an existing account, changes the role, deactivates and reactivates, with audit and immediate effect', async () => {
-      const list = await f.get('/staff');
-      expect(list.status).toBe(200);
-      const self = list.json.items.find((g: { scope: string }) => g.scope === 'organization');
-      expect(self).toMatchObject({ manageable: false, role: 'org_admin' });
-
-      const e = email();
-      const { userId } = await h.bootstrap.createAdmin({ email: e, name: 'Hire', password: PASSWORD, orgId: f.tenant.org.id, venueId: f.tenant.venue2.id, role: 'staff' });
-      const hire = await login(h, e);
-      expect((await hire.get(`${f.base}/customers`)).status).toBe(404); // no access to venue 1 yet
-
-      const key = idem();
-      const g = await f.post('/staff', { email: e.toUpperCase(), role: 'staff' }, f.admin, key);
-      expect(g.status, JSON.stringify(g.json)).toBe(201);
-      expect(g.json).toMatchObject({ userId, role: 'staff', scope: 'venue', active: true, version: 1 });
-      expect((await f.post('/staff', { email: e.toUpperCase(), role: 'staff' }, f.admin, key)).headers.get('idempotency-replayed')).toBe('true');
-      expect((await f.post('/staff', { email: e, role: 'venue_admin' }, f.admin, idem())).status).toBe(422); // INVALID_TRANSITION: already active
-      expect((await hire.get(`${f.base}/customers`)).status).toBe(200);
-      expect((await hire.get(`${f.base}/staff`)).status).toBe(403);
-
-      const up = await f.patch(`/staff/${g.json.id}`, { expectedVersion: 1, role: 'venue_admin' });
-      expect(up.status, JSON.stringify(up.json)).toBe(200);
-      expect(up.json).toMatchObject({ role: 'venue_admin', version: 2 });
-      expect((await hire.get(`${f.base}/staff`)).status).toBe(200);
-      expect((await f.patch(`/staff/${g.json.id}`, { expectedVersion: 1, role: 'staff' })).status).toBe(409); // stale version
-
-      const off = await f.patch(`/staff/${g.json.id}`, { expectedVersion: 2, active: false });
-      expect(off.json.active).toBe(false);
-      expect((await hire.get(`${f.base}/customers`)).status).toBe(404); // effective on the next request
-      const back = await f.post('/staff', { email: e, role: 'staff' }, f.admin, idem());
-      expect(back.status).toBe(201);
-      expect(back.json).toMatchObject({ id: g.json.id, active: true, role: 'staff', version: 4 });
-
-      const audit = await rows(`select action from audit_events where entity_id = $1 order by occurred_at`, [g.json.id]);
-      expect(audit.map((a) => a.action)).toEqual(['staff.access_granted', 'staff.access_updated', 'staff.access_deactivated', 'staff.access_reactivated']);
+  describe('admin-only access and admin-initiated password reset (U-12, U-13)', () => {
+    it('[U-12] the staff endpoints are gone', async () => {
+      expect((await f.get('/staff')).status).toBe(404);
+      expect((await f.post('/staff', { email: 'x@example.test', role: 'staff' }, f.admin, idem())).status).toBe(404);
+      expect((await f.patch('/staff/00000000-0000-4000-8000-000000000001', { expectedVersion: 1, active: false })).status).toBe(404);
     });
 
-    it('refuses unknown accounts, self changes, org-wide grants, staff callers and cross-tenant access', async () => {
-      expect((await f.post('/staff', { email: email(), role: 'staff' }, f.admin, idem())).status).toBe(404);
-      expect((await f.post('/staff', { email: f.tenant.users[0]!.email, role: 'staff' }, f.admin, idem())).status).toBe(403);
-      expect((await f.post('/staff', { email: 'x@example.test', role: 'org_admin' }, f.admin, idem())).status).toBe(400);
-      const orgGrant = (await f.get('/staff')).json.items.find((g: { scope: string }) => g.scope === 'organization');
-      expect((await f.patch(`/staff/${orgGrant.id}`, { expectedVersion: 1, active: false })).status).toBe(403);
-      expect((await f.post('/staff', { email: 'x@example.test', role: 'staff' }, f.staff, idem())).status).toBe(403);
-      const other = await seedTenant(h, 'jrs-st', [{ role: 'org_admin', scope: 'org' }]);
-      // an account that belongs to another organization is indistinguishable from a missing one
-      const unknown = await f.post('/staff', { email: email(), role: 'staff' }, f.admin, idem());
-      const foreign = await f.post('/staff', { email: other.users[0]!.email, role: 'staff' }, f.admin, idem());
+    it('[U-13] resets another admin\'s password: temporary password once, old password and sessions dead, audited with the reason, no secret in the audit', async () => {
+      const target = f.tenant.users[1]!;
+      const live = await login(h, target.email);
+      expect((await live.get(`${ADMIN}/me`)).status).toBe(200);
+      const url = `${f.base}/admins/${target.userId}/password-reset`;
+      expect((await f.admin.post(url, {})).status).toBe(400); // a reason is required
+      const r = await f.admin.post(url, { reason: 'Locked out, identity checked in person' });
+      expect(r.status, JSON.stringify(r.json)).toBe(201);
+      expect(r.headers.get('cache-control')).toBe('no-store');
+      expect(r.json).toMatchObject({ userId: target.userId });
+      expect(r.json.sessionsRevoked).toBeGreaterThanOrEqual(1);
+      const temp = r.json.temporaryPassword as string;
+      expect(temp.length).toBeGreaterThanOrEqual(20);
+      expect((await live.get(`${ADMIN}/me`)).status).toBe(401); // existing session revoked
+      const old = new Client(h.url);
+      expect((await old.post('/api/auth/sign-in/email', { email: target.email, password: PASSWORD })).status).toBeGreaterThanOrEqual(400);
+      const fresh = new Client(h.url);
+      expect((await fresh.post('/api/auth/sign-in/email', { email: target.email, password: temp })).status).toBe(200);
+      const audit = await rows(`select actor_user_id, reason, after_redacted from audit_events where action = 'admin.password_reset' and entity_id = $1`, [target.userId]);
+      expect(audit).toHaveLength(1);
+      expect(audit[0]).toMatchObject({ reason: 'Locked out, identity checked in person' });
+      expect(JSON.stringify(audit[0])).not.toContain(temp);
+      expect(audit[0].actor_user_id).toBe(f.tenant.users[0]!.userId);
+      // two resets give two different passwords
+      const again = await f.admin.post(url, { reason: 'second' });
+      expect(again.json.temporaryPassword).not.toBe(temp);
+    });
+
+    it('[U-13] refuses self reset, scope escalation and cross-tenant or unknown targets with the same not-found answer', async () => {
+      const self = f.tenant.users[0]!;
+      expect((await f.admin.post(`${f.base}/admins/${self.userId}/password-reset`, { reason: 'x' })).status).toBe(403);
+      // a venue admin may not take over an organization admin
+      const own = await seedTenant(h, 'jrs-reset0', [{ role: 'org_admin', scope: 'org' }, { role: 'venue_admin', scope: 'venue1' }]);
+      const va = await login(h, own.users[1]!.email);
+      expect((await va.post(`${ADMIN}/venues/${own.venue1.id}/admins/${own.users[0]!.userId}/password-reset`, { reason: 'x' })).status).toBe(403);
+      const other = await seedTenant(h, 'jrs-reset', [{ role: 'org_admin', scope: 'org' }, { role: 'venue_admin', scope: 'venue2' }]);
+      const foreign = await f.admin.post(`${f.base}/admins/${other.users[0]!.userId}/password-reset`, { reason: 'x' });
+      const unknown = await f.admin.post(`${f.base}/admins/${randomUUID()}/password-reset`, { reason: 'x' });
       expect(foreign.status).toBe(404);
       expect({ code: foreign.json.code, message: foreign.json.message }).toEqual({ code: unknown.json.code, message: unknown.json.message });
-      const c = await login(h, other.users[0]!.email);
-      expect((await c.get(`${f.base}/staff`)).status).toBe(404);
-      expect((await c.request('PATCH', `${f.base}/staff/${orgGrant.id}`, { expectedVersion: 1, active: false })).status).toBe(404);
+      // an admin of the sibling venue only is not reachable through this venue
+      const sibling = await seedTenant(h, 'jrs-reset2', [{ role: 'org_admin', scope: 'org' }, { role: 'venue_admin', scope: 'venue2' }]);
+      const c = await login(h, sibling.users[0]!.email);
+      expect((await c.post(`${ADMIN}/venues/${sibling.venue1.id}/admins/${sibling.users[1]!.userId}/password-reset`, { reason: 'x' })).status).toBe(404);
+      expect((await c.post(`${ADMIN}/venues/${sibling.venue2.id}/admins/${sibling.users[1]!.userId}/password-reset`, { reason: 'x' })).status).toBe(201);
     });
   });
 });

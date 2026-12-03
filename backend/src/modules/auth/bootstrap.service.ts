@@ -88,7 +88,7 @@ export class AdminBootstrapService {
       orgId: input.orgId,
       venueId: input.venueId,
       actorLabel: 'bootstrap',
-      action: 'staff.admin_created',
+      action: 'admin.created',
       entityType: 'auth_user',
       entityId: userId,
       after: { role: input.role },

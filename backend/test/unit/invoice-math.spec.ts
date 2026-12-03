@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { businessYear, documentNumber, outstandingMinor, taxForLines, taxInclusive } from '../../src/modules/billing/invoice-math';
+import { businessYear, documentNumber, GSTIN_RE, HSN_SAC_RE, outstandingMinor, PLACE_OF_SUPPLY_RE, taxForLines, taxInclusive } from '../../src/modules/billing/invoice-math';
 import { formatMinor, renderText } from '../../src/modules/finance/documents.service';
 
 describe('invoice numbering and tax math (U-8, U-9 defaults)', () => {
@@ -52,13 +52,25 @@ describe('invoice numbering and tax math (U-8, U-9 defaults)', () => {
     expect(formatMinor(5, 'INR')).toBe('INR 0.05');
     const text = renderText({
       number: 'INV-2026-000001', kind: 'invoice', issuedAt: '2026-01-01T00:00:00Z', timezone: 'Asia/Kolkata', currency: 'INR', taxInclusive: true,
-      venue: { name: 'Zone', taxRegistrationNumber: 'GST123' }, customer: { id: 'c', displayName: 'Asha' },
-      lines: [{ lineNo: 1, description: 'Station S1 (60 min)', amountMinor: '11800', taxMinor: '1800', netMinor: '10000' }],
+      venue: { name: 'Zone', taxRegistrationNumber: 'GST123', placeOfSupply: '27' }, customer: { id: 'c', displayName: 'Asha' },
+      lines: [{ lineNo: 1, description: 'Station S1 (60 min)', amountMinor: '11800', taxMinor: '1800', netMinor: '10000', rateBps: 1800, hsnSac: '997212' }],
       totals: { totalMinor: '11800', tax: { rateBps: 1800, taxMinor: '1800', netMinor: '10000' } }, reference: 'BMZ-1',
     }, '2026-01-01');
     expect(text).toContain('TAX INVOICE INV-2026-000001');
-    expect(text).toContain('Tax registration: GST123');
+    expect(text).toContain('GSTIN: GST123');
+    expect(text).toContain('Place of supply: 27');
+    expect(text).toContain('Station S1 (60 min) [HSN/SAC 997212]');
     expect(text).toContain('Total: INR 118.00');
     expect(text).toContain('Includes tax at 18.00%: INR 18.00 (net INR 100.00)');
+  });
+
+  it('[U-8] GSTIN, place of supply and HSN/SAC formats (format only, no rates or legal treatment)', () => {
+    expect(GSTIN_RE.test('27ABCDE1234F1Z5')).toBe(true);
+    expect(GSTIN_RE.test('29AAAAA0000A1Z9')).toBe(true);
+    for (const bad of ['27ABCDE1234F1Z', '27abcde1234f1z5', '00ABCDE1234F1Z5', '27ABCDE1234F1X5', '27ABCDE12345F1Z5', '']) expect(GSTIN_RE.test(bad), bad).toBe(false);
+    for (const ok of ['01', '27', '38', '97', '99']) expect(PLACE_OF_SUPPLY_RE.test(ok), ok).toBe(true);
+    for (const bad of ['0', '00', '39', '7', '270']) expect(PLACE_OF_SUPPLY_RE.test(bad), bad).toBe(false);
+    for (const ok of ['9972', '997212', '99721200']) expect(HSN_SAC_RE.test(ok), ok).toBe(true);
+    for (const bad of ['997', '997212001', 'ABCD', '99.72']) expect(HSN_SAC_RE.test(bad), bad).toBe(false);
   });
 });

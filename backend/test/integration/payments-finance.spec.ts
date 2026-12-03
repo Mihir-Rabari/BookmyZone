@@ -5,8 +5,8 @@ import { ClockService } from '../../src/common/clock';
 import { localParts } from '../../src/common/time';
 import { PaymentsService } from '../../src/modules/payments/payments.service';
 import { MockPaymentProvider, PAYMENT_PROVIDER } from '../../src/modules/payments/provider';
-import { ADMIN, createFixture, idem, slot, type Fixture } from '../helpers/fixture';
-import { startHarness, type TestHarness } from '../helpers/test-app';
+import { ADMIN, createFixture, idem, login, slot, type Fixture } from '../helpers/fixture';
+import { seedTenant, startHarness, type TestHarness } from '../helpers/test-app';
 
 describe('payments, webhooks, reconciliation, refunds and finance over HTTP (real PostgreSQL, mock gateway)', () => {
   let h: TestHarness;
@@ -86,12 +86,12 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       expect(wrongOrder.json.fieldErrors[0].code).toBe('ownership');
       expect(await stateOf(booking.id)).toBe('pending_payment');
       const key = idem();
-      const ok = await f.post(`/payments/${order.id}/verify`, body, f.staff, key); // staff may record payments
+      const ok = await f.post(`/payments/${order.id}/verify`, body, f.venueAdmin, key); // a venue admin may record payments
       expect(ok.status, JSON.stringify(ok.json)).toBe(200);
       expect(ok.json).toMatchObject({ applied: true, payment: { state: 'captured', bookingId: booking.id, method: 'upi', amount: { amountMinor: booking.total.amountMinor } }, order: { state: 'captured' } });
       expect(await stateOf(booking.id)).toBe('confirmed');
       expect((await pool.query(`select state from booking_holds where booking_id = $1`, [booking.id])).rows[0].state).toBe('converted');
-      const replay = await f.post(`/payments/${order.id}/verify`, body, f.staff, key);
+      const replay = await f.post(`/payments/${order.id}/verify`, body, f.venueAdmin, key);
       expect(replay.headers.get('idempotency-replayed')).toBe('true');
       const another = await f.post(`/payments/${order.id}/verify`, body, f.admin, idem());
       expect(another.status).toBe(200);
@@ -300,7 +300,6 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       const p = (await paymentRows(cash.json.booking.id))[0];
       expect(Number(p.amount_minor)).toBe(15000);
       const url = `/payments/${p.id}/refunds`;
-      expect((await f.post(url, { amountMinor: '100', reason: 'x', expectedVersion: 1 }, f.staff, idem())).status).toBe(403);
       expect((await f.post(url, { amountMinor: '100', expectedVersion: 1 }, f.admin, idem())).status).toBe(400); // reason is mandatory
       expect((await f.post(url, { amountMinor: '0', reason: 'x', expectedVersion: 1 }, f.admin, idem())).status).toBe(400);
       const key = idem();
@@ -319,6 +318,22 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       expect((await f.get('/refunds')).json.items.filter((r: any) => r.paymentId === p.id)).toHaveLength(2);
       const audit = await pool.query(`select count(*)::int n from audit_events where action = 'refund.created' and reason is not null`);
       expect(audit.rows[0].n).toBeGreaterThanOrEqual(2);
+    });
+
+    it('[U-11] a refund override is an admin-only, reasoned and audited action; an admin of another venue cannot reach the payment', async () => {
+      const cash = await f.bookAt({ stationId: f.stationIds[3]!, startAt: nextSlot() });
+      const p = (await paymentRows(cash.json.booking.id))[0];
+      const url = `/payments/${p.id}/refunds`;
+      expect((await f.post(url, { amountMinor: '100', reason: '   ', expectedVersion: 1 }, f.admin, idem())).status).toBe(400); // a blank reason is no reason
+      const outsider = await seedTenant(h, 'refund-out', [{ role: 'org_admin', scope: 'org' }, { role: 'venue_admin', scope: 'venue2' }]);
+      const oc = await login(h, outsider.users[1]!.email);
+      expect((await oc.post(`/api/v1/admin/venues/${f.v}${url}`, { amountMinor: '100', reason: 'x', expectedVersion: 1 }, idem())).status).toBe(404);
+      expect((await pool.query(`select count(*)::int n from refunds where payment_id = $1`, [p.id])).rows[0].n).toBe(0);
+      const ok = await f.post(url, { amountMinor: '100', reason: 'Customer overcharged at the desk', expectedVersion: 1 }, f.venueAdmin, idem());
+      expect(ok.status, JSON.stringify(ok.json)).toBe(201);
+      const [a] = (await pool.query(`select actor_user_id, reason, after_redacted from audit_events where action = 'refund.created' and entity_id = $1`, [ok.json.id])).rows;
+      expect(a).toMatchObject({ actor_user_id: f.tenant.users[1]!.userId, reason: 'Customer overcharged at the desk' });
+      expect(a.after_redacted).toMatchObject({ paymentId: p.id, amountMinor: 100, source: 'admin_override' });
     });
 
     it('a gateway outage leaves a requested refund backed by an intent; a retry or reconciliation completes it exactly once', async () => {
@@ -393,14 +408,12 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       expect((await f.post('/expenses', { category: 'x', businessDate: today(), amount: { amountMinor: '5', currency: 'USD' }, method: 'cash' })).status).toBe(400);
       expect((await f.post('/expenses', { category: 'x', businessDate: '2030-02-30', amount: money('5'), method: 'cash' })).status).toBe(400);
       expect((await f.post('/expenses', { category: 'x', businessDate: today(), amount: money('-5'), method: 'cash' })).status).toBe(400);
-      expect((await f.post('/expenses', { category: 'Snacks', businessDate: today(), amount: money('2000'), method: 'cash' }, f.staff)).status).toBe(403);
       const upd = await f.patch(`/expenses/${e.json.id}`, { expectedVersion: 1, amount: money('2500') });
       expect(upd.status).toBe(200);
       expect(upd.json).toMatchObject({ amount: { amountMinor: '2500' }, version: 2 });
       expect((await f.patch(`/expenses/${e.json.id}`, { expectedVersion: 1, category: 'x' })).status).toBe(409);
       expect((await f.get(`/expenses/${e.json.id}`)).json.version).toBe(2);
       expect((await f.get('/expenses?q=snack')).json.items).toHaveLength(1);
-      expect((await f.get('/expenses', f.staff)).status).toBe(403);
     });
 
     it('computes expected cash from captured cash, cash refunds and cash expenses, and closes append-only revisions', async () => {
@@ -418,7 +431,6 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       expect(prev.json.expectedCashSignedMinor).toBe(String(expected));
       expect(prev.json).toMatchObject({ businessDate: date, nextRevision: 1, latestRevision: 0 });
       expect(prev.json.components.cashCaptured.amountMinor).toBe(String(cashIn));
-      expect((await f.get(`/daily-closing/${date}/preview`, f.staff)).status).toBe(403);
       expect((await f.get('/daily-closing/2999-01-01/preview')).status).toBe(400);
       expect((await f.get('/daily-closing/not-a-date/preview')).status).toBe(400);
 
@@ -438,7 +450,6 @@ describe('payments, webhooks, reconciliation, refunds and finance over HTTP (rea
       expect((await pool.query(`select count(*)::int n from daily_closings where business_date = $1`, [date])).rows[0].n).toBe(2);
       await expect(pool.query(`update daily_closings set actual_cash_minor = 0`)).rejects.toThrow(/append-only/);
       await expect(pool.query(`delete from daily_closings`)).rejects.toThrow(/append-only/);
-      expect((await f.post(`/daily-closing/${date}`, { actualCash: money('1'), expectedVersion: 3, reason: 'x' }, f.staff, idem())).status).toBe(403);
     });
   });
 });

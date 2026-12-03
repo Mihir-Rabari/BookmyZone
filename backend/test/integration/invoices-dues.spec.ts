@@ -265,17 +265,17 @@ describe('invoices, receipts, credit notes and dues (real PostgreSQL, mock gatew
     expect(foreign.status).toBe(404);
   });
 
-  it('staff can read documents and collect dues but cannot change invoice settings', async () => {
-    expect((await f.get('/invoices', f.staff)).status).toBe(200);
-    expect((await f.get('/dues', f.staff)).status).toBe(200);
-    expect((await f.get('/invoice-settings', f.staff)).status).toBe(403);
-    expect((await f.patch('/invoice-settings', { expectedVersion: 1, taxRateBps: 1800 }, f.staff)).status).toBe(403);
+  it('a venue admin can read documents, dues and invoice settings (no staff role, U-12)', async () => {
+    expect((await f.get('/invoices', f.venueAdmin)).status).toBe(200);
+    expect((await f.get('/dues', f.venueAdmin)).status).toBe(200);
+    expect((await f.get('/invoice-settings', f.venueAdmin)).status).toBe(200);
   });
 
   it('tax settings apply to documents issued afterwards only', async () => {
     const before = await cashBooking({ stationId: f.stationIds[1]! });
     const s = await f.get('/invoice-settings');
     expect(s.json).toMatchObject({ taxRateBps: null, taxRegistrationNumber: null, yearStartMonth: 1 });
+    expect((await f.patch('/invoice-settings', { expectedVersion: s.json.version, taxRegistrationNumber: '27ABCDE1234F1Z5' })).json.fieldErrors[0].code).toBe('requires_tax_rate');
     expect((await f.patch('/invoice-settings', { expectedVersion: s.json.version, taxRegistrationNumber: 'GST1' })).json.code).toBe('INVALID_INPUT');
     const u = await f.patch('/invoice-settings', { expectedVersion: s.json.version, taxRateBps: 1800, taxRegistrationNumber: '27ABCDE1234F1Z5' });
     expect(u.status, JSON.stringify(u.json)).toBe(200);
@@ -291,6 +291,107 @@ describe('invoices, receipts, credit notes and dues (real PostgreSQL, mock gatew
     const audit = await q(`select 1 from audit_events where action = 'venue.invoice_settings_updated' and venue_id = $1`, [f.v]);
     expect(audit.length).toBe(1);
     await f.patch('/invoice-settings', { expectedVersion: u.json.version, taxRateBps: null });
+  });
+
+  it('[U-8] GST configuration: GSTIN, place of supply, HSN/SAC and the configured rate are validated, printed on invoices, receipts and credit notes, frozen at issue time, and exclusive pricing is refused', async () => {
+    const s0 = await f.get('/invoice-settings');
+    expect(s0.json).toMatchObject({ taxRateBps: null, taxInclusive: true, taxPlaceOfSupply: null, taxHsnSac: null, taxHsnSacMembership: null });
+    const patch = (body: Record<string, unknown>, version: number) => f.patch('/invoice-settings', { expectedVersion: version, ...body });
+    for (const bad of [{ taxRegistrationNumber: '27ABCDE1234F1Z' }, { taxRegistrationNumber: '00ABCDE1234F1Z5' }, { taxPlaceOfSupply: '7' }, { taxPlaceOfSupply: '99X' }, { taxHsnSac: '12' }, { taxHsnSac: 'ABCD' }, { taxHsnSacMembership: '123456789' }]) {
+      const r = await patch({ taxRateBps: 500, ...bad }, s0.json.version);
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+    }
+    // each field needs a rate first
+    for (const field of ['taxPlaceOfSupply', 'taxHsnSac'] as const) {
+      const r = await patch({ [field]: field === 'taxHsnSac' ? '997212' : '27' }, s0.json.version);
+      expect(r.json.fieldErrors[0], field).toMatchObject({ path: field, code: 'requires_tax_rate' });
+    }
+    const ex = await patch({ taxInclusive: false, taxRateBps: 500 }, s0.json.version);
+    expect(ex.status).toBe(400);
+    expect(ex.json.fieldErrors[0]).toMatchObject({ path: 'taxInclusive', code: 'exclusive_unsupported' });
+    expect((await f.get('/invoice-settings')).json.taxRateBps).toBeNull(); // nothing was half applied
+
+    // The rate is whatever the venue configures; 500 bps is a test value, not a statement about any real GST slab.
+    const u = await patch({ taxRateBps: 500, taxRegistrationNumber: '27abcde1234f1z5', taxPlaceOfSupply: '27', taxHsnSac: '997212', taxHsnSacMembership: '999699' }, s0.json.version);
+    expect(u.status, JSON.stringify(u.json)).toBe(200);
+    expect(u.json).toMatchObject({ taxRateBps: 500, taxRegistrationNumber: '27ABCDE1234F1Z5', taxInclusive: true, taxPlaceOfSupply: '27', taxHsnSac: '997212', taxHsnSacMembership: '999699' });
+
+    const b = await cashBooking({ stationId: f.stationIds[0]!, startAt: nextSlot() });
+    const docs = (await f.get(`/bookings/${b.id}/invoice`)).json;
+    for (const d of [docs.invoice, docs.receipts[0]]) {
+      expect(d.tax).toMatchObject({ rateBps: 500, gstin: '27ABCDE1234F1Z5', placeOfSupply: '27' });
+      expect(d.lines.every((l: any) => l.hsnSac === '997212' && l.taxRateBps === 500)).toBe(true);
+      expect(d.printable.text).toContain('GSTIN: 27ABCDE1234F1Z5');
+      expect(d.printable.text).toContain('Place of supply: 27');
+      expect(d.printable.text).toContain('[HSN/SAC 997212]');
+      expect(Number(d.tax.tax.amountMinor) + Number(d.tax.net.amountMinor)).toBe(Number(d.total.amountMinor));
+    }
+    // credit note carries the configuration too
+    const [pay] = await q(`select id, version from payments where booking_id = $1`, [b.id]);
+    const ref = await f.post(`/payments/${pay.id}/refunds`, { amountMinor: '2000', reason: 'tax check', expectedVersion: Number(pay.version) }, f.admin, idem());
+    expect(ref.status, JSON.stringify(ref.json)).toBe(201);
+    const cn = (await f.get(`/bookings/${b.id}/invoice`)).json.creditNotes[0];
+    expect(cn.tax).toMatchObject({ rateBps: 500, gstin: '27ABCDE1234F1Z5', placeOfSupply: '27' });
+    expect(cn.printable.text).toContain('CREDIT NOTE');
+    expect(cn.printable.text).toContain('[HSN/SAC 997212]');
+    expect(Number(cn.tax.tax.amountMinor) + Number(cn.tax.net.amountMinor)).toBe(2000);
+
+    // changing the configuration never rewrites an issued document
+    const u2 = await patch({ taxRateBps: 1200, taxHsnSac: '998000', taxPlaceOfSupply: '29' }, u.json.version);
+    expect(u2.status, JSON.stringify(u2.json)).toBe(200);
+    const again = (await f.get(`/bookings/${b.id}/invoice`)).json;
+    expect(again.invoice).toEqual(docs.invoice);
+    const later = (await f.get(`/bookings/${(await cashBooking({ stationId: f.stationIds[1]!, startAt: nextSlot() })).id}/invoice`)).json.invoice;
+    expect(later.tax).toMatchObject({ rateBps: 1200, placeOfSupply: '29' });
+    expect(later.lines[0].hsnSac).toBe('998000');
+
+    // clearing the rate clears the dependent fields
+    const cleared = await patch({ taxRateBps: null }, u2.json.version);
+    expect(cleared.json).toMatchObject({ taxRateBps: null, taxRegistrationNumber: null, taxPlaceOfSupply: null, taxHsnSac: null, taxHsnSacMembership: null });
+  });
+
+  it('[U-9] part-payment of a customer\'s dues: oldest first, one receipt per booking, partially paid status, bounded and idempotent', async () => {
+    const cust = await f.createCustomer('Part Payer');
+    const b1 = await cashBooking({ stationId: f.stationIds[0]!, startAt: nextSlot(), paid: '2000', customerId: cust });
+    const t1 = Number(b1.total.amountMinor);
+    await runSession(b1);
+    const b2 = await cashBooking({ stationId: f.stationIds[1]!, startAt: nextSlot(), paid: '0', customerId: cust });
+    const t2 = Number(b2.total.amountMinor);
+    await runSession(b2);
+    const dues = await f.get(`/customers/${cust}/dues`);
+    expect(dues.json).toMatchObject({ count: 2, totalDue: { amountMinor: String(t1 - 2000 + t2) } });
+    const byId = Object.fromEntries(dues.json.items.map((i: any) => [i.bookingId, i]));
+    expect(byId[b1.id].paymentStatus).toBe('partially_paid');
+    expect(byId[b2.id].paymentStatus).toBe('unpaid');
+
+    const url = `/customers/${cust}/dues/collect`;
+    const over = await f.post(url, { amountMinor: String(t1 - 2000 + t2 + 1) }, f.admin, idem());
+    expect(over.status).toBe(400);
+    expect(over.json.details).toMatchObject({ dueMinor: String(t1 - 2000 + t2) });
+    expect((await f.post(url, { amountMinor: '0' }, f.admin, idem())).status).toBe(400);
+    expect((await f.post(url, {}, f.admin, idem())).status).toBe(400);
+    expect((await f.post(`/customers/00000000-0000-4000-8000-000000000009/dues/collect`, { amountMinor: '1' }, f.admin, idem())).status).toBe(404);
+
+    // pays the older booking in full and part of the newer one
+    const amount = (t1 - 2000) + 1500;
+    const key = idem();
+    const r = await f.post(url, { amountMinor: String(amount) }, f.admin, key);
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    expect(r.json.collected.amountMinor).toBe(String(amount));
+    expect(r.json.remainingDue.amountMinor).toBe(String(t2 - 1500));
+    expect(r.json.allocations.map((a: any) => [a.bookingId, a.amount.amountMinor, a.dueAfter.amountMinor])).toEqual([[b1.id, String(t1 - 2000), '0'], [b2.id, '1500', String(t2 - 1500)]]);
+    expect(r.json.allocations.every((a: any) => /^RCP-/.test(a.receiptNumber))).toBe(true);
+    expect((await f.post(url, { amountMinor: String(amount) }, f.admin, key)).json.allocations[0].paymentId).toBe(r.json.allocations[0].paymentId); // replay, no second payment
+    const after = await f.get(`/customers/${cust}/dues`);
+    expect(after.json).toMatchObject({ count: 1, totalDue: { amountMinor: String(t2 - 1500) } });
+    expect(after.json.items[0]).toMatchObject({ bookingId: b2.id, paymentStatus: 'partially_paid', paid: { amountMinor: '1500' } });
+    expect((await q(`select state from attention_cases where booking_id = $1 and kind = 'outstanding_dues'`, [b1.id])).map((a) => a.state)).toEqual(['resolved']);
+    expect((await q(`select state from attention_cases where booking_id = $1 and kind = 'outstanding_dues'`, [b2.id])).map((a) => a.state)).toEqual(['open']);
+    // the rest in one go
+    const rest = await f.post(url, { amountMinor: String(t2 - 1500) }, f.admin, idem());
+    expect(rest.json.remainingDue.amountMinor).toBe('0');
+    expect((await f.post(url, { amountMinor: '1' }, f.admin, idem())).json.code).toBe('PAYMENT_STATE_CONFLICT');
+    await assertGapFree(f.v);
   });
 
   it('[R2-review] a gateway payment for a due that was settled in cash meanwhile is recorded and flagged for refund', async () => {

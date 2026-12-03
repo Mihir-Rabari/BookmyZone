@@ -5,6 +5,7 @@ import {
 import { archive, minor, pk, scopeCols, tenantFk, timestamps, tz, versionCol } from './_helpers';
 import { authUser } from './auth';
 
+/** 'staff' is a LEGACY value kept only so history rows stay readable (U-12). admin_access_no_active_staff_chk forbids active staff grants. */
 export const adminRole = pgEnum('admin_role', ['org_admin', 'venue_admin', 'staff']);
 
 export const organizations = pgTable('organizations', {
@@ -26,7 +27,15 @@ export const venues = pgTable(
     active: boolean('active').notNull().default(true),
     /** Tax rate in basis points on tax-inclusive prices (U-8). NULL = no tax printed on documents. */
     taxRateBps: integer('tax_rate_bps'),
+    /** GSTIN printed on documents (U-8). */
     taxRegistrationNumber: text('tax_registration_number'),
+    /** Prices are tax-inclusive. Exclusive pricing is stored for later but refused by the settings API until quotes carry tax. */
+    taxInclusive: boolean('tax_inclusive').notNull().default(true),
+    /** GST state code (two digits) printed as place of supply. Configuration only; no CGST/SGST/IGST split is computed. */
+    taxPlaceOfSupply: text('tax_place_of_supply'),
+    /** HSN/SAC code printed on booking lines, and optionally a different one for membership lines. */
+    taxHsnSac: text('tax_hsn_sac'),
+    taxHsnSacMembership: text('tax_hsn_sac_membership'),
     /** First month (1..12) of the business year used in document numbers (U-8). 1 = calendar year. */
     invoiceYearStartMonth: integer('invoice_year_start_month').notNull().default(1),
     version: versionCol(),
@@ -60,6 +69,7 @@ export const adminAccess = pgTable(
     uniqueIndex('admin_access_scope_uq').on(t.userId, t.orgId, sql`coalesce(${t.venueId}, '00000000-0000-0000-0000-000000000000'::uuid)`),
     index('admin_access_user_idx').on(t.userId),
     check('admin_access_role_scope_chk', sql`(${t.role} = 'org_admin') = (${t.venueId} is null)`),
+    check('admin_access_no_active_staff_chk', sql`${t.role} <> 'staff' or ${t.active} = false`),
   ],
 );
 

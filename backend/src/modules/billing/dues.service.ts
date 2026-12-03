@@ -68,6 +68,12 @@ export class DuesService {
     return bal;
   }
 
+  /** Open dues of a customer in collection order (oldest session first), as the booking ids to lock. */
+  async dueBookingIds(tx: Tx, venueId: string, customerId: string): Promise<string[]> {
+    const rows = (await tx.execute(this.rowsSql(venueId, customerId, null, null))).rows as { booking_id: string }[];
+    return rows.map((r) => r.booking_id).reverse();
+  }
+
   private rowsSql(venueId: string, customerId: string | undefined, cursor: { t: string; id: string } | null, limit: number | null) {
     return sql`select * from (
         select b.id as booking_id, b.reference, b.customer_id, c.display_name as customer_name, b.state::text as state, b.scheduled_start_at, q.total_minor as billed,
@@ -98,6 +104,7 @@ export class DuesService {
         return {
           bookingId: x['booking_id'] as string, bookingReference: x['reference'] as string, customerId: x['customer_id'] as string, customerName: x['customer_name'] as string, state: x['state'] as string,
           scheduledStartAt: toDate(x['scheduled_start_at']).toISOString(), billed: cur(parts.billedMinor), credited: cur(parts.creditedMinor), paid: cur(parts.capturedMinor - parts.refundedMinor), due: cur(outstandingMinor(parts)),
+          paymentStatus: (parts.capturedMinor - parts.refundedMinor > 0 ? 'partially_paid' : 'unpaid') as 'partially_paid' | 'unpaid',
         };
       }),
       nextCursor: rows.length > limit && last ? encodeCursor({ t: toDate(last['scheduled_start_at']).toISOString(), id: last['booking_id'] as string }) : null,

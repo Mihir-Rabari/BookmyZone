@@ -25,7 +25,7 @@ describe('password reset through Better Auth with the mail port (real PostgreSQL
   beforeAll(async () => {
     smtp = new SmtpCapture();
     await smtp.start();
-    h = await startHarness({ PASSWORD_RESET_ENABLED: 'true', SMTP_URL: smtp.url, MAIL_FROM: 'BookMyZone <noreply@bookmyzone.test>', DAILY_REPORT_EMAIL_ENABLED: 'true' });
+    h = await startHarness({ PASSWORD_RESET_ENABLED: 'true', MAIL_PROVIDER_VERIFIED: 'true', SMTP_URL: smtp.url, MAIL_FROM: 'BookMyZone <noreply@bookmyzone.test>', DAILY_REPORT_EMAIL_ENABLED: 'true' });
     pool = new Pool({ connectionString: h.databaseUrl, max: 3 });
     tenant = await seedTenant(h, 'pr', [{ role: 'org_admin', scope: 'org' }]);
   });
@@ -216,7 +216,7 @@ describe('password reset through Better Auth with the mail port (real PostgreSQL
       const reports = () => mailsTo(admin).filter((m) => /Daily report/.test(m.parsed.subject ?? ''));
       expect(reports()).toHaveLength(1);
       expect(reports()[0]!.parsed.subject).toContain('revision 1');
-      expect(mailsTo(staff)).toHaveLength(0); // staff are not report recipients
+      expect(mailsTo(staff).filter((m) => /Daily report/.test(m.parsed.subject ?? ''))).toHaveLength(1); // every admin of the venue is a recipient
       await daily.runVenue(venue);
       await new Promise((r) => setTimeout(r, 300));
       expect(reports()).toHaveLength(1);
@@ -236,10 +236,26 @@ describe('password reset gating and rate limiting', () => {
     }
   });
 
+  it('[U-13] email self-service stays off unless enabled, configured AND attested as verified; the default is admin-initiated reset', async () => {
+    const smtp = new SmtpCapture();
+    await smtp.start();
+    // switched on and configured, but the operator has not attested the provider: still inert
+    const h = await startHarness({ PASSWORD_RESET_ENABLED: 'true', SMTP_URL: smtp.url, MAIL_FROM: 'noreply@bookmyzone.test' });
+    try {
+      expect(h.config.mail.providerVerified).toBe(false);
+      expect((await request(new Client(h.url), 'someone@example.test')).status).toBe(404);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(smtp.mails).toHaveLength(0);
+    } finally {
+      await h.close();
+      await smtp.stop();
+    }
+  });
+
   it('[A-31][S03] limits reset emails per address (and per IP); an unknown address is counted the same way', async () => {
     const smtp = new SmtpCapture();
     await smtp.start();
-    const h = await startHarness({ PASSWORD_RESET_ENABLED: 'true', SMTP_URL: smtp.url, MAIL_FROM: 'noreply@bookmyzone.test', AUTH_RATE_LIMIT_ENABLED: 'true' });
+    const h = await startHarness({ PASSWORD_RESET_ENABLED: 'true', MAIL_PROVIDER_VERIFIED: 'true', SMTP_URL: smtp.url, MAIL_FROM: 'noreply@bookmyzone.test', AUTH_RATE_LIMIT_ENABLED: 'true' });
     try {
       const t = await seedTenant(h, 'rl', [{ role: 'org_admin', scope: 'org' }]);
       const email = t.users[0]!.email;

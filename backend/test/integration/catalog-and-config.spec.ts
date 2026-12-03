@@ -49,10 +49,10 @@ describe('catalog CRUD, versioned configuration and pricing (real PostgreSQL)', 
     expect(ref.status).toBe(400);
   });
 
-  it('role and tenant boundaries: staff cannot write catalog or config; other venue/org sees 404', async () => {
-    expect((await f.post('/stations', { typeId: f.typeId, label: 'ST', maxPlayers: 2 }, f.staff)).status).toBe(403);
-    expect((await f.get('/stations', f.staff)).status).toBe(200);
-    expect((await f.post('/pricing/versions', { expectedVersion: 1, payload: { lines: [] } }, f.staff, idem())).status).toBe(403);
+  it('tenant boundaries: other venue/org sees 404; a venue admin works only inside its venue', async () => {
+    expect((await f.get('/stations', f.venueAdmin)).status).toBe(200);
+    expect((await f.get(`/stations`, f.venueAdmin)).status).toBe(200);
+    expect((await f.venueAdmin.get(`${ADMIN}/venues/${f.tenant.venue2.id}/stations`)).status).toBe(404);
     const other = await seedTenant(h, 'other', [{ role: 'org_admin', scope: 'org' }]);
     const oc = await login(h, other.users[0]!.email);
     const r = await oc.get(`${f.base}/stations`);

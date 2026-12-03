@@ -172,3 +172,26 @@ All five features are done. What remains is the gap list in FINAL_VERIFICATION.m
 - Autopay behavior: a renewal whose price is above the consented price is skipped with an attention case; no charge.
 - Default show-up grace is 10 (was 15) for venues without a published show-up version. No API shape change.
 
+
+## Round 3, FEAT-003: admin-only roles, password reset, refund override, GST configuration, dues, retention (U-8 to U-13)
+- Migration 0010 `staff_removal`: every active `staff` grant is deactivated (audited as `admin_access.staff_role_retired`), the enum value and rows stay as history, and `admin_access_no_active_staff_chk` forbids an active staff grant. Code: `src/modules/staff` deleted, `staff:manage` removed from `rbac.ts`, `AdminRole` is `org_admin | venue_admin`, grants with role `staff` are ignored when loading access.
+- Migration 0011 `tax_config`: `venues.tax_inclusive` (default true), `tax_place_of_supply`, `tax_hsn_sac`, `tax_hsn_sac_membership`. No tax rate default exists.
+- New module `src/modules/admins` (admin-initiated password reset). `MAIL_PROVIDER_VERIFIED` (default false) now gates email self-service reset in addition to `PASSWORD_RESET_ENABLED` and SMTP.
+- Refund override: no new route; audit rows now carry `source: admin_override`. Backup retention needed no code change (already `BACKUP_RETENTION_DAYS`, default 30); tests added.
+- Tests: `unit/rbac.spec.ts`, `unit/invoice-math.spec.ts`, `unit/config.spec.ts`, `integration/auth.spec.ts`, `jobs-reports-staff.spec.ts` (staff section replaced), `invoices-dues.spec.ts` (GST and customer dues collection), `payments-finance.spec.ts` (refund override), `password-reset.spec.ts`, `backup-storage.spec.ts` (needs `PG_BIN_DIR`), `migrations.spec.ts` (0010 data migration), e2e. The test fixture's second client is now `venueAdmin` (a venue scoped `venue_admin`), replacing `staff`; assertions that only held for the weaker role were removed.
+- Not exercised and therefore unverified: real SMTP, Razorpay, S3/KMS, CI, Docker image build. Tax treatment is unverified: see DECISIONS.md, "Items that need accountant or legal verification".
+
+### Round 3 contract changes (FEAT-003)
+- Removed: `GET /venues/{venueId}/staff`, `POST /venues/{venueId}/staff`, `PATCH /venues/{venueId}/staff/{id}` (now 404). Permission `staff:manage` is gone; new permission `admin:reset_password`.
+- Added: `POST /venues/{venueId}/admins/{userId}/password-reset` (`resetAdminPassword`, body `{reason}`, 201 `{userId, temporaryPassword, sessionsRevoked}`, `Cache-Control: no-store`, step-up, not idempotency-replayed).
+- Added: `POST /venues/{venueId}/customers/{id}/dues/collect` (`collectCustomerDuesCash`, `Idempotency-Key`, body `{amountMinor}`, 201 `{customerId, collected, remainingDue, allocations[]}`, permission `payment:record`).
+- `GET /invoice-settings` and `PATCH /invoice-settings` gain `taxInclusive` (only `true` accepted; `false` is 400 `exclusive_unsupported`), `taxPlaceOfSupply`, `taxHsnSac`, `taxHsnSacMembership`. `taxRegistrationNumber` is now validated as a GSTIN format (uppercased) and the stored value is the GSTIN.
+- Document detail: `venue.placeOfSupply`, `tax.gstin`, `tax.placeOfSupply`, and per line `taxRateBps` and `hsnSac` (null on documents issued before this change). The printable text prints `GSTIN:`, `Place of supply:` and `[HSN/SAC n]`.
+- `GET /dues` and `GET /customers/{id}/dues` items gain `paymentStatus` (`unpaid`, `partially_paid`).
+- Refund audit rows: `after.source` is `admin_override` for `POST /payments/{id}/refunds` and `cancellation` otherwise. Bootstrap audit action renamed `staff.admin_created` to `admin.created` for new rows.
+- New environment variable: `MAIL_PROVIDER_VERIFIED` (default false).
+
+### Round 3 mutation checks (FEAT-003 and the FEAT-002 round3-policies tests)
+Each change below was applied temporarily, the named specs were run, and the file was restored. Every mutation was caught (tests failed) except one equivalent mutant.
+- FEAT-003: dropping the 0010 CHECK; skipping the 0010 deactivation; reset keeping the target's sessions; reset without the scope check, the self check, or the audit reason; email self-service without the verified attestation; `admin:reset_password` out of the step-up set; a `staff` role entry back in the permission matrix; exclusive pricing accepted; HSN/SAC not snapshotted; GSTIN unvalidated; place of supply not printed; dues allocated newest first; collection above the total allowed; `paymentStatus` always unpaid; refund audit without `source`; blank refund reason accepted; backup retention hard-coded to 30 (config and service).
+- FEAT-002: grace default 15; non-exact duration pricing (U-1); default cancellation mode changed; fee not capped at captured; deadline boundary shifted (U-2); autopay price guard off; consent price not stored; stale acknowledged price accepted (U-3). Equivalent mutant: removing `mode === 'none' ||` from `computeCancellation` changes nothing because mode `none` adds no fee. Not mutated: U-4 (12 simultaneous holds) and the migration 0009 guard.

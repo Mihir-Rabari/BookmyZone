@@ -9,7 +9,8 @@ export interface Fixture {
   h: TestHarness;
   tenant: Awaited<ReturnType<typeof seedTenant>>;
   admin: Client;
-  staff: Client;
+  /** A second admin scoped to venue 1 only (role venue_admin); there is no staff role (U-12). */
+  venueAdmin: Client;
   v: string;
   base: string;
   typeId: string;
@@ -40,9 +41,9 @@ export function slot(hoursAhead: number, extraMinutes = 0): Date {
 }
 
 export async function createFixture(h: TestHarness, label: string, opts: { stations?: number; withTariff?: boolean } = {}): Promise<Fixture> {
-  const tenant = await seedTenant(h, label, [{ role: 'org_admin', scope: 'org' }, { role: 'staff', scope: 'venue1' }]);
+  const tenant = await seedTenant(h, label, [{ role: 'org_admin', scope: 'org' }, { role: 'venue_admin', scope: 'venue1' }]);
   const admin = await login(h, tenant.users[0]!.email);
-  const staff = await login(h, tenant.users[1]!.email);
+  const venueAdmin = await login(h, tenant.users[1]!.email);
   const v = tenant.venue1.id;
   const base = `${ADMIN}/venues/${v}`;
   const post: Fixture['post'] = (path, body, c = admin, headers) => c.post(`${base}${path}`, body ?? {}, headers);
@@ -81,5 +82,5 @@ export async function createFixture(h: TestHarness, label: string, opts: { stati
     if (q.status !== 201) return q;
     return book(q.json.quoteId, q.json.total.amountMinor, o.method ?? 'cash', o.walkIn);
   };
-  return { h, tenant, admin, staff, v, base, typeId, stationIds, customerId, post, get, patch, createStation, createCustomer, quote, book, bookAt };
+  return { h, tenant, admin, venueAdmin, v, base, typeId, stationIds, customerId, post, get, patch, createStation, createCustomer, quote, book, bookAt };
 }

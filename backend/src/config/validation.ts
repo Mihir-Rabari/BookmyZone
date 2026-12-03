@@ -47,6 +47,8 @@ const envSchema = z
     SMTP_URL: z.string().url().optional(),
     MAIL_FROM: z.string().min(3).optional(),
     PASSWORD_RESET_ENABLED: bool.default(false),
+    /** Operator attestation that the mail provider was verified end to end (U-13). Email self-service reset stays off without it; admin-initiated reset needs no provider. */
+    MAIL_PROVIDER_VERIFIED: bool.default(false),
     /** Email a summary to venue admins when a daily report run or revision is stored (needs SMTP_URL and MAIL_FROM). */
     DAILY_REPORT_EMAIL_ENABLED: bool.default(false),
   })
@@ -128,7 +130,7 @@ export interface AppConfig {
   backupS3Prefix: string;
   exportS3Bucket: string | undefined;
   exportS3Prefix: string;
-  mail: { smtpUrl: string | undefined; from: string | undefined; passwordResetEnabled: boolean; dailyReportEmailEnabled: boolean };
+  mail: { smtpUrl: string | undefined; from: string | undefined; passwordResetEnabled: boolean; providerVerified: boolean; dailyReportEmailEnabled: boolean };
 }
 
 export interface S3Config {
@@ -186,6 +188,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     backupS3Prefix: e.BACKUP_S3_PREFIX,
     exportS3Bucket: e.EXPORT_S3_BUCKET,
     exportS3Prefix: e.EXPORT_S3_PREFIX,
-    mail: { smtpUrl: e.SMTP_URL, from: e.MAIL_FROM, passwordResetEnabled: e.PASSWORD_RESET_ENABLED, dailyReportEmailEnabled: e.DAILY_REPORT_EMAIL_ENABLED },
+    mail: { smtpUrl: e.SMTP_URL, from: e.MAIL_FROM, passwordResetEnabled: e.PASSWORD_RESET_ENABLED, providerVerified: e.MAIL_PROVIDER_VERIFIED, dailyReportEmailEnabled: e.DAILY_REPORT_EMAIL_ENABLED },
   };
 }

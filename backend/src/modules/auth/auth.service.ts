@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { fromNodeHeaders } from 'better-auth/node';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import type { IncomingHttpHeaders } from 'node:http';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
@@ -36,8 +36,8 @@ export class AuthService {
       .select({ orgId: adminAccess.orgId, venueId: adminAccess.venueId, role: adminAccess.role })
       .from(adminAccess)
       .innerJoin(organizations, eq(organizations.id, adminAccess.orgId))
-      .where(and(eq(adminAccess.userId, userId), eq(adminAccess.active, true), eq(organizations.active, true)));
-    return rows;
+      .where(and(eq(adminAccess.userId, userId), eq(adminAccess.active, true), ne(adminAccess.role, 'staff'), eq(organizations.active, true)));
+    return rows as AccessGrant[];
   }
 
   async findVenue(venueId: string): Promise<VenueScope | null> {

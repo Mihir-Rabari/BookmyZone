@@ -1,6 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import { runMigrations } from '../../src/db/migrate';
 import { createIsolatedDatabase } from '../helpers/test-app';
@@ -145,5 +148,47 @@ describe('migrations on real PostgreSQL', () => {
         pool.query(`insert into membership_plans(org_id,venue_id,name,is_default) values ($1,$2,'Free2',true)`, [orgId, venueA]),
       ).rejects.toMatchObject({ code: '23505' });
     });
+  });
+});
+
+describe('[U-12] migration 0010 retires staff grants and keeps history', () => {
+  it('deactivates active staff grants with an audit event, keeps the rows and role, leaves admins alone, and forbids an active staff grant afterwards', async () => {
+    const db = await createIsolatedDatabase();
+    const folder = mkdtempSync(join(tmpdir(), 'bmz-mig-'));
+    const pool = new Pool({ connectionString: db.url, max: 2 });
+    try {
+      // Build the database as it was before 0010: the first ten journal entries only.
+      cpSync(join(__dirname, '../../drizzle'), folder, { recursive: true });
+      const journalPath = join(folder, 'meta/_journal.json');
+      const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { tag: string }[] };
+      const idx = journal.entries.findIndex((e) => e.tag.startsWith('0010_'));
+      expect(idx).toBeGreaterThan(0);
+      writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, idx) }));
+      const client = drizzle(pool);
+      await migrate(client, { migrationsFolder: folder });
+      const org = (await pool.query(`insert into organizations (name) values ('o') returning id`)).rows[0].id;
+      const venue = (await pool.query(`insert into venues (org_id, name, timezone) values ($1, 'v', 'Asia/Kolkata') returning id`, [org])).rows[0].id;
+      const mk = async (n: string) => (await pool.query(`insert into auth_user (id, name, email, email_verified) values (gen_random_uuid(), $1, $2, true) returning id`, [n, `${n}@example.test`])).rows[0].id as string;
+      const [staffOn, staffOff, admin] = [await mk('s1'), await mk('s2'), await mk('a1')];
+      await pool.query(`insert into admin_access (user_id, org_id, venue_id, role, active) values ($1,$4,$5,'staff',true), ($2,$4,$5,'staff',false), ($3,$4,$5,'venue_admin',true)`, [staffOn, staffOff, admin, org, venue]);
+
+      await runMigrations(db.url);
+
+      const grants = (await pool.query(`select user_id, role::text, active, version::int from admin_access order by role, active`)).rows;
+      expect(grants).toHaveLength(3);
+      const byUser = Object.fromEntries(grants.map((g) => [g.user_id, g]));
+      expect(byUser[staffOn]).toMatchObject({ role: 'staff', active: false, version: 2 });
+      expect(byUser[staffOff]).toMatchObject({ role: 'staff', active: false, version: 1 });
+      expect(byUser[admin]).toMatchObject({ role: 'venue_admin', active: true, version: 1 });
+      const audit = (await pool.query(`select actor_label, entity_id, before_redacted from audit_events where action = 'admin_access.staff_role_retired'`)).rows;
+      expect(audit).toHaveLength(1);
+      expect(audit[0]).toMatchObject({ actor_label: 'migration:0010', before_redacted: { role: 'staff', active: true } });
+      await expect(pool.query(`update admin_access set active = true where user_id = $1`, [staffOn])).rejects.toMatchObject({ code: '23514' });
+      await expect(pool.query(`insert into admin_access (user_id, org_id, venue_id, role, active) values ($1,$2,$3,'staff',true)`, [admin, org, venue])).rejects.toMatchObject({ code: '23514' });
+    } finally {
+      await pool.end();
+      rmSync(folder, { recursive: true, force: true });
+      await db.drop();
+    }
   });
 });

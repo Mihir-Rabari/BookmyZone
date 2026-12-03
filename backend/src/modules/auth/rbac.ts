@@ -1,8 +1,8 @@
 /**
  * Role -> permission matrix. Business endpoints declare exactly one permission via
  * @RequirePermission(); a route without a declaration is denied (fail closed).
- * The role set is deliberately small (no staff hierarchy/payroll, per admin-v1-amendment.md);
- * it is data-shaped so future customer-side or finer roles can be added without guard changes.
+ * The product is admin-only (U-12): `org_admin` and `venue_admin`. The old `staff` role is removed; historic rows stay in the
+ * database but never carry active access. The matrix is data-shaped so finer roles can be added without guard changes.
  */
 export const PERMISSIONS = [
   'venue:read',
@@ -30,23 +30,16 @@ export const PERMISSIONS = [
   'report:read',
   'export:create',
   'audit:read',
-  'staff:manage',
+  'admin:reset_password',
   'jobs:read',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
-export type AdminRole = 'org_admin' | 'venue_admin' | 'staff';
-
-const STAFF: Permission[] = [
-  'venue:read', 'config:read', 'catalog:read', 'customer:read', 'customer:write', 'booking:read', 'booking:write',
-  'session:write', 'attention:read', 'attention:write', 'membership:read', 'loyalty:read', 'payment:read',
-  'payment:record', 'report:read',
-];
+export type AdminRole = 'org_admin' | 'venue_admin';
 
 export const ROLE_PERMISSIONS: Record<AdminRole, ReadonlySet<Permission>> = {
   org_admin: new Set(PERMISSIONS),
   venue_admin: new Set(PERMISSIONS),
-  staff: new Set(STAFF),
 };
 
 /** Sensitive actions that additionally require a recent TOTP verification (step-up). */
@@ -54,7 +47,7 @@ export const STEP_UP_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(
   'refund:create',
   'config:write',
   'export:create',
-  'staff:manage',
+  'admin:reset_password',
 ]);
 
 export interface AccessGrant {

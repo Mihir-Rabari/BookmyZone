@@ -25,6 +25,14 @@ describe('config validation', () => {
     expect(c.trustedOrigins).toEqual(['http://localhost:3000']);
   });
 
+  it('[U-10] backup retention defaults to 30 days, is configurable and bounded; mail self-service reset needs an explicit verified attestation (U-13)', () => {
+    expect(loadConfig({ ...base } as NodeJS.ProcessEnv).backupRetentionDays).toBe(30);
+    expect(loadConfig({ ...base, BACKUP_RETENTION_DAYS: '90' } as NodeJS.ProcessEnv).backupRetentionDays).toBe(90);
+    for (const bad of ['0', '-1', '3651', 'abc', '1.5']) expect(() => loadConfig({ ...base, BACKUP_RETENTION_DAYS: bad } as NodeJS.ProcessEnv), bad).toThrow(/BACKUP_RETENTION_DAYS/);
+    expect(loadConfig({ ...base } as NodeJS.ProcessEnv).mail).toMatchObject({ passwordResetEnabled: false, providerVerified: false });
+    expect(loadConfig({ ...base, MAIL_PROVIDER_VERIFIED: 'true' } as NodeJS.ProcessEnv).mail.providerVerified).toBe(true);
+  });
+
   it('fails fast and names the invalid variables without echoing secrets', () => {
     expect(() => loadConfig({ ...base, BETTER_AUTH_SECRET: 'short-secret' } as NodeJS.ProcessEnv)).toThrow(/BETTER_AUTH_SECRET/);
     try {

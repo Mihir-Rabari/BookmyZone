@@ -18,7 +18,6 @@ describe('authentication, authorization and tenant isolation (real PostgreSQL)',
     a = await seedTenant(h, 'a', [
       { role: 'org_admin', scope: 'org' },
       { role: 'venue_admin', scope: 'venue1' },
-      { role: 'staff', scope: 'venue1' },
     ]);
     b = await seedTenant(h, 'b', [{ role: 'org_admin', scope: 'org' }]);
   });
@@ -124,27 +123,36 @@ describe('authentication, authorization and tenant isolation (real PostgreSQL)',
   });
 
   describe('RBAC', () => {
-    it('staff lacks audit:read and refund/config permissions (403) but can reach permitted routes (200), and cannot manage staff (403)', async () => {
-      const c = await login(a.users[2]!.email);
-      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/audit`)).status).toBe(403);
-      const refund = await c.post(`${ADMIN}/venues/${a.venue1.id}/payments/00000000-0000-4000-8000-000000000001/refunds`, {}, { 'idempotency-key': 'k1' });
-      expect(refund.status).toBe(403);
-      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/payments`)).status).toBe(200); // payments are implemented (FEAT-003)
-      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/reports?from=2030-01-01&to=2030-01-02&type=sales`)).status).toBe(200); // report:read (FEAT-004)
-      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/staff`)).status).toBe(403); // staff:manage is not granted to staff
+    it('[U-12] venue_admin reaches venue routes of its own venue only; the staff routes and staff:manage no longer exist', async () => {
+      const c = await login(a.users[1]!.email);
+      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/audit`)).status).toBe(200);
+      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/payments`)).status).toBe(200);
+      expect((await c.get(`${ADMIN}/venues/${a.venue2.id}/payments`)).status).toBe(404); // out of scope, no disclosure
+      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/staff`)).status).toBe(404);
+      expect((await c.post(`${ADMIN}/venues/${a.venue1.id}/staff`, { email: 'x@example.test', role: 'staff' }, { 'idempotency-key': 'k-staff' })).status).toBe(404);
+    });
+
+    it('[U-12] the database refuses an active staff grant and a legacy staff grant gives no access', async () => {
+      const { userId } = await h.bootstrap.createAdmin({ email: 'legacy-staff@example.test', name: 'old', password: PASSWORD, orgId: a.org.id, venueId: a.venue1.id, role: 'venue_admin' });
+      // History is kept: the row stays with its legacy role, but it can only be inactive.
+      await pool.query(`update admin_access set role = 'staff', active = false where user_id = $1`, [userId]);
+      await expect(pool.query(`update admin_access set active = true where user_id = $1`, [userId])).rejects.toMatchObject({ code: '23514' });
+      const c = await login('legacy-staff@example.test');
+      expect((await c.get(`${ADMIN}/venues`)).status).toBe(403);
+      expect((await c.get(`${ADMIN}/venues/${a.venue1.id}/payments`)).status).toBe(403);
     });
 
     it('deactivated access grants take effect immediately', async () => {
-      const c = await login(a.users[2]!.email);
+      const c = await login(a.users[1]!.email);
       expect((await c.get(`${ADMIN}/me`)).status).toBe(200);
-      await pool.query(`update admin_access set active = false where user_id = $1`, [a.users[2]!.userId]);
+      await pool.query(`update admin_access set active = false where user_id = $1`, [a.users[1]!.userId]);
       expect((await c.get(`${ADMIN}/me`)).status).toBe(403);
-      await pool.query(`update admin_access set active = true where user_id = $1`, [a.users[2]!.userId]);
+      await pool.query(`update admin_access set active = true where user_id = $1`, [a.users[1]!.userId]);
     });
 
     it('a user without any admin grant is denied', async () => {
       const { userId } = await h.bootstrap.createAdmin({
-        email: 'nogrant@example.test', name: 'n', password: PASSWORD, orgId: a.org.id, venueId: a.venue1.id, role: 'staff',
+        email: 'nogrant@example.test', name: 'n', password: PASSWORD, orgId: a.org.id, venueId: a.venue1.id, role: 'venue_admin',
       });
       await pool.query(`delete from admin_access where user_id = $1`, [userId]);
       const c = await login('nogrant@example.test');
@@ -217,7 +225,7 @@ describe('mandatory MFA when NODE_ENV=production', () => {
       REDIS_URL: process.env.REDIS_URL ?? 'redis://127.0.0.1:6399',
     });
     pool = new Pool({ connectionString: h.databaseUrl, max: 2 });
-    t = await seedTenant(h, 'prod', [{ role: 'org_admin', scope: 'org' }, { role: 'staff', scope: 'venue1' }]);
+    t = await seedTenant(h, 'prod', [{ role: 'org_admin', scope: 'org' }, { role: 'venue_admin', scope: 'venue1' }]);
   });
   afterAll(async () => {
     await pool?.end();
@@ -295,7 +303,7 @@ describe('mandatory MFA when NODE_ENV=production', () => {
     const stepUpProbes = [
       { permission: 'config:write', url: `${ADMIN}/venues/${t.venue1.id}/policies/versions` },
       { permission: 'export:create', url: `${ADMIN}/venues/${t.venue1.id}/exports` },
-      { permission: 'staff:manage', url: `${ADMIN}/venues/${t.venue1.id}/staff` },
+      { permission: 'admin:reset_password', url: `${ADMIN}/venues/${t.venue1.id}/admins/${t.users[1]!.userId}/password-reset` },
     ];
     for (const probe of stepUpProbes) {
       const r = await c2.post(probe.url, {}, { 'idempotency-key': `step-up-${probe.permission}` });
@@ -314,7 +322,7 @@ describe('mandatory MFA when NODE_ENV=production', () => {
     }
   });
 
-  it('staff without MFA cannot use roles to bypass; production auth rate limiting is on (5 sign-in attempts / minute)', async () => {
+  it('a venue admin without MFA cannot use roles to bypass; production auth rate limiting is on (5 sign-in attempts / minute)', async () => {
     const c = client();
     let last = 0;
     for (let i = 0; i < 8; i++) last = (await signIn(c, t.users[1]!.email, 'bad-password-123456')).status;

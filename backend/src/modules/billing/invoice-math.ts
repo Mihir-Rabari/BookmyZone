@@ -3,6 +3,13 @@
  * All amounts are integer minor units (paise). Prices are tax-inclusive: tax is extracted from the amount, never added to it.
  */
 
+/** Format of an Indian GSTIN: 2-digit state code, 10-character PAN, entity number, 'Z', check character. Format only; the check character is not verified. */
+export const GSTIN_RE = /^(0[1-9]|[12][0-9]|3[0-8]|9[79])[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+/** GST state code used as place of supply (two digits, 01..38 plus 97 and 99). Configuration only. */
+export const PLACE_OF_SUPPLY_RE = /^(0[1-9]|[12][0-9]|3[0-8]|9[79])$/;
+/** HSN (4 to 8 digits) or SAC (6 digits) code. */
+export const HSN_SAC_RE = /^\d{4,8}$/;
+
 export type DocumentSeries = 'INV' | 'RCP' | 'CN';
 
 /** Tax contained in a tax-inclusive amount, half-up to the minor unit. BigInt keeps `amount * rate` exact for any safe amount. */

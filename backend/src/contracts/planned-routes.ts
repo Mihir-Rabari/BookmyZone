@@ -1,6 +1,6 @@
 import type { Type } from '@nestjs/common';
 import type { Permission } from '../modules/auth/rbac';
-import { bookingInvoiceBundle, cashDueResult, customerDues, documentDetail, documentPage, duesPage, invoiceSettings } from './invoice-schemas';
+import { bookingInvoiceBundle, cashDueResult, customerDues, documentDetail, collectDuesResult, documentPage, duesPage, invoiceSettings } from './invoice-schemas';
 import {
   AttentionCasePageDto, BookingDto, BookingPageDto, CustomerMembershipDto, CustomerMembershipPageDto, LiveFloorDto, MembershipDetailDto,
   MembershipListPageDto, SessionPageDto,
@@ -225,9 +225,11 @@ const moneyRoutes: PlannedRoute[] = [
   { method: 'GET', path: `${V}/customers/:id/dues`, operationId: 'listCustomerDues', summary: 'Outstanding dues of one customer', tag: 'customers', permission: 'payment:read', plannedIn: 'FEAT-003', response: customerDues, query: cursorQuery },
   { method: 'POST', path: `${V}/bookings/:id/payments/cash`, operationId: 'collectBookingDueCash', summary: 'Collect an outstanding due in cash (defaults to the full balance; issues a receipt)', tag: 'payments', permission: 'payment:record', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ amountMinor: { type: 'string', pattern: '^\\d+$', description: 'At most the outstanding balance' } }), response: cashDueResult },
+  { method: 'POST', path: `${V}/customers/:id/dues/collect`, operationId: 'collectCustomerDuesCash', summary: 'Part-payment of a customer\'s dues in cash: allocates the amount to the oldest dues first, one receipt per booking', tag: 'customers', permission: 'payment:record', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
+    request: obj({ amountMinor: { type: 'string', pattern: '^\\d+$', description: 'At most the customer\'s total outstanding dues' } }, ['amountMinor']), response: collectDuesResult },
   { method: 'GET', path: `${V}/invoice-settings`, operationId: 'getInvoiceSettings', summary: 'Tax and numbering settings used on new documents', tag: 'finance', permission: 'finance:read', plannedIn: 'FEAT-003', response: invoiceSettings },
   { method: 'PATCH', path: `${V}/invoice-settings`, operationId: 'updateInvoiceSettings', summary: 'Change tax and numbering settings (affects documents issued afterwards only; step-up required)', tag: 'finance', permission: 'config:write', plannedIn: 'FEAT-003',
-    request: obj({ expectedVersion, taxRateBps: { type: ['integer', 'null'], minimum: 0, maximum: 10000 }, taxRegistrationNumber: { type: ['string', 'null'], maxLength: 40 }, yearStartMonth: { type: 'integer', minimum: 1, maximum: 12 } }, ['expectedVersion']), response: invoiceSettings },
+    request: obj({ expectedVersion, taxRateBps: { type: ['integer', 'null'], minimum: 0, maximum: 10000 }, taxRegistrationNumber: { type: ['string', 'null'], maxLength: 15, description: 'GSTIN' }, taxInclusive: { type: 'boolean', description: 'Only true is accepted today' }, taxPlaceOfSupply: { type: ['string', 'null'], pattern: '^\\d{2}$' }, taxHsnSac: { type: ['string', 'null'], pattern: '^\\d{4,8}$' }, taxHsnSacMembership: { type: ['string', 'null'], pattern: '^\\d{4,8}$' }, yearStartMonth: { type: 'integer', minimum: 1, maximum: 12 } }, ['expectedVersion']), response: invoiceSettings },
   { method: 'GET', path: `${V}/daily-closing/:date/preview`, operationId: 'previewDailyClosing', summary: 'Expected cash for a business date', tag: 'finance', permission: 'finance:read', plannedIn: 'FEAT-003', response: anyObject('Expected totals and unresolved sessions') },
   { method: 'POST', path: `${V}/daily-closing/:date`, operationId: 'closeBusinessDay', summary: 'Close a business day (append-only revision)', tag: 'finance', permission: 'finance:close', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
     request: obj({ actualCash: money, reason: { type: 'string' }, expectedVersion }, ['actualCash', 'expectedVersion']), response: anyObject('Daily closing revision') },
@@ -246,12 +248,9 @@ const moneyRoutes: PlannedRoute[] = [
   { method: 'GET', path: `${V}/backups/status`, operationId: 'getBackupStatus', summary: 'Last backup status (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-003', response: anyObject('Backup status') },
 ];
 
-const staffRoutes: PlannedRoute[] = [
-  { method: 'GET', path: `${V}/staff`, operationId: 'listStaffAccess', summary: 'Admin access grants for the venue', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-003', response: page(anyObject('Access grant')), query: cursorQuery },
-  { method: 'POST', path: `${V}/staff`, operationId: 'inviteStaffAccess', summary: 'Grant admin access (controlled invitation; step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-003', successStatus: 201, idempotent: true,
-    request: obj({ email: { type: 'string', format: 'email' }, role: { type: 'string', enum: ['venue_admin', 'staff'] } }, ['email', 'role']), response: anyObject('Access grant') },
-  { method: 'PATCH', path: `${V}/staff/:id`, operationId: 'updateStaffAccess', summary: 'Change role or deactivate access (step-up required)', tag: 'staff', permission: 'staff:manage', plannedIn: 'FEAT-003',
-    request: obj({ expectedVersion, role: { type: 'string', enum: ['venue_admin', 'staff'] }, active: { type: 'boolean' } }, ['expectedVersion']), response: anyObject('Access grant') },
+const adminRoutes: PlannedRoute[] = [
+  { method: 'POST', path: `${V}/admins/:userId/password-reset`, operationId: 'resetAdminPassword', summary: 'Admin-initiated password reset (U-13): sets a one-time temporary password, signs the account out everywhere, audited; step-up required', tag: 'admins', permission: 'admin:reset_password', plannedIn: 'FEAT-003', successStatus: 201,
+    request: obj({ reason: { type: 'string', minLength: 1, maxLength: 500 } }, ['reason']), response: obj({ userId: uuid, temporaryPassword: { type: 'string', description: 'Shown once, never stored or logged; hand it over out of band' }, sessionsRevoked: { type: 'integer' } }) },
 ];
 
 /** Complete contract manifest. Routes whose behaviour has shipped are documented from here (see common/http/doc.ts). */
@@ -261,7 +260,7 @@ export const ALL_ROUTES: PlannedRoute[] = [
   ...bookingRoutes,
   ...memberRoutes,
   ...moneyRoutes,
-  ...staffRoutes,
+  ...adminRoutes,
 ];
 
 /** Routes still answering 501: everything not delivered by FEAT-002 or FEAT-003. */

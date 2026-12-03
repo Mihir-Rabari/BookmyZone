@@ -91,7 +91,7 @@ export class PaymentsCoreService {
       await tx.insert(paymentIntents).values({ venueId: venue.id, kind: 'refund', idempotencyKey: `refund:${row!.id}`, refundId: row!.id, providerPaymentId: p.providerPaymentId, amountMinor, currency: p.currency });
     }
     await tx.update(payments).set({ version: sql`${payments.version} + 1`, updatedAt: this.clock.now() }).where(eq(payments.id, p.id));
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'refund.created', entityType: 'refund', entityId: row!.id, reason, after: { paymentId: p.id, amountMinor, state } }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'refund.created', entityType: 'refund', entityId: row!.id, reason, after: { paymentId: p.id, amountMinor, state, source: (feeSnapshot as { source?: string } | null | undefined)?.source ?? 'cancellation' } }, tx);
     // Money handed back at the desk is final now: correct the invoice with a credit note. Gateway refunds get theirs when they are processed.
     if (state === 'processed') await this.invoices.issueCreditNoteForRefund(tx, venue, actor, row!, p);
     return row!;

@@ -132,9 +132,8 @@ describe('memberships, rule engine and loyalty over HTTP (real PostgreSQL)', () 
       expect(r.json.originalTotal.amountMinor).toBe('15000');
       expect(r.json.appliedRules.length).toBeGreaterThan(0);
       expect(r.json.lines[0]).toMatchObject({ originalMinor: 15000, payableMinor: 12000 });
-      const staff = await f.post(`/membership-plans/${premium.id}/preview`, { bookingContext: { stationId: f.stationIds[0], players: 2, startAt: slot(12).toISOString(), durationMinutes: 60 } }, f.staff);
-      expect(staff.status).toBe(200); // staff may read membership rules
-      expect((await f.post('/membership-plans', { name: 'Nope' }, f.staff)).status).toBe(403);
+      const staff = await f.post(`/membership-plans/${premium.id}/preview`, { bookingContext: { stationId: f.stationIds[0], players: 2, startAt: slot(12).toISOString(), durationMinutes: 60 } }, f.venueAdmin);
+      expect(staff.status).toBe(200); // a venue admin may read membership rules
     });
   });
 
@@ -492,7 +491,6 @@ describe('memberships, rule engine and loyalty over HTTP (real PostgreSQL)', () 
       expect(down.status).toBe(409);
       expect(down.json.code).toBe('REWARD_BALANCE_CONFLICT');
       expect((await f.post(`/customers/${ca}/rewards/adjust`, { grantId: g, minutesDelta: 0, reason: 'x' }, f.admin, idem())).status).toBe(400);
-      expect((await f.post(`/customers/${ca}/rewards/adjust`, { grantId: g, minutesDelta: 5, reason: 'staff' }, f.staff, idem())).status).toBe(403);
       const audit = await pool.query(`select count(*)::int n from audit_events where action = 'loyalty.adjusted' and entity_id = $1`, [g]);
       expect(audit.rows[0].n).toBe(1);
       expect(programId).toBeTruthy();

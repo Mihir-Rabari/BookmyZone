@@ -347,7 +347,7 @@ describe('round 2: included membership benefits, autopay, scheduled daily report
       expect(rev2.json.content.sections.sales.totals.expenses.amountMinor).toBe('5000');
       expect(rev1.json.content.sections.sales.totals.collected.amountMinor).not.toBe('0'); // the cash booking
       expect(rev1.json.checksum).not.toBe(rev2.json.checksum);
-      expect((await f.get(`/report-runs/${first.id}`, f.staff)).status).toBe(200); // report:read
+      expect((await f.get(`/report-runs/${first.id}`, f.venueAdmin)).status).toBe(200); // report:read
       const otherVenue = await f.admin.get(`/api/v1/admin/venues/${f.tenant.venue2.id}/report-runs/${first.id}`);
       expect(otherVenue.status).toBe(404);
       clock.freeze(null);

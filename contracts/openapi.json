@@ -3191,6 +3191,159 @@
         ]
       }
     },
+    "/api/v1/admin/venues/{venueId}/admins/{userId}/password-reset": {
+      "post": {
+        "description": "Requires permission `admin:reset_password`.",
+        "operationId": "resetAdminPassword",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "sessionsRevoked": {
+                      "type": "integer"
+                    },
+                    "temporaryPassword": {
+                      "description": "Shown once, never stored or logged; hand it over out of band",
+                      "type": "string"
+                    },
+                    "userId": {
+                      "format": "uuid",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Admin-initiated password reset (U-13): sets a one-time temporary password, signs the account out everywhere, audited; step-up required",
+        "tags": [
+          "Admins",
+          "admins"
+        ]
+      }
+    },
     "/api/v1/admin/venues/{venueId}/asset-categories": {
       "get": {
         "description": "Requires permission `catalog:read`.",
@@ -7602,6 +7755,13 @@
                                 "description": {
                                   "type": "string"
                                 },
+                                "hsnSac": {
+                                  "description": "HSN/SAC code in force when the document was issued",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "lineNo": {
                                   "minimum": 1,
                                   "type": "integer"
@@ -7647,6 +7807,13 @@
                                   ],
                                   "type": [
                                     "object",
+                                    "null"
+                                  ]
+                                },
+                                "taxRateBps": {
+                                  "description": "Rate in force when the document was issued (venue configuration)",
+                                  "type": [
+                                    "integer",
                                     "null"
                                   ]
                                 }
@@ -7726,6 +7893,12 @@
                           "tax": {
                             "additionalProperties": false,
                             "properties": {
+                              "gstin": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "net": {
                                 "properties": {
                                   "amountMinor": {
@@ -7744,6 +7917,13 @@
                                   "currency"
                                 ],
                                 "type": "object"
+                              },
+                              "placeOfSupply": {
+                                "description": "GST state code from venue configuration",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               },
                               "rateBps": {
                                 "maximum": 10000,
@@ -7813,6 +7993,12 @@
                             "properties": {
                               "name": {
                                 "type": "string"
+                              },
+                              "placeOfSupply": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               },
                               "taxRegistrationNumber": {
                                 "type": [
@@ -7955,6 +8141,13 @@
                               "description": {
                                 "type": "string"
                               },
+                              "hsnSac": {
+                                "description": "HSN/SAC code in force when the document was issued",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "lineNo": {
                                 "minimum": 1,
                                 "type": "integer"
@@ -8000,6 +8193,13 @@
                                 ],
                                 "type": [
                                   "object",
+                                  "null"
+                                ]
+                              },
+                              "taxRateBps": {
+                                "description": "Rate in force when the document was issued (venue configuration)",
+                                "type": [
+                                  "integer",
                                   "null"
                                 ]
                               }
@@ -8079,6 +8279,12 @@
                         "tax": {
                           "additionalProperties": false,
                           "properties": {
+                            "gstin": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "net": {
                               "properties": {
                                 "amountMinor": {
@@ -8097,6 +8303,13 @@
                                 "currency"
                               ],
                               "type": "object"
+                            },
+                            "placeOfSupply": {
+                              "description": "GST state code from venue configuration",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "rateBps": {
                               "maximum": 10000,
@@ -8166,6 +8379,12 @@
                           "properties": {
                             "name": {
                               "type": "string"
+                            },
+                            "placeOfSupply": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "taxRegistrationNumber": {
                               "type": [
@@ -8310,6 +8529,13 @@
                                 "description": {
                                   "type": "string"
                                 },
+                                "hsnSac": {
+                                  "description": "HSN/SAC code in force when the document was issued",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "lineNo": {
                                   "minimum": 1,
                                   "type": "integer"
@@ -8355,6 +8581,13 @@
                                   ],
                                   "type": [
                                     "object",
+                                    "null"
+                                  ]
+                                },
+                                "taxRateBps": {
+                                  "description": "Rate in force when the document was issued (venue configuration)",
+                                  "type": [
+                                    "integer",
                                     "null"
                                   ]
                                 }
@@ -8434,6 +8667,12 @@
                           "tax": {
                             "additionalProperties": false,
                             "properties": {
+                              "gstin": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "net": {
                                 "properties": {
                                   "amountMinor": {
@@ -8452,6 +8691,13 @@
                                   "currency"
                                 ],
                                 "type": "object"
+                              },
+                              "placeOfSupply": {
+                                "description": "GST state code from venue configuration",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               },
                               "rateBps": {
                                 "maximum": 10000,
@@ -8521,6 +8767,12 @@
                             "properties": {
                               "name": {
                                 "type": "string"
+                              },
+                              "placeOfSupply": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               },
                               "taxRegistrationNumber": {
                                 "type": [
@@ -10841,6 +11093,14 @@
                             ],
                             "type": "object"
                           },
+                          "paymentStatus": {
+                            "description": "partially_paid when some money was already kept against the booking (part-payment, U-9)",
+                            "enum": [
+                              "unpaid",
+                              "partially_paid"
+                            ],
+                            "type": "string"
+                          },
                           "scheduledStartAt": {
                             "description": "UTC instant (ISO 8601)",
                             "format": "date-time",
@@ -10860,7 +11120,8 @@
                           "billed",
                           "credited",
                           "paid",
-                          "due"
+                          "due",
+                          "paymentStatus"
                         ],
                         "type": "object"
                       },
@@ -10982,6 +11243,283 @@
           }
         ],
         "summary": "Outstanding dues of one customer",
+        "tags": [
+          "Documents",
+          "customers"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/customers/{id}/dues/collect": {
+      "post": {
+        "description": "Requires permission `payment:record`.",
+        "operationId": "collectCustomerDuesCash",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "amountMinor": {
+                    "description": "At most the customer's total outstanding dues",
+                    "pattern": "^\\d+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "amountMinor"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "allocations": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "amount": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "bookingId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "bookingReference": {
+                            "type": "string"
+                          },
+                          "dueAfter": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "paymentId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "receiptId": {
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "receiptNumber": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "bookingId",
+                          "bookingReference",
+                          "paymentId",
+                          "amount",
+                          "dueAfter"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "collected": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    "customerId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "remainingDue": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "customerId",
+                    "collected",
+                    "remainingDue",
+                    "allocations"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Part-payment of a customer's dues in cash: allocates the amount to the oldest dues first, one receipt per booking",
         "tags": [
           "Documents",
           "customers"
@@ -12368,6 +12906,14 @@
                             ],
                             "type": "object"
                           },
+                          "paymentStatus": {
+                            "description": "partially_paid when some money was already kept against the booking (part-payment, U-9)",
+                            "enum": [
+                              "unpaid",
+                              "partially_paid"
+                            ],
+                            "type": "string"
+                          },
                           "scheduledStartAt": {
                             "description": "UTC instant (ISO 8601)",
                             "format": "date-time",
@@ -12387,7 +12933,8 @@
                           "billed",
                           "credited",
                           "paid",
-                          "due"
+                          "due",
+                          "paymentStatus"
                         ],
                         "type": "object"
                       },
@@ -15281,6 +15828,31 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "taxHsnSac": {
+                      "description": "HSN/SAC code printed on lines (4 to 8 digits)",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "taxHsnSacMembership": {
+                      "description": "Optional separate HSN/SAC code for membership lines",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "taxInclusive": {
+                      "description": "Always true today; tax-exclusive pricing is refused until quotes carry tax",
+                      "type": "boolean"
+                    },
+                    "taxPlaceOfSupply": {
+                      "description": "GST state code (two digits) printed as place of supply; configuration only",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "taxRateBps": {
                       "description": "Tax rate in basis points contained in tax-inclusive prices; null prints no tax (U-8, pending owner confirmation)",
                       "maximum": 10000,
@@ -15291,7 +15863,7 @@
                       ]
                     },
                     "taxRegistrationNumber": {
-                      "description": "Printed only when a tax rate is set",
+                      "description": "GSTIN (format checked, check character not verified); printed only when a tax rate is set",
                       "type": [
                         "string",
                         "null"
@@ -15311,6 +15883,10 @@
                   "required": [
                     "taxRateBps",
                     "taxRegistrationNumber",
+                    "taxInclusive",
+                    "taxPlaceOfSupply",
+                    "taxHsnSac",
+                    "taxHsnSacMembership",
                     "yearStartMonth",
                     "version"
                   ],
@@ -15427,6 +16003,31 @@
                     "minimum": 1,
                     "type": "integer"
                   },
+                  "taxHsnSac": {
+                    "pattern": "^\\d{4,8}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "taxHsnSacMembership": {
+                    "pattern": "^\\d{4,8}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "taxInclusive": {
+                    "description": "Only true is accepted today",
+                    "type": "boolean"
+                  },
+                  "taxPlaceOfSupply": {
+                    "pattern": "^\\d{2}$",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "taxRateBps": {
                     "maximum": 10000,
                     "minimum": 0,
@@ -15436,7 +16037,8 @@
                     ]
                   },
                   "taxRegistrationNumber": {
-                    "maxLength": 40,
+                    "description": "GSTIN",
+                    "maxLength": 15,
                     "type": [
                       "string",
                       "null"
@@ -15464,6 +16066,31 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "taxHsnSac": {
+                      "description": "HSN/SAC code printed on lines (4 to 8 digits)",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "taxHsnSacMembership": {
+                      "description": "Optional separate HSN/SAC code for membership lines",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "taxInclusive": {
+                      "description": "Always true today; tax-exclusive pricing is refused until quotes carry tax",
+                      "type": "boolean"
+                    },
+                    "taxPlaceOfSupply": {
+                      "description": "GST state code (two digits) printed as place of supply; configuration only",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "taxRateBps": {
                       "description": "Tax rate in basis points contained in tax-inclusive prices; null prints no tax (U-8, pending owner confirmation)",
                       "maximum": 10000,
@@ -15474,7 +16101,7 @@
                       ]
                     },
                     "taxRegistrationNumber": {
-                      "description": "Printed only when a tax rate is set",
+                      "description": "GSTIN (format checked, check character not verified); printed only when a tax rate is set",
                       "type": [
                         "string",
                         "null"
@@ -15494,6 +16121,10 @@
                   "required": [
                     "taxRateBps",
                     "taxRegistrationNumber",
+                    "taxInclusive",
+                    "taxPlaceOfSupply",
+                    "taxHsnSac",
+                    "taxHsnSacMembership",
                     "yearStartMonth",
                     "version"
                   ],
@@ -16018,6 +16649,13 @@
                           "description": {
                             "type": "string"
                           },
+                          "hsnSac": {
+                            "description": "HSN/SAC code in force when the document was issued",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "lineNo": {
                             "minimum": 1,
                             "type": "integer"
@@ -16063,6 +16701,13 @@
                             ],
                             "type": [
                               "object",
+                              "null"
+                            ]
+                          },
+                          "taxRateBps": {
+                            "description": "Rate in force when the document was issued (venue configuration)",
+                            "type": [
+                              "integer",
                               "null"
                             ]
                           }
@@ -16142,6 +16787,12 @@
                     "tax": {
                       "additionalProperties": false,
                       "properties": {
+                        "gstin": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "net": {
                           "properties": {
                             "amountMinor": {
@@ -16160,6 +16811,13 @@
                             "currency"
                           ],
                           "type": "object"
+                        },
+                        "placeOfSupply": {
+                          "description": "GST state code from venue configuration",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "rateBps": {
                           "maximum": 10000,
@@ -16229,6 +16887,12 @@
                       "properties": {
                         "name": {
                           "type": "string"
+                        },
+                        "placeOfSupply": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "taxRegistrationNumber": {
                           "type": [
@@ -21219,6 +21883,13 @@
                           "description": {
                             "type": "string"
                           },
+                          "hsnSac": {
+                            "description": "HSN/SAC code in force when the document was issued",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "lineNo": {
                             "minimum": 1,
                             "type": "integer"
@@ -21264,6 +21935,13 @@
                             ],
                             "type": [
                               "object",
+                              "null"
+                            ]
+                          },
+                          "taxRateBps": {
+                            "description": "Rate in force when the document was issued (venue configuration)",
+                            "type": [
+                              "integer",
                               "null"
                             ]
                           }
@@ -21343,6 +22021,12 @@
                     "tax": {
                       "additionalProperties": false,
                       "properties": {
+                        "gstin": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "net": {
                           "properties": {
                             "amountMinor": {
@@ -21361,6 +22045,13 @@
                             "currency"
                           ],
                           "type": "object"
+                        },
+                        "placeOfSupply": {
+                          "description": "GST state code from venue configuration",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "rateBps": {
                           "maximum": 10000,
@@ -21430,6 +22121,12 @@
                       "properties": {
                         "name": {
                           "type": "string"
+                        },
+                        "placeOfSupply": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "taxRegistrationNumber": {
                           "type": [
@@ -24402,453 +25099,6 @@
         "tags": [
           "Bookings",
           "sessions"
-        ]
-      }
-    },
-    "/api/v1/admin/venues/{venueId}/staff": {
-      "get": {
-        "description": "Requires permission `staff:manage`.",
-        "operationId": "listStaffAccess",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "venueId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 100,
-              "minimum": 1,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "items": {
-                      "items": {
-                        "additionalProperties": true,
-                        "description": "Access grant",
-                        "type": "object"
-                      },
-                      "type": "array"
-                    },
-                    "nextCursor": {
-                      "description": "Opaque cursor; null on last page",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "items",
-                    "nextCursor"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Admin access grants for the venue",
-        "tags": [
-          "Staff",
-          "staff"
-        ]
-      },
-      "post": {
-        "description": "Requires permission `staff:manage`.",
-        "operationId": "inviteStaffAccess",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "venueId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "email": {
-                    "format": "email",
-                    "type": "string"
-                  },
-                  "role": {
-                    "enum": [
-                      "venue_admin",
-                      "staff"
-                    ],
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "email",
-                  "role"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "description": "Access grant",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Grant admin access (controlled invitation; step-up required)",
-        "tags": [
-          "Staff",
-          "staff"
-        ]
-      }
-    },
-    "/api/v1/admin/venues/{venueId}/staff/{id}": {
-      "patch": {
-        "description": "Requires permission `staff:manage`.",
-        "operationId": "updateStaffAccess",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "venueId",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "active": {
-                    "type": "boolean"
-                  },
-                  "expectedVersion": {
-                    "description": "Optimistic concurrency token from the last read",
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  "role": {
-                    "enum": [
-                      "venue_admin",
-                      "staff"
-                    ],
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "expectedVersion"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "description": "Access grant",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
-                }
-              }
-            },
-            "description": "Error envelope (see error catalog)"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "summary": "Change role or deactivate access (step-up required)",
-        "tags": [
-          "Staff",
-          "staff"
         ]
       }
     },

@@ -13,13 +13,14 @@ import { DB, type Database } from '../../db/db.module';
 import { bookings, customers, invoices, payments, venues } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { DuesService } from '../billing/dues.service';
+import { GSTIN_RE, HSN_SAC_RE, PLACE_OF_SUPPLY_RE } from '../billing/invoice-math';
 import { moneyOut } from '../bookings/quotes.service';
 
 type InvoiceRow = typeof invoices.$inferSelect;
 interface Snapshot {
   number: string; kind: string; issuedAt: string; timezone: string; currency: string; taxInclusive: boolean;
-  venue: { name: string; taxRegistrationNumber: string | null }; customer: { id: string; displayName: string };
-  lines: { lineNo: number; description: string; amountMinor: string; taxMinor?: string; netMinor?: string }[];
+  venue: { name: string; taxRegistrationNumber: string | null; placeOfSupply?: string | null }; customer: { id: string; displayName: string };
+  lines: { lineNo: number; description: string; amountMinor: string; taxMinor?: string; netMinor?: string; rateBps?: number; hsnSac?: string | null }[];
   totals: { totalMinor: string; tax: { rateBps: number; taxMinor: string; netMinor: string } | null };
   reference?: string; invoiceNumber?: string | null; reason?: string;
 }
@@ -32,7 +33,11 @@ const listQuery = z.object({
 const settingsBody = z.strictObject({
   expectedVersion: z.number().int().min(1),
   taxRateBps: z.number().int().min(0).max(10_000).nullable().optional(),
-  taxRegistrationNumber: z.string().trim().min(1).max(40).nullable().optional(),
+  taxRegistrationNumber: z.string().trim().toUpperCase().regex(GSTIN_RE, 'not a valid GSTIN format').nullable().optional(),
+  taxInclusive: z.boolean().optional(),
+  taxPlaceOfSupply: z.string().trim().regex(PLACE_OF_SUPPLY_RE, 'GST state code, two digits').nullable().optional(),
+  taxHsnSac: z.string().trim().regex(HSN_SAC_RE, 'HSN or SAC code, 4 to 8 digits').nullable().optional(),
+  taxHsnSacMembership: z.string().trim().regex(HSN_SAC_RE, 'HSN or SAC code, 4 to 8 digits').nullable().optional(),
   yearStartMonth: z.number().int().min(1).max(12).optional(),
 });
 
@@ -48,13 +53,14 @@ export function formatMinor(minor: string | number, currency: string): string {
 /** Printable text from the stored snapshot only, so a reprint always matches what was issued. */
 export function renderText(x: Snapshot, issuedLocalDate: string): string {
   const L: string[] = [x.venue.name];
-  if (x.venue.taxRegistrationNumber) L.push(`Tax registration: ${x.venue.taxRegistrationNumber}`);
+  if (x.venue.taxRegistrationNumber) L.push(`GSTIN: ${x.venue.taxRegistrationNumber}`);
+  if (x.venue.placeOfSupply) L.push(`Place of supply: ${x.venue.placeOfSupply}`);
   L.push('', `${KIND_TITLE[x.kind] ?? x.kind.toUpperCase()} ${x.number}`, `Date: ${issuedLocalDate} (${x.timezone})`, `Customer: ${x.customer.displayName}`);
   if (x.reference) L.push(`Reference: ${x.reference}`);
   if (x.invoiceNumber) L.push(`Invoice: ${x.invoiceNumber}`);
   if (x.reason) L.push(`Reason: ${x.reason}`);
   L.push('-'.repeat(48));
-  for (const l of x.lines) L.push(`${l.description}  ${formatMinor(l.amountMinor, x.currency)}`);
+  for (const l of x.lines) L.push(`${l.description}${l.hsnSac ? ` [HSN/SAC ${l.hsnSac}]` : ''}  ${formatMinor(l.amountMinor, x.currency)}`);
   L.push('-'.repeat(48), `Total: ${formatMinor(x.totals.totalMinor, x.currency)}`);
   if (x.totals.tax) L.push(`Includes tax at ${(x.totals.tax.rateBps / 100).toFixed(2)}%: ${formatMinor(x.totals.tax.taxMinor, x.currency)} (net ${formatMinor(x.totals.tax.netMinor, x.currency)})`);
   return L.join('\n');
@@ -81,9 +87,10 @@ export class DocumentsService {
       lines: x.lines.map((l) => ({
         lineNo: l.lineNo, description: l.description, amount: moneyOut(Number(l.amountMinor), cur),
         tax: l.taxMinor === undefined ? null : moneyOut(Number(l.taxMinor), cur), net: l.netMinor === undefined ? null : moneyOut(Number(l.netMinor), cur),
+        taxRateBps: l.rateBps ?? null, hsnSac: l.hsnSac ?? null,
       })),
       total: moneyOut(Number(x.totals.totalMinor), cur),
-      tax: t ? { rateBps: t.rateBps, tax: moneyOut(Number(t.taxMinor), cur), net: moneyOut(Number(t.netMinor), cur), registrationNumber: x.venue.taxRegistrationNumber } : null,
+      tax: t ? { rateBps: t.rateBps, tax: moneyOut(Number(t.taxMinor), cur), net: moneyOut(Number(t.netMinor), cur), registrationNumber: x.venue.taxRegistrationNumber, gstin: x.venue.taxRegistrationNumber, placeOfSupply: x.venue.placeOfSupply ?? null } : null,
       printable: { contentType: 'text/plain' as const, text: renderText(x, localParts(r.issuedAt, x.timezone).date) },
     };
   }
@@ -145,8 +152,11 @@ export class DocumentsService {
 
   // ------------------------------------------------------------ settings (U-8)
 
-  private settingsOut(v: { taxRateBps: number | null; taxRegistrationNumber: string | null; invoiceYearStartMonth: number; version: number | string | bigint }) {
-    return { taxRateBps: v.taxRateBps, taxRegistrationNumber: v.taxRegistrationNumber, yearStartMonth: v.invoiceYearStartMonth, version: Number(v.version) };
+  private settingsOut(v: { taxRateBps: number | null; taxRegistrationNumber: string | null; taxInclusive: boolean; taxPlaceOfSupply: string | null; taxHsnSac: string | null; taxHsnSacMembership: string | null; invoiceYearStartMonth: number; version: number | string | bigint }) {
+    return {
+      taxRateBps: v.taxRateBps, taxRegistrationNumber: v.taxRegistrationNumber, taxInclusive: v.taxInclusive, taxPlaceOfSupply: v.taxPlaceOfSupply, taxHsnSac: v.taxHsnSac, taxHsnSacMembership: v.taxHsnSacMembership,
+      yearStartMonth: v.invoiceYearStartMonth, version: Number(v.version),
+    };
   }
 
   async getSettings(venue: VenueScope) {
@@ -165,9 +175,18 @@ export class DocumentsService {
     }
     const taxRateBps = b.taxRateBps === undefined ? v!.taxRateBps : b.taxRateBps;
     const reg = b.taxRegistrationNumber === undefined ? v!.taxRegistrationNumber : b.taxRegistrationNumber;
-    if (taxRateBps === null && reg) throw new AppException('INVALID_INPUT', 'A tax registration number needs a tax rate', { fieldErrors: [{ path: 'taxRegistrationNumber', message: 'set taxRateBps first', code: 'requires_tax_rate' }] });
+    if (b.taxInclusive === false) {
+      throw new AppException('INVALID_INPUT', 'Tax-exclusive pricing is not supported yet: quotes and payments carry the tax-inclusive total only', { fieldErrors: [{ path: 'taxInclusive', message: 'only tax-inclusive pricing is supported', code: 'exclusive_unsupported' }] });
+    }
+    const place = b.taxPlaceOfSupply === undefined ? v!.taxPlaceOfSupply : b.taxPlaceOfSupply;
+    const hsn = b.taxHsnSac === undefined ? v!.taxHsnSac : b.taxHsnSac;
+    const hsnMembership = b.taxHsnSacMembership === undefined ? v!.taxHsnSacMembership : b.taxHsnSacMembership;
+    for (const path of ['taxRegistrationNumber', 'taxPlaceOfSupply', 'taxHsnSac', 'taxHsnSacMembership'] as const) {
+      if (taxRateBps === null && b[path]) throw new AppException('INVALID_INPUT', `${path} needs a tax rate`, { fieldErrors: [{ path, message: 'set taxRateBps first', code: 'requires_tax_rate' }] });
+    }
     const [u] = await tx.update(venues).set({
-      taxRateBps, taxRegistrationNumber: taxRateBps === null ? null : reg, invoiceYearStartMonth: b.yearStartMonth ?? v!.invoiceYearStartMonth,
+      taxRateBps, taxRegistrationNumber: taxRateBps === null ? null : reg, taxPlaceOfSupply: taxRateBps === null ? null : place, taxHsnSac: taxRateBps === null ? null : hsn,
+      taxHsnSacMembership: taxRateBps === null ? null : hsnMembership, invoiceYearStartMonth: b.yearStartMonth ?? v!.invoiceYearStartMonth,
       version: sql`${venues.version} + 1`, updatedAt: this.clock.now(),
     }).where(eq(venues.id, venue.id)).returning();
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'venue.invoice_settings_updated', entityType: 'venue', entityId: venue.id, before: this.settingsOut(v!), after: this.settingsOut(u!) }, tx);

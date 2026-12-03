@@ -27,7 +27,8 @@ const isResetPath = (path: string) => path === '/request-password-reset' || path
 
 export function createAuth(db: Database, config: AppConfig, audit?: AuditService, redis?: Pick<RedisService, 'incrWindowWithTtl'>, mail?: MailSender) {
   const prod = config.nodeEnv === 'production';
-  const resetEnabled = config.mail.passwordResetEnabled && mail?.kind === 'smtp';
+  // U-13: email self-service reset only runs when it is switched on, a provider is configured AND the operator attests it was verified.
+  const resetEnabled = config.mail.passwordResetEnabled && config.mail.providerVerified && mail?.kind === 'smtp';
   const resetLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null });
   const log = (msg: string) => process.stderr.write(`[auth] ${msg}\n`);
   /**

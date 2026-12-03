@@ -233,3 +233,43 @@ describe.skipIf(!haveTools)('local-storage backups, retention, disabled schedule
     }
   });
 });
+
+describe.skipIf(!haveTools)('[U-10] configurable backup retention (default 30 days)', () => {
+  let dir: string;
+  let h: TestHarness;
+  let pool: Pool;
+  let clock: ClockService;
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'bmz-bk-ret-'));
+    h = await startHarness({ BACKUP_DIR: dir, BACKUP_RETENTION_DAYS: '7', BACKUP_JOB_ENABLED: 'false' });
+    pool = new Pool({ connectionString: h.databaseUrl, max: 3 });
+    clock = h.app.get(ClockService);
+  });
+  afterAll(async () => {
+    clock?.freeze(null);
+    await pool?.end();
+    await h?.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('keeps backups inside the configured window, deletes older ones and records the matching retention_until', async () => {
+    expect(h.config.backupRetentionDays).toBe(7);
+    const svc = h.app.get(BackupService);
+    clock.freeze(new Date(Date.now() - 10 * 86_400_000));
+    const tooOld = await svc.runBackup();
+    clock.freeze(new Date(Date.now() - 5 * 86_400_000));
+    const recent = await svc.runBackup();
+    expect(recent.removedExpired).toBe(0); // at that moment the first backup is only 5 days old
+    clock.freeze(null);
+    const fresh = await svc.runBackup();
+    expect(fresh.removedExpired).toBe(1); // now the first is 10 days old (past 7); the 5 day old one stays
+    const names = readdirSync(dir);
+    expect(names.some((n) => n.startsWith(tooOld.name))).toBe(false);
+    expect(names).toContain(`${recent.name}.manifest.json`);
+    const run = (await pool.query(`select retention_until, started_at from backup_runs where status = 'succeeded' order by started_at desc limit 1`)).rows[0];
+    const days = (new Date(run.retention_until).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThan(7.1);
+  });
+});
