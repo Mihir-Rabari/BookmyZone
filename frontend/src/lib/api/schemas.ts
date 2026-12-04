@@ -532,7 +532,7 @@ export const customerMembershipSchema = z.object({
   startAt: isoInstant,
   /** Null: the term has no end (the contract allows it). */
   endAt: isoInstant.nullable(),
-  /** Not in the published membership DTOs (included minutes are not supported by the backend, B-010): only the mock provides them. */
+  /** Derived from the published `plan.rules` (included rules) and `benefitUsage.included` (reserved and used minutes). Absent for plans without included minutes. */
   includedMinutes: z.number().int().optional(),
   redeemedMinutes: z.number().int().optional(),
   /** Held by bookings that have not ended yet (published `benefitUsage.included[].reserved`). */
@@ -541,8 +541,9 @@ export const customerMembershipSchema = z.object({
   /** Not in the published DTOs: only the mock provides it. */
   renewalCancelled: z.boolean().optional(),
   /**
-   * PROPOSED, not published: the price the customer agreed to for autopay and the price the next renewal would charge.
-   * When the renewal price is higher, autopay needs fresh consent (U-3).
+   * The price the customer agreed to for autopay (`autopayConsent.consentedPrice` of the membership detail, returned
+   * by the service but not declared in the OpenAPI document) and the current plan price the next renewal would charge
+   * (`membership-plans/{id}.priceMinor`). When the renewal price is higher, autopay needs fresh consent (U-3).
    */
   consentedRenewalPrice: moneySchema.optional(),
   renewalPrice: moneySchema.optional(),
