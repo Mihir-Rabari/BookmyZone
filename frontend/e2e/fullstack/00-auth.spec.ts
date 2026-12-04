@@ -52,3 +52,19 @@ test("wrong authenticator code is refused and the right one is accepted", async 
   await page.getByRole("button", { name: "Verify" }).click();
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 });
+
+test("an enrolled user who is signed out cannot reach the enrollment form", async ({ page }) => {
+  // No session at all: /mfa/setup sends the visitor to sign in.
+  await page.goto("/mfa/setup?next=/payments");
+  await expect(page).toHaveURL(/\/login\?next=%2Fpayments/);
+  await expect(page.getByRole("button", { name: "Set up authenticator app" })).toHaveCount(0);
+  // Password accepted but the code not entered yet (the backend answers MFA_REQUIRED, not enrollment_required): still no form.
+  const env = stack();
+  await page.getByLabel("Email").fill(env.users.owner.email);
+  await page.getByLabel("Password").fill(env.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/mfa(\?|$)/);
+  await page.goto("/mfa/setup?next=/payments");
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("button", { name: "Set up authenticator app" })).toHaveCount(0);
+});

@@ -17,7 +17,9 @@ for (const theme of ["light", "dark"] as Theme[]) {
       const form = page.getByRole("form", { name: "Request refund" });
       await form.getByLabel(/Refund amount/).fill("0.5");
       await form.getByRole("button", { name: "Request refund" }).click();
-      await expect(form.getByText("Enter a reason of at least 3 characters")).toBeVisible();
+      await expect(form.getByText(/needs a reason of at least 10 characters/)).toBeVisible();
+      // U-11: the refund route is the override: step-up (the owner signed in with an authenticator code) and a reason.
+      await expect(form.getByText(/MFA step-up/)).toBeVisible();
       await form.getByLabel(/Reason/).fill(`Customer left early ${theme}`);
       await form.getByRole("button", { name: "Request refund" }).click();
       await expect(page.getByText("Refund requested")).toBeVisible();

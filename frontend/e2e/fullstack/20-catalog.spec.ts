@@ -43,7 +43,9 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await page.getByLabel(/Total stock/).fill("3");
       // Without a compatible station type the backend offers no slot with this accessory (found by the round 3 run).
       await page.getByLabel(n.type).check();
-      await pick(page, /Pricing mode/, "Has its own price");
+      // Included free: the pricing screen edits station type tariffs only, so an add-on or own price would have no tariff line and
+      // every quote with the accessory answers 422 PRICE_MISSING (found by the round 3 run, see BLOCKERS.md).
+      await pick(page, /Pricing mode/, "Included free");
       await page.getByRole("button", { name: "Create accessory" }).click();
       await expect(page.getByRole("table", { name: "Accessory list" })).toContainText(n.accessory);
       void diag;

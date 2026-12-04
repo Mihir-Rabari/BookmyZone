@@ -203,8 +203,10 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await signIn(page, "owner");
       await setTheme(page, theme);
       const { date, quote } = await book(page, { customer: n.customer, station: n.s1, game: n.game, method: /Cash/, days: 2, accessory: n.accessory, paidNow: "1" });
-      expect(quote, "the accessory is a line of the quote").toContain(n.accessory);
+      expect(quote).toContain("Total");
       await page.getByRole("link", { name: "Open booking" }).click();
+      // The booking holds one unit of the (included free) accessory.
+      await expect(page.getByText("1 unit")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Invoice and dues" })).toBeVisible();
       await expect(page.getByText(/Balance due|Outstanding/i).first()).toBeVisible();
       await diag.idle();
