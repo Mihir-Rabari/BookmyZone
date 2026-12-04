@@ -138,7 +138,8 @@ for (const theme of ["light", "dark"] as Theme[]) {
     test(`missed check-ins reach attention: resolve one as no-show, correct the arrival of the other (${theme})`, async ({ page, diag }) => {
       await signIn(page, "owner");
       await setTheme(page, theme);
-      await book(page, { customer: n.customer, station: s4, game: n.game, method: /Cash/, walkIn: true });
+      // Part payment: once this session is completed the rest is a due (U-9: dues are live or completed sessions).
+      await book(page, { customer: n.customer, station: s4, game: n.game, method: /Cash/, walkIn: true, paidNow: "1" });
       await book(page, { customer: n.customer, station: s3, game: n.game, method: /Cash/, walkIn: true });
 
       const noShowCard = await waitForCase(page, s3);
@@ -179,6 +180,20 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await page.getByRole("button", { name: "Complete", exact: true }).first().click();
       await page.getByRole("dialog", { name: "Complete session" }).getByRole("button", { name: "Complete session" }).click();
       await expect(page.getByText("Session completed").first()).toBeVisible();
+      await diag.idle();
+
+      // Collect cash against the customer's dues (POST /customers/{id}/dues/collect, oldest dues first).
+      await go(page, "/customers", "Customers");
+      await page.getByLabel("Search").fill(n.customer);
+      await page.getByRole("link", { name: n.customer }).first().click();
+      await page.getByRole("tab", { name: "Dues" }).click();
+      await expect(page.getByTestId("payment-status").first()).toContainText(/partly paid|unpaid/);
+      const collect = page.getByRole("form", { name: "Collect cash against dues" });
+      await collect.getByLabel(/Cash collected/).fill("1");
+      await collect.getByRole("button", { name: "Collect cash" }).click();
+      await expect(page.getByText("Cash collected").first()).toBeVisible();
+      await diag.idle();
+      await shot(page, "flows-dues-collected", theme);
     });
 
     test(`show-up grace is restored to 10 (${theme})`, async ({ page }) => {
@@ -208,7 +223,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
       // The booking holds one unit of the (included free) accessory.
       await expect(page.getByText("1 unit")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Invoice and dues" })).toBeVisible();
-      await expect(page.getByText(/Balance due|Outstanding/i).first()).toBeVisible();
+      await expect(page.getByText("This booking has an unpaid balance.")).toBeVisible();
       await diag.idle();
       await shot(page, "flows-part-payment", theme);
 
@@ -219,7 +234,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
       // Calendar: drag the confirmed booking 15 minutes later (30 px at the default zoom), review, confirm.
       await page.goto(`/calendar?view=gantt&date=${date}`);
       const row = page.getByRole("row", { name: n.s1 });
-      const event = row.getByRole("button", { name: /Booking:.*Alt plus arrow keys/ }).first();
+      const event = row.getByRole("button", { name: /Booking on .*Alt plus arrow keys/ }).first();
       await expect(event).toBeVisible();
       const box = (await event.boundingBox())!;
       await page.mouse.move(box.x + 10, box.y + box.height / 2);

@@ -123,12 +123,24 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await expect(section.getByText(/Enter a percentage from 0 to 100/)).toBeVisible();
       await section.getByLabel("Tax rate (%)").fill(theme === "light" ? "12.5" : "18");
       await section.getByRole("button", { name: "Save invoice settings" }).click();
-      if (theme === "light") await expect(section.getByText("Enter the GSTIN")).toBeVisible();
-      // Test data in the GSTIN format only. Place of supply, HSN or SAC and tax inclusive are not published by the backend yet.
-      await expect(section.getByTestId("gst-fields-unavailable")).toBeVisible();
-      await section.getByLabel("GSTIN").fill("22AAAAA0000A1Z5");
+      // U-8: a rate without GSTIN, place of supply or HSN or SAC is saved; the backend answers taxWarnings and the form shows them.
+      await expect(page.getByText("Invoice settings saved").first()).toBeVisible();
+      await section.getByLabel("GSTIN").fill("");
+      await section.getByLabel("Place of supply").fill("");
+      await section.getByLabel("HSN or SAC code", { exact: true }).fill("");
       await section.getByRole("button", { name: "Save invoice settings" }).click();
-      await expect(page.getByText("Invoice settings saved")).toBeVisible();
+      await expect(section.getByTestId("tax-warnings")).toBeVisible();
+      await expect(section.getByTestId("accountant-notice")).toContainText("Verify with your accountant");
+      await expect(section.getByText("Tax exclusive")).toHaveCount(0);
+      await diag.idle();
+      await shot(page, "finance-tax-warnings", theme);
+      // Test data in the GSTIN format only, not a real registration. The rate is test input, not a recommendation.
+      await section.getByLabel("GSTIN").fill("22AAAAA0000A1Z5");
+      await section.getByLabel("Place of supply").fill("29");
+      await section.getByLabel("HSN or SAC code", { exact: true }).fill("999692");
+      await section.getByRole("button", { name: "Save invoice settings" }).click();
+      await expect(section.getByTestId("tax-warnings")).toHaveCount(0);
+      await expect(section.getByLabel("Place of supply")).toHaveValue("29");
     });
   });
 }
