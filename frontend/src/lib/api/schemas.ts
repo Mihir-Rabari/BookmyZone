@@ -56,10 +56,10 @@ export const okSchema = z.object({ ok: z.literal(true) });
 
 /**
  * Admin-initiated password reset (U-13), used until a verified email provider is configured.
- * PROPOSED contract, not verified against a backend: the server sets a one-time temporary password
- * for the named administrator and returns it once.
+ * Published: POST /venues/{venueId}/admins/{userId}/password-reset. The server sets a temporary password, signs the
+ * administrator out everywhere and returns the password once. It has no expiry and no forced change yet.
  */
-export const adminPasswordResetSchema = z.object({ temporaryPassword: z.string().min(8), mustChangePassword: z.literal(true) });
+export const adminPasswordResetSchema = z.object({ userId: z.string(), temporaryPassword: z.string().min(1), sessionsRevoked: z.number().int() });
 export type AdminPasswordReset = z.infer<typeof adminPasswordResetSchema>;
 
 /** Better Auth two-factor `enable`: provisioning URI plus one-time backup codes (shown once). */
@@ -764,10 +764,14 @@ export const invoiceSettingsSchema = z.object({
   taxRegistrationNumber: z.string().nullable(),
   /** First month of the invoice number year, 1 to 12. */
   yearStartMonth: z.number().int(),
-  /** U-8, PROPOSED fields below: absent until the backend publishes them. Never prefilled. */
-  placeOfSupply: z.string().nullable().optional(),
-  hsnSac: z.string().nullable().optional(),
-  taxInclusive: z.boolean().nullable().optional(),
+  /** U-8 (published). Never prefilled. Prices are always tax inclusive today. */
+  taxInclusive: z.boolean(),
+  /** Two digit GST state code. */
+  taxPlaceOfSupply: z.string().nullable(),
+  taxHsnSac: z.string().nullable(),
+  taxHsnSacMembership: z.string().nullable(),
+  /** Fields still missing while a rate is set. Informational. */
+  taxWarnings: z.array(z.string()),
 });
 export type InvoiceSettings = z.infer<typeof invoiceSettingsSchema>;
 

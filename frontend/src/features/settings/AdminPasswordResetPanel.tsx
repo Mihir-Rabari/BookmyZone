@@ -7,13 +7,15 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ApiError, describeError, getApiClient } from "@/lib/api";
 import type { AdminPasswordReset } from "@/lib/api/schemas";
-import { useSession } from "@/lib/auth/session";
+import { useSession, useVenueId } from "@/lib/auth/session";
 
 /** Pure form check, exported for tests. */
-export function validateAdminReset(email: string, reason: string): Record<string, string> {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function validateAdminReset(userId: string, reason: string): Record<string, string> {
   const errors: Record<string, string> = {};
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Enter the administrator's email";
+  if (!UUID.test(userId.trim())) errors.userId = "Enter the administrator's user id (a UUID)";
   if (reason.trim().length < 3) errors.reason = "Enter a reason for the audit log";
+  else if (reason.trim().length > 500) errors.reason = "Use at most 500 characters";
   return errors;
 }
 
@@ -23,14 +25,16 @@ export function validateAdminReset(email: string, reason: string): Record<string
  */
 export function AdminPasswordResetPanel() {
   const { can, session } = useSession();
-  const [email, setEmail] = useState("");
+  const venueId = useVenueId();
+  const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [copied, setCopied] = useState(false);
   const [result, setResult] = useState<AdminPasswordReset | null>(null);
-  const errors = validateAdminReset(email, reason);
+  const errors = validateAdminReset(userId, reason);
   const mfaOk = session?.mfaVerified === true;
 
   if (!can("config.manage")) return null;
@@ -41,11 +45,12 @@ export function AdminPasswordResetPanel() {
     setError(null);
     setFieldErrors({});
     setResult(null);
+    setCopied(false);
     if (Object.keys(errors).length) return;
     setBusy(true);
     try {
-      setResult(await getApiClient().auth.adminResetPassword({ email: email.trim(), reason: reason.trim() }));
-      setEmail("");
+      setResult(await getApiClient().auth.adminResetPassword(venueId, { userId: userId.trim(), reason: reason.trim() }));
+      setUserId("");
       setReason("");
       setTouched(false);
     } catch (err) {
@@ -62,13 +67,13 @@ export function AdminPasswordResetPanel() {
       <CardContent>
         <form onSubmit={submit} noValidate className="flex flex-col gap-3" aria-label="Reset an administrator password">
           <p className="text-sm text-foreground-muted">
-            Use this until a verified email provider is configured. The administrator gets a one-time temporary password from you and must choose a new one at the next sign in. Needs a verified authenticator code and is recorded in the audit log.
+            Use this until a verified email provider is configured. The server sets a temporary password and signs that administrator out everywhere. Hand the password over privately. Needs a verified authenticator code and is recorded in the audit log.
           </p>
           {!mfaOk ? <p role="alert" className="text-sm text-tone-warning-fg">Set up multi-factor authentication for your own account first.</p> : null}
           {error ? <p role="alert" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">{error}</p> : null}
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Administrator email" error={touched ? errors.email ?? fieldErrors.email : fieldErrors.email} required>
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <FormField label="Administrator user id" error={touched ? errors.userId ?? fieldErrors.userId : fieldErrors.userId} help="The backend has no administrator list yet, so enter the user id." required>
+              <Input value={userId} onChange={(e) => setUserId(e.target.value)} autoComplete="off" />
             </FormField>
             <FormField label="Reason" error={touched ? errors.reason ?? fieldErrors.reason : fieldErrors.reason} required>
               <Input value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -76,9 +81,18 @@ export function AdminPasswordResetPanel() {
           </div>
           <Button type="submit" className="self-start" loading={busy} disabled={!mfaOk}>Reset password</Button>
           {result ? (
-            <div role="status" className="rounded-md border border-tone-success-border bg-tone-success-bg p-3 text-sm text-tone-success-fg">
-              Temporary password (shown once, share it privately):{" "}
-              <code data-testid="temporary-password" className="font-mono font-semibold">{result.temporaryPassword}</code>
+            <div role="status" className="flex flex-col gap-2 rounded-md border border-tone-success-border bg-tone-success-bg p-3 text-sm text-tone-success-fg">
+              <p>
+                Temporary password (shown once, it cannot be read again):{" "}
+                <code data-testid="temporary-password" className="font-mono font-semibold">{result.temporaryPassword}</code>
+              </p>
+              <p>{result.sessionsRevoked} active {result.sessionsRevoked === 1 ? "session was" : "sessions were"} signed out.</p>
+              <p data-testid="temp-password-warning" className="text-tone-warning-fg">
+                This password does not expire yet and the administrator is not forced to change it. Ask them to change it right after signing in.
+              </p>
+              <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => void navigator.clipboard?.writeText(result.temporaryPassword).then(() => setCopied(true), () => setCopied(false))}>
+                {copied ? "Copied" : "Copy password"}
+              </Button>
             </div>
           ) : null}
         </form>

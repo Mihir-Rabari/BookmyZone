@@ -28,7 +28,6 @@ import { auditQuery, auditToUi, consentToWire, membershipToUi, sessionQuery, ses
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 
-const notAvailable = (message: string) => new ApiError({ status: 501, code: "NOT_AVAILABLE", message });
 
 export const WIRE_PREFIX = "/api/v1/admin";
 const UI_PREFIX = "/api/v1";
@@ -434,8 +433,6 @@ export function createWireTransport(inner: Transport): Transport {
       }
       // Enrollment endpoints return data the UI needs (provisioning URI, backup codes): pass through.
       if (path === "/api/auth/two-factor/enable" || path === "/api/auth/two-factor/get-totp-uri") return inner.request(req);
-      // PROPOSED, not published: the backend source plans POST /admins/:userId/password-reset (U-13) but it is not in contracts/openapi.json.
-      if (path === "/api/auth/admin/reset-password") throw notAvailable("The backend does not publish an administrator password reset yet. Nothing was changed.");
       if (path.startsWith("/api/auth/")) {
         await inner.request(req);
         return { ok: true };
@@ -508,17 +505,6 @@ export function createWireTransport(inner: Transport): Transport {
         }
         const one = (await inner.request(out)) as Json;
         return req.method === "GET" && /^memberships\/[^/]+$/.test(rest) ? withRenewalPrice(venue, one) : membershipToUi(one);
-      }
-
-      // ---- invoice settings: only the published fields are sent (the request schema forbids additional properties) ----
-      const inv = /^\/api\/v1\/venues\/([^/]+)\/invoice-settings$/.exec(path);
-      if (inv && req.method === "PATCH") {
-        const b = isObj(req.body) ? req.body : {};
-        const proposed = (["placeOfSupply", "hsnSac", "taxInclusive"] as const).filter((k) => b[k] !== undefined && b[k] !== null && b[k] !== "");
-        if (proposed.length > 0) throw notAvailable(`The backend does not publish these invoice settings yet: ${proposed.join(", ")}. Nothing was changed.`);
-        const body: Json = {};
-        for (const k of ["expectedVersion", "taxRateBps", "taxRegistrationNumber", "yearStartMonth"]) if (b[k] !== undefined) body[k] = b[k];
-        return inner.request({ ...req, path: wirePath(path), body });
       }
 
       // ---- bookings, floor, finance and programs ----

@@ -138,14 +138,13 @@ test.describe("finance and reports", () => {
     await expect(section.getByText(/Enter a percentage from 0 to 100/)).toBeVisible();
     await section.getByLabel("Tax rate (%)").fill("12.5");
     await section.getByRole("button", { name: "Save invoice settings" }).click();
-    await expect(section.getByText("Enter the GSTIN")).toBeVisible();
-    await section.getByLabel("GSTIN").fill("22AAAAA0000A1Z5");
-    await section.getByLabel("Place of supply").fill("Karnataka");
-    await section.getByLabel("HSN or SAC code").fill("999692");
-    await section.getByRole("combobox", { name: "Prices are" }).click();
-    await page.getByRole("option", { name: "Tax inclusive" }).click();
-    await section.getByRole("button", { name: "Save invoice settings" }).click();
     await expect(page.getByText("Invoice settings saved")).toBeVisible();
+    await expect(section.getByTestId("tax-warnings")).toContainText("GSTIN is not set");
+    await section.getByLabel("GSTIN").fill("22AAAAA0000A1Z5");
+    await section.getByLabel("Place of supply").fill("29");
+    await section.getByLabel("HSN or SAC code").fill("999692");
+    await section.getByRole("button", { name: "Save invoice settings" }).click();
+    await expect(section.getByTestId("tax-warnings")).toHaveCount(0);
     await expect(section.getByLabel("Tax rate (%)")).toHaveValue("12.5");
 
     await page.goto("/reports");

@@ -20,16 +20,15 @@ test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
     expect(d.consoleErrors).toEqual([]);
   });
 
-  test("refund override needs a longer reason and states MFA step-up and audit", async ({ page }) => {
+  test("refund override (manual refund) needs a longer reason and states MFA step-up and audit", async ({ page }) => {
     const d = watch(page);
     await login(page, "/payments");
     await page.goto("/payments?detail=pay-1");
     const form = page.getByRole("form", { name: "Request refund" });
     await expect(form.getByText(/MFA step-up/)).toBeVisible();
-    await form.getByLabel("Override the refund policy").check();
     await form.getByLabel(/Reason/).fill("too short");
     await form.getByRole("button", { name: "Request refund" }).click();
-    await expect(form.getByText(/An override needs a reason of at least 10 characters/).first()).toBeVisible();
+    await expect(form.getByText(/needs a reason of at least 10 characters/).first()).toBeVisible();
     await form.getByLabel(/Reason/).fill("Owner approved after dispute");
     await form.getByRole("button", { name: "Request refund" }).click();
     await expect(page.getByText("Refund requested")).toBeVisible();

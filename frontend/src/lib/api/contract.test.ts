@@ -38,7 +38,7 @@ describe.skipIf(!specPath || !/\.json$/.test(specPath ?? ""))("OpenAPI contract"
         .replace(/\/venues\/[^/]+/, "/venues/{}")
         .replace(/\/(\d{4}-\d{2}-\d{2})(\/|$)/, "/{}$2")
         .split("/")
-        .map((seg, i, a) => (/^[a-z]+-\d+$/.test(seg) || /^(bk|c|st|g|se|att|pay|cm|exp|plan|doc|rr)-/.test(seg) ? "{}" : seg === a[i] ? seg : seg))
+        .map((seg, i, a) => (/^[a-z]+-\d+$/.test(seg) || /^(bk|c|st|g|se|att|pay|cm|exp|plan|doc|rr)-/.test(seg) || /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(seg) ? "{}" : seg === a[i] ? seg : seg))
         .join("/");
     const missing = [...seen].map((s) => { const [m, p] = s.split(" "); return `${m} ${toTemplate(p.split("?")[0])}`; }).filter((k) => !specKeys.has(k) && !k.includes("/api/auth"));
     // Reviewed drift (BLOCKERS B-005). The list is exact: new drift fails, resolved drift must be removed.

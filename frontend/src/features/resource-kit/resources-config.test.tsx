@@ -224,12 +224,14 @@ describe("Settings", () => {
     renderWithMock(<SettingsScreen />);
     await screen.findByLabelText(/Show-up grace/);
     await user.click(screen.getByRole("button", { name: "Reset password" }));
-    expect(await screen.findByText("Enter the administrator's email")).toBeInTheDocument();
+    expect(await screen.findByText(/Enter the administrator's user id/)).toBeInTheDocument();
     expect(screen.getByText("Enter a reason for the audit log")).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Administrator email/), "admin@bookmyzone.test");
+    await user.type(screen.getByLabelText(/Administrator user id/), "00000000-0000-4000-8000-0000000000a2");
     await user.type(screen.getByLabelText(/^Reason/), "Forgot password");
     await user.click(screen.getByRole("button", { name: "Reset password" }));
-    expect(await screen.findByTestId("temporary-password")).toHaveTextContent("Temp-Pass-4821");
+    expect(await screen.findByTestId("temporary-password")).toHaveTextContent("Temp-Pass-4821-xK");
+    expect(screen.getByTestId("temp-password-warning")).toHaveTextContent(/does not expire/);
+    expect(screen.getByRole("button", { name: "Copy password" })).toBeInTheDocument();
   });
 
   it("has no staff, hold limit or hourly surcharge controls", async () => {

@@ -23,5 +23,5 @@ export function renderWithMock(ui: ReactElement, wrap?: (c: ApiClient) => ApiCli
 export const sessionMock = () => ({
   useVenueId: () => "v-1",
   useVenue: () => ({ id: "v-1", name: "Venue", timezone: "Asia/Kolkata" }),
-  useSession: () => ({ can: () => true, session: null, venueId: "v-1" }),
+  useSession: () => ({ can: () => true, session: { mfaVerified: true }, venueId: "v-1" }),
 });

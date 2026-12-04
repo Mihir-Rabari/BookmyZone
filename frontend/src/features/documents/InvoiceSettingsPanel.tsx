@@ -20,12 +20,10 @@ function SettingsForm({ settings }: { settings: InvoiceSettings }) {
   const [draft, setDraft] = useState<TaxDraft>({
     rate: percentFromBps(settings.taxRateBps),
     gstin: settings.taxRegistrationNumber ?? "",
-    placeOfSupply: settings.placeOfSupply ?? "",
-    hsnSac: settings.hsnSac ?? "",
-    inclusive: settings.taxInclusive == null ? "" : settings.taxInclusive ? "inclusive" : "exclusive",
+    taxPlaceOfSupply: settings.taxPlaceOfSupply ?? "",
+    taxHsnSac: settings.taxHsnSac ?? "",
+    taxHsnSacMembership: settings.taxHsnSacMembership ?? "",
   });
-  /** The mock publishes the extra GST fields (as null); the real contract does not yet, so they are hidden and never sent. */
-  const extended = settings.placeOfSupply !== undefined;
   const set = <K extends keyof TaxDraft>(k: K, v: TaxDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const [month, setMonth] = useState(String(settings.yearStartMonth));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -34,7 +32,7 @@ function SettingsForm({ settings }: { settings: InvoiceSettings }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    const { errors: taxErrors, values } = validateTax(draft, extended);
+    const { errors: taxErrors, values } = validateTax(draft);
     const next: Record<string, string> = { ...taxErrors };
     const m = Number(month);
     if (!Number.isInteger(m) || m < 1 || m > 12) next.yearStartMonth = "Choose a month";
@@ -53,32 +51,29 @@ function SettingsForm({ settings }: { settings: InvoiceSettings }) {
     <form onSubmit={submit} noValidate className="flex max-w-xl flex-col gap-3">
       {formError ? <p role="alert" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">{formError}</p> : null}
       <p role="note" data-testid="accountant-notice" className="rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm text-tone-warning-fg">{ACCOUNTANT_NOTICE}</p>
-      <p className="text-xs text-foreground-muted">Leave every tax field empty when no tax is charged. Once you enter one, all of them are required.</p>
+      {settings.taxWarnings.length > 0 ? (
+        <div role="alert" data-testid="tax-warnings" className="rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm text-tone-warning-fg">
+          <p className="font-semibold">Verify with your accountant before issuing documents. The saved tax setup is incomplete:</p>
+          <ul className="list-disc pl-5">{settings.taxWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
+          <p>Documents are still issued, without the missing fields.</p>
+        </div>
+      ) : null}
+      <p className="text-xs text-foreground-muted">Leave the tax rate empty when no tax is charged. No rate is assumed. Prices are tax inclusive: tax exclusive pricing is not supported yet.</p>
       <FormField label="Tax rate (%)" error={errors.taxRateBps} help="Entered by you. There is no default.">
         <Input inputMode="decimal" value={draft.rate} onChange={(e) => set("rate", e.target.value)} />
       </FormField>
       <FormField label="GSTIN" error={errors.taxRegistrationNumber} help="Printed on documents only when a rate is set.">
         <Input value={draft.gstin} onChange={(e) => set("gstin", e.target.value)} autoCapitalize="characters" />
       </FormField>
-      {extended ? null : (
-        <p role="note" data-testid="gst-fields-unavailable" className="text-xs text-foreground-muted">
-          Place of supply, HSN or SAC code and the tax inclusive choice cannot be stored yet: the connected backend does not publish them. Documents print the rate and the GSTIN only.
-        </p>
-      )}
-      {extended ? <><FormField label="Place of supply" error={errors.placeOfSupply} help="State or union territory of supply.">
-        <Input value={draft.placeOfSupply} onChange={(e) => set("placeOfSupply", e.target.value)} />
+      <FormField label="Place of supply" error={errors.taxPlaceOfSupply} help="Two digit GST state code. Printed on documents.">
+        <Input inputMode="numeric" value={draft.taxPlaceOfSupply} onChange={(e) => set("taxPlaceOfSupply", e.target.value)} />
       </FormField>
-      <FormField label="HSN or SAC code" error={errors.hsnSac}>
-        <Input inputMode="numeric" value={draft.hsnSac} onChange={(e) => set("hsnSac", e.target.value)} />
+      <FormField label="HSN or SAC code" error={errors.taxHsnSac} help="4 to 8 digits. Printed on lines.">
+        <Input inputMode="numeric" value={draft.taxHsnSac} onChange={(e) => set("taxHsnSac", e.target.value)} />
       </FormField>
-      <FormField label="Prices are" error={errors.taxInclusive}>
-        <Select
-          placeholder="Choose"
-          options={[{ value: "inclusive", label: "Tax inclusive" }, { value: "exclusive", label: "Tax exclusive" }]}
-          value={draft.inclusive || undefined}
-          onValueChange={(v) => set("inclusive", v as TaxDraft["inclusive"])}
-        />
-      </FormField></> : null}
+      <FormField label="HSN or SAC code for memberships (optional)" error={errors.taxHsnSacMembership} help="Use only when membership lines need a different code.">
+        <Input inputMode="numeric" value={draft.taxHsnSacMembership} onChange={(e) => set("taxHsnSacMembership", e.target.value)} />
+      </FormField>
       <FormField label="Invoice year starts in" error={errors.yearStartMonth} help="Invoice, receipt and credit note numbers are issued per venue in a sequence for each financial year, restart in this month, and are never edited or reused after issue.">
         <Select options={MONTHS.map((n, i) => ({ value: String(i + 1), label: n }))} value={month} onValueChange={setMonth} />
       </FormField>

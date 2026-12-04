@@ -39,15 +39,15 @@ describe("PaymentsScreen", () => {
     await user.type(amount, "99999999");
     await user.click(within(form).getByRole("button", { name: "Request refund" }));
     expect(await within(form).findByText(/Cannot exceed/)).toBeInTheDocument();
-    expect(within(form).getByText(/Enter a reason/)).toBeInTheDocument();
+    expect(within(form).getByText(/Enter a reason|needs a reason/)).toBeInTheDocument();
     expect(refund).not.toHaveBeenCalled();
 
     await user.clear(amount);
     await user.type(amount, "10.50");
-    await user.type(within(form).getByLabelText(/Reason/), "Customer left early");
+    await user.type(within(form).getByLabelText(/Reason/), "Customer left early today");
     await user.click(within(form).getByRole("button", { name: "Request refund" }));
     await waitFor(() => expect(refund).toHaveBeenCalledTimes(1));
-    expect(refund.mock.calls[0][2]).toEqual({ amountMinor: "1050", reason: "Customer left early" });
+    expect(refund.mock.calls[0][2]).toEqual({ amountMinor: "1050", reason: "Customer left early today" });
     expect(refund.mock.calls[0][3].idempotencyKey).toBeTruthy();
     expect(refund.mock.calls[0][3].expectedVersion).toBe(1);
   });

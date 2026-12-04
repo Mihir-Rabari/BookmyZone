@@ -13,6 +13,8 @@ import { RESOURCE_KINDS } from "../schemas";
 import { createSeed, type MockDb } from "./seed";
 import { previewPlan, validatePlanInput } from "./membership-eval";
 
+/** A second administrator the mock lets you reset (the backend refuses a reset of your own account). */
+export const MOCK_OTHER_ADMIN_ID = "00000000-0000-4000-8000-0000000000a2";
 export const MOCK_CREDENTIALS = { email: "admin@bookmyzone.test", password: "demo-password", mfaCode: "123456" } as const;
 const SESSION_KEY = "bmz-mock-session";
 
@@ -162,14 +164,6 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
   r("POST", "/api/auth/sign-out", () => { setAuth("none"); return { ok: true }; });
   r("POST", "/api/auth/request-password-reset", () => ({ ok: true }));
-  r("POST", "/api/auth/admin/reset-password", (c) => {
-    if (!session.mfaVerified) throw err(403, "MFA_REQUIRED", "Confirm your authenticator code before resetting a password");
-    const email = typeof c.body.email === "string" ? c.body.email.trim() : "";
-    const reason = typeof c.body.reason === "string" ? c.body.reason.trim() : "";
-    if (!email || !reason) throw err(400, "INVALID_INPUT", "Invalid input", { ...(email ? {} : { email: ["Enter the administrator's email"] }), ...(reason ? {} : { reason: ["Enter a reason"] }) });
-    if (email.toLowerCase() === MOCK_CREDENTIALS.email) return { temporaryPassword: "Temp-Pass-4821", mustChangePassword: true };
-    throw err(404, "NOT_FOUND", "No administrator account has that email");
-  });
   r("POST", "/api/auth/reset-password", (c) => {
     if (typeof c.body.newPassword !== "string" || c.body.newPassword.length < 8)
       throw err(400, "INVALID_INPUT", "Invalid input", { password: ["Use at least 8 characters"] });
@@ -575,7 +569,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const amt = BigInt(reqStr(c, "amountMinor"));
     if (!["captured", "partial_refund"].includes(p.status) || amt + BigInt(p.refunded.amountMinor) > BigInt(p.amount.amountMinor) || amt <= 0n)
       throw err(422, "REFUND_LIMIT", "Refund exceeds the amount paid");
-    if (c.body.override === true && String(c.body.reason ?? "").trim().length < 10) throw err(400, "INVALID_INPUT", "Invalid input", { reason: ["An override needs a reason of at least 10 characters"] });
+    if (!session.mfaVerified) throw err(403, "MFA_REQUIRED", "Confirm your authenticator code before refunding");
     const rf: S.Refund = { id: id("rf"), version: 1, paymentId: p.id, status: "requested", amount: money(amt, p.amount.currency), reason: reqStr(c, "reason"), createdAt: iso(now()) };
     db.refunds.push(rf);
     p.refunded = money(BigInt(p.refunded.amountMinor) + amt, p.amount.currency);
@@ -583,6 +577,15 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     bump(p);
     audit("refund", "payment", p.id, rf.reason);
     return rf;
+  });
+  r("POST", `${V}/admins/:userId/password-reset`, (c) => {
+    if (!session.mfaVerified) throw err(403, "MFA_REQUIRED", "Confirm your authenticator code before resetting a password");
+    const reason = typeof c.body.reason === "string" ? c.body.reason.trim() : "";
+    if (!reason) throw err(400, "INVALID_INPUT", "Invalid input", { reason: ["Enter a reason"] });
+    if (c.params.userId === session.user.id) throw err(422, "INVALID_TRANSITION", "Use the account settings to change your own password");
+    if (c.params.userId !== MOCK_OTHER_ADMIN_ID) throw err(404, "NOT_FOUND", "No administrator with that id has access to this venue");
+    audit("password-reset", "admin", c.params.userId, reason);
+    return { userId: c.params.userId, temporaryPassword: "Temp-Pass-4821-xK", sessionsRevoked: 2 };
   });
   r("GET", `${V}/refunds`, (c) => page(db.refunds.filter((x) => !c.query.status || x.status === c.query.status), c));
 
@@ -641,7 +644,10 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
 
   // ---- invoices, receipts, dues, invoice settings, report runs, autopay ----
-  let invoiceSettings: S.InvoiceSettings = { version: 1, taxRateBps: null, taxRegistrationNumber: null, yearStartMonth: 4, placeOfSupply: null, hsnSac: null, taxInclusive: null };
+  let invoiceSettings: S.InvoiceSettings = { version: 1, taxRateBps: null, taxRegistrationNumber: null, yearStartMonth: 4, taxInclusive: true, taxPlaceOfSupply: null, taxHsnSac: null, taxHsnSacMembership: null, taxWarnings: [] };
+  /** Same rule as the backend: a rate with a missing GSTIN, place of supply or HSN or SAC code is saved with a warning. */
+  const taxWarningsOf = (s: Omit<S.InvoiceSettings, "taxWarnings">): string[] =>
+    s.taxRateBps === null ? [] : [...(s.taxRegistrationNumber ? [] : ["GSTIN is not set"]), ...(s.taxPlaceOfSupply ? [] : ["Place of supply is not set"]), ...(s.taxHsnSac ? [] : ["HSN or SAC code is not set"])];
   const docNo = (prefix: string, n: number) => `${prefix}-2025-${String(n).padStart(6, "0")}`;
   const paidFor = (bookingId: string) => db.payments.filter((p) => p.bookingId === bookingId && p.status !== "failed" && p.status !== "created" && p.status !== "pending").reduce((a, p) => a + BigInt(p.amount.amountMinor), 0n);
   const creditedFor = (bookingId: string) => db.refunds.filter((rf) => rf.status !== "failed" && db.payments.find((p) => p.id === rf.paymentId)?.bookingId === bookingId).reduce((a, rf) => a + BigInt(rf.amount.amountMinor), 0n);
@@ -707,16 +713,19 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (rate !== undefined && rate !== null && (!Number.isInteger(rate) || (rate as number) < 0 || (rate as number) > 10000)) fe.taxRateBps = ["Must be 0 to 10000"];
     const ys = c.body.yearStartMonth;
     if (ys !== undefined && (!Number.isInteger(ys) || (ys as number) < 1 || (ys as number) > 12)) fe.yearStartMonth = ["Must be 1 to 12"];
+    if (c.body.taxInclusive === false) fe.taxInclusive = ["exclusive_unsupported"];
     if (Object.keys(fe).length) throw err(400, "INVALID_INPUT", "Invalid input", fe);
-    invoiceSettings = {
+    const next = {
       version: invoiceSettings.version + 1,
       taxRateBps: rate === undefined ? invoiceSettings.taxRateBps : (rate as number | null),
       taxRegistrationNumber: c.body.taxRegistrationNumber === undefined ? invoiceSettings.taxRegistrationNumber : (c.body.taxRegistrationNumber as string | null),
       yearStartMonth: ys === undefined ? invoiceSettings.yearStartMonth : (ys as number),
-      placeOfSupply: c.body.placeOfSupply === undefined ? invoiceSettings.placeOfSupply : (c.body.placeOfSupply as string | null),
-      hsnSac: c.body.hsnSac === undefined ? invoiceSettings.hsnSac : (c.body.hsnSac as string | null),
-      taxInclusive: c.body.taxInclusive === undefined ? invoiceSettings.taxInclusive : (c.body.taxInclusive as boolean | null),
+      taxInclusive: true,
+      taxPlaceOfSupply: c.body.taxPlaceOfSupply === undefined ? invoiceSettings.taxPlaceOfSupply : (c.body.taxPlaceOfSupply as string | null),
+      taxHsnSac: c.body.taxHsnSac === undefined ? invoiceSettings.taxHsnSac : (c.body.taxHsnSac as string | null),
+      taxHsnSacMembership: c.body.taxHsnSacMembership === undefined ? invoiceSettings.taxHsnSacMembership : (c.body.taxHsnSacMembership as string | null),
     };
+    invoiceSettings = { ...next, taxWarnings: taxWarningsOf(next) };
     audit("update", "invoice-settings", "settings");
     return invoiceSettings;
   });
@@ -766,7 +775,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     });
   }
 
-  const NO_KEY = /\/(availability\/search|quotes|shift-search|cancel-preview|preview)$/;
+  const NO_KEY = /\/(availability\/search|quotes|shift-search|cancel-preview|preview|password-reset)$/;
 
   let latencyMs = opts.latencyMs ?? 0;
   // Browser test hook (dev/test only: this module is never part of a production bundle).

@@ -49,7 +49,6 @@ const check = (schema: object, v: unknown) => {
  */
 const driftOf = (schema: object, v: unknown): string[] =>
   (check(schema, v) ?? []).map((e) => `${e.keyword}:${e.keyword === "additionalProperties" ? (e.params as { additionalProperty: string }).additionalProperty : e.instancePath}`).sort();
-const omit = <T extends object>(o: T, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 const ui = (rest: string) => `/api/v1/venues/${VENUE}/${rest}`;
 const wirePath = (rest: string) => `/api/v1/admin/venues/${VENUE}/${rest}`;
 
@@ -196,8 +195,8 @@ describe("bookings", () => {
     const s = S.shiftSearchResultSchema.parse(await a.wire.request({ method: "POST", path: ui(`bookings/${ID}/shift-search`), body: { from: T, to: T2 } }));
     expect(s.alternatives).toEqual([{ startAt: T, endAt: T2, availability: "full", availableMinutes: 60 }]);
     const preview = { previewId: ID, fee: inr(0), refund: inr(30000), captured: inr(30000), expiresAt: T2, rewardImpact: { reservedRewardMinutes: 15, releasableMinutes: 15, expiredMinutes: 0, note: "n" }, includedImpact: { restoredOnCancel: [] } };
-    expect(driftOf(respSchema("post", "bookings/{id}/cancel-preview"), preview)).toEqual(["additionalProperties:captured", "additionalProperties:expiresAt", "additionalProperties:includedImpact"]);
-    expect(check(respSchema("post", "bookings/{id}/cancel-preview"), { previewId: ID, fee: inr(0), refund: inr(30000), rewardImpact: preview.rewardImpact })).toBeNull();
+    expect(driftOf(respSchema("post", "bookings/{id}/cancel-preview"), preview)).toEqual([]);
+    expect(check(respSchema("post", "bookings/{id}/cancel-preview"), preview)).toBeNull();
     const b = recorder(withLookups(() => preview));
     const p = S.cancelPreviewSchema.parse(await b.wire.request({ method: "POST", path: ui(`bookings/${ID}/cancel-preview`), body: { reason: "x" } }));
     expect(p).toMatchObject({ previewId: ID, refund: inr(30000), captured: inr(30000) });
@@ -265,8 +264,8 @@ describe("attention, live floor and calendar", () => {
 
   it("requests only the event types the contract serves", async () => {
     const dto = { events: [{ id: `booking:${ID}`, type: "booking", start: T, end: T2, resourceId: ID, status: "confirmed", entityId: ID }, { id: `maintenance:${ID}`, type: "maintenance", start: T, end: T2, resourceId: null, status: "scheduled", entityId: ID }] };
-    // The service sends `booking:<uuid>` ids and a null resource for hotel-wide maintenance; the schema says uuid and string.
-    expect(driftOf(respSchema("get", "calendar"), dto)).toEqual(["format:/events/0/id", "format:/events/1/id", "type:/events/1/resourceId"]);
+    // Round 3: the schema declares the `<type>:<uuid>` ids and a nullable resource.
+    expect(driftOf(respSchema("get", "calendar"), dto)).toEqual([]);
     const { wire, calls } = recorder(withLookups(() => dto));
     const r = S.calendarSchema.parse(await wire.request({ method: "GET", path: ui("calendar"), query: { from: T, to: T2, types: "booking,session,hold,maintenance" } }));
     expect(calls.find((c) => c.path.endsWith("/calendar"))!.query).toEqual({ from: T, to: T2, types: "booking,maintenance", stationIds: undefined });
@@ -343,9 +342,8 @@ describe("payments, refunds, expenses, closing, reports, exports (fixtures from 
 
   it("expenses: UI input becomes the published body, the DTO becomes a UI expense", async () => {
     const dto = { id: ID, version: 1, category: "utilities", businessDate: "2026-03-01", amount: inr(125000), method: "upi", receiptRef: "INV-9", reversalOfId: null, createdAt: T, updatedAt: T };
-    expect(driftOf(respSchema("get", "expenses/{id}"), dto)).toEqual(["additionalProperties:reversalOfId"]);
-    const published = omit(dto, ["reversalOfId"]);
-    expect(check(respSchema("get", "expenses/{id}"), published)).toBeNull();
+    expect(driftOf(respSchema("get", "expenses/{id}"), dto)).toEqual([]);
+    expect(check(respSchema("get", "expenses/{id}"), dto)).toBeNull();
     const { wire, calls } = recorder((r) => (r.path.endsWith("/venues") ? VENUES : r.method === "GET" ? { items: [dto], nextCursor: null } : dto));
     const created = await wire.request({ method: "POST", path: ui("expenses"), body: { category: "utilities", amountMinor: "125000", incurredOn: "2026-03-01", method: "upi", note: "INV-9" }, idempotencyKey: "k" });
     const sent = calls.find((c) => c.method === "POST")!.body;
@@ -358,23 +356,9 @@ describe("payments, refunds, expenses, closing, reports, exports (fixtures from 
     expect(list.items).toEqual([]);
   });
 
-  it("PROPOSED fields that the published request schemas forbid are never sent (refund override, invoice settings, admin password reset)", async () => {
-    const { wire, calls } = recorder(() => ({}));
-    await expect(wire.request({ method: "POST", path: ui(`payments/${ID}/refunds`), body: { amountMinor: "100", reason: "r", expectedVersion: 1, override: true }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
-    await expect(wire.request({ method: "PATCH", path: ui("invoice-settings"), body: { expectedVersion: 1, placeOfSupply: "27" }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
-    await expect(wire.request({ method: "PATCH", path: ui("invoice-settings"), body: { expectedVersion: 1, hsnSac: "9996" }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
-    await expect(wire.request({ method: "POST", path: "/api/auth/admin/reset-password", body: { email: "a@b.c", reason: "x" }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
-    expect(calls).toHaveLength(0);
-    // Empty proposed fields are dropped and the rest is sent, valid against the published schema.
-    const ok = recorder(() => ({ taxRateBps: null, taxRegistrationNumber: null, yearStartMonth: 4, version: 2 }));
-    await ok.wire.request({ method: "PATCH", path: ui("invoice-settings"), body: { expectedVersion: 1, taxRateBps: 500, placeOfSupply: null, hsnSac: "", taxInclusive: null }, idempotencyKey: "k" });
-    const sent = ok.calls.find((c) => c.method === "PATCH")!;
-    expect(sent.path).toBe(wirePath("invoice-settings"));
-    expect(sent.body).toEqual({ expectedVersion: 1, taxRateBps: 500 });
-    expect(check(reqSchema("patch", "invoice-settings"), sent.body)).toBeNull();
-    // Refund without override is sent without it.
+  it("the refund route is the override: the body carries only the published fields (U-11)", async () => {
     const refund = recorder(() => ({ id: ID, paymentId: ID, state: "requested", amount: { amountMinor: "100", currency: "INR" }, reason: "r", createdAt: T }));
-    await refund.wire.request({ method: "POST", path: ui(`payments/${ID}/refunds`), body: { amountMinor: "100", reason: "r", expectedVersion: 1, override: false }, idempotencyKey: "k" }).catch(() => undefined);
+    await refund.wire.request({ method: "POST", path: ui(`payments/${ID}/refunds`), body: { amountMinor: "100", reason: "r", expectedVersion: 1 }, idempotencyKey: "k" }).catch(() => undefined);
     const rc = refund.calls.find((c) => c.method === "POST")!;
     expect(rc.body).toEqual({ amountMinor: "100", reason: "r", expectedVersion: 1 });
     expect(check(reqSchema("post", "payments/{id}/refunds"), rc.body)).toBeNull();
@@ -503,17 +487,16 @@ const uiRule = (name: string, effect: Record<string, unknown>, extra: Record<str
 
 describe("membership plans and loyalty programs", () => {
   const WIRE_RULES = [
-    { id: ID, ruleKind: "included", priority: 100, predicate: { all: [{ in: { field: "stationTypeId", values: [ID2] } }] }, effect: { minutes: 600 }, enabled: true },
+    { id: ID, ruleKind: "included", priority: 100, predicate: { all: [{ in: { field: "stationTypeId", values: [ID2] } }] }, effect: { minutes: 600 }, enabled: true, name: null },
     { id: ID2, ruleKind: "discount", priority: 100, predicate: { all: [{ window: { weekdays: [1, 2], from: "10:00", to: "17:00" } }, { eq: { field: "players", value: 2 } }] }, effect: { type: "percent", basisPoints: 1000 }, enabled: true },
     { id: "33333333-2222-4333-8444-555555555555", ruleKind: "access", priority: 5, predicate: { all: [] }, effect: { type: "grant", exclusive: true }, enabled: true },
     { id: "44444444-2222-4333-8444-555555555555", ruleKind: "discount", priority: 100, predicate: { any: [] }, effect: { type: "fixed", amountMinor: "100" }, enabled: true },
   ];
-  const PLAN = { id: ID, version: 2, name: "Gold", isDefault: false, active: true, planVersionId: ID2, versionNo: 3, priceMinor: "99900", validityDays: 30, stackable: false, priority: 10, effectiveAt: T, rules: WIRE_RULES, archivedAt: null, createdAt: T, updatedAt: T };
+  const PLAN = { id: ID, version: 2, name: "Gold", isDefault: false, active: true, planVersionId: ID2, versionNo: 3, priceMinor: "99900", validityDays: 30, stackable: false, priority: 10, effectiveAt: T, renewable: true, rules: WIRE_RULES, archivedAt: null, createdAt: T, updatedAt: T };
 
   it("the published plan response and request schemas accept the fixtures", () => {
-    expect(driftOf(respSchema("get", "membership-plans/{id}"), PLAN)).toEqual(["additionalProperties:active", "additionalProperties:archivedAt", "additionalProperties:effectiveAt", "additionalProperties:planVersionId", "additionalProperties:versionNo"]);
-    const published = omit(PLAN, ["active", "archivedAt", "effectiveAt", "planVersionId", "versionNo"]);
-    expect(check(respSchema("get", "membership-plans/{id}"), published)).toBeNull();
+    expect(driftOf(respSchema("get", "membership-plans/{id}"), PLAN)).toEqual([]);
+    expect(check(respSchema("get", "membership-plans/{id}"), PLAN)).toBeNull();
   });
 
   const planServer: Responder = (r) => (r.path.endsWith("/venues") ? VENUES : r.path.endsWith("/membership-plans") ? { items: [PLAN], nextCursor: null } : PLAN);
@@ -627,7 +610,7 @@ describe("membership plans and loyalty programs", () => {
   const PROGRAM = { id: ID, version: 1, name: "Play 10 get 1", thresholdMinutes: 600, rewardMinutes: 60, periodDays: 90, expiryDays: 60, repeatable: false, predicate: { all: [] }, coverage: { games: [ID], stations: [ID2] }, effectiveAt: T, archivedAt: null, createdAt: T, updatedAt: T };
 
   it("loyalty programs: threshold and coverage map to the UI fields, station coverage survives an update", async () => {
-    expect(driftOf(respSchema("get", "loyalty-programs/{id}"), PROGRAM)).toEqual(["additionalProperties:archivedAt", "additionalProperties:effectiveAt"]);
+    expect(driftOf(respSchema("get", "loyalty-programs/{id}"), PROGRAM)).toEqual([]);
     const { wire, calls } = recorder((r) => (r.path.endsWith("/loyalty-programs") ? { items: [], nextCursor: null } : PROGRAM));
     const p = S.loyaltyProgramSchema.parse(await wire.request({ method: "GET", path: ui(`loyalty-programs/${ID}`) }));
     expect(p).toMatchObject({ name: "Play 10 get 1", paidMinutesThreshold: 600, rewardMinutes: 60, periodDays: 90, expiryDays: 60, rewardGameIds: [ID], rewardAccessoryIds: [], status: "active" });
@@ -658,9 +641,9 @@ describe("invoices, receipts, dues, invoice settings, report runs and autopay", 
       ["get", "invoices/{id}", DOC, S.invoiceDocumentSchema],
       ["get", "payments/{id}/receipt", { ...DOC, kind: "receipt", paymentId: ID }, S.invoiceDocumentSchema],
       ["get", "bookings/{id}/invoice", { bookingId: ID, invoice: DOC, receipts: [], creditNotes: [], balance: { billed: inr(30000), paid: inr(20000), credited: inr(0), due: inr(10000) } }, S.bookingInvoiceSchema],
-      ["get", "dues", { count: 1, totalDue: inr(10000), nextCursor: null, items: [{ bookingId: ID, bookingReference: "BMZ-1", customerId: ID, customerName: "Asha", scheduledStartAt: T, state: "live", billed: inr(30000), paid: inr(20000), credited: inr(0), due: inr(10000) }] }, S.duesSchema],
+      ["get", "dues", { count: 1, totalDue: inr(10000), nextCursor: null, items: [{ bookingId: ID, bookingReference: "BMZ-1", customerId: ID, customerName: "Asha", scheduledStartAt: T, state: "live", billed: inr(30000), paid: inr(20000), credited: inr(0), due: inr(10000), paymentStatus: "partially_paid" }] }, S.duesSchema],
       ["get", "customers/{id}/dues", { customerId: ID, count: 0, totalDue: inr(0), nextCursor: null, items: [] }, S.duesSchema],
-      ["get", "invoice-settings", { taxRateBps: 1800, taxRegistrationNumber: "29ABCDE1234F1Z5", version: 2, yearStartMonth: 4 }, S.invoiceSettingsSchema],
+      ["get", "invoice-settings", { taxRateBps: 1800, taxRegistrationNumber: "29ABCDE1234F1Z5", version: 2, yearStartMonth: 4, taxInclusive: true, taxPlaceOfSupply: "29", taxHsnSac: "999692", taxHsnSacMembership: null, taxWarnings: [] }, S.invoiceSettingsSchema],
       ["get", "report-runs", { items: [{ id: ID, reportType: "daily_summary", businessDate: "2026-03-01", revision: 1, status: "succeeded", rowCount: 4, checksum: "ab", createdAt: T, venueId: VENUE }], nextCursor: null }, S.pageOf(S.reportRunSchema)],
       ["get", "report-runs/{id}", { id: ID, reportType: "daily_summary", businessDate: "2026-03-01", revision: 1, latestRevision: 2, status: "succeeded", rowCount: 4, checksum: "ab", content: { a: 1 }, createdAt: T, venueId: VENUE }, S.reportRunDetailSchema],
       ["get", "memberships/{id}/autopay", { membershipId: ID, autopayActive: true, consent: { id: ID, revokedAt: null }, items: [{ id: ID, state: "failed", amount: inr(99900), attempts: 2, consentId: ID, createdAt: T, customerId: ID, failureReason: "declined", newMembershipId: null, paymentId: null, paymentOrderId: null, periodStart: T, sourceMembershipId: ID, updatedAt: T, version: 1 }] }, S.membershipAutopaySchema],
@@ -675,14 +658,24 @@ describe("invoices, receipts, dues, invoice settings, report runs and autopay", 
     }
   });
 
-  it("invoice settings update sends the published body", async () => {
-    const body = { taxRateBps: 500, taxRegistrationNumber: null, yearStartMonth: 4, expectedVersion: 2 };
+  it("invoice settings update sends the published body, including the GST fields, and never a tax exclusive flag", async () => {
+    const body = { taxRateBps: 500, taxRegistrationNumber: "29ABCDE1234F1Z5", yearStartMonth: 4, taxInclusive: true, taxPlaceOfSupply: "29", taxHsnSac: "999692", taxHsnSacMembership: null, expectedVersion: 2 };
     expect(check(reqSchema("patch", "invoice-settings"), body)).toBeNull();
-    const out = { taxRateBps: 500, taxRegistrationNumber: null, version: 3, yearStartMonth: 4 };
+    const out = { taxRateBps: 500, taxRegistrationNumber: "29ABCDE1234F1Z5", version: 3, yearStartMonth: 4, taxInclusive: true, taxPlaceOfSupply: "29", taxHsnSac: "999692", taxHsnSacMembership: null, taxWarnings: ["HSN or SAC code is not set"] };
     expect(check(respSchema("patch", "invoice-settings"), out)).toBeNull();
     const { wire, calls } = recorder(() => out);
-    expect(S.invoiceSettingsSchema.parse(await wire.request({ method: "PATCH", path: ui("invoice-settings"), body, idempotencyKey: "k" }))).toMatchObject({ version: 3 });
+    expect(S.invoiceSettingsSchema.parse(await wire.request({ method: "PATCH", path: ui("invoice-settings"), body, idempotencyKey: "k" }))).toMatchObject({ version: 3, taxWarnings: ["HSN or SAC code is not set"] });
     expect(calls[0]).toMatchObject({ method: "PATCH", path: wirePath("invoice-settings"), body });
+  });
+
+  it("administrator password reset and dues collection use the published paths", async () => {
+    expect(Object.keys(spec.paths)).toEqual(expect.arrayContaining(["/api/v1/admin/venues/{venueId}/admins/{userId}/password-reset", "/api/v1/admin/venues/{venueId}/customers/{id}/dues/collect"]));
+    const reset = { userId: ID, temporaryPassword: "tmp-Pass-1", sessionsRevoked: 2 };
+    expect(check(respSchema("post", "admins/{userId}/password-reset"), reset)).toBeNull();
+    const { wire, calls } = recorder(() => reset);
+    await wire.request({ method: "POST", path: ui(`admins/${ID}/password-reset`), body: { reason: "forgot" } });
+    expect(calls[0].path).toBe(wirePath(`admins/${ID}/password-reset`));
+    expect(check(reqSchema("post", "admins/{userId}/password-reset"), calls[0].body)).toBeNull();
   });
 
   it("every mapped UI endpoint is a published operation", () => {

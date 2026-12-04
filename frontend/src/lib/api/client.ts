@@ -33,8 +33,8 @@ export interface ApiClient {
     disableMfa(input: { password: string }): Promise<void>;
     requestPasswordReset(input: { email: string }): Promise<void>;
     confirmPasswordReset(input: { token: string; password: string }): Promise<void>;
-    /** U-13: an administrator resets another administrator's password. Needs MFA step-up and a reason. Proposed endpoint. */
-    adminResetPassword(input: { email: string; reason: string }): Promise<S.AdminPasswordReset>;
+    /** U-13: an administrator resets another administrator's password. Needs MFA step-up and a reason. Not idempotency-replayed. */
+    adminResetPassword(venue: V, input: { userId: string; reason: string }): Promise<S.AdminPasswordReset>;
   };
   resources: {
     list<K extends ResourceKind>(v: V, kind: K, params?: ListParams, o?: ReadOptions): Promise<Page<ResourceOf<K>>>;
@@ -90,7 +90,7 @@ export interface ApiClient {
     list(v: V, params?: ListParams, o?: ReadOptions): Promise<Page<S.Payment>>;
     createOrder(v: V, input: { bookingId?: string; membershipId?: string }, m: MutationOptions): Promise<z.infer<typeof S.paymentOrderSchema>>;
     verify(v: V, id: string, input: { providerOrderId: string; providerPaymentId: string; signature: string }, m: MutationOptions): Promise<S.Payment>;
-    refund(v: V, id: string, input: { amountMinor: string; reason: string; override?: boolean }, m: MutationOptions): Promise<S.Refund>;
+    refund(v: V, id: string, input: { amountMinor: string; reason: string }, m: MutationOptions): Promise<S.Refund>;
   };
   refunds: { list(v: V, params?: ListParams, o?: ReadOptions): Promise<Page<S.Refund>> };
   dailyClosing: {
@@ -110,7 +110,7 @@ export interface ApiClient {
     forBooking(v: V, bookingId: string, o?: ReadOptions): Promise<S.BookingInvoice>;
     receipt(v: V, paymentId: string, o?: ReadOptions): Promise<S.InvoiceDocument>;
     settings(v: V, o?: ReadOptions): Promise<S.InvoiceSettings>;
-    updateSettings(v: V, input: { taxRateBps?: number | null; taxRegistrationNumber?: string | null; yearStartMonth?: number; placeOfSupply?: string | null; hsnSac?: string | null; taxInclusive?: boolean | null }, m: MutationOptions): Promise<S.InvoiceSettings>;
+    updateSettings(v: V, input: { taxRateBps?: number | null; taxRegistrationNumber?: string | null; yearStartMonth?: number; taxPlaceOfSupply?: string | null; taxHsnSac?: string | null; taxHsnSacMembership?: string | null; taxInclusive?: true }, m: MutationOptions): Promise<S.InvoiceSettings>;
   };
   dues: {
     list(v: V, params?: ListParams & { customerId?: string }, o?: ReadOptions): Promise<S.Dues>;
@@ -176,7 +176,7 @@ export function createApiClient(t: Transport): ApiClient {
       requestPasswordReset: async (input) => {
         await call(S.okSchema, { method: "POST", path: `${AUTH}/request-password-reset`, body: input });
       },
-      adminResetPassword: (input) => call(S.adminPasswordResetSchema, { method: "POST", path: `${AUTH}/admin/reset-password`, body: input }),
+      adminResetPassword: (venue, input) => call(S.adminPasswordResetSchema, { method: "POST", path: `${v(venue)}/admins/${id(input.userId)}/password-reset`, body: { reason: input.reason } }),
       confirmPasswordReset: async (input) => {
         await call(S.okSchema, { method: "POST", path: `${AUTH}/reset-password`, body: { newPassword: input.password, token: input.token } });
       },

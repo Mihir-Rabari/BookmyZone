@@ -91,6 +91,6 @@ export async function exerciseAllEndpoints(api: ApiClient): Promise<void> {
   }
   await api.auth.requestPasswordReset({ email: "admin@bookmyzone.test" });
   await api.auth.confirmPasswordReset({ token: "t", password: "long-enough-password" });
-  await api.auth.adminResetPassword({ email: "admin@bookmyzone.test", reason: "Forgot password" });
+  await api.auth.adminResetPassword(v, { userId: "00000000-0000-4000-8000-0000000000a2", reason: "Forgot password" });
   await api.auth.logout();
 }

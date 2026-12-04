@@ -34,13 +34,13 @@ const valid = (schema: object, v: unknown) => {
 
 /** Fixtures shaped like the published DTOs. */
 const WIRE: Record<WireKind, Record<string, unknown>> = {
-  "station-types": { id: ID, version: 1, name: "Console lounge", description: "d", active: true, createdAt: T, updatedAt: T },
-  stations: { id: ID, version: 1, label: "Console 1", typeId: ID, maxPlayers: 4, active: true, createdAt: T, updatedAt: T },
-  games: { id: ID, version: 1, name: "Kart", pricingMode: "free", compatibleStationIds: [ID], active: true, createdAt: T, updatedAt: T },
-  accessories: { id: ID, version: 1, name: "Wheel", pricingMode: "addon", totalQty: 3, compatibleStationIds: [], active: true, createdAt: T, updatedAt: T },
-  assets: { id: ID, version: 1, name: "TV", categoryId: ID, condition: "good", serial: "S1", warrantyEnd: "2027-01-01", status: "in_service", createdAt: T, updatedAt: T },
-  "asset-categories": { id: ID, version: 1, name: "Displays", active: true, createdAt: T, updatedAt: T },
-  customers: { id: ID, version: 1, displayName: "Asha", phone: "+911234567890", email: "a@example.test", notes: "n", createdAt: T, updatedAt: T },
+  "station-types": { id: ID, version: 1, name: "Console lounge", description: "d", active: true, archivedAt: null, createdAt: T, updatedAt: T },
+  stations: { id: ID, version: 1, label: "Console 1", typeId: ID, maxPlayers: 4, active: true, archivedAt: null, createdAt: T, updatedAt: T },
+  games: { id: ID, version: 1, name: "Kart", pricingMode: "free", compatibleStationIds: [ID], active: true, archivedAt: null, createdAt: T, updatedAt: T },
+  accessories: { id: ID, version: 1, name: "Wheel", pricingMode: "addon", totalQty: 3, compatibleStationIds: [], active: true, archivedAt: null, createdAt: T, updatedAt: T },
+  assets: { id: ID, version: 1, name: "TV", categoryId: ID, condition: "good", serial: "S1", warrantyEnd: "2027-01-01", status: "in_service", archivedAt: null, createdAt: T, updatedAt: T },
+  "asset-categories": { id: ID, version: 1, name: "Displays", active: true, archivedAt: null, createdAt: T, updatedAt: T },
+  customers: { id: ID, version: 1, displayName: "Asha", phone: "+911234567890", email: "a@example.test", notes: "n", archivedAt: null, createdAt: T, updatedAt: T },
   maintenance: { id: ID, version: 1, reason: "Fan", stationId: ID, startAt: T, endAt: T, status: "scheduled", createdAt: T, updatedAt: T },
 };
 const UI_INPUT: Record<WireKind, Record<string, unknown>> = {
@@ -826,7 +826,7 @@ describe("operations mappers against the published DTOs", () => {
   });
 
   it("customers carry total spend and booking count from the contract", async () => {
-    const dto = { id: ID, version: 1, displayName: "Asha", phone: "+911234567890", totalSpend: { amountMinor: "150000", currency: "INR" }, bookingCount: 4, createdAt: T, updatedAt: T };
+    const dto = { id: ID, version: 1, displayName: "Asha", phone: "+911234567890", totalSpend: { amountMinor: "150000", currency: "INR" }, bookingCount: 4, archivedAt: null, createdAt: T, updatedAt: T };
     expect(valid(okSchema("get", "customers/{id}"), dto).errors).toBeNull();
     const { wire } = recorder((r) => (r.query?.status === "archived" ? { items: [], nextCursor: null } : dto));
     const c = resourceSchemas.customers.parse(await wire.request({ method: "GET", path: `/api/v1/venues/${VENUE}/customers/${ID}` }));

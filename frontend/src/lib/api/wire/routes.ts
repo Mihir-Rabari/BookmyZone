@@ -213,10 +213,8 @@ export function createDomainRoutes(inner: Transport) {
       return paymentToUi(w.payment as Json, await refundedFor(venue));
     }
     if (seg[0] === "payments" && seg[2] === "refunds" && req.method === "POST") {
-      // `override` (U-11) is PROPOSED and not in the published request schema (additionalProperties false): never send it.
-      const { override, ...rest } = (isObj(req.body) ? req.body : {}) as Json;
-      if (override === true) throw new ApiError({ status: 501, code: "NOT_AVAILABLE", message: "The backend does not publish a refund override yet. Nothing was changed." });
-      return refundToUi((await send({ ...req, body: rest }, `${v}/payments/${seg[1]}/refunds`)) as Json);
+      // U-11: this route is the refund override. The server requires step-up and a reason and audits it with source admin_override.
+      return refundToUi((await send(req, `${v}/payments/${seg[1]}/refunds`)) as Json);
     }
     if (rest === "refunds" && req.method === "GET") {
       const status = req.query?.status;

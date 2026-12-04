@@ -229,10 +229,10 @@ test.describe("configuration", () => {
     await expect(page.getByText("hold-expiry")).toBeVisible();
     await expect(page.getByText(/Last backup/)).toBeVisible();
     await expect(page.getByText("Authenticator app is on")).toBeVisible();
-    await page.getByLabel(/Administrator email/).fill("admin@bookmyzone.test");
+    await page.getByLabel(/Administrator user id/).fill("00000000-0000-4000-8000-0000000000a2");
     await page.getByLabel(/^Reason/).fill("Forgot password");
     await page.getByRole("button", { name: "Reset password" }).click();
-    await expect(page.getByTestId("temporary-password")).toHaveText("Temp-Pass-4821");
+    await expect(page.getByTestId("temporary-password")).toHaveText("Temp-Pass-4821-xK");
     expect(d.consoleErrors).toEqual([]);
     expect(d.failedRequests).toEqual([]);
   });
