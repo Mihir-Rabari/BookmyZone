@@ -165,3 +165,20 @@ Not driven against the real backend (B-012, B-014, B-015): attention resolution,
 
 | U-2, U-8, U-9, U-11 financial forms | `features/settings/model.ts`, `features/documents/tax-model.ts`, `InvoiceSettingsPanel.tsx`, `payments/RefundForm.tsx`, `bookings/BookingWizardScreen.tsx` | `settings/model.test.ts`, `documents/tax-model.test.ts`, `documents/invoice-settings.test.tsx`, `payments/refund-override.test.tsx`, `bookings/__tests__/part-payment.test.ts`, `wire/domain.test.ts`, `e2e/financial-policy.spec.ts` |
 | U-1, U-3, U-5, U-6, U-7 memberships and rewards | `features/memberships/{ConsentPanel,IncludedMinutesPanel,autopay-policy,included-minutes}`, `features/loyalty/reward-rules.ts`, `features/bookings/{QuoteBenefits,BookingWizardScreen}.tsx`, `lib/api/wire/{ops,bookings,index}.ts`, mock quote | `memberships/{ConsentPanel.test,autopay-policy.test,included-minutes.test}`, `bookings/__tests__/quote-benefits.test.tsx`, `lib/api/mock/quote-policy.test.ts`, `wire/wire.test.ts`, `e2e/customers-memberships.spec.ts`, `e2e/financial-policy.spec.ts` |
+
+## Round 3 owner decisions (U-1 to U-14, grace 10)
+| Decision | Frontend | Evidence |
+|---|---|---|
+| U-1 exact tariff | quote note, mock refuses inexact durations | vitest, mock e2e |
+| U-2 cancellation deadline and captured fee basis, default 0 | Settings, `wire/config.ts` | vitest wire tests |
+| U-3 autopay consent, fresh consent on price rise | membership consent panel, `wire/ops.ts` | vitest, fullstack `70-access` renewal |
+| U-4 no admin hold limit | no limit field | vitest |
+| U-5, U-6, U-7 minutes and rewards | membership detail, wizard reward selection, quote panel | vitest, fullstack `75-flows` loyalty |
+| U-8 invoices, GST settings | Settings invoice form, Invoices screen | vitest, fullstack `60-finance`, `80-quality` tax warnings (tax config UNVERIFIED) |
+| U-9 dues | Dues screen, wizard part payment, cash collection | fullstack `75-flows`, `60-finance` |
+| U-10 backup retention | Settings field, not sent (env only) | vitest |
+| U-11 refund override | refund form, owner only, step-up | vitest |
+| U-12 admin only | operator role removed | vitest |
+| U-13 admin password reset | Settings | fullstack `85-admin-reset` |
+| U-14 player-count tariff lines | player prices | vitest |
+| Grace default 10, min 0 | Settings | vitest, fullstack `75-flows` |
