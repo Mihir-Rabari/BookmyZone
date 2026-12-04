@@ -170,14 +170,14 @@ Not driven against the real backend (B-012, B-014, B-015): attention resolution,
 | Decision | Frontend | Evidence |
 |---|---|---|
 | U-1 exact tariff | quote note, mock refuses inexact durations | vitest, mock e2e |
-| U-2 cancellation deadline and captured fee basis, default 0 | Settings, `wire/config.ts` | vitest wire tests |
-| U-3 autopay consent, fresh consent on price rise | membership consent panel, `wire/ops.ts` | vitest, fullstack `70-access` renewal |
+| U-2 cancellation deadline and captured fee basis, default 0 (UNVERIFIED against the real backend: no fullstack round trip) | Settings, `wire/config.ts` | vitest wire tests |
+| U-3 autopay consent (PARTIAL: price-rise warning inert on the real backend, needs `renewalPrice`) | membership consent panel, `wire/ops.ts` | vitest, fullstack `70-access` renewal (consent only) |
 | U-4 no admin hold limit | no limit field | vitest |
-| U-5, U-6, U-7 minutes and rewards | membership detail, wizard reward selection, quote panel | vitest, fullstack `75-flows` loyalty |
+| U-5 (PARTIAL: consumed and forfeited merged as `used`), U-6, U-7 minutes and rewards | membership detail, wizard reward selection, quote panel | vitest, fullstack `75-flows` loyalty |
 | U-8 invoices, GST settings | Settings invoice form, Invoices screen | vitest, fullstack `60-finance`, `80-quality` tax warnings (tax config UNVERIFIED) |
 | U-9 dues | Dues screen, wizard part payment, cash collection | fullstack `75-flows`, `60-finance` |
-| U-10 backup retention | Settings field, not sent (env only) | vitest |
-| U-11 refund override | refund form, owner only, step-up | vitest |
+| U-10 backup retention (BLOCKED: read-only text on the real backend, editable only on the mock) | Settings | vitest, mock e2e |
+| U-11 refund override (UNVERIFIED against the real backend: `override` flag unpublished; ordinary refund with step-up and reason is in fullstack `60-finance`) | refund form, owner only, step-up | vitest |
 | U-12 admin only | operator role removed | vitest |
 | U-13 admin password reset | Settings | fullstack `85-admin-reset` |
 | U-14 player-count tariff lines | player prices | vitest |
