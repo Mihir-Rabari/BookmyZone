@@ -639,7 +639,7 @@ describe("config mapper against the published config endpoints", () => {
     });
 
     it("an absent show-up policy reaches the settings form as the default of 10 minutes", async () => {
-      const noShowup = { ...POLICIES_FX, current: { ...POLICIES_FX.current, showup: undefined }, versions: POLICIES_FX.versions.filter((x) => x.kind !== "showup") };
+      const noShowup = { ...POLICIES_FX, current: { ...POLICIES_FX.current, showup: undefined }, versions: POLICIES_FX.versions.filter((x) => (x as { kind?: string }).kind !== "showup") };
       const { wire } = backend({ pricing: null, policies: noShowup, schedule: null, types: [] });
       const doc = (await wire.request({ method: "GET", path: ui("policies") })) as { values: Record<string, unknown> };
       expect(doc.values).not.toHaveProperty("showUpGraceMinutes");
