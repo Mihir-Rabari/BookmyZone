@@ -20,18 +20,20 @@ export function needsFreshConsent(m: Pick<CustomerMembership, "autopayConsent" |
 
 export interface ConsentDetails {
   providerMandateId: string;
-  scope: string;
-  evidenceRef: string;
+  /** Optional. The backend defaults it to membership_renewal. */
+  scope?: string;
+  /** Optional. The backend defaults it to the recording administrator. */
+  evidenceRef?: string;
+  /** Minor units of the renewal price the customer was shown. The backend rejects the consent (field error price_changed) when the price differs. */
+  acknowledgedPriceMinor?: string;
 }
 
-/** The contract requires all three details for both recording and revoking consent. Returns field errors, empty when valid. */
+/** Only the mandate id is required (published contract, Round 3). Scope and evidence are optional. Returns field errors, empty when valid. */
 export function validateConsentDetails(d: ConsentDetails): Partial<Record<keyof ConsentDetails, string>> {
   const errors: Partial<Record<keyof ConsentDetails, string>> = {};
   if (!d.providerMandateId.trim()) errors.providerMandateId = "Enter the provider mandate id";
   else if (d.providerMandateId.trim().length > 200) errors.providerMandateId = "Use at most 200 characters";
-  if (!d.scope.trim()) errors.scope = "Describe what the customer agreed to";
-  else if (d.scope.trim().length > 200) errors.scope = "Use at most 200 characters";
-  if (!d.evidenceRef.trim()) errors.evidenceRef = "Enter where the consent evidence is kept";
-  else if (d.evidenceRef.trim().length > 500) errors.evidenceRef = "Use at most 500 characters";
+  if ((d.scope ?? "").trim().length > 200) errors.scope = "Use at most 200 characters";
+  if ((d.evidenceRef ?? "").trim().length > 500) errors.evidenceRef = "Use at most 500 characters";
   return errors;
 }

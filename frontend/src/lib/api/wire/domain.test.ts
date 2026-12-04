@@ -358,6 +358,28 @@ describe("payments, refunds, expenses, closing, reports, exports (fixtures from 
     expect(list.items).toEqual([]);
   });
 
+  it("PROPOSED fields that the published request schemas forbid are never sent (refund override, invoice settings, admin password reset)", async () => {
+    const { wire, calls } = recorder(() => ({}));
+    await expect(wire.request({ method: "POST", path: ui(`payments/${ID}/refunds`), body: { amountMinor: "100", reason: "r", expectedVersion: 1, override: true }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+    await expect(wire.request({ method: "PATCH", path: ui("invoice-settings"), body: { expectedVersion: 1, placeOfSupply: "27" }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+    await expect(wire.request({ method: "PATCH", path: ui("invoice-settings"), body: { expectedVersion: 1, hsnSac: "9996" }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+    await expect(wire.request({ method: "POST", path: "/api/auth/admin/reset-password", body: { email: "a@b.c", reason: "x" }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+    expect(calls).toHaveLength(0);
+    // Empty proposed fields are dropped and the rest is sent, valid against the published schema.
+    const ok = recorder(() => ({ taxRateBps: null, taxRegistrationNumber: null, yearStartMonth: 4, version: 2 }));
+    await ok.wire.request({ method: "PATCH", path: ui("invoice-settings"), body: { expectedVersion: 1, taxRateBps: 500, placeOfSupply: null, hsnSac: "", taxInclusive: null }, idempotencyKey: "k" });
+    const sent = ok.calls.find((c) => c.method === "PATCH")!;
+    expect(sent.path).toBe(wirePath("invoice-settings"));
+    expect(sent.body).toEqual({ expectedVersion: 1, taxRateBps: 500 });
+    expect(check(reqSchema("patch", "invoice-settings"), sent.body)).toBeNull();
+    // Refund without override is sent without it.
+    const refund = recorder(() => ({ id: ID, paymentId: ID, state: "requested", amount: { amountMinor: "100", currency: "INR" }, reason: "r", createdAt: T }));
+    await refund.wire.request({ method: "POST", path: ui(`payments/${ID}/refunds`), body: { amountMinor: "100", reason: "r", expectedVersion: 1, override: false }, idempotencyKey: "k" }).catch(() => undefined);
+    const rc = refund.calls.find((c) => c.method === "POST")!;
+    expect(rc.body).toEqual({ amountMinor: "100", reason: "r", expectedVersion: 1 });
+    expect(check(reqSchema("post", "payments/{id}/refunds"), rc.body)).toBeNull();
+  });
+
   it("there is no expense reversal endpoint, so archive is refused without calling the backend", async () => {
     const { wire, calls } = recorder(() => ({}));
     await expect(wire.request({ method: "POST", path: ui(`expenses/${ID}/archive`), body: { expectedVersion: 1 }, idempotencyKey: "k" })).rejects.toMatchObject({ code: "NOT_AVAILABLE" });

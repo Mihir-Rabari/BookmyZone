@@ -113,7 +113,7 @@ const KIND_LABEL_TO_FIELDS: Record<string, string> = {
   allowedDurationsMinutes: "allowedDurationsMinutes",
   minDurationMinutes: "minDurationMinutes",
   maxDurationMinutes: "maxDurationMinutes",
-  freeUntilMinutesBefore: "cancellationFreeUntilMinutesBefore",
+  freeUntilMinutesBefore: "cancellationDeadlineMinutes",
   fixedMinor: "cancellationFeeFixedMinor",
   percent: "cancellationFeePercent",
   mode: "cancellationFeeMode",
@@ -150,9 +150,11 @@ export function policiesToUi(byKind: Partial<Record<PolicyKind, Json>>): { value
       v.cancellationFeePercent = c.mode === "percent" ? c.percent : 0;
       v.cancellationFeeFixedMinor = null;
     }
-    v.cancellationFreeUntilMinutesBefore = c.freeUntilMinutesBefore;
+    v.cancellationDeadlineMinutes = c.freeUntilMinutesBefore;
   }
-  return { values: v, unsupported: [] };
+  // Not in the published policy schemas: the backup retention is a server setting (BACKUP_RETENTION_DAYS), and the cancellation
+  // fee basis is not configurable. The wire adapter never sends them (policy payloads are strict objects).
+  return { values: v, unsupported: ["backupRetentionDays"] };
 }
 
 const defined = (o: Json): Json => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined && x !== null));
@@ -160,7 +162,7 @@ const defined = (o: Json): Json => Object.fromEntries(Object.entries(o).filter((
 /** UI values to one payload per policy kind. Blank optional values are omitted so the backend default applies. */
 export function policiesToWire(values: Json): Record<PolicyKind, Json> {
   const mode = values.cancellationFeeMode === "fixed" ? "fixed" : Number(values.cancellationFeePercent ?? 0) > 0 ? "percent" : "none";
-  const cancellation: Json = { kind: "cancellation", mode, freeUntilMinutesBefore: values.cancellationFreeUntilMinutesBefore };
+  const cancellation: Json = { kind: "cancellation", mode, freeUntilMinutesBefore: values.cancellationDeadlineMinutes };
   if (mode === "fixed") cancellation.fixedMinor = String(values.cancellationFeeFixedMinor);
   if (mode === "percent") cancellation.percent = values.cancellationFeePercent;
   return {

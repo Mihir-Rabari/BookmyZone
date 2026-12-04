@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/venues/{venueId}/admins/{userId}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin-initiated password reset (U-13): sets a one-time temporary password, signs the account out everywhere, audited; step-up required
+         * @description Requires permission `admin:reset_password`.
+         */
+        post: operations["resetAdminPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/venues/{venueId}/asset-categories": {
         parameters: {
             query?: never;
@@ -743,6 +763,26 @@ export interface paths {
         get: operations["listCustomerDues"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/customers/{id}/dues/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Part-payment of a customer's dues in cash: allocates the amount to the oldest dues first, one receipt per booking
+         * @description Requires permission `payment:record`.
+         */
+        post: operations["collectCustomerDuesCash"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2037,50 +2077,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/venues/{venueId}/staff": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Admin access grants for the venue
-         * @description Requires permission `staff:manage`.
-         */
-        get: operations["listStaffAccess"];
-        put?: never;
-        /**
-         * Grant admin access (controlled invitation; step-up required)
-         * @description Requires permission `staff:manage`.
-         */
-        post: operations["inviteStaffAccess"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/venues/{venueId}/staff/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Change role or deactivate access (step-up required)
-         * @description Requires permission `staff:manage`.
-         */
-        patch: operations["updateStaffAccess"];
-        trace?: never;
-    };
     "/api/v1/admin/venues/{venueId}/station-types": {
         parameters: {
             query?: never;
@@ -2957,7 +2953,12 @@ export interface operations {
                     "application/json": {
                         items: {
                             active?: boolean;
-                            compatibleStationIds?: string[];
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            archivedAt: string | null;
+                            compatibleStationIds?: string[] | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -2965,10 +2966,10 @@ export interface operations {
                             createdAt?: string;
                             /** Format: uuid */
                             id: string;
-                            name?: string;
-                            /** @enum {string} */
-                            pricingMode?: "free" | "addon" | "own";
-                            totalQty?: number;
+                            name: string;
+                            /** @enum {string|null} */
+                            pricingMode?: "free" | "addon" | "own" | null;
+                            totalQty: number;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -3077,7 +3078,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3085,10 +3091,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
-                        totalQty?: number;
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
+                        totalQty: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3184,7 +3190,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3192,10 +3203,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
-                        totalQty?: number;
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
+                        totalQty: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3304,7 +3315,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3312,10 +3328,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
-                        totalQty?: number;
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
+                        totalQty: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3419,7 +3435,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3427,10 +3448,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
-                        totalQty?: number;
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
+                        totalQty: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3533,7 +3554,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3541,10 +3567,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
-                        totalQty?: number;
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
+                        totalQty: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3552,6 +3578,104 @@ export interface operations {
                         updatedAt?: string;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    resetAdminPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sessionsRevoked?: number;
+                        /** @description Shown once, never stored or logged; hand it over out of band */
+                        temporaryPassword?: string;
+                        /** Format: uuid */
+                        userId?: string;
                     };
                 };
             };
@@ -3649,10 +3773,15 @@ export interface operations {
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
+                            archivedAt: string | null;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
                             createdAt?: string;
                             /** Format: uuid */
                             id: string;
-                            name?: string;
+                            name: string;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -3761,10 +3890,15 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3864,10 +3998,15 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -3976,10 +4115,15 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4087,10 +4231,15 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4197,10 +4346,15 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4300,10 +4454,15 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: {
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            archivedAt: string | null;
                             /** Format: uuid */
-                            categoryId?: string;
-                            condition?: string;
-                            costMinor?: string;
+                            categoryId: string;
+                            condition?: string | null;
+                            costMinor?: string | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -4311,15 +4470,15 @@ export interface operations {
                             createdAt?: string;
                             /** Format: uuid */
                             id: string;
-                            name?: string;
+                            name: string;
                             /**
                              * Format: date
                              * @description Venue-local business date YYYY-MM-DD
                              */
-                            purchaseDate?: string;
-                            serial?: string;
-                            /** @enum {string} */
-                            status?: "in_service" | "maintenance" | "retired";
+                            purchaseDate?: string | null;
+                            serial?: string | null;
+                            /** @enum {string|null} */
+                            status?: "in_service" | "maintenance" | "retired" | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -4331,7 +4490,7 @@ export interface operations {
                              * Format: date
                              * @description Venue-local business date YYYY-MM-DD
                              */
-                            warrantyEnd?: string;
+                            warrantyEnd?: string | null;
                         }[];
                         /** @description Opaque cursor; null on last page */
                         nextCursor: string | null;
@@ -4444,10 +4603,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        categoryId?: string;
-                        condition?: string;
-                        costMinor?: string;
+                        categoryId: string;
+                        condition?: string | null;
+                        costMinor?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4455,15 +4619,15 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        purchaseDate?: string;
-                        serial?: string;
-                        /** @enum {string} */
-                        status?: "in_service" | "maintenance" | "retired";
+                        purchaseDate?: string | null;
+                        serial?: string | null;
+                        /** @enum {string|null} */
+                        status?: "in_service" | "maintenance" | "retired" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4475,7 +4639,7 @@ export interface operations {
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        warrantyEnd?: string;
+                        warrantyEnd?: string | null;
                     };
                 };
             };
@@ -4563,10 +4727,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        categoryId?: string;
-                        condition?: string;
-                        costMinor?: string;
+                        categoryId: string;
+                        condition?: string | null;
+                        costMinor?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4574,15 +4743,15 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        purchaseDate?: string;
-                        serial?: string;
-                        /** @enum {string} */
-                        status?: "in_service" | "maintenance" | "retired";
+                        purchaseDate?: string | null;
+                        serial?: string | null;
+                        /** @enum {string|null} */
+                        status?: "in_service" | "maintenance" | "retired" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4594,7 +4763,7 @@ export interface operations {
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        warrantyEnd?: string;
+                        warrantyEnd?: string | null;
                     };
                 };
             };
@@ -4707,10 +4876,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        categoryId?: string;
-                        condition?: string;
-                        costMinor?: string;
+                        categoryId: string;
+                        condition?: string | null;
+                        costMinor?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4718,15 +4892,15 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        purchaseDate?: string;
-                        serial?: string;
-                        /** @enum {string} */
-                        status?: "in_service" | "maintenance" | "retired";
+                        purchaseDate?: string | null;
+                        serial?: string | null;
+                        /** @enum {string|null} */
+                        status?: "in_service" | "maintenance" | "retired" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4738,7 +4912,7 @@ export interface operations {
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        warrantyEnd?: string;
+                        warrantyEnd?: string | null;
                     };
                 };
             };
@@ -4834,10 +5008,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        categoryId?: string;
-                        condition?: string;
-                        costMinor?: string;
+                        categoryId: string;
+                        condition?: string | null;
+                        costMinor?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4845,15 +5024,15 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        purchaseDate?: string;
-                        serial?: string;
-                        /** @enum {string} */
-                        status?: "in_service" | "maintenance" | "retired";
+                        purchaseDate?: string | null;
+                        serial?: string | null;
+                        /** @enum {string|null} */
+                        status?: "in_service" | "maintenance" | "retired" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4865,7 +5044,7 @@ export interface operations {
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        warrantyEnd?: string;
+                        warrantyEnd?: string | null;
                     };
                 };
             };
@@ -4960,10 +5139,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        categoryId?: string;
-                        condition?: string;
-                        costMinor?: string;
+                        categoryId: string;
+                        condition?: string | null;
+                        costMinor?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4971,15 +5155,15 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        purchaseDate?: string;
-                        serial?: string;
-                        /** @enum {string} */
-                        status?: "in_service" | "maintenance" | "retired";
+                        purchaseDate?: string | null;
+                        serial?: string | null;
+                        /** @enum {string|null} */
+                        status?: "in_service" | "maintenance" | "retired" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -4991,7 +5175,7 @@ export interface operations {
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        warrantyEnd?: string;
+                        warrantyEnd?: string | null;
                     };
                 };
             };
@@ -5641,14 +5825,14 @@ export interface operations {
                 content: {
                     "application/json": {
                         booking?: components["schemas"]["BookingDto"];
-                        /** @description Present when payment is pending */
+                        /** @description Present when payment is pending, otherwise null */
                         hold?: {
                             [key: string]: unknown;
-                        };
-                        /** @description Present for gateway payments */
+                        } | null;
+                        /** @description Present for gateway payments, otherwise null */
                         paymentOrder?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
                     };
                 };
             };
@@ -6031,22 +6215,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        fee?: {
+                        /** @description Amount captured for the booking before this cancellation */
+                        captured: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
                             currency: string;
                         };
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        expiresAt: string;
+                        fee: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        includedImpact: {
+                            restoredOnCancel?: {
+                                [key: string]: unknown;
+                            }[];
+                        };
                         /** Format: uuid */
-                        previewId?: string;
-                        refund?: {
+                        previewId: string;
+                        refund: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
                             currency: string;
                         };
                         /** @description Reward release/forfeiture */
-                        rewardImpact?: {
+                        rewardImpact: {
                             [key: string]: unknown;
                         };
                     };
@@ -6303,6 +6504,8 @@ export interface operations {
                                     currency: string;
                                 };
                                 description: string;
+                                /** @description HSN/SAC code in force when the document was issued */
+                                hsnSac?: string | null;
                                 lineNo: number;
                                 net?: {
                                     /** @description Integer minor units (paise) as a decimal string */
@@ -6316,6 +6519,8 @@ export interface operations {
                                     /** @example INR */
                                     currency: string;
                                 } | null;
+                                /** @description Rate in force when the document was issued (venue configuration) */
+                                taxRateBps?: number | null;
                             }[];
                             /** Format: uuid */
                             membershipId: string | null;
@@ -6335,12 +6540,15 @@ export interface operations {
                             refundId: string | null;
                             relatedInvoiceNumber: string | null;
                             tax: {
+                                gstin?: string | null;
                                 net: {
                                     /** @description Integer minor units (paise) as a decimal string */
                                     amountMinor: string;
                                     /** @example INR */
                                     currency: string;
                                 };
+                                /** @description GST state code from venue configuration */
+                                placeOfSupply?: string | null;
                                 rateBps: number;
                                 registrationNumber?: string | null;
                                 tax: {
@@ -6359,6 +6567,7 @@ export interface operations {
                             };
                             venue: {
                                 name: string;
+                                placeOfSupply?: string | null;
                                 taxRegistrationNumber: string | null;
                             };
                         }[];
@@ -6397,6 +6606,8 @@ export interface operations {
                                     currency: string;
                                 };
                                 description: string;
+                                /** @description HSN/SAC code in force when the document was issued */
+                                hsnSac?: string | null;
                                 lineNo: number;
                                 net?: {
                                     /** @description Integer minor units (paise) as a decimal string */
@@ -6410,6 +6621,8 @@ export interface operations {
                                     /** @example INR */
                                     currency: string;
                                 } | null;
+                                /** @description Rate in force when the document was issued (venue configuration) */
+                                taxRateBps?: number | null;
                             }[];
                             /** Format: uuid */
                             membershipId: string | null;
@@ -6429,12 +6642,15 @@ export interface operations {
                             refundId: string | null;
                             relatedInvoiceNumber: string | null;
                             tax: {
+                                gstin?: string | null;
                                 net: {
                                     /** @description Integer minor units (paise) as a decimal string */
                                     amountMinor: string;
                                     /** @example INR */
                                     currency: string;
                                 };
+                                /** @description GST state code from venue configuration */
+                                placeOfSupply?: string | null;
                                 rateBps: number;
                                 registrationNumber?: string | null;
                                 tax: {
@@ -6453,6 +6669,7 @@ export interface operations {
                             };
                             venue: {
                                 name: string;
+                                placeOfSupply?: string | null;
                                 taxRegistrationNumber: string | null;
                             };
                         } | null;
@@ -6491,6 +6708,8 @@ export interface operations {
                                     currency: string;
                                 };
                                 description: string;
+                                /** @description HSN/SAC code in force when the document was issued */
+                                hsnSac?: string | null;
                                 lineNo: number;
                                 net?: {
                                     /** @description Integer minor units (paise) as a decimal string */
@@ -6504,6 +6723,8 @@ export interface operations {
                                     /** @example INR */
                                     currency: string;
                                 } | null;
+                                /** @description Rate in force when the document was issued (venue configuration) */
+                                taxRateBps?: number | null;
                             }[];
                             /** Format: uuid */
                             membershipId: string | null;
@@ -6523,12 +6744,15 @@ export interface operations {
                             refundId: string | null;
                             relatedInvoiceNumber: string | null;
                             tax: {
+                                gstin?: string | null;
                                 net: {
                                     /** @description Integer minor units (paise) as a decimal string */
                                     amountMinor: string;
                                     /** @example INR */
                                     currency: string;
                                 };
+                                /** @description GST state code from venue configuration */
+                                placeOfSupply?: string | null;
                                 rateBps: number;
                                 registrationNumber?: string | null;
                                 tax: {
@@ -6547,6 +6771,7 @@ export interface operations {
                             };
                             venue: {
                                 name: string;
+                                placeOfSupply?: string | null;
                                 taxRegistrationNumber: string | null;
                             };
                         }[];
@@ -7104,25 +7329,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        events?: {
+                        events: {
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
-                            end?: string;
-                            /** Format: uuid */
-                            entityId?: string;
-                            /** Format: uuid */
-                            id?: string;
-                            /** Format: uuid */
-                            resourceId?: string;
+                            end: string;
+                            /**
+                             * Format: uuid
+                             * @description Id of the booking or maintenance window
+                             */
+                            entityId: string;
+                            /** @description Calendar event id: `<type>:<entityId>` */
+                            id: string;
+                            /**
+                             * Format: uuid
+                             * @description Station id; null for maintenance not tied to a station
+                             */
+                            resourceId: string | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
-                            start?: string;
-                            status?: string;
-                            type?: string;
+                            start: string;
+                            status: string;
+                            /** @enum {string} */
+                            type: "booking" | "maintenance";
                         }[];
                     };
                 };
@@ -7216,27 +7448,32 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: {
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            archivedAt: string | null;
                             /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
-                            bookingCount?: number;
+                            bookingCount?: number | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
                             createdAt?: string;
-                            displayName?: string;
+                            displayName: string;
                             /** Format: email */
-                            email?: string;
+                            email?: string | null;
                             /** Format: uuid */
                             id: string;
-                            notes?: string;
-                            phone?: string;
+                            notes?: string | null;
+                            phone?: string | null;
                             /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
                             totalSpend?: {
                                 /** @description Integer minor units (paise) as a decimal string */
                                 amountMinor: string;
                                 /** @example INR */
                                 currency: string;
-                            };
+                            } | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -7343,27 +7580,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
-                        bookingCount?: number;
+                        bookingCount?: number | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        displayName?: string;
+                        displayName: string;
                         /** Format: email */
-                        email?: string;
+                        email?: string | null;
                         /** Format: uuid */
                         id: string;
-                        notes?: string;
-                        phone?: string;
+                        notes?: string | null;
+                        phone?: string | null;
                         /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
                         totalSpend?: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
                             currency: string;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -7458,27 +7700,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
-                        bookingCount?: number;
+                        bookingCount?: number | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        displayName?: string;
+                        displayName: string;
                         /** Format: email */
-                        email?: string;
+                        email?: string | null;
                         /** Format: uuid */
                         id: string;
-                        notes?: string;
-                        phone?: string;
+                        notes?: string | null;
+                        phone?: string | null;
                         /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
                         totalSpend?: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
                             currency: string;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -7585,27 +7832,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
-                        bookingCount?: number;
+                        bookingCount?: number | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        displayName?: string;
+                        displayName: string;
                         /** Format: email */
-                        email?: string;
+                        email?: string | null;
                         /** Format: uuid */
                         id: string;
-                        notes?: string;
-                        phone?: string;
+                        notes?: string | null;
+                        phone?: string | null;
                         /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
                         totalSpend?: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
                             currency: string;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -7708,27 +7960,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
-                        bookingCount?: number;
+                        bookingCount?: number | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        displayName?: string;
+                        displayName: string;
                         /** Format: email */
-                        email?: string;
+                        email?: string | null;
                         /** Format: uuid */
                         id: string;
-                        notes?: string;
-                        phone?: string;
+                        notes?: string | null;
+                        phone?: string | null;
                         /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
                         totalSpend?: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
                             currency: string;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -7861,6 +8118,11 @@ export interface operations {
                                 currency: string;
                             };
                             /**
+                             * @description partially_paid when some money was already kept against the booking (part-payment, U-9)
+                             * @enum {string}
+                             */
+                            paymentStatus: "unpaid" | "partially_paid";
+                            /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
@@ -7869,6 +8131,139 @@ export interface operations {
                         }[];
                         nextCursor: string | null;
                         totalDue: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    collectCustomerDuesCash: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description At most the customer's total outstanding dues */
+                    amountMinor: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allocations: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId: string;
+                            bookingReference: string;
+                            dueAfter: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            paymentId: string;
+                            /** Format: uuid */
+                            receiptId?: string | null;
+                            receiptNumber?: string | null;
+                        }[];
+                        collected: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        /** Format: uuid */
+                        customerId: string;
+                        remainingDue: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
@@ -8255,27 +8650,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Bookings that were confirmed at some point and are not cancelled or expired (no-shows included) */
-                        bookingCount?: number;
+                        bookingCount?: number | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        displayName?: string;
+                        displayName: string;
                         /** Format: email */
-                        email?: string;
+                        email?: string | null;
                         /** Format: uuid */
                         id: string;
-                        notes?: string;
-                        phone?: string;
+                        notes?: string | null;
+                        phone?: string | null;
                         /** @description Captured payments of the customer (bookings and memberships) less non-failed refunds */
                         totalSpend?: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
                             currency: string;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -8788,6 +9188,11 @@ export interface operations {
                                 currency: string;
                             };
                             /**
+                             * @description partially_paid when some money was already kept against the booking (part-payment, U-9)
+                             * @enum {string}
+                             */
+                            paymentStatus: "unpaid" | "partially_paid";
+                            /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
@@ -8893,7 +9298,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: {
-                            amount?: {
+                            amount: {
                                 /** @description Integer minor units (paise) as a decimal string */
                                 amountMinor: string;
                                 /** @example INR */
@@ -8903,8 +9308,8 @@ export interface operations {
                              * Format: date
                              * @description Venue-local business date YYYY-MM-DD
                              */
-                            businessDate?: string;
-                            category?: string;
+                            businessDate: string;
+                            category: string;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -8913,8 +9318,13 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             /** @enum {string} */
-                            method?: "cash" | "upi" | "razorpay";
-                            receiptRef?: string;
+                            method: "cash" | "upi" | "razorpay";
+                            receiptRef?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Expense this row reverses (null for ordinary expenses)
+                             */
+                            reversalOfId: string | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -9031,7 +9441,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        amount?: {
+                        amount: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
@@ -9041,8 +9451,8 @@ export interface operations {
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        businessDate?: string;
-                        category?: string;
+                        businessDate: string;
+                        category: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -9051,8 +9461,13 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        method?: "cash" | "upi" | "razorpay";
-                        receiptRef?: string;
+                        method: "cash" | "upi" | "razorpay";
+                        receiptRef?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Expense this row reverses (null for ordinary expenses)
+                         */
+                        reversalOfId: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -9147,7 +9562,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        amount?: {
+                        amount: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
@@ -9157,8 +9572,8 @@ export interface operations {
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        businessDate?: string;
-                        category?: string;
+                        businessDate: string;
+                        category: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -9167,8 +9582,13 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        method?: "cash" | "upi" | "razorpay";
-                        receiptRef?: string;
+                        method: "cash" | "upi" | "razorpay";
+                        receiptRef?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Expense this row reverses (null for ordinary expenses)
+                         */
+                        reversalOfId: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -9285,7 +9705,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        amount?: {
+                        amount: {
                             /** @description Integer minor units (paise) as a decimal string */
                             amountMinor: string;
                             /** @example INR */
@@ -9295,8 +9715,8 @@ export interface operations {
                          * Format: date
                          * @description Venue-local business date YYYY-MM-DD
                          */
-                        businessDate?: string;
-                        category?: string;
+                        businessDate: string;
+                        category: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -9305,8 +9725,13 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         /** @enum {string} */
-                        method?: "cash" | "upi" | "razorpay";
-                        receiptRef?: string;
+                        method: "cash" | "upi" | "razorpay";
+                        receiptRef?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Expense this row reverses (null for ordinary expenses)
+                         */
+                        reversalOfId: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -9686,7 +10111,12 @@ export interface operations {
                     "application/json": {
                         items: {
                             active?: boolean;
-                            compatibleStationIds?: string[];
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            archivedAt: string | null;
+                            compatibleStationIds?: string[] | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -9694,9 +10124,9 @@ export interface operations {
                             createdAt?: string;
                             /** Format: uuid */
                             id: string;
-                            name?: string;
-                            /** @enum {string} */
-                            pricingMode?: "free" | "addon" | "own";
+                            name: string;
+                            /** @enum {string|null} */
+                            pricingMode?: "free" | "addon" | "own" | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -9804,7 +10234,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -9812,9 +10247,9 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -9910,7 +10345,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -9918,9 +10358,9 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -10028,7 +10468,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -10036,9 +10481,9 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -10142,7 +10587,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -10150,9 +10600,9 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -10255,7 +10705,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
-                        compatibleStationIds?: string[];
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
+                        compatibleStationIds?: string[] | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -10263,9 +10718,9 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        /** @enum {string} */
-                        pricingMode?: "free" | "addon" | "own";
+                        name: string;
+                        /** @enum {string|null} */
+                        pricingMode?: "free" | "addon" | "own" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -10551,10 +11006,20 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description HSN/SAC code printed on lines (4 to 8 digits) */
+                        taxHsnSac: string | null;
+                        /** @description Optional separate HSN/SAC code for membership lines */
+                        taxHsnSacMembership: string | null;
+                        /** @description Always true today; tax-exclusive pricing is refused until quotes carry tax */
+                        taxInclusive: boolean;
+                        /** @description GST state code (two digits) printed as place of supply; configuration only */
+                        taxPlaceOfSupply: string | null;
                         /** @description Tax rate in basis points contained in tax-inclusive prices; null prints no tax (U-8, pending owner confirmation) */
                         taxRateBps: number | null;
-                        /** @description Printed only when a tax rate is set */
+                        /** @description GSTIN (format checked, check character not verified); printed only when a tax rate is set */
                         taxRegistrationNumber: string | null;
+                        /** @description Fields still missing while a tax rate is set (GSTIN, place of supply, HSN/SAC). Informational: documents are still issued, without the missing fields */
+                        taxWarnings: string[];
                         version: number;
                         /** @description First month of the business year used in document numbers; 1 = calendar year */
                         yearStartMonth: number;
@@ -10640,7 +11105,13 @@ export interface operations {
                 "application/json": {
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;
+                    taxHsnSac?: string | null;
+                    taxHsnSacMembership?: string | null;
+                    /** @description Only true is accepted today */
+                    taxInclusive?: boolean;
+                    taxPlaceOfSupply?: string | null;
                     taxRateBps?: number | null;
+                    /** @description GSTIN */
                     taxRegistrationNumber?: string | null;
                     yearStartMonth?: number;
                 };
@@ -10654,10 +11125,20 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description HSN/SAC code printed on lines (4 to 8 digits) */
+                        taxHsnSac: string | null;
+                        /** @description Optional separate HSN/SAC code for membership lines */
+                        taxHsnSacMembership: string | null;
+                        /** @description Always true today; tax-exclusive pricing is refused until quotes carry tax */
+                        taxInclusive: boolean;
+                        /** @description GST state code (two digits) printed as place of supply; configuration only */
+                        taxPlaceOfSupply: string | null;
                         /** @description Tax rate in basis points contained in tax-inclusive prices; null prints no tax (U-8, pending owner confirmation) */
                         taxRateBps: number | null;
-                        /** @description Printed only when a tax rate is set */
+                        /** @description GSTIN (format checked, check character not verified); printed only when a tax rate is set */
                         taxRegistrationNumber: string | null;
+                        /** @description Fields still missing while a tax rate is set (GSTIN, place of supply, HSN/SAC). Informational: documents are still issued, without the missing fields */
+                        taxWarnings: string[];
                         version: number;
                         /** @description First month of the business year used in document numbers; 1 = calendar year */
                         yearStartMonth: number;
@@ -10912,6 +11393,8 @@ export interface operations {
                                 currency: string;
                             };
                             description: string;
+                            /** @description HSN/SAC code in force when the document was issued */
+                            hsnSac?: string | null;
                             lineNo: number;
                             net?: {
                                 /** @description Integer minor units (paise) as a decimal string */
@@ -10925,6 +11408,8 @@ export interface operations {
                                 /** @example INR */
                                 currency: string;
                             } | null;
+                            /** @description Rate in force when the document was issued (venue configuration) */
+                            taxRateBps?: number | null;
                         }[];
                         /** Format: uuid */
                         membershipId: string | null;
@@ -10944,12 +11429,15 @@ export interface operations {
                         refundId: string | null;
                         relatedInvoiceNumber: string | null;
                         tax: {
+                            gstin?: string | null;
                             net: {
                                 /** @description Integer minor units (paise) as a decimal string */
                                 amountMinor: string;
                                 /** @example INR */
                                 currency: string;
                             };
+                            /** @description GST state code from venue configuration */
+                            placeOfSupply?: string | null;
                             rateBps: number;
                             registrationNumber?: string | null;
                             tax: {
@@ -10968,6 +11456,7 @@ export interface operations {
                         };
                         venue: {
                             name: string;
+                            placeOfSupply?: string | null;
                             taxRegistrationNumber: string | null;
                         };
                     };
@@ -11236,29 +11725,45 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: {
+                            active?: boolean;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            archivedAt: string | null;
                             /** @description Per game/accessory coverage */
                             coverage?: {
                                 [key: string]: unknown;
-                            };
+                            } | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
                             createdAt?: string;
-                            expiryDays?: number;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            effectiveAt?: string | null;
+                            expiryDays: number;
                             /** Format: uuid */
                             id: string;
-                            name?: string;
-                            periodDays?: number;
+                            name: string;
+                            periodDays: number;
                             /** @description Eligibility predicate AST */
                             predicate?: {
                                 [key: string]: unknown;
-                            };
+                            } | null;
+                            /**
+                             * Format: uuid
+                             * @description Latest immutable program version
+                             */
+                            programVersionId?: string | null;
                             repeatable?: boolean;
                             /** @description Duration in whole minutes */
-                            rewardMinutes?: number;
+                            rewardMinutes: number;
                             /** @description Duration in whole minutes */
-                            thresholdMinutes?: number;
+                            thresholdMinutes: number;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -11266,6 +11771,7 @@ export interface operations {
                             updatedAt?: string;
                             /** @description Optimistic concurrency token from the last read */
                             version: number;
+                            versionNo?: number | null;
                         }[];
                         /** @description Opaque cursor; null on last page */
                         nextCursor: string | null;
@@ -11376,29 +11882,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Per game/accessory coverage */
                         coverage?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        expiryDays?: number;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt?: string | null;
+                        expiryDays: number;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        periodDays?: number;
+                        name: string;
+                        periodDays: number;
                         /** @description Eligibility predicate AST */
                         predicate?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable program version
+                         */
+                        programVersionId?: string | null;
                         repeatable?: boolean;
                         /** @description Duration in whole minutes */
-                        rewardMinutes?: number;
+                        rewardMinutes: number;
                         /** @description Duration in whole minutes */
-                        thresholdMinutes?: number;
+                        thresholdMinutes: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -11406,6 +11928,7 @@ export interface operations {
                         updatedAt?: string;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo?: number | null;
                     };
                 };
             };
@@ -11493,29 +12016,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Per game/accessory coverage */
                         coverage?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        expiryDays?: number;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt?: string | null;
+                        expiryDays: number;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        periodDays?: number;
+                        name: string;
+                        periodDays: number;
                         /** @description Eligibility predicate AST */
                         predicate?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable program version
+                         */
+                        programVersionId?: string | null;
                         repeatable?: boolean;
                         /** @description Duration in whole minutes */
-                        rewardMinutes?: number;
+                        rewardMinutes: number;
                         /** @description Duration in whole minutes */
-                        thresholdMinutes?: number;
+                        thresholdMinutes: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -11523,6 +12062,7 @@ export interface operations {
                         updatedAt?: string;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo?: number | null;
                     };
                 };
             };
@@ -11633,29 +12173,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Per game/accessory coverage */
                         coverage?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        expiryDays?: number;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt?: string | null;
+                        expiryDays: number;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        periodDays?: number;
+                        name: string;
+                        periodDays: number;
                         /** @description Eligibility predicate AST */
                         predicate?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable program version
+                         */
+                        programVersionId?: string | null;
                         repeatable?: boolean;
                         /** @description Duration in whole minutes */
-                        rewardMinutes?: number;
+                        rewardMinutes: number;
                         /** @description Duration in whole minutes */
-                        thresholdMinutes?: number;
+                        thresholdMinutes: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -11663,6 +12219,7 @@ export interface operations {
                         updatedAt?: string;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo?: number | null;
                     };
                 };
             };
@@ -11758,29 +12315,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Per game/accessory coverage */
                         coverage?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        expiryDays?: number;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt?: string | null;
+                        expiryDays: number;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        periodDays?: number;
+                        name: string;
+                        periodDays: number;
                         /** @description Eligibility predicate AST */
                         predicate?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable program version
+                         */
+                        programVersionId?: string | null;
                         repeatable?: boolean;
                         /** @description Duration in whole minutes */
-                        rewardMinutes?: number;
+                        rewardMinutes: number;
                         /** @description Duration in whole minutes */
-                        thresholdMinutes?: number;
+                        thresholdMinutes: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -11788,6 +12361,7 @@ export interface operations {
                         updatedAt?: string;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo?: number | null;
                     };
                 };
             };
@@ -11882,29 +12456,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** @description Per game/accessory coverage */
                         coverage?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
-                        expiryDays?: number;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt?: string | null;
+                        expiryDays: number;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
-                        periodDays?: number;
+                        name: string;
+                        periodDays: number;
                         /** @description Eligibility predicate AST */
                         predicate?: {
                             [key: string]: unknown;
-                        };
+                        } | null;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable program version
+                         */
+                        programVersionId?: string | null;
                         repeatable?: boolean;
                         /** @description Duration in whole minutes */
-                        rewardMinutes?: number;
+                        rewardMinutes: number;
                         /** @description Duration in whole minutes */
-                        thresholdMinutes?: number;
+                        thresholdMinutes: number;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -11912,6 +12502,7 @@ export interface operations {
                         updatedAt?: string;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo?: number | null;
                     };
                 };
             };
@@ -12005,9 +12596,9 @@ export interface operations {
                     "application/json": {
                         items: {
                             /** Format: uuid */
-                            accessoryId?: string;
+                            accessoryId?: string | null;
                             /** Format: uuid */
-                            assetId?: string;
+                            assetId?: string | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -12017,20 +12608,20 @@ export interface operations {
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
-                            endAt?: string;
+                            endAt: string;
                             /** Format: uuid */
                             id: string;
-                            qty?: number;
-                            reason?: string;
+                            qty?: number | null;
+                            reason: string;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
-                            startAt?: string;
+                            startAt: string;
                             /** Format: uuid */
-                            stationId?: string;
-                            /** @enum {string} */
-                            status?: "scheduled" | "active" | "completed" | "cancelled";
+                            stationId?: string | null;
+                            /** @enum {string|null} */
+                            status?: "scheduled" | "active" | "completed" | "cancelled" | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -12153,9 +12744,9 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** Format: uuid */
-                        accessoryId?: string;
+                        accessoryId?: string | null;
                         /** Format: uuid */
-                        assetId?: string;
+                        assetId?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -12165,20 +12756,20 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
-                        endAt?: string;
+                        endAt: string;
                         /** Format: uuid */
                         id: string;
-                        qty?: number;
-                        reason?: string;
+                        qty?: number | null;
+                        reason: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
-                        startAt?: string;
+                        startAt: string;
                         /** Format: uuid */
-                        stationId?: string;
-                        /** @enum {string} */
-                        status?: "scheduled" | "active" | "completed" | "cancelled";
+                        stationId?: string | null;
+                        /** @enum {string|null} */
+                        status?: "scheduled" | "active" | "completed" | "cancelled" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -12274,9 +12865,9 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** Format: uuid */
-                        accessoryId?: string;
+                        accessoryId?: string | null;
                         /** Format: uuid */
-                        assetId?: string;
+                        assetId?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -12286,20 +12877,20 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
-                        endAt?: string;
+                        endAt: string;
                         /** Format: uuid */
                         id: string;
-                        qty?: number;
-                        reason?: string;
+                        qty?: number | null;
+                        reason: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
-                        startAt?: string;
+                        startAt: string;
                         /** Format: uuid */
-                        stationId?: string;
-                        /** @enum {string} */
-                        status?: "scheduled" | "active" | "completed" | "cancelled";
+                        stationId?: string | null;
+                        /** @enum {string|null} */
+                        status?: "scheduled" | "active" | "completed" | "cancelled" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -12422,9 +13013,9 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** Format: uuid */
-                        accessoryId?: string;
+                        accessoryId?: string | null;
                         /** Format: uuid */
-                        assetId?: string;
+                        assetId?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -12434,20 +13025,20 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
-                        endAt?: string;
+                        endAt: string;
                         /** Format: uuid */
                         id: string;
-                        qty?: number;
-                        reason?: string;
+                        qty?: number | null;
+                        reason: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
-                        startAt?: string;
+                        startAt: string;
                         /** Format: uuid */
-                        stationId?: string;
-                        /** @enum {string} */
-                        status?: "scheduled" | "active" | "completed" | "cancelled";
+                        stationId?: string | null;
+                        /** @enum {string|null} */
+                        status?: "scheduled" | "active" | "completed" | "cancelled" | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -12547,29 +13138,48 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: {
+                            active: boolean;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            archivedAt: string | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
                             createdAt?: string;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            effectiveAt: string;
                             /** Format: uuid */
                             id: string;
-                            isDefault?: boolean;
-                            name?: string;
-                            priceMinor?: string;
-                            priority?: number;
-                            rules?: {
+                            isDefault: boolean;
+                            name: string;
+                            /**
+                             * Format: uuid
+                             * @description Latest immutable plan version; pass it when selling a membership
+                             */
+                            planVersionId: string;
+                            priceMinor: string;
+                            priority: number;
+                            /** @description false: the plan version cannot be renewed manually or by autopay (default true) */
+                            renewable: boolean;
+                            rules: {
                                 [key: string]: unknown;
                             }[];
-                            stackable?: boolean;
+                            stackable: boolean;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
                             updatedAt?: string;
-                            validityDays?: number;
+                            validityDays?: number | null;
                             /** @description Optimistic concurrency token from the last read */
                             version: number;
+                            versionNo: number;
                         }[];
                         /** @description Opaque cursor; null on last page */
                         nextCursor: string | null;
@@ -12657,6 +13267,8 @@ export interface operations {
                     name: string;
                     priceMinor?: string;
                     priority?: number;
+                    /** @description false: the plan version cannot be renewed manually or by autopay (default true) */
+                    renewable?: boolean;
                     rules?: {
                         [key: string]: unknown;
                     }[];
@@ -12673,29 +13285,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt: string;
                         /** Format: uuid */
                         id: string;
-                        isDefault?: boolean;
-                        name?: string;
-                        priceMinor?: string;
-                        priority?: number;
-                        rules?: {
+                        isDefault: boolean;
+                        name: string;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable plan version; pass it when selling a membership
+                         */
+                        planVersionId: string;
+                        priceMinor: string;
+                        priority: number;
+                        /** @description false: the plan version cannot be renewed manually or by autopay (default true) */
+                        renewable: boolean;
+                        rules: {
                             [key: string]: unknown;
                         }[];
-                        stackable?: boolean;
+                        stackable: boolean;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         updatedAt?: string;
-                        validityDays?: number;
+                        validityDays?: number | null;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo: number;
                     };
                 };
             };
@@ -12783,29 +13414,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt: string;
                         /** Format: uuid */
                         id: string;
-                        isDefault?: boolean;
-                        name?: string;
-                        priceMinor?: string;
-                        priority?: number;
-                        rules?: {
+                        isDefault: boolean;
+                        name: string;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable plan version; pass it when selling a membership
+                         */
+                        planVersionId: string;
+                        priceMinor: string;
+                        priority: number;
+                        /** @description false: the plan version cannot be renewed manually or by autopay (default true) */
+                        renewable: boolean;
+                        rules: {
                             [key: string]: unknown;
                         }[];
-                        stackable?: boolean;
+                        stackable: boolean;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         updatedAt?: string;
-                        validityDays?: number;
+                        validityDays?: number | null;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo: number;
                     };
                 };
             };
@@ -12893,6 +13543,8 @@ export interface operations {
                     name?: string;
                     priceMinor?: string;
                     priority?: number;
+                    /** @description false: the plan version cannot be renewed manually or by autopay (default true) */
+                    renewable?: boolean;
                     rules?: {
                         [key: string]: unknown;
                     }[];
@@ -12909,29 +13561,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt: string;
                         /** Format: uuid */
                         id: string;
-                        isDefault?: boolean;
-                        name?: string;
-                        priceMinor?: string;
-                        priority?: number;
-                        rules?: {
+                        isDefault: boolean;
+                        name: string;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable plan version; pass it when selling a membership
+                         */
+                        planVersionId: string;
+                        priceMinor: string;
+                        priority: number;
+                        /** @description false: the plan version cannot be renewed manually or by autopay (default true) */
+                        renewable: boolean;
+                        rules: {
                             [key: string]: unknown;
                         }[];
-                        stackable?: boolean;
+                        stackable: boolean;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         updatedAt?: string;
-                        validityDays?: number;
+                        validityDays?: number | null;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo: number;
                     };
                 };
             };
@@ -13027,29 +13698,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt: string;
                         /** Format: uuid */
                         id: string;
-                        isDefault?: boolean;
-                        name?: string;
-                        priceMinor?: string;
-                        priority?: number;
-                        rules?: {
+                        isDefault: boolean;
+                        name: string;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable plan version; pass it when selling a membership
+                         */
+                        planVersionId: string;
+                        priceMinor: string;
+                        priority: number;
+                        /** @description false: the plan version cannot be renewed manually or by autopay (default true) */
+                        renewable: boolean;
+                        rules: {
                             [key: string]: unknown;
                         }[];
-                        stackable?: boolean;
+                        stackable: boolean;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         updatedAt?: string;
-                        validityDays?: number;
+                        validityDays?: number | null;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo: number;
                     };
                 };
             };
@@ -13241,29 +13931,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        active: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         createdAt?: string;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        effectiveAt: string;
                         /** Format: uuid */
                         id: string;
-                        isDefault?: boolean;
-                        name?: string;
-                        priceMinor?: string;
-                        priority?: number;
-                        rules?: {
+                        isDefault: boolean;
+                        name: string;
+                        /**
+                         * Format: uuid
+                         * @description Latest immutable plan version; pass it when selling a membership
+                         */
+                        planVersionId: string;
+                        priceMinor: string;
+                        priority: number;
+                        /** @description false: the plan version cannot be renewed manually or by autopay (default true) */
+                        renewable: boolean;
+                        rules: {
                             [key: string]: unknown;
                         }[];
-                        stackable?: boolean;
+                        stackable: boolean;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
                         updatedAt?: string;
-                        validityDays?: number;
+                        validityDays?: number | null;
                         /** @description Optimistic concurrency token from the last read */
                         version: number;
+                        versionNo: number;
                     };
                 };
             };
@@ -13705,10 +14414,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    evidenceRef: string;
+                    /** @description Renewal price the customer saw; rejected if it differs from the current plan price */
+                    acknowledgedPriceMinor?: string;
+                    /** @description Optional; defaults to the recording admin */
+                    evidenceRef?: string;
                     providerMandateId: string;
                     revoke?: boolean;
-                    scope: string;
+                    /** @description Default membership_renewal */
+                    scope?: string;
                 };
             };
         };
@@ -14034,6 +14747,8 @@ export interface operations {
                                 currency: string;
                             };
                             description: string;
+                            /** @description HSN/SAC code in force when the document was issued */
+                            hsnSac?: string | null;
                             lineNo: number;
                             net?: {
                                 /** @description Integer minor units (paise) as a decimal string */
@@ -14047,6 +14762,8 @@ export interface operations {
                                 /** @example INR */
                                 currency: string;
                             } | null;
+                            /** @description Rate in force when the document was issued (venue configuration) */
+                            taxRateBps?: number | null;
                         }[];
                         /** Format: uuid */
                         membershipId: string | null;
@@ -14066,12 +14783,15 @@ export interface operations {
                         refundId: string | null;
                         relatedInvoiceNumber: string | null;
                         tax: {
+                            gstin?: string | null;
                             net: {
                                 /** @description Integer minor units (paise) as a decimal string */
                                 amountMinor: string;
                                 /** @example INR */
                                 currency: string;
                             };
+                            /** @description GST state code from venue configuration */
+                            placeOfSupply?: string | null;
                             rateBps: number;
                             registrationNumber?: string | null;
                             tax: {
@@ -14090,6 +14810,7 @@ export interface operations {
                         };
                         venue: {
                             name: string;
+                            placeOfSupply?: string | null;
                             taxRegistrationNumber: string | null;
                         };
                     };
@@ -15111,6 +15832,8 @@ export interface operations {
                                 /** @example INR */
                                 currency: string;
                             };
+                            /** @description Minutes covered by the included membership allowance */
+                            includedMinutes?: number;
                             kind?: string;
                             paidMinutes?: number;
                             rewardMinutes?: number;
@@ -16047,297 +16770,6 @@ export interface operations {
             };
         };
     };
-    listStaffAccess: {
-        parameters: {
-            query?: {
-                cursor?: string;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                venueId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        items: {
-                            [key: string]: unknown;
-                        }[];
-                        /** @description Opaque cursor; null on last page */
-                        nextCursor: string | null;
-                    };
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-        };
-    };
-    inviteStaffAccess: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH. */
-                "Idempotency-Key": string;
-            };
-            path: {
-                venueId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: email */
-                    email: string;
-                    /** @enum {string} */
-                    role: "venue_admin" | "staff";
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-        };
-    };
-    updateStaffAccess: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                venueId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    active?: boolean;
-                    /** @description Optimistic concurrency token from the last read */
-                    expectedVersion: number;
-                    /** @enum {string} */
-                    role?: "venue_admin" | "staff";
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-            /** @description Error envelope (see error catalog) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
-                };
-            };
-        };
-    };
     listStationTypes: {
         parameters: {
             query?: {
@@ -16367,11 +16799,16 @@ export interface operations {
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
                              */
+                            archivedAt: string | null;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
                             createdAt?: string;
-                            description?: string;
+                            description?: string | null;
                             /** Format: uuid */
                             id: string;
-                            name?: string;
+                            name: string;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -16481,11 +16918,16 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
-                        description?: string;
+                        description?: string | null;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -16585,11 +17027,16 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
-                        description?: string;
+                        description?: string | null;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -16699,11 +17146,16 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
-                        description?: string;
+                        description?: string | null;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -16811,11 +17263,16 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
-                        description?: string;
+                        description?: string | null;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -16922,11 +17379,16 @@ export interface operations {
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
                          */
+                        archivedAt: string | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
                         createdAt?: string;
-                        description?: string;
+                        description?: string | null;
                         /** Format: uuid */
                         id: string;
-                        name?: string;
+                        name: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17027,8 +17489,13 @@ export interface operations {
                     "application/json": {
                         items: {
                             active?: boolean;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            archivedAt: string | null;
                             /** Format: uuid */
-                            assetId?: string;
+                            assetId?: string | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -17036,10 +17503,10 @@ export interface operations {
                             createdAt?: string;
                             /** Format: uuid */
                             id: string;
-                            label?: string;
-                            maxPlayers?: number;
+                            label: string;
+                            maxPlayers: number;
                             /** Format: uuid */
-                            typeId?: string;
+                            typeId: string;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -17149,8 +17616,13 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        assetId?: string;
+                        assetId?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17158,10 +17630,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        label?: string;
-                        maxPlayers?: number;
+                        label: string;
+                        maxPlayers: number;
                         /** Format: uuid */
-                        typeId?: string;
+                        typeId: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17257,8 +17729,13 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        assetId?: string;
+                        assetId?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17266,10 +17743,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        label?: string;
-                        maxPlayers?: number;
+                        label: string;
+                        maxPlayers: number;
                         /** Format: uuid */
-                        typeId?: string;
+                        typeId: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17379,8 +17856,13 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        assetId?: string;
+                        assetId?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17388,10 +17870,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        label?: string;
-                        maxPlayers?: number;
+                        label: string;
+                        maxPlayers: number;
                         /** Format: uuid */
-                        typeId?: string;
+                        typeId: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17495,8 +17977,13 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        assetId?: string;
+                        assetId?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17504,10 +17991,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        label?: string;
-                        maxPlayers?: number;
+                        label: string;
+                        maxPlayers: number;
                         /** Format: uuid */
-                        typeId?: string;
+                        typeId: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17610,8 +18097,13 @@ export interface operations {
                 content: {
                     "application/json": {
                         active?: boolean;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        archivedAt: string | null;
                         /** Format: uuid */
-                        assetId?: string;
+                        assetId?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -17619,10 +18111,10 @@ export interface operations {
                         createdAt?: string;
                         /** Format: uuid */
                         id: string;
-                        label?: string;
-                        maxPlayers?: number;
+                        label: string;
+                        maxPlayers: number;
                         /** Format: uuid */
-                        typeId?: string;
+                        typeId: string;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)

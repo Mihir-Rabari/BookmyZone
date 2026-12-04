@@ -1,7 +1,13 @@
 "use client";
 
 import { ResourceCrudScreen } from "@/features/resource-kit/ResourceCrudScreen";
+import { useLookup } from "@/features/resource-kit/lookups";
 import type { Accessory } from "@/lib/api/schemas";
+
+function useAccessoryLookups() {
+  const t = useLookup("station-types");
+  return { data: t.items, loading: t.loading, error: t.error };
+}
 
 const PRICING = [
   { value: "free", label: "Included free" },
@@ -15,12 +21,14 @@ export function AccessoriesScreen() {
       path="/accessories"
       kind="accessories"
       noun="accessory"
-      useLookups={() => ({ data: null, loading: false, error: null })}
-      fields={() => [
+      useLookups={useAccessoryLookups}
+      fields={(types) => [
+        { name: "compatibleStationTypeIds", label: "Compatible station types", kind: "multiselect", options: types.map((t) => ({ value: t.id, label: t.name })), help: "The accessory can only be booked on stations of these types. With none selected it cannot be booked." },
         { name: "stockTotal", label: "Total stock", kind: "integer", required: true, min: 0, max: 100000, help: "Cannot go below the quantity already allocated to upcoming bookings." },
         { name: "pricingMode", label: "Pricing mode", kind: "select", required: true, options: PRICING },
       ]}
-      columns={() => [
+      columns={(types) => [
+        { id: "compat", header: "Compatible with", accessorFn: (r: Accessory) => (r.compatibleStationTypeIds ? r.compatibleStationTypeIds.map((id) => types.find((t) => t.id === id)?.name ?? "Unknown type").join(", ") || "No station types" : "Any station") },
         { id: "stock", header: "Total stock", accessorFn: (r: Accessory) => r.stockTotal },
         { id: "pricing", header: "Pricing", accessorFn: (r: Accessory) => PRICING.find((p) => p.value === r.pricingMode)?.label ?? r.pricingMode },
       ]}

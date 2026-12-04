@@ -24,6 +24,8 @@ function SettingsForm({ settings }: { settings: InvoiceSettings }) {
     hsnSac: settings.hsnSac ?? "",
     inclusive: settings.taxInclusive == null ? "" : settings.taxInclusive ? "inclusive" : "exclusive",
   });
+  /** The mock publishes the extra GST fields (as null); the real contract does not yet, so they are hidden and never sent. */
+  const extended = settings.placeOfSupply !== undefined;
   const set = <K extends keyof TaxDraft>(k: K, v: TaxDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const [month, setMonth] = useState(String(settings.yearStartMonth));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -32,7 +34,7 @@ function SettingsForm({ settings }: { settings: InvoiceSettings }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    const { errors: taxErrors, values } = validateTax(draft);
+    const { errors: taxErrors, values } = validateTax(draft, extended);
     const next: Record<string, string> = { ...taxErrors };
     const m = Number(month);
     if (!Number.isInteger(m) || m < 1 || m > 12) next.yearStartMonth = "Choose a month";
@@ -58,7 +60,12 @@ function SettingsForm({ settings }: { settings: InvoiceSettings }) {
       <FormField label="GSTIN" error={errors.taxRegistrationNumber} help="Printed on documents only when a rate is set.">
         <Input value={draft.gstin} onChange={(e) => set("gstin", e.target.value)} autoCapitalize="characters" />
       </FormField>
-      <FormField label="Place of supply" error={errors.placeOfSupply} help="State or union territory of supply.">
+      {extended ? null : (
+        <p role="note" data-testid="gst-fields-unavailable" className="text-xs text-foreground-muted">
+          Place of supply, HSN or SAC code and the tax inclusive choice cannot be stored yet: the connected backend does not publish them. Documents print the rate and the GSTIN only.
+        </p>
+      )}
+      {extended ? <><FormField label="Place of supply" error={errors.placeOfSupply} help="State or union territory of supply.">
         <Input value={draft.placeOfSupply} onChange={(e) => set("placeOfSupply", e.target.value)} />
       </FormField>
       <FormField label="HSN or SAC code" error={errors.hsnSac}>
@@ -71,7 +78,7 @@ function SettingsForm({ settings }: { settings: InvoiceSettings }) {
           value={draft.inclusive || undefined}
           onValueChange={(v) => set("inclusive", v as TaxDraft["inclusive"])}
         />
-      </FormField>
+      </FormField></> : null}
       <FormField label="Invoice year starts in" error={errors.yearStartMonth} help="Invoice, receipt and credit note numbers are issued per venue in a sequence for each financial year, restart in this month, and are never edited or reused after issue.">
         <Select options={MONTHS.map((n, i) => ({ value: String(i + 1), label: n }))} value={month} onValueChange={setMonth} />
       </FormField>

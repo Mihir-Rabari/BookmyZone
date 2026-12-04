@@ -45,13 +45,19 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await setTheme(page, theme);
       await go(page, "/working-hours", "Working Hours");
       if (first) {
-        // Opening hours every day from 00:00 to 23:59 so the booking workflows can run at any time of day.
+        // Overnight windows of 23 h 59 min every day, opening 3 hours before this run started (venue time, Asia/Kolkata). A booking must
+        // fit in one window, so there is a one minute gap each day; placing it 3 hours before the run keeps every booking of the run
+        // (now, the same time on later days, now + 26 h) clear of it. Fixed windows (00:00 to 23:59, then 04:01 to 04:00) failed runs
+        // that happened to start late in the evening or after midnight.
+        const ist = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(11, 16);
+        const opens = ist(Date.now() - 3 * 3_600_000);
+        const closes = ist(Date.now() - 3 * 3_600_000 - 60_000);
         for (const day of DAYS) {
           const cap = day[0]!.toUpperCase() + day.slice(1);
           const closed = page.getByLabel(`${cap} closed`);
           if ((await closed.getAttribute("aria-checked")) === "true" || (await closed.isChecked().catch(() => false))) await closed.click();
-          await page.getByLabel(`${cap} window 1 opens`).fill("00:00");
-          await page.getByLabel(`${cap} window 1 closes`).fill("23:59");
+          await page.getByLabel(`${cap} window 1 opens`).fill(opens);
+          await page.getByLabel(`${cap} window 1 closes`).fill(closes);
         }
         await page.getByRole("button", { name: "Add monday window" }).click();
         await page.getByLabel("Monday window 2 opens").fill("12:00");

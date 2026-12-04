@@ -5,8 +5,9 @@ import { ConsentPanel } from "./ConsentPanel";
 
 const inr = (n: string) => ({ amountMinor: n, currency: "INR" });
 
-async function fill(user: ReturnType<typeof userEvent.setup>) {
+async function fill(user: ReturnType<typeof userEvent.setup>, optional = true) {
   await user.type(screen.getByLabelText(/Provider mandate id/), "mandate-1");
+  if (!optional) return;
   await user.type(screen.getByLabelText(/Scope/), "Renewal of Gold");
   await user.type(screen.getByLabelText(/Evidence reference/), "form-77");
 }
@@ -53,9 +54,29 @@ describe("ConsentPanel", () => {
     render(<ConsentPanel membership={{ autopayConsent: "granted", planName: "Gold" }} onChange={onChange} />);
     await user.click(screen.getByRole("button", { name: "Revoke consent" }));
     expect(screen.queryByRole("checkbox")).toBeNull();
-    await fill(user);
+    await fill(user, false);
     await user.click(screen.getByRole("form", { name: "Revoke autopay consent" }).querySelector("button[type=submit]")!);
-    expect(onChange).toHaveBeenCalledWith(false, { providerMandateId: "mandate-1", scope: "Renewal of Gold", evidenceRef: "form-77" });
+    expect(onChange).toHaveBeenCalledWith(false, { providerMandateId: "mandate-1" });
+  });
+
+  it("records consent with the mandate id alone and sends the price the customer saw", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<ConsentPanel membership={{ autopayConsent: "none", planName: "Gold", renewalPrice: inr("99900") }} onChange={onChange} />);
+    await user.click(screen.getByRole("button", { name: "Record consent" }));
+    expect(screen.getByTestId("consent-price")).toHaveTextContent("999");
+    await fill(user, false);
+    await user.click(screen.getByRole("checkbox", { name: /explicitly agreed/ }));
+    await user.click(screen.getByRole("form", { name: "Record autopay consent" }).querySelector("button[type=submit]")!);
+    expect(onChange).toHaveBeenCalledWith(true, { providerMandateId: "mandate-1", acknowledgedPriceMinor: "99900" });
+  });
+
+  it("offers fresh consent in place when the price went up", async () => {
+    const user = userEvent.setup();
+    render(<ConsentPanel membership={{ autopayConsent: "granted", planName: "Gold", consentedRenewalPrice: inr("99900"), renewalPrice: inr("109900") }} onChange={() => {}} />);
+    expect(screen.getByRole("button", { name: "Record fresh consent" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Record fresh consent" }));
+    expect(screen.getByTestId("consent-price")).toHaveTextContent("1,099");
   });
 
   it("asks for fresh consent when the renewal price is higher than the consented price", () => {

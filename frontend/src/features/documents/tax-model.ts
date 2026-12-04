@@ -40,13 +40,15 @@ export interface TaxValues {
 /**
  * All blank means "no tax charged". Once any value is entered, the rate, GSTIN, place of supply, HSN or SAC
  * code and the inclusive or exclusive choice are all required: a rate is never assumed.
+ * `extended` false is a backend that does not publish place of supply, HSN or SAC and the inclusive choice yet
+ * (PROPOSED fields): only the rate and the GSTIN are required then, and the other three are never sent.
  */
-export function validateTax(d: TaxDraft): { errors: Record<string, string>; values: TaxValues | null } {
+export function validateTax(d: TaxDraft, extended = true): { errors: Record<string, string>; values: TaxValues | null } {
   const errors: Record<string, string> = {};
   const gstin = d.gstin.trim().toUpperCase();
   const place = d.placeOfSupply.trim();
   const hsn = d.hsnSac.trim();
-  const any = [d.rate, gstin, place, hsn].some((x) => x.trim() !== "") || d.inclusive !== "";
+  const any = [d.rate, gstin, ...(extended ? [place, hsn] : [])].some((x) => x.trim() !== "") || (extended && d.inclusive !== "");
   if (!any) return { errors, values: { taxRateBps: null, taxRegistrationNumber: null, placeOfSupply: null, hsnSac: null, taxInclusive: null } };
 
   const bps = bpsFromPercent(d.rate);
@@ -54,6 +56,10 @@ export function validateTax(d: TaxDraft): { errors: Record<string, string>; valu
   else if (bps === null) errors.taxRateBps = "Enter the tax rate yourself. No rate is assumed";
   if (gstin === "") errors.taxRegistrationNumber = "Enter the GSTIN";
   else if (!GSTIN_PATTERN.test(gstin)) errors.taxRegistrationNumber = "A GSTIN has 15 characters, for example 22AAAAA0000A1Z5. The format is checked, not whether it is registered";
+  if (!extended) {
+    if (Object.keys(errors).length) return { errors, values: null };
+    return { errors, values: { taxRateBps: bps as number, taxRegistrationNumber: gstin, placeOfSupply: null, hsnSac: null, taxInclusive: null } };
+  }
   if (place === "") errors.placeOfSupply = "Enter the place of supply (state or union territory)";
   else if (place.length > 100) errors.placeOfSupply = "Keep it under 100 characters";
   if (hsn === "") errors.hsnSac = "Enter the HSN or SAC code";

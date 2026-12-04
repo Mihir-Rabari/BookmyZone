@@ -77,9 +77,15 @@ function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: C
         <Card>
           <CardHeader><CardTitle>Backups</CardTitle></CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Backup retention (days)" error={show("backupRetentionDays")} required help="Default 30. How long backups are kept before they are deleted.">
-              <Input inputMode="numeric" value={draft.backupRetentionDays} onChange={(e) => set("backupRetentionDays", e.target.value)} />
-            </FormField>
+            {doc.unsupported?.includes("backupRetentionDays") ? (
+              <p className="text-sm text-foreground-muted sm:col-span-2" data-testid="backup-retention-server">
+                Backups are kept for 30 days by default. The retention is a server setting (BACKUP_RETENTION_DAYS) and cannot be changed from this screen yet.
+              </p>
+            ) : (
+              <FormField label="Backup retention (days)" error={show("backupRetentionDays")} required help="Default 30. How long backups are kept before they are deleted.">
+                <Input inputMode="numeric" value={draft.backupRetentionDays} onChange={(e) => set("backupRetentionDays", e.target.value)} />
+              </FormField>
+            )}
           </CardContent>
         </Card>
         <Card>

@@ -108,6 +108,11 @@ export const gameSchema = resourceBase.extend({
 });
 export const accessorySchema = resourceBase.extend({
   stockTotal: z.number().int(),
+  /**
+   * Station types the accessory can be booked with (the contract stores station ids, `compatibleStationIds`). The backend offers no slot
+   * for an accessory on a station outside this list, so an accessory with none cannot be booked. Absent in the mock seed: no restriction.
+   */
+  compatibleStationTypeIds: z.array(z.string()).optional(),
   pricingMode: z.enum(["free", "addon", "own"]),
 });
 export const assetCategorySchema = resourceBase;

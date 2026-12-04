@@ -41,6 +41,8 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await page.getByRole("button", { name: "New accessory" }).click();
       await page.getByLabel("Name").fill(n.accessory);
       await page.getByLabel(/Total stock/).fill("3");
+      // Without a compatible station type the backend offers no slot with this accessory (found by the round 3 run).
+      await page.getByLabel(n.type).check();
       await pick(page, /Pricing mode/, "Has its own price");
       await page.getByRole("button", { name: "Create accessory" }).click();
       await expect(page.getByRole("table", { name: "Accessory list" })).toContainText(n.accessory);

@@ -51,12 +51,16 @@ export function ConsentPanel({
     if (mode === "grant" && !agreed) e.agreed = "Confirm the customer's explicit agreement";
     setErrors(e);
     if (Object.keys(e).length > 0 || !mode) return;
-    onChange(mode === "grant", { providerMandateId: details.providerMandateId.trim(), scope: details.scope.trim(), evidenceRef: details.evidenceRef.trim() });
+    const out: ConsentDetails = { providerMandateId: details.providerMandateId.trim() };
+    if (details.scope?.trim()) out.scope = details.scope.trim();
+    if (details.evidenceRef?.trim()) out.evidenceRef = details.evidenceRef.trim();
+    if (mode === "grant" && membership.renewalPrice) out.acknowledgedPriceMinor = membership.renewalPrice.amountMinor;
+    onChange(mode === "grant", out);
     setMode(null);
   };
-  const field = (key: keyof ConsentDetails, label: string, help: string) => (
-    <FormField label={label} error={errors[key]} help={help} required>
-      <Input value={details[key]} onChange={(ev) => setDetails((d) => ({ ...d, [key]: ev.target.value }))} autoComplete="off" />
+  const field = (key: "providerMandateId" | "scope" | "evidenceRef", label: string, help: string, required = false) => (
+    <FormField label={label} error={errors[key]} help={help} required={required}>
+      <Input value={details[key] ?? ""} onChange={(ev) => setDetails((d) => ({ ...d, [key]: ev.target.value }))} autoComplete="off" />
     </FormField>
   );
 
@@ -74,7 +78,7 @@ export function ConsentPanel({
       {fresh ? (
         <p role="alert" data-testid="fresh-consent" className="rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm text-tone-warning-fg">
           The renewal price is now {formatMoney(membership.renewalPrice!)}, up from {formatMoney(membership.consentedRenewalPrice!)} that the customer agreed to. The earlier consent does not cover the higher price.
-          Revoke it and record fresh consent before the renewal.
+          Show the customer the new price and record fresh consent before the renewal. Recording it again for the same mandate replaces the earlier consent.
         </p>
       ) : null}
       <ul className="list-disc pl-5 text-xs text-foreground-muted" aria-label="Autopay policy">
@@ -84,15 +88,16 @@ export function ConsentPanel({
       </ul>
       {mode === null ? (
         <div className="flex gap-2">
-          {membership.autopayConsent !== "granted" ? (
+          {membership.autopayConsent !== "granted" || fresh ? (
             <Button variant="secondary" size="sm" loading={busy} onClick={() => open("grant")}>
-              Record consent
+              {fresh ? "Record fresh consent" : "Record consent"}
             </Button>
-          ) : (
+          ) : null}
+          {membership.autopayConsent === "granted" ? (
             <Button variant="secondary" size="sm" loading={busy} onClick={() => open("revoke")}>
               Revoke consent
             </Button>
-          )}
+          ) : null}
         </div>
       ) : (
         <form
@@ -109,9 +114,14 @@ export function ConsentPanel({
               ? `Autopay for ${membership.planName} may only be enabled with the customer's explicit agreement.`
               : "Automatic renewal charges will stop. The membership stays active until the end of its term. Enter the mandate that was recorded."}
           </p>
-          {field("providerMandateId", "Provider mandate id", "The mandate id from the payment provider")}
-          {field("scope", "Scope", "What the customer agreed to, for example renewal of this plan")}
-          {field("evidenceRef", "Evidence reference", "Where the signed form or confirmation is kept")}
+          {mode === "grant" && membership.renewalPrice ? (
+            <p className="text-sm" data-testid="consent-price">
+              Renewal price the customer is agreeing to: <strong>{formatMoney(membership.renewalPrice)}</strong>. The server refuses the consent if this price has changed.
+            </p>
+          ) : null}
+          {field("providerMandateId", "Provider mandate id", "The mandate id from the payment provider", true)}
+          {mode === "grant" ? field("scope", "Scope (optional)", "Defaults to membership renewal") : null}
+          {mode === "grant" ? field("evidenceRef", "Evidence reference (optional)", "Where the signed form is kept. Defaults to your administrator account") : null}
           {mode === "grant" ? (
             <div className="flex flex-col gap-1">
               <div className="flex items-start gap-2">

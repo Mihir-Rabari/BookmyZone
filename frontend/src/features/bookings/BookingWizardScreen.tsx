@@ -127,6 +127,7 @@ function Wizard() {
   const station = stations.data?.items.find((s) => s.id === v.stationId);
   const stationOptions = (stations.data?.items ?? []).filter((s) => s.status === "active");
   const compatibleGames = (games.data?.items ?? []).filter((g) => g.status === "active" && (!station || g.compatibleStationTypeIds.includes(station.stationTypeId)));
+  const compatibleAccessories = (accessories.data?.items ?? []).filter((a) => a.status === "active" && (!station || !a.compatibleStationTypeIds || a.compatibleStationTypeIds.includes(station.stationTypeId)));
   const startIso = zonedLocalToIso(v.start, venue.timezone);
 
   const availability = useMutation({
@@ -324,7 +325,7 @@ function Wizard() {
                   <Select
                     value={field.value}
                     onValueChange={field.onChange}
-                    options={[{ value: NONE, label: "No accessory" }, ...(accessories.data?.items ?? []).filter((a) => a.status === "active").map((a) => ({ value: a.id, label: a.name }))]}
+                    options={[{ value: NONE, label: "No accessory" }, ...compatibleAccessories.map((a) => ({ value: a.id, label: a.name }))]}
                   />
                 </FormField>
               )}

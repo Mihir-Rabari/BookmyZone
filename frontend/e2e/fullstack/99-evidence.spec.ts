@@ -60,8 +60,15 @@ test("write the console and network evidence file", async () => {
     ...rows.map((r) => `| ${r.status} | ${r.file}: ${r.test.replace(/\|/g, "/")} |`),
     "",
   ].join("\n");
-  mkdirSync(join(process.cwd(), "docs"), { recursive: true });
-  writeFileSync(join(process.cwd(), "docs", "fullstack-evidence.md"), md);
+  // The committed evidence file is replaced only by a complete, green run: every spec file of the project recorded at least one test.
+  // A partial run (for example `--grep` or one spec file) or a run with failures writes test-results/fullstack-evidence-incomplete.md instead.
+  const specFiles = readdirSync(__dirname).filter((f) => /^\d\d-.*\.spec\.ts$/.test(f) && !f.startsWith("99-"));
+  const recorded = new Set(rows.map((r) => r.file));
+  const missing = specFiles.filter((f) => !recorded.has(f));
+  const complete = missing.length === 0 && unexpected.length === 0 && failed.length === 0;
+  const target = complete ? join(process.cwd(), "docs", "fullstack-evidence.md") : join(process.cwd(), "test-results", "fullstack-evidence-incomplete.md");
+  mkdirSync(join(target, ".."), { recursive: true });
+  writeFileSync(target, complete ? md : `> INCOMPLETE RUN: ${missing.length ? `no tests recorded for ${missing.join(", ")}` : "tests failed or recorded unexpected errors"}. The committed docs/fullstack-evidence.md was not changed.\n\n${md}`);
   expect(unexpected, "unexpected console errors or failed requests were recorded").toEqual([]);
   expect(failed.map((r) => r.test)).toEqual([]);
 });

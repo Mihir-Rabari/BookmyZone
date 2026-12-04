@@ -32,3 +32,18 @@ describe("tax configuration (U-8)", () => {
     expect(ACCOUNTANT_NOTICE).toMatch(/Verify with your accountant/);
   });
 });
+
+describe("validateTax without the unpublished GST fields", () => {
+  const base = { ...emptyTaxDraft, rate: "5", gstin: "22AAAAA0000A1Z5" };
+  it("needs only the rate and the GSTIN and never returns the unpublished fields", () => {
+    const r = validateTax(base, false);
+    expect(r.errors).toEqual({});
+    expect(r.values).toEqual({ taxRateBps: 500, taxRegistrationNumber: "22AAAAA0000A1Z5", placeOfSupply: null, hsnSac: null, taxInclusive: null });
+  });
+  it("still requires the GSTIN with a rate", () => {
+    expect(validateTax({ ...emptyTaxDraft, rate: "5" }, false).errors.taxRegistrationNumber).toBeTruthy();
+  });
+  it("still requires every field when the backend publishes them", () => {
+    expect(Object.keys(validateTax(base, true).errors).sort()).toEqual(["hsnSac", "placeOfSupply", "taxInclusive"]);
+  });
+});

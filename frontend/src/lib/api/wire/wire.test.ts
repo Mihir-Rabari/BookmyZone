@@ -93,6 +93,17 @@ describe("wire adapter against contracts/openapi.json", () => {
     expect(post.idempotencyKey).toBe("k");
   });
 
+  it("accessory requests expand station types to station ids, and responses read them back (an accessory without stations cannot be booked)", async () => {
+    const acc = { ...WIRE.accessories, compatibleStationIds: [ID] };
+    const { wire, calls } = recorder((r) => (r.path.endsWith("/stations") ? { items: [WIRE.stations], nextCursor: null } : r.path.endsWith("/accessories") && r.method === "GET" ? { items: [acc], nextCursor: null } : acc));
+    const created = (await wire.request({ method: "POST", path: `/api/v1/venues/${VENUE}/accessories`, body: { name: "Wheel", stockTotal: 3, pricingMode: "addon", compatibleStationTypeIds: [WIRE.stations.typeId] }, idempotencyKey: "k" })) as { compatibleStationTypeIds: string[] };
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.body).toMatchObject({ name: "Wheel", totalQty: 3, compatibleStationIds: [WIRE.stations.id] });
+    expect(post.body).not.toHaveProperty("compatibleStationTypeIds");
+    expect(valid(bodySchema("post", "accessories"), post.body).errors).toBeNull();
+    expect(created.compatibleStationTypeIds).toEqual([WIRE.stations.typeId]);
+  });
+
   it("composes Better Auth session, /me and /venues into the UI session", async () => {
     const { wire } = recorder((r) => {
       if (r.path === "/api/auth/get-session") return { session: {}, user: { id: "u1", name: "Asha", email: "a@example.test" } };
@@ -494,10 +505,10 @@ describe("config mapper against the published config endpoints", () => {
       const { wire } = backend({ pricing: null, policies: POLICIES_FX, schedule: null, types: [] });
       const doc = (await wire.request({ method: "GET", path: ui("policies") })) as { version: number; unsupported: string[]; values: Record<string, unknown> };
       expect(doc.version).toBe(4);
-      expect(doc.unsupported).toEqual([]);
+      expect(doc.unsupported).toEqual(["backupRetentionDays"]);
       expect(doc.values).toEqual({
         gridMinutes: 15, bookingHorizonDays: 60, bookingLeadTimeMinutes: 10, showUpGraceMinutes: 15, holdMinutes: 10, shiftSearchHorizonHours: 72, shiftAllowance: 1,
-        cancellationFeeMode: "percent", cancellationFeePercent: 20, cancellationFeeFixedMinor: null, cancellationFreeUntilMinutesBefore: 60,
+        cancellationFeeMode: "percent", cancellationFeePercent: 20, cancellationFeeFixedMinor: null, cancellationDeadlineMinutes: 60,
       });
     });
 
@@ -600,7 +611,7 @@ describe("config mapper against the published config endpoints", () => {
 
     it("every kind payload built from the form satisfies its backend schema", async () => {
       const { wire, posts } = backend({ pricing: null, policies: POLICIES_FX, schedule: null, types: [] });
-      const values = { gridMinutes: 30, bookingHorizonDays: 90, bookingLeadTimeMinutes: 0, showUpGraceMinutes: 5, holdMinutes: 12, shiftSearchHorizonHours: 24, shiftAllowance: 1, allowedDurationsMinutes: [30, 60], cancellationFeeMode: "percent", cancellationFeePercent: 0, cancellationFeeFixedMinor: null, cancellationFreeUntilMinutesBefore: 0 };
+      const values = { gridMinutes: 30, bookingHorizonDays: 90, bookingLeadTimeMinutes: 0, showUpGraceMinutes: 5, holdMinutes: 12, shiftSearchHorizonHours: 24, shiftAllowance: 1, allowedDurationsMinutes: [30, 60], cancellationFeeMode: "percent", cancellationFeePercent: 0, cancellationFeeFixedMinor: null, cancellationDeadlineMinutes: 0 };
       await wire.request({ method: "POST", path: ui("policies", "/preview"), body: { values } });
       expect(posts.map((p) => (p.body as { payload: { kind: string } }).payload.kind)).toEqual(["booking_rules", "showup", "hold", "shift", "cancellation"]);
       for (const p of posts) {
@@ -780,14 +791,27 @@ describe("operations mappers against the published DTOs", () => {
     expect(customerMembershipSchema.safeParse(r).success).toBe(true);
     expect(calls[0].body).toEqual({ expectedVersion: 3 });
     const before = calls.length;
+    const consentCalls = () => calls.filter((c) => c.method === "POST" && c.path.endsWith(`/memberships/${ID}/consent`));
     const details = { providerMandateId: "mandate-1", scope: "Renewal of Gold", evidenceRef: "form-77" };
-    const granted = await wire.request({ method: "POST", path: ui("memberships", `/${ID}/consent`), body: { granted: true, expectedVersion: 3, ...details }, idempotencyKey: "k" });
+    const granted = await wire.request({ method: "POST", path: ui("memberships", `/${ID}/consent`), body: { granted: true, expectedVersion: 3, acknowledgedPriceMinor: "99900", ...details }, idempotencyKey: "k" });
     expect(customerMembershipSchema.safeParse(granted).success).toBe(true);
-    expect(calls[before].body).toEqual(details);
-    await wire.request({ method: "POST", path: ui("memberships", `/${ID}/consent`), body: { granted: false, ...details }, idempotencyKey: "k2" });
-    expect(calls[before + 2].body).toEqual({ ...details, revoke: true });
-    expect(check(bodySchema("post", "memberships/{id}/consent"), { ...details, revoke: true })).toBeNull();
-    expect((bodySchema("post", "memberships/{id}/consent") as { required: string[] }).required.sort()).toEqual(["evidenceRef", "providerMandateId", "scope"]);
+    expect(consentCalls()[0].body).toEqual({ ...details, acknowledgedPriceMinor: "99900" });
+    await wire.request({ method: "POST", path: ui("memberships", `/${ID}/consent`), body: { granted: false, acknowledgedPriceMinor: "99900", ...details }, idempotencyKey: "k2" });
+    expect(consentCalls()[1].body).toEqual({ ...details, revoke: true });
+    // Scope, evidence and price are optional: only the mandate id is sent when nothing else is filled in.
+    await wire.request({ method: "POST", path: ui("memberships", `/${ID}/consent`), body: { granted: true, providerMandateId: "m2", scope: "", evidenceRef: " " }, idempotencyKey: "k3" });
+    expect(consentCalls()[2].body).toEqual({ providerMandateId: "m2" });
+    for (const b of consentCalls().map((c) => c.body)) expect(check(bodySchema("post", "memberships/{id}/consent"), b)).toBeNull();
+    expect((bodySchema("post", "memberships/{id}/consent") as { required: string[] }).required).toEqual(["providerMandateId"]);
+    expect(Object.keys((bodySchema("post", "memberships/{id}/consent") as { properties: object }).properties).sort()).toEqual(["acknowledgedPriceMinor", "evidenceRef", "providerMandateId", "revoke", "scope"]);
+  });
+
+  it("reads the consented price from the consent record and the renewal price from the current plan", async () => {
+    const detail = { ...MEMBERSHIP, planId: ID, priceCurrency: "INR", autopayConsent: { id: ID, consentedPrice: "99900", planVersionId: ID, revokedAt: null } };
+    const { wire } = recorder((r) => (r.path.includes("/membership-plans/") ? { priceMinor: "109900" } : detail));
+    const one = customerMembershipSchema.parse(await wire.request({ method: "GET", path: ui("memberships", `/${ID}`) }));
+    expect(one.consentedRenewalPrice).toEqual({ amountMinor: "99900", currency: "INR" });
+    expect(one.renewalPrice).toEqual({ amountMinor: "109900", currency: "INR" });
   });
 
   it("maps the audit event and sends the published filters with venue day bounds", async () => {

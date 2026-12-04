@@ -121,6 +121,11 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await expect(section.getByText(/Enter a percentage from 0 to 100/)).toBeVisible();
       await section.getByLabel("Tax rate (%)").fill(theme === "light" ? "12.5" : "18");
       await section.getByRole("button", { name: "Save invoice settings" }).click();
+      if (theme === "light") await expect(section.getByText("Enter the GSTIN")).toBeVisible();
+      // Test data in the GSTIN format only. Place of supply, HSN or SAC and tax inclusive are not published by the backend yet.
+      await expect(section.getByTestId("gst-fields-unavailable")).toBeVisible();
+      await section.getByLabel("GSTIN").fill("22AAAAA0000A1Z5");
+      await section.getByRole("button", { name: "Save invoice settings" }).click();
       await expect(page.getByText("Invoice settings saved")).toBeVisible();
     });
   });

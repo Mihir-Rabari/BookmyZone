@@ -185,7 +185,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       case "station-types": return { capacity: num("capacity", 1), description: str("description", null) };
       case "stations": return { stationTypeId: str("stationTypeId", "") ?? "", capacity: num("capacity", 1), online: input.online !== false };
       case "games": return { compatibleStationTypeIds: Array.isArray(input.compatibleStationTypeIds) ? input.compatibleStationTypeIds : [] };
-      case "accessories": return { stockTotal: num("stockTotal", 0), pricingMode: input.pricingMode === "free" || input.pricingMode === "own" ? input.pricingMode : "addon" };
+      case "accessories": return { stockTotal: num("stockTotal", 0), pricingMode: input.pricingMode === "free" || input.pricingMode === "own" ? input.pricingMode : "addon", ...(Array.isArray(input.compatibleStationTypeIds) ? { compatibleStationTypeIds: input.compatibleStationTypeIds } : {}) };
       case "assets": return { categoryId: str("categoryId", "") ?? "", serialNumber: str("serialNumber", null), condition: str("condition", "new"), warrantyUntil: str("warrantyUntil", null) };
       case "maintenance": return { stationId: str("stationId", null), assetId: str("assetId", null), startAt: str("startAt", iso(now())), endAt: str("endAt", iso(addMin(now(), 60))), note: str("note", null) };
       case "membership-plans": {
@@ -534,7 +534,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   mAction("renew", (m) => { m.endAt = iso(addMin(new Date(m.endAt ?? now()), 30 * 1440)); m.renewalCancelled = false; });
   mAction("cancel-renewal", (m) => { m.renewalCancelled = true; });
   mAction("consent", (m, c) => {
-    if (c.body.granted === true && ["providerMandateId", "scope", "evidenceRef"].some((k) => typeof c.body[k] !== "string" || String(c.body[k]).trim() === "")) throw err(400, "INVALID_INPUT", "Invalid input", { providerMandateId: ["Mandate details are required"] });
+    if (typeof c.body.providerMandateId !== "string" || c.body.providerMandateId.trim() === "") throw err(400, "INVALID_INPUT", "Invalid input", { providerMandateId: ["Mandate id is required"] });
+    if (c.body.granted === true && typeof c.body.acknowledgedPriceMinor === "string" && m.renewalPrice && c.body.acknowledgedPriceMinor !== m.renewalPrice.amountMinor) throw err(400, "INVALID_INPUT", "The renewal price changed", { acknowledgedPriceMinor: ["price_changed"] });
     m.autopayConsent = c.body.granted === true ? "granted" : "revoked";
     if (m.renewalPrice) m.consentedRenewalPrice = m.autopayConsent === "granted" ? m.renewalPrice : undefined;
   });

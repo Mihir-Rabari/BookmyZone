@@ -28,6 +28,8 @@ import { auditQuery, auditToUi, consentToWire, membershipToUi, sessionQuery, ses
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const notAvailable = (message: string) => new ApiError({ status: 501, code: "NOT_AVAILABLE", message });
+
 export const WIRE_PREFIX = "/api/v1/admin";
 const UI_PREFIX = "/api/v1";
 
@@ -48,7 +50,7 @@ const REQUEST_KEYS: Record<WireKind, Record<string, string>> = {
   "station-types": { name: "name", description: "description" },
   stations: { name: "label", stationTypeId: "typeId", capacity: "maxPlayers", online: "active" },
   games: { name: "name", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds" },
-  accessories: { name: "name", stockTotal: "totalQty", pricingMode: "pricingMode" },
+  accessories: { name: "name", stockTotal: "totalQty", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds" },
   assets: {
     name: "name",
     categoryId: "categoryId",
@@ -81,7 +83,7 @@ function base(w: Json, status: Status) {
   return { id: w.id, version: w.version, status, createdAt: w.createdAt, updatedAt: w.updatedAt };
 }
 
-/** Wire item to UI item. `typeOfStation` is needed for games only. */
+/** Wire item to UI item. `typeOfStation` is needed for games and accessories. */
 export function toUiItem(kind: WireKind, w: Json, status: Status, typeOfStation?: Map<string, string>): Json {
   switch (kind) {
     case "station-types":
@@ -93,8 +95,11 @@ export function toUiItem(kind: WireKind, w: Json, status: Status, typeOfStation?
       const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
       return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, pricingMode: w.pricingMode };
     }
-    case "accessories":
-      return { ...base(w, status), name: w.name, stockTotal: w.totalQty, pricingMode: w.pricingMode };
+    case "accessories": {
+      const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
+      const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
+      return { ...base(w, status), name: w.name, stockTotal: w.totalQty, pricingMode: w.pricingMode, ...(typeOfStation ? { compatibleStationTypeIds: types } : {}) };
+    }
     case "assets":
       return {
         ...base(w, status),
@@ -227,7 +232,7 @@ export function createWireTransport(inner: Transport): Transport {
     return new Set((page.items ?? []).map((i) => String(i.id)));
   }
 
-  /** UI game input carries station type ids; the contract wants station ids. */
+  /** UI game and accessory input carries station type ids; the contract wants station ids. */
   async function expandGameBody(venue: string, input: Json, body: Json): Promise<Json> {
     const types = input.compatibleStationTypeIds;
     if (!Array.isArray(types)) return body;
@@ -236,6 +241,24 @@ export function createWireTransport(inner: Transport): Transport {
   }
 
   const get = (path: string, query?: TransportRequest["query"]) => inner.request({ method: "GET", path: `${WIRE_PREFIX}${path}`, query });
+
+  /**
+   * The renewal price is the newest version of the plan (what autopay charges, backend Round 3). The membership detail does not carry it,
+   * so read the plan. A failed lookup leaves it unknown: the UI then claims no price change.
+   */
+  async function withRenewalPrice(venue: string, w: Json): Promise<Json> {
+    const ui = membershipToUi(w);
+    if (typeof w.planId !== "string") return ui;
+    try {
+      const plan = (await get(`/venues/${venue}/membership-plans/${encodeURIComponent(w.planId)}`)) as Json;
+      if (typeof plan.priceMinor === "string" && /^\d+$/.test(plan.priceMinor)) {
+        return { ...ui, renewalPrice: { amountMinor: plan.priceMinor, currency: typeof w.priceCurrency === "string" ? w.priceCurrency : "INR" } };
+      }
+    } catch {
+      /* unknown */
+    }
+    return ui;
+  }
 
   async function venueCurrency(venue: string): Promise<string> {
     const page = (await get("/venues")) as { items?: Json[] };
@@ -411,6 +434,8 @@ export function createWireTransport(inner: Transport): Transport {
       }
       // Enrollment endpoints return data the UI needs (provisioning URI, backup codes): pass through.
       if (path === "/api/auth/two-factor/enable" || path === "/api/auth/two-factor/get-totp-uri") return inner.request(req);
+      // PROPOSED, not published: the backend source plans POST /admins/:userId/password-reset (U-13) but it is not in contracts/openapi.json.
+      if (path === "/api/auth/admin/reset-password") throw notAvailable("The backend does not publish an administrator password reset yet. Nothing was changed.");
       if (path.startsWith("/api/auth/")) {
         await inner.request(req);
         return { ok: true };
@@ -460,7 +485,7 @@ export function createWireTransport(inner: Transport): Transport {
           // The response is the consent record, not the membership: send it, then read the membership again.
           const mid = rest.split("/")[1];
           await inner.request({ ...out, body: consentToWire(req.body) });
-          return membershipToUi((await get(`/venues/${venue}/memberships/${mid}`)) as Json);
+          return withRenewalPrice(venue, (await get(`/venues/${venue}/memberships/${mid}`)) as Json);
         }
         if (rest.startsWith("customers/") && req.method === "POST") {
           // The UI picks a plan (its field is named planVersionId for the mock). The backend sells an immutable plan
@@ -481,7 +506,19 @@ export function createWireTransport(inner: Transport): Transport {
           }
           return items.map(membershipToUi);
         }
-        return membershipToUi((await inner.request(out)) as Json);
+        const one = (await inner.request(out)) as Json;
+        return req.method === "GET" && /^memberships\/[^/]+$/.test(rest) ? withRenewalPrice(venue, one) : membershipToUi(one);
+      }
+
+      // ---- invoice settings: only the published fields are sent (the request schema forbids additional properties) ----
+      const inv = /^\/api\/v1\/venues\/([^/]+)\/invoice-settings$/.exec(path);
+      if (inv && req.method === "PATCH") {
+        const b = isObj(req.body) ? req.body : {};
+        const proposed = (["placeOfSupply", "hsnSac", "taxInclusive"] as const).filter((k) => b[k] !== undefined && b[k] !== null && b[k] !== "");
+        if (proposed.length > 0) throw notAvailable(`The backend does not publish these invoice settings yet: ${proposed.join(", ")}. Nothing was changed.`);
+        const body: Json = {};
+        for (const k of ["expectedVersion", "taxRateBps", "taxRegistrationNumber", "yearStartMonth"]) if (b[k] !== undefined) body[k] = b[k];
+        return inner.request({ ...req, path: wirePath(path), body });
       }
 
       // ---- bookings, floor, finance and programs ----
@@ -500,7 +537,7 @@ export function createWireTransport(inner: Transport): Transport {
           const status = rawStatus === "active" || rawStatus === "archived" ? rawStatus : "all";
           const page = (await inner.request({ ...out, query: { ...req.query, status } })) as { items: Json[]; nextCursor: string | null };
           const archived = status === "all" && kind !== "maintenance" ? await archivedIds(venue, kind) : new Set<string>();
-          const types = kind === "games" ? await stationTypes(venue) : undefined;
+          const types = kind === "games" || kind === "accessories" ? await stationTypes(venue) : undefined;
           return {
             items: page.items.map((w) => toUiItem(kind, w, status === "archived" || archived.has(String(w.id)) ? "archived" : "active", types)),
             nextCursor: page.nextCursor ?? null,
@@ -509,7 +546,7 @@ export function createWireTransport(inner: Transport): Transport {
         if (req.method === "GET" && rid) {
           const w = (await inner.request(out)) as Json;
           const archived = kind === "maintenance" ? new Set<string>() : await archivedIds(venue, kind);
-          return toUiItem(kind, w, archived.has(String(w.id)) ? "archived" : "active", kind === "games" ? await stationTypes(venue) : undefined);
+          return toUiItem(kind, w, archived.has(String(w.id)) ? "archived" : "active", kind === "games" || kind === "accessories" ? await stationTypes(venue) : undefined);
         }
         if (req.method === "POST" && rid && (action === "archive" || action === "restore")) {
           const exp = isObj(req.body) ? req.body.expectedVersion : undefined;
@@ -528,7 +565,7 @@ export function createWireTransport(inner: Transport): Transport {
         }
         if ((req.method === "POST" || req.method === "PATCH") && isObj(req.body)) {
           let body = toWireBody(kind, req.body);
-          if (kind === "games") body = await expandGameBody(venue, req.body, body);
+          if (kind === "games" || kind === "accessories") body = await expandGameBody(venue, req.body, body);
           if (req.method === "POST" && ACTIVE_KINDS.has(kind) && !("active" in body)) body = { ...body, active: true };
           if (req.method === "POST" && (kind === "games" || kind === "accessories") && !("pricingMode" in body)) body.pricingMode = "free";
           let w: Json;
@@ -537,7 +574,7 @@ export function createWireTransport(inner: Transport): Transport {
           } catch (e) {
             throw renameFieldErrors(kind, e);
           }
-          return toUiItem(kind, w, "active", kind === "games" ? await stationTypes(venue) : undefined);
+          return toUiItem(kind, w, "active", kind === "games" || kind === "accessories" ? await stationTypes(venue) : undefined);
         }
       }
 

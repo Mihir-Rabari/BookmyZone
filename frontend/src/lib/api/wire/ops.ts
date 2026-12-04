@@ -77,18 +77,26 @@ export function membershipToUi(w: Json): Json {
     startAt: w.startsAt,
     endAt: nullableStr(w.endsAt),
     autopayConsent: hasConsent ? "granted" : "none",
+    ...(consent && typeof consent.consentedPrice === "string" && /^\d+$/.test(consent.consentedPrice)
+      ? { consentedRenewalPrice: { amountMinor: consent.consentedPrice, currency: str(w.priceCurrency, "INR") } }
+      : {}),
     ...(includedMinutesOf(w) ?? {}),
   };
 }
 
-/** UI consent input to the RenewalConsent request. The three details are required by the contract for grant and revoke. */
+/**
+ * UI consent input to the RenewalConsent request (published, additionalProperties false). Only `providerMandateId` is required;
+ * `scope`, `evidenceRef` and `acknowledgedPriceMinor` are sent only when filled, `revoke` only when revoking.
+ */
 export function consentToWire(body: unknown): Json {
   const b = isObj(body) ? body : {};
-  const out: Json = { providerMandateId: str(b.providerMandateId).trim(), scope: str(b.scope).trim(), evidenceRef: str(b.evidenceRef).trim() };
+  const out: Json = { providerMandateId: str(b.providerMandateId).trim() };
+  if (str(b.scope).trim()) out.scope = str(b.scope).trim();
+  if (str(b.evidenceRef).trim()) out.evidenceRef = str(b.evidenceRef).trim();
   if (b.granted === false) out.revoke = true;
+  else if (/^\d+$/.test(str(b.acknowledgedPriceMinor))) out.acknowledgedPriceMinor = str(b.acknowledgedPriceMinor);
   return out;
 }
-
 /** AuditEventDto to the UI audit entry. */
 export function auditToUi(w: Json): Json {
   return {

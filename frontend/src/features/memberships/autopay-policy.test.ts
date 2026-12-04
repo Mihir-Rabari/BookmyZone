@@ -27,9 +27,10 @@ describe("autopay policy (U-3)", () => {
     expect(needsFreshConsent({ autopayConsent: "granted", renewalPrice: inr("2") })).toBe(false);
   });
 
-  it("requires all three consent details", () => {
-    expect(Object.keys(validateConsentDetails({ providerMandateId: "", scope: " ", evidenceRef: "" })).sort()).toEqual(["evidenceRef", "providerMandateId", "scope"]);
-    expect(validateConsentDetails({ providerMandateId: "m1", scope: "Renewal", evidenceRef: "form" })).toEqual({});
-    expect(validateConsentDetails({ providerMandateId: "m".repeat(201), scope: "s", evidenceRef: "e" }).providerMandateId).toBeTruthy();
+  it("requires only the mandate id; scope and evidence are optional", () => {
+    expect(Object.keys(validateConsentDetails({ providerMandateId: "", scope: " ", evidenceRef: "" }))).toEqual(["providerMandateId"]);
+    expect(validateConsentDetails({ providerMandateId: "m1" })).toEqual({});
+    expect(validateConsentDetails({ providerMandateId: "m".repeat(201) }).providerMandateId).toBeTruthy();
+    expect(validateConsentDetails({ providerMandateId: "m", scope: "s".repeat(201) }).scope).toBeTruthy();
   });
 });
