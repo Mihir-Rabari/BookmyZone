@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../errors";
 import { auditEntrySchema, configDocSchema, configPreviewSchema, customerMembershipSchema, resourceSchemas, sessionRecordSchema, sessionSchema, loginResultSchema } from "../schemas";
 import type { Transport, TransportRequest } from "../transport";
+import { draftFromValues } from "../../../features/settings/model";
 import { createWireTransport, toWireBody, WIRE_KINDS, type WireKind } from "./index";
 
 type Spec = { paths: Record<string, Record<string, Op>>; components: object };
@@ -635,6 +636,14 @@ describe("config mapper against the published config endpoints", () => {
       });
       const r = (await wire.request({ method: "POST", path: ui("policies", "/preview"), body: { values: { showUpGraceMinutes: 999 } } })) as { validationErrors: { path: string }[] };
       expect(r.validationErrors[0].path).toBe("showUpGraceMinutes");
+    });
+
+    it("an absent show-up policy reaches the settings form as the default of 10 minutes", async () => {
+      const noShowup = { ...POLICIES_FX, current: { ...POLICIES_FX.current, showup: undefined }, versions: POLICIES_FX.versions.filter((x) => x.kind !== "showup") };
+      const { wire } = backend({ pricing: null, policies: noShowup, schedule: null, types: [] });
+      const doc = (await wire.request({ method: "GET", path: ui("policies") })) as { values: Record<string, unknown> };
+      expect(doc.values).not.toHaveProperty("showUpGraceMinutes");
+      expect(draftFromValues(doc.values).showUpGraceMinutes).toBe("10");
     });
 
     it("history folds each kind version into the whole settings document", async () => {

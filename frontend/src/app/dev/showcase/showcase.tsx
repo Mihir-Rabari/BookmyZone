@@ -84,7 +84,7 @@ export function Showcase() {
 
       <Section title="Form controls">
         <div className="grid w-full max-w-md gap-4">
-          <FormField label="Name" help="Shown to staff only"><Input placeholder="Console 1" /></FormField>
+          <FormField label="Name" help="Shown to administrators only"><Input placeholder="Console 1" /></FormField>
           <FormField label="With error" error="This field is required"><Input /></FormField>
           <FormField label="Notes"><Textarea /></FormField>
           <FormField label="Select">

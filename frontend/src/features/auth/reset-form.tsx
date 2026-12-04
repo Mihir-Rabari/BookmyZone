@@ -46,6 +46,7 @@ function RequestForm() {
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       {error ? <Banner tone="danger">{error}</Banner> : null}
+      <p className="text-sm text-foreground-muted">Email delivery has not been verified for this installation. If no email arrives, ask an owner to reset your password from Settings.</p>
       <FormField label="Email" error={form.formState.errors.email?.message} required>
         <Input type="email" autoComplete="username" {...form.register("email")} />
       </FormField>
