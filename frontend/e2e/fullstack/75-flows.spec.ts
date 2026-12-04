@@ -236,6 +236,8 @@ for (const theme of ["light", "dark"] as Theme[]) {
       const row = page.getByRole("row", { name: n.s1 });
       const event = row.getByRole("button", { name: /Booking on .*Alt plus arrow keys/ }).first();
       await expect(event).toBeVisible();
+      // The timeline is 24 h at 120 px per hour and scrolls sideways: bring the booking on screen before using the mouse.
+      await event.scrollIntoViewIfNeeded();
       const box = (await event.boundingBox())!;
       await page.mouse.move(box.x + 10, box.y + box.height / 2);
       await page.mouse.down();

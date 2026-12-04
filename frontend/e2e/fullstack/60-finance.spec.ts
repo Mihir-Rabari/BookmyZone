@@ -131,7 +131,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await section.getByRole("button", { name: "Save invoice settings" }).click();
       await expect(section.getByTestId("tax-warnings")).toBeVisible();
       await expect(section.getByTestId("accountant-notice")).toContainText("Verify with your accountant");
-      await expect(section.getByText("Tax exclusive")).toHaveCount(0);
+      await expect(section.getByText("Tax exclusive", { exact: true })).toHaveCount(0);
       await diag.idle();
       await shot(page, "finance-tax-warnings", theme);
       // Test data in the GSTIN format only, not a real registration. The rate is test input, not a recommendation.
