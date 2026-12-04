@@ -115,6 +115,8 @@ export interface ApiClient {
   dues: {
     list(v: V, params?: ListParams & { customerId?: string }, o?: ReadOptions): Promise<S.Dues>;
     forCustomer(v: V, customerId: string, params?: ListParams, o?: ReadOptions): Promise<S.Dues>;
+    /** Records cash against the customer's dues, oldest first. At most the total outstanding. */
+    collectCash(v: V, customerId: string, input: { amountMinor: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.DuesCollection>;
   };
   reportRuns: {
     list(v: V, params?: ListParams & { from?: string; to?: string; reportType?: string }, o?: ReadOptions): Promise<Page<S.ReportRun>>;
@@ -272,6 +274,7 @@ export function createApiClient(t: Transport): ApiClient {
     dues: {
       list: (venue, params, o) => get(S.duesSchema, `${v(venue)}/dues`, params, o),
       forCustomer: (venue, cid, params, o) => get(S.duesSchema, `${v(venue)}/customers/${id(cid)}/dues`, params, o),
+      collectCash: (venue, cid, input, m) => mutate(S.duesCollectionSchema, `${v(venue)}/customers/${id(cid)}/dues/collect`, input, m),
     },
     reportRuns: {
       list: (venue, params, o) => get(S.pageOf(S.reportRunSchema), `${v(venue)}/report-runs`, params, o),

@@ -43,6 +43,13 @@ export function useCustomerDues(customerId: string, params?: ListParams) {
   const venueId = useVenueId();
   return useQuery({ queryKey: queryKeys.venue(venueId).customerDues(customerId, params), queryFn: ({ signal }) => api.dues.forCustomer(venueId, customerId, params, { signal }) });
 }
+export function useCollectDues(customerId: string) {
+  return useVenueMutation({
+    intent: `dues.collect.${customerId}`,
+    mutationFn: (c, v: { amountMinor: string }) => c.api.dues.collectCash(c.venueId, customerId, v, { idempotencyKey: c.idempotencyKey }),
+    invalidate: (venueId) => [queryKeys.venue(venueId).dues(), queryKeys.venue(venueId).payments.all, queryKeys.venue(venueId).documents.all, queryKeys.venue(venueId).audit()],
+  });
+}
 export function useInvoiceSettings() {
   const api = useApi();
   const venueId = useVenueId();

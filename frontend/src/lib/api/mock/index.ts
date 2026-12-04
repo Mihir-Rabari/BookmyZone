@@ -700,9 +700,30 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
   const duesOf = (customerId: string | undefined, c: Ctx): S.Dues => {
     const items = billable().filter((b) => ["live", "completed"].includes(b.state) && (!customerId || b.customerId === customerId)).map((b) => ({ b, bal: balanceOf(b) })).filter((x) => BigInt(x.bal.due.amountMinor) > 0n);
-    const pg = page(items.map(({ b, bal }) => ({ bookingId: b.id, bookingReference: b.id.toUpperCase(), customerId: b.customerId, customerName: b.customerName, scheduledStartAt: b.originalStartAt, state: b.state, ...bal })), c);
+    const pg = page(items.map(({ b, bal }) => ({ bookingId: b.id, bookingReference: b.id.toUpperCase(), customerId: b.customerId, customerName: b.customerName, scheduledStartAt: b.originalStartAt, state: b.state, ...bal, paymentStatus: BigInt(bal.paid.amountMinor) > 0n ? ("partially_paid" as const) : ("unpaid" as const) })), c);
     return { count: items.length, totalDue: money(items.reduce((a, x) => a + BigInt(x.bal.due.amountMinor), 0n)), items: pg.items, nextCursor: pg.nextCursor };
   };
+  r("POST", `${V}/customers/:id/dues/collect`, (c) => {
+    const cid = c.params.id;
+    const amount = BigInt(reqStr(c, "amountMinor"));
+    const open = billable().filter((b) => ["live", "completed"].includes(b.state) && b.customerId === cid).map((b) => ({ b, bal: balanceOf(b) })).filter((x) => BigInt(x.bal.due.amountMinor) > 0n).sort((a, z) => a.b.originalStartAt.localeCompare(z.b.originalStartAt));
+    const total = open.reduce((a, x) => a + BigInt(x.bal.due.amountMinor), 0n);
+    if (amount <= 0n) throw err(400, "INVALID_INPUT", "Invalid input", { amountMinor: ["Enter an amount greater than zero"] });
+    if (amount > total) throw err(400, "INVALID_INPUT", "Invalid input", { amountMinor: ["More than the customer owes"] });
+    let left = amount;
+    const allocations: S.DuesCollection["allocations"] = [];
+    for (const { b, bal } of open) {
+      if (left <= 0n) break;
+      const due = BigInt(bal.due.amountMinor);
+      const take = due < left ? due : left;
+      const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method: "cash", status: "captured", amount: money(take, bal.due.currency), refunded: money(0), createdAt: iso(now()) };
+      db.payments.push(pay);
+      left -= take;
+      allocations.push({ bookingId: b.id, bookingReference: b.id.toUpperCase(), paymentId: pay.id, amount: pay.amount, dueAfter: money(due - take, bal.due.currency) });
+      audit("collect-dues", "payment", pay.id);
+    }
+    return { customerId: cid, collected: money(amount), remainingDue: money(total - amount), allocations };
+  });
   r("GET", `${V}/dues`, (c) => duesOf(c.query.customerId, c));
   r("GET", `${V}/customers/:id/dues`, (c) => duesOf(c.params.id, c));
   r("GET", `${V}/invoice-settings`, () => invoiceSettings);

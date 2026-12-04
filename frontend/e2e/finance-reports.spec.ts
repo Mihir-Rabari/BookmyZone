@@ -119,7 +119,7 @@ test.describe("finance and reports", () => {
 
     await page.goto("/dues");
     await expect(page.getByRole("list", { name: "Outstanding dues" })).toBeVisible();
-    await expect(page.getByText(/due$/).first()).toBeVisible();
+    await expect(page.getByText(/ due/).first()).toBeVisible();
     await page.getByRole("link", { name: /^Booking BK-1/ }).click();
     await expect(page.getByRole("heading", { name: "Invoice and dues" })).toBeVisible();
     await expect(page.getByText("This booking has an unpaid balance.")).toBeVisible();

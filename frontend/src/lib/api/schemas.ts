@@ -747,6 +747,8 @@ export const dueItemSchema = z.object({
   paid: moneySchema,
   credited: moneySchema,
   due: moneySchema,
+  /** Published: `unpaid` when nothing was paid yet, `partially_paid` otherwise. */
+  paymentStatus: z.enum(["unpaid", "partially_paid"]),
 });
 export const duesSchema = z.object({
   count: z.number().int(),
@@ -754,6 +756,24 @@ export const duesSchema = z.object({
   items: z.array(dueItemSchema),
   nextCursor: z.string().nullable(),
 });
+/** Cash collection against a customer's dues (POST /customers/{id}/dues/collect). Oldest dues are settled first. */
+export const duesCollectionSchema = z.object({
+  customerId: z.string(),
+  collected: moneySchema,
+  remainingDue: moneySchema,
+  allocations: z.array(
+    z.object({
+      bookingId: z.string(),
+      bookingReference: z.string(),
+      paymentId: z.string(),
+      amount: moneySchema,
+      dueAfter: moneySchema,
+      receiptId: z.string().nullable().optional(),
+      receiptNumber: z.string().nullable().optional(),
+    }),
+  ),
+});
+export type DuesCollection = z.infer<typeof duesCollectionSchema>;
 export type Dues = z.infer<typeof duesSchema>;
 export type DueItem = z.infer<typeof dueItemSchema>;
 

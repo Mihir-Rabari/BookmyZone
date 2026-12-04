@@ -233,5 +233,5 @@ function HistorySection({ customerId }: { customerId: string }) {
 }
 
 function CustomerDues({ customerId }: { customerId: string }) {
-  return <CustomerDuesPanel query={useCustomerDues(customerId)} />;
+  return <CustomerDuesPanel customerId={customerId} query={useCustomerDues(customerId)} />;
 }
