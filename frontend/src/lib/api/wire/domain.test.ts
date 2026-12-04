@@ -223,6 +223,17 @@ describe("attention, live floor and calendar", () => {
     expect(S.attentionCaseSchema.parse(page.items[1])).toMatchObject({ kind: "dues", customerName: "Not linked to a booking", bookingId: null, shiftAllowanceRemaining: 0 });
   });
 
+  it("an autopay case targets a membership, not a booking: the reason is the summary (U-3, migration 0013)", async () => {
+    // The backend stores attention_cases.membership_id, but AttentionCaseDto does not publish it; the reason names the membership.
+    const autopay = { ...CASE, id: ID, kind: "other", bookingId: null, reason: "Autopay skipped: the renewal price is above the consented price" };
+    expect(check(respSchema("get", "attention"), { items: [autopay], nextCursor: null })).toBeNull();
+    expect(Object.keys((spec.components as { schemas: Record<string, { properties: object }> }).schemas.AttentionCaseDto.properties)).not.toContain("membershipId");
+    const { wire, calls } = recorder(withLookups((r) => (r.path.endsWith("/attention") ? { items: [autopay], nextCursor: null } : BOOKING)));
+    const page = (await wire.request({ method: "GET", path: ui("attention"), query: { state: "open" } })) as { items: unknown[] };
+    expect(S.attentionCaseSchema.parse(page.items[0])).toMatchObject({ kind: "other", bookingId: null, customerName: "Not linked to a booking", summary: autopay.reason });
+    expect(calls.some((c) => /\/bookings\//.test(c.path))).toBe(false);
+  });
+
   it("resolve sends the published action names and the booking version", async () => {
     const wireBody = { action: "correct_checkin", reason: "Customer was here", expectedVersion: 1, actionPayload: { bookingVersion: 3 } };
     expect(check(reqSchema("post", "attention/{id}/resolve"), wireBody)).toBeNull();
