@@ -477,7 +477,8 @@ function ruleProblems(r: Record<string, unknown>): string[] {
   const only = (keys: string[]) => Object.keys(e).filter((k) => !keys.includes(k)).forEach((k) => out.push(`unknown key ${k}`));
   const digits = (v: unknown) => typeof v === "string" && /^\d{1,15}$/.test(v);
   const pos = (v: unknown) => Number.isInteger(v) && (v as number) > 0;
-  for (const k of Object.keys(r)) if (!["ruleKind", "priority", "predicate", "effect", "enabled"].includes(k)) out.push(`unknown rule key ${k}`);
+  for (const k of Object.keys(r)) if (!["name", "ruleKind", "priority", "predicate", "effect", "enabled"].includes(k)) out.push(`unknown rule key ${k}`);
+  if (r.name !== undefined && (typeof r.name !== "string" || r.name.trim().length < 1 || r.name.length > 120)) out.push("name");
   switch (r.ruleKind) {
     case "discount":
       if (e.type === "percent") { only(["type", "basisPoints"]); if (!Number.isInteger(e.basisPoints) || (e.basisPoints as number) < 1 || (e.basisPoints as number) > 10000) out.push("basisPoints"); }
@@ -515,7 +516,7 @@ describe("membership plans and loyalty programs", () => {
   it("maps a plan: scalar fields, editable rules, included minutes, exclusive access and kept rules", async () => {
     const { wire } = recorder((r) => (r.query?.status === "archived" ? { items: [], nextCursor: null } : planServer(r)));
     const p = S.membershipPlanSchema.parse(await wire.request({ method: "GET", path: ui(`membership-plans/${ID}`) }));
-    expect(p).toMatchObject({ name: "Gold", price: inr(99900), validityDays: 30, includedMinutes: 600, exclusiveAccess: true, stackable: false, priority: 10, ruleCount: 4, status: "active", renewable: false });
+    expect(p).toMatchObject({ name: "Gold", price: inr(99900), validityDays: 30, includedMinutes: 600, exclusiveAccess: true, stackable: false, priority: 10, ruleCount: 4, status: "active", renewable: true });
     expect(p.rules).toHaveLength(2);
     expect(p.rules[0]).toMatchObject({ id: ID, effect: { type: "included_minutes", minutes: 600 }, predicate: { stationTypeIds: [ID2] } });
     expect(p.rules[1]).toMatchObject({ effect: { type: "percentage_discount", percent: 10 }, schedule: { days: [1, 2], startTime: "10:00", endTime: "17:00" }, predicate: { players: 2 } });
@@ -536,7 +537,19 @@ describe("membership plans and loyalty programs", () => {
     expect(sent.rules.flatMap(ruleProblems)).toEqual([]);
     expect(sent.rules.map((r) => r.ruleKind)).toEqual(["included", "discount", "access", "discount"]);
     expect(sent.rules.filter((r) => r.ruleKind === "access")).toHaveLength(1);
-    expect(Object.keys(sent).sort()).toEqual(["expectedVersion", "name", "priceMinor", "priority", "rules", "stackable", "validityDays"]);
+    expect(Object.keys(sent).sort()).toEqual(["expectedVersion", "name", "priceMinor", "priority", "renewable", "rules", "stackable", "validityDays"]);
+    expect((sent as unknown as { renewable: boolean }).renewable).toBe(false);
+  });
+
+  it("rule names round trip (ADR-016): a stored name is shown and sent, an unnamed rule gets a placeholder", async () => {
+    const named = { ...PLAN, rules: [{ ...WIRE_RULES[0], name: "Weekday minutes" }, WIRE_RULES[1]] };
+    const { wire, calls } = recorder((r) => (r.path.endsWith("/venues") ? VENUES : r.query?.status === "archived" ? { items: [], nextCursor: null } : named));
+    const p = S.membershipPlanSchema.parse(await wire.request({ method: "GET", path: ui(`membership-plans/${ID}`) }));
+    expect(p.rules.map((r) => r.name)).toEqual(["Weekday minutes", "Rule 2"]);
+    await wire.request({ method: "PATCH", path: ui(`membership-plans/${ID}`), idempotencyKey: "k", body: { name: "Gold", rules: p.rules, extraRules: [], expectedVersion: 2 } });
+    const sent = calls.find((c) => c.method === "PATCH")!.body as { rules: { name?: string }[] };
+    expect(check(reqSchema("patch", "membership-plans/{id}"), sent)).toBeNull();
+    expect(sent.rules[0].name).toBe("Weekday minutes");
   });
 
   it("turning exclusive access on adds the grant rule, turning it off removes it, plan level minutes become a rule", async () => {

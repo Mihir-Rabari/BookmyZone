@@ -22,6 +22,12 @@ describe("ConsentPanel", () => {
     expect(screen.getByTestId("consent-status")).toHaveTextContent(label);
   });
 
+  it("offers no consent for a non-renewable plan and says why (ADR-016)", () => {
+    render(<ConsentPanel membership={{ autopayConsent: "none", planName: "Day pass", planRenewable: false }} onChange={() => {}} />);
+    expect(screen.getByTestId("not-renewable")).toHaveTextContent("not renewable");
+    expect(screen.queryByRole("button", { name: "Record consent" })).toBeNull();
+  });
+
   it("states the autopay policy: no automatic retry, expiry at term end, attention case", () => {
     render(<ConsentPanel membership={{ autopayConsent: "none", planName: "Gold" }} onChange={() => {}} />);
     const policy = screen.getByLabelText("Autopay policy");

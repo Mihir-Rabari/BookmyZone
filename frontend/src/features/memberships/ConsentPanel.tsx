@@ -29,7 +29,7 @@ export function ConsentPanel({
   busy,
   onChange,
 }: {
-  membership: Pick<CustomerMembership, "autopayConsent" | "planName" | "renewalPrice" | "consentedRenewalPrice">;
+  membership: Pick<CustomerMembership, "autopayConsent" | "planName" | "renewalPrice" | "consentedRenewalPrice" | "planRenewable">;
   busy?: boolean;
   onChange: (granted: boolean, details: ConsentDetails) => void;
 }) {
@@ -86,9 +86,14 @@ export function ConsentPanel({
           <li key={line}>{line}</li>
         ))}
       </ul>
+      {membership.planRenewable === false ? (
+        <p role="note" data-testid="not-renewable" className="rounded-md border p-3 text-sm">
+          This plan is not renewable, so it cannot be renewed or charged automatically. A consent that is still recorded opens an attention case at renewal time instead of a charge.
+        </p>
+      ) : null}
       {mode === null ? (
         <div className="flex gap-2">
-          {membership.autopayConsent !== "granted" || fresh ? (
+          {membership.planRenewable !== false && (membership.autopayConsent !== "granted" || fresh) ? (
             <Button variant="secondary" size="sm" loading={busy} onClick={() => open("grant")}>
               {fresh ? "Record fresh consent" : "Record consent"}
             </Button>

@@ -546,6 +546,8 @@ export const customerMembershipSchema = z.object({
    * (`membership-plans/{id}.priceMinor`). When the renewal price is higher, autopay needs fresh consent (U-3).
    */
   consentedRenewalPrice: moneySchema.optional(),
+  /** False when the plan is not renewable (ADR-016): renewal and autopay consent are refused by the server. Unknown when absent. */
+  planRenewable: z.boolean().optional(),
   renewalPrice: moneySchema.optional(),
 });
 export type CustomerMembership = z.infer<typeof customerMembershipSchema>;

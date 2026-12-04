@@ -63,6 +63,13 @@ export function predicateToUi(raw: unknown): { predicate: Json; schedule: Json }
 
 // ---------- effects ----------
 export function ruleToWire(rule: Json): Json | { problem: string; field?: string } {
+  const w = ruleBodyToWire(rule);
+  // Rule names are published since Round 3 (1 to 120 characters, ADR-016).
+  const name = str(rule.name).trim();
+  return "problem" in w || !name ? w : { ...w, name: name.slice(0, 120) };
+}
+
+function ruleBodyToWire(rule: Json): Json | { problem: string; field?: string } {
   const e = isObj(rule.effect) ? rule.effect : {};
   const predicate = predicateToWire(isObj(rule.predicate) ? rule.predicate : {}, isObj(rule.schedule) ? rule.schedule : {});
   switch (e.type) {
@@ -98,7 +105,7 @@ export function ruleToUi(w: Json, index: number): Json | null {
     repeatable = e.repeatable === true;
   }
   if (!effect) return null;
-  return { id: w.id, name: `Rule ${index + 1}`, predicate: parts.predicate, schedule: parts.schedule, effect, repeatable };
+  return { id: w.id, name: typeof w.name === "string" && w.name.trim() ? w.name : `Rule ${index + 1}`, predicate: parts.predicate, schedule: parts.schedule, effect, repeatable };
 }
 
 const isExclusiveGrant = (r: Json) => r.ruleKind === "access" && isObj(r.effect) && r.effect.type === "grant" && r.effect.exclusive === true;
@@ -137,7 +144,8 @@ export function planToUi(w: Json, currency: string, archived: boolean): Json {
     stackable: w.stackable === true,
     priority: num(w.priority),
     ruleCount: arr(w.rules).length,
-    renewable: false,
+    // ADR-016: published plan flag, default true. A non-renewable plan cannot be renewed or given autopay consent.
+    renewable: w.renewable !== false,
     rules: r.rules,
     extraRules: r.extraRules,
   };
@@ -147,7 +155,7 @@ export function planToUi(w: Json, currency: string, archived: boolean): Json {
 export function planToWire(input: Json): { body: Json; problems: { path: string; message: string }[] } {
   const body: Json = {};
   const problems: { path: string; message: string }[] = [];
-  for (const [ui, wire] of [["name", "name"], ["priceMinor", "priceMinor"], ["validityDays", "validityDays"], ["stackable", "stackable"], ["priority", "priority"]] as const) {
+  for (const [ui, wire] of [["name", "name"], ["priceMinor", "priceMinor"], ["validityDays", "validityDays"], ["stackable", "stackable"], ["priority", "priority"], ["renewable", "renewable"]] as const) {
     if (input[ui] !== undefined) body[wire] = input[ui];
   }
   if (typeof input.expectedVersion === "number") body.expectedVersion = input.expectedVersion;
@@ -161,7 +169,7 @@ export function planToWire(input: Json): { body: Json; problems: { path: string;
     const hasIncludedRule = (input.rules as Json[]).some((r) => isObj(r.effect) && r.effect.type === "included_minutes");
     if (num(input.includedMinutes) > 0 && !hasIncludedRule) wire.push({ ruleKind: "included", predicate: { all: [] }, effect: { minutes: input.includedMinutes } });
     // The backend rejects unknown rule keys (the `id` it returns on reads), so kept rules are reduced to the writable ones.
-    const writable = (r: Json): Json => Object.fromEntries(Object.entries(r).filter(([k]) => ["ruleKind", "priority", "predicate", "effect", "enabled"].includes(k)));
+    const writable = (r: Json): Json => Object.fromEntries(Object.entries(r).filter(([k]) => ["ruleKind", "priority", "predicate", "effect", "enabled", "name"].includes(k) && !(k === "name" && (r.name === null || r.name === ""))));
     const extra = arr(input.extraRules).filter(isObj).filter((r) => !isExclusiveGrant(r) || input.exclusiveAccess === true).map(writable);
     wire.push(...extra);
     if (input.exclusiveAccess === true && !extra.some(isExclusiveGrant)) wire.push({ ruleKind: "access", predicate: { all: [] }, effect: { type: "grant", exclusive: true } });

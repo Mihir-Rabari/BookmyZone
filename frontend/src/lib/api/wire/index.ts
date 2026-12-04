@@ -250,9 +250,11 @@ export function createWireTransport(inner: Transport): Transport {
     if (typeof w.planId !== "string") return ui;
     try {
       const plan = (await get(`/venues/${venue}/membership-plans/${encodeURIComponent(w.planId)}`)) as Json;
+      const renewable = { planRenewable: plan.renewable !== false };
       if (typeof plan.priceMinor === "string" && /^\d+$/.test(plan.priceMinor)) {
-        return { ...ui, renewalPrice: { amountMinor: plan.priceMinor, currency: typeof w.priceCurrency === "string" ? w.priceCurrency : "INR" } };
+        return { ...ui, ...renewable, renewalPrice: { amountMinor: plan.priceMinor, currency: typeof w.priceCurrency === "string" ? w.priceCurrency : "INR" } };
       }
+      return { ...ui, ...renewable };
     } catch {
       /* unknown */
     }

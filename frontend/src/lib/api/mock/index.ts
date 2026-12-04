@@ -515,7 +515,15 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     return m;
   });
   r("GET", `${V}/memberships`, (c) => page(db.memberships, c));
-  r("GET", `${V}/memberships/:id`, (c) => find(db.memberships, c.params.id));
+  /** ADR-016: like the backend, a membership of a non-renewable plan cannot be renewed or given autopay consent. */
+  const planRenewable = (m: S.CustomerMembership) => db.collections["membership-plans"].find((p) => p.id === m.planVersionId)?.renewable !== false;
+  const refuseNonRenewable = (m: S.CustomerMembership) => {
+    if (!planRenewable(m)) throw err(422, "INVALID_TRANSITION", "This plan is not renewable");
+  };
+  r("GET", `${V}/memberships/:id`, (c) => {
+    const m = find(db.memberships, c.params.id);
+    return { ...m, planRenewable: planRenewable(m) };
+  });
   const mAction = (suffix: string, fn: (m: S.CustomerMembership, c: Ctx) => void) =>
     r("POST", `${V}/memberships/:id/${suffix}`, (c) => {
       const m = find(db.memberships, c.params.id);
@@ -525,10 +533,11 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       audit(suffix, "membership", m.id);
       return m;
     });
-  mAction("renew", (m) => { m.endAt = iso(addMin(new Date(m.endAt ?? now()), 30 * 1440)); m.renewalCancelled = false; });
+  mAction("renew", (m) => { refuseNonRenewable(m); m.endAt = iso(addMin(new Date(m.endAt ?? now()), 30 * 1440)); m.renewalCancelled = false; });
   mAction("cancel-renewal", (m) => { m.renewalCancelled = true; });
   mAction("consent", (m, c) => {
     if (typeof c.body.providerMandateId !== "string" || c.body.providerMandateId.trim() === "") throw err(400, "INVALID_INPUT", "Invalid input", { providerMandateId: ["Mandate id is required"] });
+    if (c.body.granted === true) refuseNonRenewable(m);
     if (c.body.granted === true && typeof c.body.acknowledgedPriceMinor === "string" && m.renewalPrice && c.body.acknowledgedPriceMinor !== m.renewalPrice.amountMinor) throw err(400, "INVALID_INPUT", "The renewal price changed", { acknowledgedPriceMinor: ["price_changed"] });
     m.autopayConsent = c.body.granted === true ? "granted" : "revoked";
     if (m.renewalPrice) m.consentedRenewalPrice = m.autopayConsent === "granted" ? m.renewalPrice : undefined;
