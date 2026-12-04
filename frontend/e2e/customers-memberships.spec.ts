@@ -172,8 +172,8 @@ test.describe("memberships", () => {
     await page.getByRole("button", { name: "Revoke consent" }).click();
     const revoke = page.getByRole("form", { name: "Revoke autopay consent" });
     await revoke.getByLabel(/Provider mandate id/).fill("mandate-1");
-    await revoke.getByLabel(/Scope/).fill("Renewal of Gold monthly");
-    await revoke.getByLabel(/Evidence reference/).fill("form-77");
+    // Revoking needs only the mandate (the request schema makes scope and evidence optional).
+    await expect(revoke.getByLabel(/Scope/)).toHaveCount(0);
     await revoke.getByRole("button", { name: "Revoke consent" }).click();
     await expect(page.getByTestId("consent-status")).toHaveText("Autopay consent revoked");
     await page.getByRole("button", { name: "Cancel renewal" }).click();

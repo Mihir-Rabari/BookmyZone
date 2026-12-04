@@ -14,7 +14,7 @@ test.describe("finance and reports", () => {
     const form = page.getByRole("form", { name: "Request refund" });
     await form.getByLabel(/Refund amount/).fill("0.5");
     await form.getByRole("button", { name: "Request refund" }).click();
-    await expect(form.getByText("Enter a reason of at least 3 characters")).toBeVisible();
+    await expect(form.getByText(/needs a reason of at least 10 characters/)).toBeVisible();
     await form.getByLabel(/Reason/).fill("Customer left early");
     await form.getByRole("button", { name: "Request refund" }).click();
     await expect(page.getByText("Refund requested")).toBeVisible();
@@ -142,7 +142,7 @@ test.describe("finance and reports", () => {
     await expect(section.getByTestId("tax-warnings")).toContainText("GSTIN is not set");
     await section.getByLabel("GSTIN").fill("22AAAAA0000A1Z5");
     await section.getByLabel("Place of supply").fill("29");
-    await section.getByLabel("HSN or SAC code").fill("999692");
+    await section.getByLabel("HSN or SAC code", { exact: true }).fill("999692");
     await section.getByRole("button", { name: "Save invoice settings" }).click();
     await expect(section.getByTestId("tax-warnings")).toHaveCount(0);
     await expect(section.getByLabel("Tax rate (%)")).toHaveValue("12.5");
