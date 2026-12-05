@@ -102,7 +102,7 @@ export class BookingPageDto {
 
 export class AttentionCaseDto {
   @ApiProperty(uuidP) id!: string;
-  @ApiProperty({ enum: ['missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other', 'payment_confirmation'] }) kind!: string;
+  @ApiProperty({ enum: ['missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other', 'payment_confirmation', 'payment_for_released_booking', 'membership_upi_unconfirmed', 'membership_expiring'] }) kind!: string;
   @ApiProperty({ enum: ['open', 'resolved'] }) state!: string;
   @ApiProperty(uuidNull) bookingId!: string | null;
   @ApiProperty(uuidNull) sessionId!: string | null;

@@ -55,6 +55,7 @@ export class AutopayService {
   /** Job entry point. Safe to run concurrently and repeatedly (idempotent per renewal period). */
   async runDue(opts: { limit?: number } = {}): Promise<{ considered: number; succeeded: number; failed: number; skipped: number; open: number }> {
     assertNoOpenTransaction('AutopayService.runDue');
+    if (!this.config.autopayEnabled) return { considered: 0, succeeded: 0, failed: 0, skipped: 0, open: 0 }; // automatic renewal is off; expiring memberships are reminders in Attention Needed
     assertGatewayUsable(this.provider, this.config.nodeEnv);
     const now = this.clock.now();
     const limit = opts.limit ?? 100;

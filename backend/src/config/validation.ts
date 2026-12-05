@@ -24,6 +24,10 @@ const envSchema = z
     /** Razorpay is off by default: the venue collects UPI manually and an admin confirms it with the UTR. The provider code stays. */
     RAZORPAY_ENABLED: bool.default(false),
     PAYMENT_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
+    /** Automatic membership renewal (autopay) is off by default: renewals are reminders in Attention Needed. The code stays. */
+    AUTOPAY_ENABLED: bool.default(false),
+    /** Memberships ending within this many days (0 = today) get a 'membership_expiring' attention case. */
+    MEMBERSHIP_EXPIRY_REMINDER_DAYS: z.coerce.number().int().min(0).max(30).default(0),
     RAZORPAY_KEY_ID: z.string().optional(),
     RAZORPAY_KEY_SECRET: z.string().optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
@@ -113,6 +117,8 @@ export interface AppConfig {
   logLevel: string;
   /** When false, paymentMethod 'razorpay' is rejected with PAYMENT_METHOD_DISABLED and gateway order routes are closed. */
   razorpayEnabled: boolean;
+  autopayEnabled: boolean;
+  membershipExpiryReminderDays: number;
   paymentProvider: 'mock' | 'razorpay';
   razorpayKeyId: string | undefined;
   razorpayKeySecret: string | undefined;
@@ -178,6 +184,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     sessionTtlSeconds: e.SESSION_TTL_SECONDS,
     logLevel: e.LOG_LEVEL,
     razorpayEnabled: e.RAZORPAY_ENABLED,
+    autopayEnabled: e.AUTOPAY_ENABLED,
+    membershipExpiryReminderDays: e.MEMBERSHIP_EXPIRY_REMINDER_DAYS,
     paymentProvider: e.PAYMENT_PROVIDER,
     razorpayKeyId: e.RAZORPAY_KEY_ID || undefined,
     razorpayKeySecret: e.RAZORPAY_KEY_SECRET || undefined,
