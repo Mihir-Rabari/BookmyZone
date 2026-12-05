@@ -13,7 +13,7 @@ test("pricing one-page engine: sections, grid price and dropdown relations", asy
     await expect(nav.getByRole("link", { name: s, exact: true })).toBeVisible();
   }
   await nav.getByRole("link", { name: "Prices", exact: true }).click();
-  await page.getByRole("combobox", { name: "Add a party size" }).click();
+  await page.getByRole("combobox", { name: "Add a party size", exact: true }).click();
   await page.getByRole("option", { name: "2 players", exact: true }).click();
   await page.getByLabel("Hour price for 2", { exact: true }).fill("300");
   await page.getByLabel("30 minute price for 2", { exact: true }).fill("180");
