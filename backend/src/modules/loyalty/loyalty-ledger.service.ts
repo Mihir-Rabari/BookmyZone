@@ -6,7 +6,7 @@ import { pgCode, pgConstraint, type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
 import {
-  benefitLedger, benefitProgress, bookings, customers, games, loyaltyPoolProgress, loyaltyPools, loyaltyPrograms, loyaltyVersions, rewardGrants, rewardReservations, stations,
+  benefitLedger, benefitProgress, bookings, bundleStations, customers, games, loyaltyPoolProgress, loyaltyPools, loyaltyPrograms, loyaltyVersions, rewardGrants, rewardReservations, stations,
 } from '../../db/schema';
 import type { Reader } from '../bookings/booking-context.service';
 import { coverageAllows, creditProgress, earnableMinutes, selectReservation, type Coverage, type GrantBalance } from '../benefits/loyalty-engine';
@@ -28,6 +28,8 @@ export interface BookingFacts {
   id: string;
   customerId: string;
   stationId: string;
+  /** Set for a bundle booking: pool exclusions look at every member station, not only the anchor (stationId). */
+  bundleId?: string | null;
   gameId: string | null;
   accessoryId: string | null;
   /** All accessories of the booking (pool exclusions look at every one). */
@@ -109,14 +111,16 @@ export class LoyaltyLedgerService {
    * The loyalty pool a booking belongs to: the pool of its game, when that pool is active and neither the station type nor any accessory
    * is excluded. Hours count only in this pool and its free hours are usable only here.
    */
-  async poolFor(r: Reader, venueId: string, b: Pick<BookingFacts, 'stationId' | 'gameId' | 'accessoryId' | 'accessoryIds'>): Promise<PoolRow | null> {
+  async poolFor(r: Reader, venueId: string, b: Pick<BookingFacts, 'stationId' | 'bundleId' | 'gameId' | 'accessoryId' | 'accessoryIds'>): Promise<PoolRow | null> {
     if (!b.gameId) return null;
     const [g] = await r.select({ poolId: games.loyaltyPoolId }).from(games).where(and(eq(games.venueId, venueId), eq(games.id, b.gameId))).limit(1);
     if (!g?.poolId) return null;
     const [pool] = await r.select().from(loyaltyPools).where(and(eq(loyaltyPools.venueId, venueId), eq(loyaltyPools.id, g.poolId), eq(loyaltyPools.active, true), isNull(loyaltyPools.deletedAt))).limit(1);
     if (!pool) return null;
-    const [st] = await r.select({ typeId: stations.typeId }).from(stations).where(and(eq(stations.venueId, venueId), eq(stations.id, b.stationId))).limit(1);
-    if (st && (pool.excludedStationTypeIds as string[]).includes(st.typeId)) return null;
+    const memberIds = b.bundleId ? (await r.select({ s: bundleStations.stationId }).from(bundleStations).where(and(eq(bundleStations.venueId, venueId), eq(bundleStations.bundleId, b.bundleId)))).map((x) => x.s) : [];
+    const stationIds = [...new Set([b.stationId, ...memberIds])];
+    const types = await r.select({ typeId: stations.typeId }).from(stations).where(and(eq(stations.venueId, venueId), inArray(stations.id, stationIds)));
+    if (types.some((t) => (pool.excludedStationTypeIds as string[]).includes(t.typeId))) return null;
     const excludedAcc = pool.excludedAccessoryIds as string[];
     const accs = b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []);
     if (accs.some((a) => excludedAcc.includes(a))) return null;
@@ -132,7 +136,7 @@ export class LoyaltyLedgerService {
   // ------------------------------------------------------------ reserve
 
   /** Balance a booking could redeem right now (no locks, display only). */
-  async redeemableMinutes(r: Reader, venueId: string, customerId: string, b: Pick<BookingFacts, 'stationId' | 'gameId' | 'accessoryId' | 'accessoryIds' | 'endAt'>): Promise<{ eligible: GrantBalance[]; totalMinutes: number }> {
+  async redeemableMinutes(r: Reader, venueId: string, customerId: string, b: Pick<BookingFacts, 'stationId' | 'bundleId' | 'gameId' | 'accessoryId' | 'accessoryIds' | 'endAt'>): Promise<{ eligible: GrantBalance[]; totalMinutes: number }> {
     const grants = await r.select().from(rewardGrants).where(and(eq(rewardGrants.venueId, venueId), eq(rewardGrants.customerId, customerId))).orderBy(asc(rewardGrants.expiresAt), asc(rewardGrants.id));
     const [bal, cov] = await Promise.all([this.balances(r, venueId, grants.map((g) => g.id)), this.coverageOf(r, venueId, grants)]);
     const poolId = (await this.poolFor(r, venueId, b))?.id ?? null;
@@ -368,6 +372,6 @@ export class LoyaltyLedgerService {
   async bookingFacts(r: Reader, venueId: string, bookingId: string): Promise<BookingFacts> {
     const [b] = await r.select().from(bookings).where(and(eq(bookings.venueId, venueId), eq(bookings.id, bookingId))).limit(1);
     if (!b) throw new AppException('NOT_FOUND', 'Booking not found');
-    return { id: b.id, customerId: b.customerId, stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes };
+    return { id: b.id, customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes };
   }
 }

@@ -224,7 +224,7 @@ export class BookingsService {
     await this.ctx.allocate(tx, venue.id, row.id, quote.stationId, quote.accessoryId, quote.startAt, v.endAt);
     // Reserve rewards atomically with the booking (and with the pending checkout hold); released on cancel, expiry or hold release.
     if (rewardMinutes > 0) {
-      await this.loyalty.reserve(tx, venue, { id: row.id, customerId: row.customerId, stationId: row.stationId, gameId: row.gameId, accessoryId: row.accessoryId, accessoryIds: row.accessoryIds as string[], players: row.players, startAt: row.scheduledStartAt, endAt: row.scheduledEndAt, reservedMinutes: row.reservedMinutes }, rewardMinutes);
+      await this.loyalty.reserve(tx, venue, { id: row.id, customerId: row.customerId, stationId: row.stationId, bundleId: row.bundleId, gameId: row.gameId, accessoryId: row.accessoryId, accessoryIds: row.accessoryIds as string[], players: row.players, startAt: row.scheduledStartAt, endAt: row.scheduledEndAt, reservedMinutes: row.reservedMinutes }, rewardMinutes);
     }
     // Included membership minutes/sessions are reserved in the same transaction under the membership row lock (no double consumption).
     await this.included.reserve(tx, venue.id, { id: row.id, customerId: row.customerId }, (snap.includedAllocations ?? []).map(parseAllocation));
@@ -310,7 +310,7 @@ export class BookingsService {
     }
     const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.utr, utr))).limit(1);
     if (dup) throw duplicateUtr();
-    const [q] = await tx.select({ total: quotes.totalMinor }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
+    const [q] = await tx.select({ total: quotes.totalMinor, snapshot: quotes.resourceSnapshot }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
     const record = async () => {
       try {
         // A savepoint keeps the transaction usable when two admins race on the same UTR.
@@ -325,7 +325,11 @@ export class BookingsService {
       // otherwise record the payment, keep the booking released and open a case so staff rebook or refund.
       const now = this.clock.now();
       let reallocated = false;
-      if (b.state === 'expired' && b.scheduledEndAt > now) {
+      // Expiry released reward and included-minute reservations back to the customer. Re-confirming at the discounted total would let
+      // them keep both, so a quote that used any benefit is never re-confirmed late: the payment is recorded and staff rebook or refund.
+      const qs = (q!.snapshot ?? {}) as { rewardMinutes?: number; includedAllocations?: unknown[] };
+      const usedBenefits = (qs.rewardMinutes ?? 0) > 0 || (qs.includedAllocations?.length ?? 0) > 0;
+      if (b.state === 'expired' && b.scheduledEndAt > now && !usedBenefits) {
         try {
           await tx.transaction((sp) => this.ctx.allocate(sp, venue.id, b.id, b.stationId, b.accessoryId, b.scheduledStartAt, b.scheduledEndAt));
           reallocated = true;
@@ -341,7 +345,7 @@ export class BookingsService {
         await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.payment_confirmed', entityType: 'booking', entityId: b.id, after: { utr, note: body.note ?? null, paymentId: payment.id, amountMinor: Number(q!.total), late: true } }, tx);
         return { booking: await this.serialize(tx, venue, u!), paymentId: payment.id, replayed: false, outcome: 'confirmed' as const };
       }
-      await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: b.id, paymentId: payment.id, kind: 'payment_for_released_booking', dedupeKey: `payment_for_released_booking:${b.id}`, reason: 'Payment received for released booking, rebook or refund' }).onConflictDoNothing();
+      await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: b.id, paymentId: payment.id, kind: 'payment_for_released_booking', dedupeKey: `payment_for_released_booking:${b.id}:${payment.id}`, reason: 'Payment received for released booking, rebook or refund' }).onConflictDoNothing();
       await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.late_payment_recorded', entityType: 'booking', entityId: b.id, after: { utr, note: body.note ?? null, paymentId: payment.id, amountMinor: Number(q!.total), bookingState: b.state } }, tx);
       return { booking: await this.serialize(tx, venue, b), paymentId: payment.id, replayed: false, outcome: 'recorded_released' as const };
     }

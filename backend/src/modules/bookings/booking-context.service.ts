@@ -73,7 +73,7 @@ export class BookingContextService {
     let bundle: BundleRow | null = null;
     let members: StationRow[];
     if (ids.bundleId) {
-      [bundle = null] = await r.select().from(bundles).where(and(eq(bundles.venueId, venueId), eq(bundles.id, ids.bundleId))).limit(1);
+      [bundle = null] = await r.select().from(bundles).where(and(eq(bundles.venueId, venueId), eq(bundles.id, ids.bundleId))).limit(1).for('share'); // held to commit in a write transaction: a concurrent bundle edit (no key update) waits for the booking
       if (!bundle) throw new AppException('NOT_FOUND', 'Bundle not found');
       if (!bundle.active || bundle.deletedAt) throw new AppException('RESOURCE_INACTIVE', 'Bundle is inactive or archived');
       const memberIds = (await r.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, bundle.id))).map((x) => x.s).sort();

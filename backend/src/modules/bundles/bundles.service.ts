@@ -108,10 +108,12 @@ export class BundlesService {
     const rate = b.ratePerHourMinor ?? Number(cur.ratePerHourMinor);
     const half = b.halfHourPriceMinor !== undefined ? b.halfHourPriceMinor : cur.halfHourPriceMinor === null ? null : Number(cur.halfHourPriceMinor);
     this.check(half, rate);
-    if (b.stationIds) {
-      await this.assertStations(tx, venue.id, b.stationIds);
+    // Open bookings were validated against the current members, player count and accessory flag; admin shift and adjust re-validate them.
+    const breaking = Boolean(b.stationIds) || (b.playerCount !== undefined && b.playerCount !== cur.playerCount) || (b.allowAccessory === false && cur.allowAccessory);
+    if (b.stationIds) await this.assertStations(tx, venue.id, b.stationIds);
+    if (breaking) {
       const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(bookings).where(and(eq(bookings.venueId, venue.id), eq(bookings.bundleId, id), inArray(bookings.state, [...LIVE])));
-      if ((n?.n ?? 0) > 0) throw new AppException('CONFIG_BOOKING_CONFLICT', 'Open bookings use this bundle; its stations cannot change until they finish', { details: { openBookings: n!.n } });
+      if ((n?.n ?? 0) > 0) throw new AppException('CONFIG_BOOKING_CONFLICT', 'Open bookings use this bundle; its stations, player count and accessory permission cannot change until they finish', { details: { openBookings: n!.n } });
     }
     try {
       const [row] = await tx.update(bundles).set({

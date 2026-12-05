@@ -77,7 +77,7 @@ export class QuotesService {
     if (b.rewardSelection) {
       rewardMinutes = b.rewardSelection.minutes;
       if (rewardMinutes + includedMinutes > b.durationMinutes) throw new AppException('INVALID_INPUT', 'Reward minutes cannot exceed the booked duration minus the included membership minutes', { fieldErrors: [{ path: 'rewardSelection.minutes', message: 'exceeds duration after included minutes', code: 'too_large' }], details: { includedMinutes } });
-      const redeem = await this.loyalty.redeemableMinutes(tx, venue.id, b.customerId, { stationId: v.station.id, gameId: b.gameId ?? null, accessoryId: accessoryIds[0] ?? null, accessoryIds, endAt: ev.ctx.endAt });
+      const redeem = await this.loyalty.redeemableMinutes(tx, venue.id, b.customerId, { stationId: v.station.id, bundleId: v.bundle?.id ?? null, gameId: b.gameId ?? null, accessoryId: accessoryIds[0] ?? null, accessoryIds, endAt: ev.ctx.endAt });
       const alloc = selectReservation(redeem.eligible, rewardMinutes, ev.ctx.endAt);
       if (!alloc) throw new AppException('REWARD_BALANCE_CONFLICT', 'Not enough valid reward minutes cover the whole interval', { details: { requestedMinutes: rewardMinutes, availableMinutes: redeem.totalMinutes } });
       rewardPlan = alloc;

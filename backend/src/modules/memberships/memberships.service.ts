@@ -501,12 +501,33 @@ export class MembershipsService {
       if (pgCode(e) === '23505' && pgConstraint(e) === 'payments_venue_utr_uq') throw duplicate();
       throw e;
     }
-    await this.activateAfterPayment(tx, venue.id, m.id);
     const now = this.clock.now();
+    // The paid term starts when the money is confirmed: a term whose start already passed moves forward by the delay, keeping its length.
+    if (m.startsAt < now) {
+      const shift = now.getTime() - m.startsAt.getTime();
+      await tx.update(customerMemberships).set({ startsAt: now, endsAt: m.endsAt ? new Date(m.endsAt.getTime() + shift) : null, updatedAt: now }).where(eq(customerMemberships.id, m.id));
+    }
+    await this.activateAfterPayment(tx, venue.id, m.id);
     await tx.update(attentionCases).set({ state: 'resolved', resolution: 'payment_confirmed', resolvedBy: actor, resolvedAt: now, version: sql`${attentionCases.version} + 1`, updatedAt: now })
       .where(and(eq(attentionCases.membershipId, m.id), eq(attentionCases.kind, 'membership_upi_unconfirmed'), eq(attentionCases.state, 'open')));
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'membership.payment_confirmed', entityType: 'customer_membership', entityId: m.id, after: { utr: b.utr, notes: b.notes ?? null, amountMinor: Number(row!.price) } }, tx);
     return this.out(tx, venue, await this.lockMembership(tx, venue.id, m.id));
+  }
+
+  /** Abandons an unpaid (pending_payment) term, for example a UPI sale whose transfer never arrived. Frees the plan for a new sale and closes the case. */
+  async cancelPending(tx: Tx, venue: VenueScope, actor: string, id: string, raw: unknown) {
+    const b = parseInput(z.strictObject({ reason: z.string().trim().max(500).optional() }), raw);
+    const m = await this.lockMembership(tx, venue.id, id);
+    if (m.state === 'cancelled') return this.out(tx, venue, m); // idempotent
+    if (m.state !== 'pending_payment') throw new AppException('INVALID_TRANSITION', `A ${m.state} membership has no pending payment to cancel`, { details: { state: m.state } });
+    const [paid] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.membershipId, m.id), eq(payments.state, 'captured'))).limit(1);
+    if (paid) throw new AppException('INVALID_TRANSITION', 'A captured payment exists for this membership', { details: { paymentId: paid.id } });
+    const now = this.clock.now();
+    const [u] = await tx.update(customerMemberships).set({ state: 'cancelled', version: sql`${customerMemberships.version} + 1`, updatedAt: now }).where(eq(customerMemberships.id, m.id)).returning();
+    await tx.update(attentionCases).set({ state: 'resolved', resolution: 'cancelled', resolvedBy: actor, resolvedAt: now, version: sql`${attentionCases.version} + 1`, updatedAt: now })
+      .where(and(eq(attentionCases.membershipId, m.id), eq(attentionCases.kind, 'membership_upi_unconfirmed'), eq(attentionCases.state, 'open')));
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'membership.pending_cancelled', entityType: 'customer_membership', entityId: m.id, after: { reason: b.reason ?? null } }, tx);
+    return this.out(tx, venue, u!);
   }
 
   /** Auto-renewal consent is only valid with a provider mandate id and evidence; it can be revoked. */

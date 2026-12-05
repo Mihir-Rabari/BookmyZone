@@ -340,3 +340,5 @@ Notes:
 * New specs: `sim-bundles-pricing`, `sim-loyalty-pools`, `upi-late-confirm`, `membership-upi-confirm`, `membership-expiry-reminders` (integration), `sim-bundle-concurrency`, `membership-utr-race` (concurrency), `sim-edge-cases` (unit).
 * Existing tests that expected a 90-minute booking to fail without a 90-minute line were updated (`pricing.spec.ts`, `round3-policies.spec.ts`).
 * Not exercised: real UPI payment, Docker build, CI, Razorpay, SMTP, S3, KMS.
+
+Review fixes round (pricing): integration 320/320 (+12: review-fixes-pricing-round, migration-0016-order), unit 199, concurrency 48, e2e 20 (operation count 149), frontend typecheck pass.
