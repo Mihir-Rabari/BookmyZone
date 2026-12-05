@@ -47,6 +47,8 @@ interface WireLine {
 
 /** The hourly rate of the UI is the price of the 60 minute line; the contract has no prorated rate. */
 const HOUR = 60;
+/** Lines of one station, accessory or game: edited in the per-station grid and the accessory and game price cards. */
+const isTargetLine = (l: WireLine) => (l.targetKind === "station" && l.mode === "base") || (["accessory", "game"].includes(l.targetKind) && (l.mode === "addon" || l.mode === "own"));
 const isEditable = (l: WireLine, types: Set<string>) => l.targetKind === "station_type" && l.mode === "base" && types.has(l.targetId);
 
 /**
@@ -75,7 +77,8 @@ export function pricingToUi(raw: unknown, currency: string, activeTypeIds: Set<s
     currency,
     durationTariffs: shared.filter((t) => t.players === 0 && t.minutes !== HOUR).sort((a, b) => a.minutes - b.minutes).map(({ minutes, priceMinor }) => ({ minutes, priceMinor })),
     playerPrices: shared.filter((t) => t.players > 0).sort((a, b) => a.players - b.players || a.minutes - b.minutes),
-    preservedLines: lines.filter((l) => !isEditable(l, activeTypeIds)),
+    targetLines: lines.filter(isTargetLine).map((l) => ({ targetKind: l.targetKind, targetId: l.targetId, mode: l.mode, players: l.playerCount ?? 0, minutes: l.durationMinutes, priceMinor: Number(l.amountMinor) })),
+    preservedLines: lines.filter((l) => !isEditable(l, activeTypeIds) && !isTargetLine(l)),
   };
   const rate = shared.find((t) => t.players === 0 && t.minutes === HOUR);
   if (rate) values.ratePerHourMinor = rate.priceMinor;
@@ -95,6 +98,7 @@ export function pricingToWire(values: Json, currency: string, activeTypeIds: str
     ...activeTypeIds.flatMap((targetId) =>
       prices.map(([playerCount, durationMinutes, amount]) => ({ targetKind: "station_type", targetId, playerCount, durationMinutes, amountMinor: String(amount), mode: "base" })),
     ),
+    ...arr(values.targetLines).map((t) => ({ targetKind: t.targetKind, targetId: t.targetId, playerCount: Number(t.players) > 0 ? Number(t.players) : null, durationMinutes: Number(t.minutes), amountMinor: String(t.priceMinor), mode: t.mode })),
     ...arr(values.preservedLines),
   ];
   return { payload: { lines }, problems };
@@ -133,6 +137,7 @@ export function policiesToUi(byKind: Partial<Record<PolicyKind, Json>>): { value
     if (Array.isArray(rules.allowedDurationsMinutes)) v.allowedDurationsMinutes = rules.allowedDurationsMinutes;
     if (typeof rules.minDurationMinutes === "number") v.minDurationMinutes = rules.minDurationMinutes;
     if (typeof rules.maxDurationMinutes === "number") v.maxDurationMinutes = rules.maxDurationMinutes;
+    if (typeof rules.maxAccessoriesPerBooking === "number") v.maxAccessoriesPerBooking = rules.maxAccessoriesPerBooking;
   }
   if (byKind.showup) v.showUpGraceMinutes = byKind.showup.graceMinutes;
   if (byKind.hold) v.holdMinutes = byKind.hold.holdMinutes;
@@ -166,7 +171,7 @@ export function policiesToWire(values: Json): Record<PolicyKind, Json> {
   if (mode === "fixed") cancellation.fixedMinor = String(values.cancellationFeeFixedMinor);
   if (mode === "percent") cancellation.percent = values.cancellationFeePercent;
   return {
-    booking_rules: defined({ kind: "booking_rules", slotIntervalMinutes: values.gridMinutes, leadTimeMinutes: values.bookingLeadTimeMinutes, horizonDays: values.bookingHorizonDays, allowedDurationsMinutes: values.allowedDurationsMinutes, minDurationMinutes: values.minDurationMinutes, maxDurationMinutes: values.maxDurationMinutes }),
+    booking_rules: defined({ kind: "booking_rules", slotIntervalMinutes: values.gridMinutes, leadTimeMinutes: values.bookingLeadTimeMinutes, horizonDays: values.bookingHorizonDays, allowedDurationsMinutes: values.allowedDurationsMinutes, minDurationMinutes: values.minDurationMinutes, maxDurationMinutes: values.maxDurationMinutes, maxAccessoriesPerBooking: values.maxAccessoriesPerBooking }),
     showup: defined({ kind: "showup", graceMinutes: values.showUpGraceMinutes }),
     hold: defined({ kind: "hold", holdMinutes: values.holdMinutes }),
     shift: defined({ kind: "shift", searchHorizonHours: values.shiftSearchHorizonHours, maxSuccessfulShifts: values.shiftAllowance }),

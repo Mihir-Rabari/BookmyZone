@@ -65,11 +65,19 @@ test.describe("customers", () => {
     await nav(page, "Customers");
     await page.getByRole("link", { name: "Priya Nair" }).click();
     await page.getByRole("button", { name: "Add membership" }).click();
+    await page.getByRole("combobox", { name: /Payment method/ }).click();
+    await expect(page.getByRole("option", { name: "Cash" })).toBeVisible();
+    await expect(page.getByRole("option", { name: /^UPI/ })).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Add membership" }).last().click();
     await expect(page.getByRole("alert").filter({ hasText: "Choose a plan" })).toBeVisible();
     await pick(page, /^Plan/, "Gold monthly");
+    await pick(page, /Payment method/, "UPI (confirm with UTR)");
+    await expect(page.getByText("The membership stays unusable until you confirm the UTR.")).toBeVisible();
     await page.getByRole("button", { name: "Add membership" }).last().click();
-    await expect(page.getByRole("table", { name: "Customer memberships" })).toContainText("Gold monthly");
+    const memberships = page.getByRole("table", { name: "Customer memberships" });
+    await expect(memberships).toContainText("Gold monthly");
+    await expect(memberships).toContainText(/Pending payment|Awaiting payment confirmation/);
   });
 });
 
@@ -144,41 +152,19 @@ test.describe("memberships", () => {
     await expect(page.getByText("No membership plans")).toBeVisible();
   });
 
-  test("shows and changes autopay consent on a customer membership", async ({ page }) => {
+  test("hides autopay and renewal controls and keeps the included minutes", async ({ page }) => {
     const d = watch(page);
     await login(page);
     await nav(page, "Memberships");
     await page.getByRole("tab", { name: "Customer memberships" }).click();
     await page.getByRole("link", { name: "Open Gold monthly membership" }).click();
-    await expect(page.getByTestId("consent-status")).toHaveText("No autopay consent");
-    await expect(page.getByRole("list", { name: "Autopay policy" })).toContainText("not retried automatically");
     await expect(page.getByRole("list", { name: "How included minutes are used" })).toContainText("Forfeited: Lost when a no-show is confirmed.");
     await expect(page.getByRole("region", { name: "Included minutes" })).toContainText("Reserved");
-    await page.getByRole("button", { name: "Record consent" }).click();
-    const form = page.getByRole("form", { name: "Record autopay consent" });
-    await form.getByRole("button", { name: "Record consent" }).click();
-    await expect(form.getByText("Enter the provider mandate id")).toBeVisible();
-    await form.getByLabel(/Provider mandate id/).fill("mandate-1");
-    await form.getByLabel(/Scope/).fill("Renewal of Gold monthly");
-    await form.getByLabel(/Evidence reference/).fill("form-77");
-    await form.getByRole("button", { name: "Record consent" }).click();
-    await expect(form.getByText("Confirm the customer's explicit agreement")).toBeVisible();
-    await form.getByRole("checkbox").check();
-    await form.getByRole("button", { name: "Record consent" }).click();
-    await expect(page.getByTestId("consent-status")).toHaveText("Autopay consent granted");
-    const autopay = page.getByRole("region", { name: "Autopay" });
-    await expect(autopay.getByText("Active", { exact: true })).toBeVisible();
-    await expect(autopay.getByRole("list", { name: "Renewal charges" })).toContainText("skipped");
-    await page.getByRole("button", { name: "Revoke consent" }).click();
-    const revoke = page.getByRole("form", { name: "Revoke autopay consent" });
-    await revoke.getByLabel(/Provider mandate id/).fill("mandate-1");
-    // Revoking needs only the mandate (the request schema makes scope and evidence optional).
-    await expect(revoke.getByLabel(/Scope/)).toHaveCount(0);
-    await revoke.getByRole("button", { name: "Revoke consent" }).click();
-    await expect(page.getByTestId("consent-status")).toHaveText("Autopay consent revoked");
-    await page.getByRole("button", { name: "Cancel renewal" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Cancel renewal" }).click();
-    await expect(page.getByRole("button", { name: "Renewal already cancelled" })).toBeDisabled();
+    await expect(page.getByTestId("consent-status")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Autopay policy" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Autopay" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Record consent" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Renew|Cancel renewal/ })).toHaveCount(0);
     expect(d.consoleErrors).toEqual([]);
   });
 });

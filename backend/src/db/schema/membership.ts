@@ -200,6 +200,8 @@ export const rewardGrants = pgTable(
     customerId: uuid('customer_id').notNull(),
     loyaltyVersionId: uuid('loyalty_version_id'),
     membershipRuleId: uuid('membership_rule_id'),
+    /** Set for grants earned in a loyalty pool; usable only on bookings of that pool. */
+    loyaltyPoolId: uuid('loyalty_pool_id'),
     earnedMinutes: integer('earned_minutes').notNull(),
     expiresAt: tz('expires_at').notNull(),
     sourceEventKey: text('source_event_key').notNull(),

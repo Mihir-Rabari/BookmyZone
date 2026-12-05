@@ -59,7 +59,7 @@ export function createSeed(now: () => Date): MockDb {
   ];
   const accessories: S.Accessory[] = [
     { ...base("Extra controller", "acc-1"), stockTotal: 6, pricingMode: "addon" },
-    { ...base("Racing wheel", "acc-2"), stockTotal: 2, pricingMode: "own" },
+    { ...base("Racing wheel", "acc-2"), stockTotal: 2, pricingMode: "own", compatibleStationTypeIds: ["stype-1"] },
   ];
   const customers: S.Customer[] = [
     ["Asha Kulkarni", "9800000001", "asha@example.test"],
@@ -239,6 +239,8 @@ export function createSeed(now: () => Date): MockDb {
       maintenance,
       "membership-plans": plans,
       "loyalty-programs": loyalty,
+      bundles: [],
+      "loyalty-pools": [],
       expenses,
     },
     bookings,

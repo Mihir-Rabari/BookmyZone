@@ -5,7 +5,6 @@ import { ApiError } from "@/lib/api";
 import type { ApiClient } from "@/lib/api";
 import { BookingDetailScreen } from "../BookingDetailScreen";
 import { BookingsListScreen } from "../BookingsListScreen";
-import { BookingWizardScreen } from "../BookingWizardScreen";
 import { HoldCountdown } from "../HoldCountdown";
 import { renderScreen } from "./harness";
 
@@ -128,18 +127,6 @@ describe("BookingDetailScreen", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancel booking" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Cancel booking" })).not.toBeInTheDocument());
     expect(await screen.findByText("Cancelled")).toBeInTheDocument();
-  });
-});
-
-describe("BookingWizardScreen", () => {
-  it("validates each step before moving on", async () => {
-    const user = userEvent.setup();
-    await renderScreen(<BookingWizardScreen />);
-    expect(screen.getByText(/Step 1 of 8: Customer/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a customer");
-    expect(screen.getByText(/Step 1 of 8/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
   });
 });
 

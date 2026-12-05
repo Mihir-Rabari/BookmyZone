@@ -7,7 +7,7 @@ import { useVenueId } from "@/lib/auth/session";
 import { useApi, useVenueMutation } from "@/lib/query/hooks";
 import { queryKeys } from "@/lib/query/keys";
 
-export function useMembershipList(params?: ListParams) {
+export function useMembershipList(params?: ListParams & { expiringWithinDays?: number }) {
   const api = useApi();
   const venueId = useVenueId();
   return useQuery({
@@ -44,5 +44,11 @@ export function useMembershipActions() {
       c.api.memberships.consent(c.venueId, v.id, { granted: v.granted, providerMandateId: v.providerMandateId, scope: v.scope, evidenceRef: v.evidenceRef, acknowledgedPriceMinor: v.acknowledgedPriceMinor }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),
     invalidate: inv,
   });
-  return { renew, cancelRenewal, consent };
+  const confirmUpi = useVenueMutation({
+    intent: "membership.confirm-upi",
+    mutationFn: (c, v: { id: string; utr: string; notes?: string }) =>
+      c.api.memberships.confirmUpi(c.venueId, v.id, { utr: v.utr, ...(v.notes ? { notes: v.notes } : {}) }, { idempotencyKey: c.idempotencyKey }),
+    invalidate: inv,
+  });
+  return { renew, cancelRenewal, consent, confirmUpi };
 }

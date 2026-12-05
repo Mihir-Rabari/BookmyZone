@@ -10,7 +10,7 @@ import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination'
 import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
-import { accessoryAllocations, accessoryStation, assetCategories, assets, bookings, gameStation, stationTypes, stations } from '../../db/schema';
+import { accessoryAllocations, accessoryStation, assetCategories, assets, bookings, gameStation, loyaltyPools, stationTypes, stations } from '../../db/schema';
 import { customerStats } from '../billing/customer-stats';
 import { AuditService } from '../audit/audit.service';
 import { peakUsage } from '../bookings/stock';
@@ -134,6 +134,10 @@ export class CatalogService {
       if (!r) throw new AppException('INVALID_INPUT', 'Referenced record does not exist in this venue', { fieldErrors: [{ path: field, message: 'not found', code: 'reference' }] });
       if (r.del || !r.active) throw new AppException('RESOURCE_INACTIVE', `Referenced ${field} is archived or inactive`);
     };
+    if (d.slug === 'games' && typeof vals['loyaltyPoolId'] === 'string') {
+      const [p] = await tx.select({ id: loyaltyPools.id }).from(loyaltyPools).where(and(eq(loyaltyPools.venueId, venueId), eq(loyaltyPools.id, vals['loyaltyPoolId']), isNull(loyaltyPools.deletedAt))).limit(1);
+      if (!p) throw new AppException('INVALID_INPUT', 'Loyalty pool does not exist in this venue', { fieldErrors: [{ path: 'loyaltyPoolId', message: 'not found', code: 'reference' }] });
+    }
     if (d.slug === 'stations') await need(stationTypes, vals['typeId'], 'typeId');
     if (d.slug === 'assets') await need(assetCategories, vals['categoryId'], 'categoryId');
     if (d.slug === 'stations' && typeof vals['assetId'] === 'string') {

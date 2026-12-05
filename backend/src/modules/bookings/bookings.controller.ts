@@ -39,12 +39,20 @@ export class BookingsController {
   @Post('availability/search') @HttpCode(200) @Doc('searchAvailability')
   search(@Req() req: AdminRequest, @Body() body: unknown) { return this.availability.search(req.venue!, body); }
 
+  @Post('stations/free-search') @HttpCode(200) @Doc('searchFreeStations')
+  freeStations(@Req() req: AdminRequest, @Body() body: unknown) { return this.availability.freeStations(req.venue!, body); }
+
   @Post('quotes') @HttpCode(201) @Doc('createQuote')
   quote(@Req() req: AdminRequest, @Body() body: unknown) { return this.txs.run((tx) => this.quotes.create(tx, req.venue!, req.principal!.userId, body)); }
 
   @Post('bookings') @HttpCode(201) @Doc('createBooking')
   create(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
     return this.idempotent(req, res, body, 201, (tx) => this.bookings.create(tx, req.venue!, req.principal!.userId, body));
+  }
+
+  @Post('bookings/:id/confirm-payment') @HttpCode(200) @Doc('confirmBookingPayment')
+  confirmPayment(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+    return this.idempotent(req, res, body, 200, (tx) => this.bookings.confirmPayment(tx, req.venue!, req.principal!.userId, id, body));
   }
 
   @Get('bookings') @Doc('listBookings')

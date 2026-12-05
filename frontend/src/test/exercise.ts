@@ -24,6 +24,11 @@ export async function exerciseAllEndpoints(api: ApiClient): Promise<void> {
   const quote = await api.quotes.create(v, { customerId: "c-1", stationId: "st-2", players: 2, gameId: "g-2", startAt: at(1200), durationMinutes: 60 });
   const made = await api.bookings.create(v, { quoteId: quote.quoteId, paymentMethod: "cash", expectedQuoteTotal: quote.total }, { idempotencyKey: key() });
   await api.bookings.list(v);
+  await api.venuePayments.methods(v);
+  await api.stations.freeSearch(v, { startAt: at(3000), durationMinutes: 60 });
+  const upiQuote = await api.quotes.create(v, { customerId: "c-1", stationId: "st-1", players: 2, gameId: "g-2", startAt: at(3200), durationMinutes: 60 });
+  const upi = await api.bookings.create(v, { quoteId: upiQuote.quoteId, paymentMethod: "upi", expectedQuoteTotal: upiQuote.total }, { idempotencyKey: key() });
+  await api.bookings.confirmPayment(v, upi.booking.id, { utr: "UTR000111" }, { idempotencyKey: key(), expectedVersion: upi.booking.version });
   const detail = await api.bookings.get(v, made.booking.id);
   const shifts = await api.bookings.shiftSearch(v, made.booking.id, { from: at(1500), to: at(1700) });
   const shifted = await api.bookings.shift(v, made.booking.id, { startAt: shifts.alternatives[0].startAt, reason: "Customer asked" }, { idempotencyKey: key(), expectedVersion: detail.booking.version });

@@ -62,7 +62,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
         await page.getByRole("button", { name: "Add monday window" }).click();
         await page.getByLabel("Monday window 2 opens").fill("12:00");
         await page.getByLabel("Monday window 2 closes").fill("14:00");
-        await expect(page.getByText("Opening windows must not overlap")).toBeVisible();
+        await expect(page.getByText("Opening windows must not overlap").first()).toBeVisible();
         await page.getByRole("button", { name: "Remove monday window 2" }).click();
         await expect(page.getByText("Opening windows must not overlap")).toHaveCount(0);
       }
@@ -107,3 +107,21 @@ for (const theme of ["light", "dark"] as Theme[]) {
     });
   });
 }
+
+test("pricing page: grid price persists after publish (real backend)", async ({ page, diag }) => {
+  await signIn(page, "owner");
+  await go(page, "/pricing", "Pricing");
+  await page.getByRole("combobox", { name: "Add a party size" }).click();
+  await page.getByRole("option", { name: "3 players", exact: true }).click();
+  await page.getByLabel("Hour price for 3", { exact: true }).fill("450");
+  await page.getByLabel("30 minute price for 3", { exact: true }).fill("260");
+  await page.getByRole("button", { name: "Preview impact" }).click();
+  await expect(page.getByTestId("impact-preview")).toBeVisible();
+  await chooseKeepIfAsked(page);
+  await page.getByRole("button", { name: /Publish version \d+/ }).click();
+  await expect(page.getByText(/Version \d+ published/)).toBeVisible();
+  await diag.idle();
+  await page.reload();
+  await expect(page.getByLabel("Hour price for 3", { exact: true })).toHaveValue("450.00");
+  await expect(page.getByLabel("30 minute price for 3", { exact: true })).toHaveValue("260.00");
+});

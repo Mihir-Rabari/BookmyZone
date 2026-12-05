@@ -4,7 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { DataTable } from "@/components/ui/data-table";
 import { FilterBar } from "@/components/ui/filter-bar";
@@ -17,10 +17,17 @@ import { formatInstant, formatMoneyOrNone } from "@/lib/formatting";
 import type { Booking } from "@/lib/api/schemas";
 import { useBookings, useResourceList } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
+import { ConfirmPaymentDialog } from "./ConfirmPaymentDialog";
 import { addDays, zonedDateStartIso } from "./time";
 import { ForbiddenState } from "@/components/ui/states";
 
 const ALL = "all";
+/** Quick filters over the status filter. Unconfirmed bookings are the ones waiting for an admin to confirm a UPI payment. */
+const TABS = [
+  { value: ALL, label: "All" },
+  { value: "confirmed", label: "Confirmed" },
+  { value: "pending_payment", label: "Unconfirmed" },
+];
 const DEFAULTS = { state: ALL, stationId: ALL, from: "", to: "" };
 
 export function BookingsListScreen() {
@@ -29,6 +36,7 @@ export function BookingsListScreen() {
   const [f, setF, reset] = useUrlState(DEFAULTS);
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors[cursors.length - 1];
+  const [confirming, setConfirming] = useState<string | null>(null);
   const stations = useResourceList("stations", { limit: 100 });
 
   const params = useMemo(
@@ -81,6 +89,32 @@ export function BookingsListScreen() {
       },
       { id: "state", header: "Status", accessorFn: (b) => b.state, cell: ({ row }) => <StatusBadge kind="booking" value={row.original.state} /> },
       { id: "total", header: "Total", enableSorting: false, cell: ({ row }) => formatMoneyOrNone(row.original.total) },
+      {
+        id: "payment",
+        header: "Payment",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const p = row.original.payment;
+          if (!p) return <span className="text-foreground-muted">Not recorded</span>;
+          return (
+            <span>
+              {p.confirmed ? "Confirmed" : "Awaiting confirmation"}
+              {p.utr ? <span className="block text-xs text-foreground-muted">UTR {p.utr}</span> : null}
+            </span>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: "Actions",
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.permittedActions.includes("confirm_payment") ? (
+            <Button size="sm" onClick={() => setConfirming(row.original.id)} aria-label={`Confirm payment for ${row.original.customerName}`}>
+              Confirm payment
+            </Button>
+          ) : null,
+      },
     ],
     [venue.timezone],
   );
@@ -103,6 +137,13 @@ export function BookingsListScreen() {
       }
     >
       <div className="flex flex-col gap-4">
+        <div role="group" aria-label="Payment confirmation" className="flex gap-2">
+          {TABS.map((t) => (
+            <Button key={t.value} size="sm" variant={f.state === t.value ? "primary" : "secondary"} aria-pressed={f.state === t.value} onClick={() => changeFilter({ state: t.value })}>
+              {t.label}
+            </Button>
+          ))}
+        </div>
         <FilterBar onReset={() => { setCursors([]); reset(); }}>
           <div className="flex min-w-40 flex-col gap-1.5">
             <Label htmlFor="bk-state">Status</Label>
@@ -149,6 +190,7 @@ export function BookingsListScreen() {
           }}
         />
       </div>
+      {confirming ? <ConfirmPaymentDialog bookingId={confirming} open onOpenChange={(o) => !o && setConfirming(null)} /> : null}
     </ScreenFrame>
   );
 }

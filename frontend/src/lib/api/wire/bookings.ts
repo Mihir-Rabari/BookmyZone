@@ -67,6 +67,7 @@ export function bookingToUi(w: Json, L: Lookups): Json {
     ...(typeof w.includedMinutes === "number" ? { includedMinutes: w.includedMinutes } : {}),
     ...(typeof w.rewardMinutes === "number" ? { rewardMinutes: w.rewardMinutes } : {}),
     ...(payment && isObj(payment.captured) && isObj(payment.refunded) ? { paid: { captured: payment.captured, refunded: payment.refunded } } : {}),
+    ...(payment && typeof payment.confirmed === "boolean" ? { payment: { confirmed: payment.confirmed, utr: nullableStr(payment.utr), note: nullableStr(payment.note) } } : {}),
     reference: str(w.reference),
     permittedActions: Array.isArray(w.permittedActions) ? w.permittedActions : [],
   };
@@ -120,6 +121,7 @@ export function bookingCreateToUi(w: Json, L: Lookups): Json {
 export function bookingActionToUi(w: Json, L: Lookups): Json {
   const booking = bookingToUi(w.booking as Json, L);
   const refund = isObj(w.refund) ? w.refund : null;
+  const outcome = w.outcome === "confirmed" || w.outcome === "recorded_released" ? w.outcome : undefined;
   const refunds = refund ? arr(refund.refunds).map((r) => ({ id: str(r.id), status: str(r.state) })) : [];
   const forfeiture = isObj(w.forfeiture) ? w.forfeiture : null;
   return {
@@ -127,6 +129,7 @@ export function bookingActionToUi(w: Json, L: Lookups): Json {
     shiftUid: typeof w.shiftUid === "string" ? w.shiftUid : null,
     refund: refund && refunds.length ? { status: str(refund.state, refunds[0]!.status), refunds } : null,
     forfeiture: forfeiture ? { payment: str(forfeiture.payment), reward: str(forfeiture.reward) } : null,
+    ...(outcome ? { outcome } : {}),
   };
 }
 
@@ -164,13 +167,17 @@ const ATTENTION_LABEL: Record<string, string> = {
   late_arrival: "Late arrival",
   overrun: "Overrun",
   payment_mismatch: "Payment mismatch",
+  payment_confirmation: "Payment awaiting confirmation",
+  membership_upi_unconfirmed: "Membership UPI payment not confirmed",
+  membership_expiring: "Membership expiring",
+  payment_for_released_booking: "Payment received for a released booking",
   outstanding_dues: "Outstanding dues",
   job_dead: "A background job failed permanently",
   other: "Needs attention",
 };
 
 /** AttentionCaseDto to the UI case. `booking` is the linked BookingDto when it could be loaded. */
-export function attentionToUi(w: Json, booking: Json | undefined, L: Lookups): Json {
+export function attentionToUi(w: Json, booking: Json | undefined, L: Lookups, membershipCustomer?: string): Json {
   const kind = str(w.kind);
   const linked = typeof w.bookingId === "string";
   const station = booking ? L.stations.get(str(booking.stationId))?.label ?? STATION_UNAVAILABLE : null;
@@ -180,7 +187,8 @@ export function attentionToUi(w: Json, booking: Json | undefined, L: Lookups): J
     kind: ATTENTION_KIND[kind] ?? kind,
     state: w.state,
     bookingId: nullableStr(w.bookingId),
-    customerName: booking ? (L.customers.get(str(booking.customerId)) ?? CUSTOMER_UNAVAILABLE) : linked ? CUSTOMER_UNAVAILABLE : NO_BOOKING,
+    membershipId: nullableStr(w.membershipId ?? (w.entityType === "membership" ? w.entityId : null)),
+    customerName: booking ? (L.customers.get(str(booking.customerId)) ?? CUSTOMER_UNAVAILABLE) : membershipCustomer ? membershipCustomer : linked ? CUSTOMER_UNAVAILABLE : NO_BOOKING,
     stationName: station,
     openedAt: w.createdAt,
     allocationReleased: booking?.state === "released_attention",
@@ -263,6 +271,19 @@ export function calendarToUi(w: Json, L: Lookups): Json {
   return { events };
 }
 
+// ---------- free stations ----------
+/** `POST /stations/free-search` response to the UI model. */
+export function freeStationsToUi(w: Json): Json {
+  const stations = arr(w.stations)
+    .filter((s) => typeof s.stationId === "string" && s.kind !== "bundle")
+    .map((s) => ({ id: s.stationId, name: str(s.label), capacity: num(s.maxPlayers, 1), stationTypeId: str(s.typeId) }));
+  const bundleEntries = [...arr(w.bundles), ...arr(w.stations).filter((s) => s.kind === "bundle")];
+  const bundles = bundleEntries
+    .map((b) => ({ id: str(b.bundleId ?? b.id), name: str(b.name ?? b.label), stationIds: Array.isArray(b.stationIds) ? b.stationIds : [], playerCount: num(b.playerCount, 1), allowAccessory: b.allowAccessory !== false }))
+    .filter((b) => b.id);
+  return { stations, bundles, reason: nullableStr(w.reason) };
+}
+
 // ---------- availability and quotes ----------
 export function availabilityToUi(w: Json): Json {
   const slots = arr(w.slots)
@@ -281,6 +302,9 @@ export function quoteToWire(input: Json): Json {
     else delete out.rewardSelection;
   }
   if (out.accessoryId === undefined || out.accessoryId === "") delete out.accessoryId;
+  if (!Array.isArray(out.accessoryIds) || out.accessoryIds.length === 0) delete out.accessoryIds;
+  if (out.stationId === undefined || out.stationId === "") delete out.stationId;
+  if (out.bundleId === undefined || out.bundleId === "") delete out.bundleId;
   return out;
 }
 

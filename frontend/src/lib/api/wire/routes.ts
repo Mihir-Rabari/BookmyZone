@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/formatting";
 import type { Transport, TransportRequest } from "../transport";
 import {
   attentionActionToWire, attentionResolveToUi, attentionToUi, availabilityToUi, bookingActionToUi, bookingCreateToUi, bookingDetailToUi, bookingQuery, bookingToUi,
-  calendarQuery, calendarToUi, cancelPreviewToUi, emptyLookups, isObj, liveFloorToUi, quoteToUi, quoteToWire, sessionCompleteToUi, shiftSearchToUi, str, type Json, type Lookups,
+  calendarQuery, calendarToUi, cancelPreviewToUi, emptyLookups, freeStationsToUi, isObj, liveFloorToUi, quoteToUi, quoteToWire, sessionCompleteToUi, shiftSearchToUi, str, type Json, type Lookups,
 } from "./bookings";
 import {
   backupsStatusToUi, closingPreviewToUi, closingResultToUi, exportDownloadToUi, exportToUi, expenseToUi, expenseToWire, jobsStatusToUi, ledgerEntryToUi, paymentOrderToUi,
@@ -137,10 +137,11 @@ export function createDomainRoutes(inner: Transport) {
         const path = `${v}/bookings/${seg[1]}/${action}`;
         if (action === "shift-search") return shiftSearchToUi((await send(req, path)) as Json);
         if (action === "cancel-preview") return cancelPreviewToUi((await send(req, path)) as Json);
-        if (["check-in", "adjust-arrival", "shift", "cancel", "no-show"].includes(action)) {
+        if (["check-in", "adjust-arrival", "shift", "cancel", "no-show", "confirm-payment"].includes(action)) {
           // An empty optional note (check-in) must be left out: the backend rejects `reason: ""` (min length 1).
           const clean: Json = { ...body };
           if (typeof clean.reason === "string" && clean.reason.trim() === "") delete clean.reason;
+          if (typeof clean.note === "string" && clean.note.trim() === "") delete clean.note;
           const w = asBooking(await send(req, path, clean));
           return bookingActionToUi(w, await lookups(venue, [str((w.booking as Json).customerId)]));
         }
@@ -159,7 +160,20 @@ export function createDomainRoutes(inner: Transport) {
         const page = (await send(req, `${v}/attention`)) as Page;
         const bookings = await bookingsById(venue, page.items.map((c) => str(c.bookingId)));
         const L = await lookups(venue, customerIdsOf([...bookings.values()]), false);
-        return { items: page.items.map((c) => attentionToUi(c, bookings.get(str(c.bookingId)), L)), nextCursor: page.nextCursor ?? null };
+        // Membership cases name their customer through the membership.
+        const memberCustomer = new Map<string, string>();
+        await Promise.all(
+          page.items.filter((c) => typeof c.membershipId === "string" && !c.bookingId).map(async (c) => {
+            try {
+              const m = (await get(`${v}/memberships/${str(c.membershipId)}`)) as Json;
+              const cust = (await get(`${v}/customers/${str(m.customerId)}`)) as Json;
+              if (typeof cust.displayName === "string") memberCustomer.set(str(c.id), cust.displayName);
+            } catch {
+              /* the case then shows no customer name */
+            }
+          }),
+        );
+        return { items: page.items.map((c) => attentionToUi(c, bookings.get(str(c.bookingId)), L, memberCustomer.get(str(c.id)))), nextCursor: page.nextCursor ?? null };
       }
       if (req.method === "POST" && seg[2] === "resolve") {
         const open = (await all(`${v}/attention`, {})).find((c) => c.id === seg[1]);
@@ -191,6 +205,9 @@ export function createDomainRoutes(inner: Transport) {
       const w = (await send({ ...req, query: { from: req.query?.from, to: req.query?.to, types: q.types, stationIds: q.stationIds } }, `${v}/calendar`)) as Json;
       return calendarToUi(w, await lookups(venue, [], false));
     }
+
+    // ---- free stations (before the generic station routes) ----
+    if (rest === "stations/free-search" && req.method === "POST") return freeStationsToUi((await send(req, `${v}/stations/free-search`)) as Json);
 
     // ---- availability and quotes ----
     if (rest === "availability/search" && req.method === "POST") return availabilityToUi((await send(req, `${v}/availability/search`)) as Json);

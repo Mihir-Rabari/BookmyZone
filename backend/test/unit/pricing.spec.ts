@@ -47,11 +47,13 @@ describe('pricing engine (integer paise)', () => {
 
   it('missing price raises PRICE_MISSING instead of defaulting to zero', () => {
     try {
-      priceBooking({ ...base, durationMinutes: 90, tariff: [line('station_type', T, 60, 10000)] });
+      priceBooking({ ...base, durationMinutes: 45, tariff: [line('station_type', T, 60, 10000)] });
       expect.unreachable();
     } catch (e) {
       expect((e as AppException).code).toBe('PRICE_MISSING');
     }
+    // A blank 30 minute price blocks the half hour (HALF_HOUR_NOT_BOOKABLE), also as the trailing half of 90 minutes.
+    expect(() => priceBooking({ ...base, durationMinutes: 90, tariff: [line('station_type', T, 60, 10000)] })).toThrow(/half hour is not bookable/);
     expect(() => priceBooking({ ...base, gameId: G, gameMode: 'addon', tariff: [line('station_type', T, 60, 10000)] })).toThrow(/addon price/);
   });
 });

@@ -227,6 +227,14 @@ The published response schemas were stricter than the services (`additionalPrope
 * Migration `0014_temp_password_expiry`, env `TEMP_PASSWORD_TTL_HOURS`, guard gate, `/me.mustChangePassword`, `expiresAt` in the reset response, Better Auth hooks for expiry, change and audit (see ADR-016). OpenAPI regenerated and vendored (identical) into `frontend/contracts/openapi.json`.
 * Tests: `test/integration/temp-password.spec.ts` (expiry rejection, gate, change clears gate and revokes other sessions, normal users unaffected) and a config unit test. Backend unit 156 passed; integration 221 passed, 15 skipped (19 files, 2 skipped files).
 
+## Fast ops, manual UPI confirmation (task fast-ops-upi, FEAT-002)
+* Fixes #4: `completeSession` releases station and accessory allocations. Regression test in `booking-lifecycle.spec.ts` fails without the release.
+* `RAZORPAY_ENABLED` flag (default false), `PAYMENT_METHOD_DISABLED` 422, `paymentMethods` on `GET /venues/{id}`. New helper `modules/payments/payment-methods.ts`.
+* Migration `0015_upi_manual_confirmation`: `payments.utr`, `payments.note`, unique `(venue_id, utr)` where not null, attention kind `payment_confirmation`.
+* New routes: `POST /bookings/{id}/confirm-payment` (`confirmBookingPayment`) and `POST /stations/free-search` (`searchFreeStations`). New error codes `DUPLICATE_UTR` (409) and `PAYMENT_METHOD_DISABLED` (422); frontend `error-messages.ts` has no text for them yet.
+* OpenAPI regenerated and copied byte-identically to `frontend/contracts/openapi.json`; frontend `schema.d.ts` still needs `npm run api:generate`.
+* Tests: `test/integration/upi-manual-payments.spec.ts` (flag off, UPI creation with case and no gateway order, UTR mandatory and malformed, duplicate UTR, idempotent replay, case resolution on cancel, hold release and expiry, free-stations). Backend unit 156 passed; integration 229 passed, 15 skipped.
+
 # Frontend
 
 # Frontend implementation progress
@@ -306,3 +314,31 @@ Run on this branch, logs in `.logs/r3fix-*.log`, no retries: `npm run lint` ok (
 * `/change-password` screen and `auth.changePassword` (client, wire passthrough, mock). Session schema gains optional `mustChangePassword`; reset response gains `expiresAt`. Generated `schema.d.ts` regenerated from the new contract.
 * Fixed the unused `before` lint warning in `wire.test.ts`.
 * Verified: eslint clean, tsc clean, vitest 56 files / 391 tests passed, `next build` ok.
+
+## Fast ops, UPI confirmation and issue #4 (frontend, task fast-ops-upi)
+* Done: two-page walk-in wizard with free-only station dropdown, accessory-linked entries, auto quote and Book; `ConfirmPaymentDialog` with mandatory UTR and optional note (booking detail, bookings list, Attention Needed); bookings list All, Confirmed and Unconfirmed filters with UTR column; Razorpay hidden from the payment list via `paymentMethods` while the code remains; wire adapter, zod schemas, mock and generated client updated for `confirm-payment` and `stations/free-search`; error texts for `DUPLICATE_UTR` and `PAYMENT_METHOD_DISABLED`.
+* Tests: vitest (`fast-ops.test.tsx`, wire and mock tests), Playwright mock project (`e2e/fast-ops.spec.ts`, updated `operations`, `financial-policy`), Playwright fullstack specs updated (`50-bookings`, `75-flows`) for the new wizard, UPI confirmation, duplicate UTR and the issue #4 flow.
+* Not verified: a real UPI payment (no gateway; the admin confirms by hand).
+
+## One-page pricing and configuration engine (frontend, task fast-ops-upi FEAT-004)
+* Done: `/pricing` rebuilt as sections (Time & billing, Stations, Accessories, Games, Bundles notice, Prices grid with hour and 30-minute boxes, Loyalty, Plans link) with an anchored nav and a sticky publish column. Stations, Accessories, Games and Loyalty screens gained an `embedded` prop and are reused inside the page. No backend change.
+* Tests: vitest `PricingScreen.test.tsx`; Playwright mock `e2e/pricing-page.spec.ts`; fullstack test appended to `30-config.spec.ts` (grid price survives publish and reload).
+* Gaps: see D-033 (1.5h composition, per-station prices, accessory limit and prices, loyalty pools, bundles).
+
+## Fast ops UI pass and final run (frontend, task fast-ops-upi FEAT-005)
+* Done: unslop polish pass (DECISIONS D-034): weights 400 and 500 only on the touched screens, wizard step pills use a nested radius. Docs: GO_LIVE section I, DECISIONS, TEST_REPORT, traceability, SECURITY_CONTROLS.
+* Verified: see TEST_REPORT.md "Fast ops final run".
+
+### Continuation checkpoint (fast-ops-upi)
+1. All five features are committed on `feat/fast-ops-upi`; push and PR are left to the orchestrator.
+2. Open pricing page gaps (D-033, BLOCKERS B-017), all needing backend fields and an owner decision: bundles, per-station prices, accessory limit per booking, accessory and game own prices, loyalty pools (normal and GTA 6, monthly repeat caps, excluded station types), 1.5h composition (1 hour plus 30 minute price).
+3. Open: the brief asked for a 24 hour UPI hold; the implemented hold runs to the booked start (ADR-017). Autopay renewal is not gated by `RAZORPAY_ENABLED`. A real UPI payment, Docker build, CI, Razorpay, SMTP, S3 and KMS were never exercised.
+
+## Simulator pricing round (task sim-pricing-round)
+* Done: FEAT-001 backend pricing (bundles, per-station prices, own/addon modes, max accessories, 1.5h composition, loyalty pools, migration 0016), FEAT-002 backend payments and memberships (late UTR outcome, membership UPI confirm, autopay off, expiry reminders, e2e Razorpay flag, migration 0017), FEAT-003 frontend (pricing page, wizard, memberships, attention). Docs: DECISIONS D-036, GO_LIVE section J, TEST_REPORT, BLOCKERS B-017 resolved. OpenAPI regenerated (148 operations) and copied to the frontend.
+
+### Continuation checkpoint (sim-pricing-round)
+1. All work is committed on `feat/fast-ops-upi`; nothing is pushed.
+2. Next: the owner runs browser testing (Playwright `chromium` and `fullstack` were not run). Update screenshots only if differences are real.
+3. Open small items: no drizzle snapshots for 0016 and 0017 (run `drizzle-kit generate` if wanted); bundle lines are not in the tariff editor; pool hours are whole numbers in the UI; membership benefits see only the first accessory; `wire.test.ts` validates only published kinds.
+4. Still never exercised: real UPI payment, Docker build, CI, Razorpay, SMTP, S3 and KMS.

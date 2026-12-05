@@ -275,3 +275,70 @@ Notes:
 - Integration went from 221 passed and 15 skipped (earlier runs without the pg tools) to 236 passed and 0 skipped because `REQUIRE_PG_TOOLS=1` and `PG_BIN_DIR` were set.
 - The runtime port fix works: `test:e2e` and `smoke:dist` chose free ports and passed, and `test:e2e` passed twice in a row (20 of 20 each). Two runs do not prove the earlier flake is gone; they show no collision in this pass.
 - Failures: none.
+
+## Fast ops final run (task fast-ops-upi FEAT-005, 2026-12-05)
+Environment: worktree `bmz-ops`, `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin`, embedded Postgres, host Redis. All commands were executed; counts are from the logs.
+
+| Suite | Result |
+|---|---|
+| Backend typecheck, lint, build | pass |
+| Backend `test:unit` | 156 passed (13 files) |
+| Backend `test:integration` | 244 passed (20 files) |
+| Backend `openapi:check` | up to date |
+| Frontend typecheck, lint (with `check-no-hex`) | pass |
+| Frontend vitest | 405 passed (58 files) |
+| Frontend `build` | pass |
+| Frontend Playwright `chromium` (mock API) | 95 passed |
+| Frontend Playwright `fullstack` (real backend, `BMZ_BACKEND_DIR=bmz-ops/backend`) | 72 passed (11.1 min) |
+| Not run | `test:concurrency`, backend `test:e2e` and `smoke:dist` in this pass, Docker builds, CI, real UPI, Razorpay, SMTP, S3, KMS |
+
+Failures: none. Regenerated fullstack screenshots and `fullstack-evidence.md` were reverted, not committed.
+
+## Review 2026-12-05-000001 follow-up (task fast-ops-upi)
+Environment: worktree `bmz-ops`, `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin`, embedded Postgres, host Redis. Changes are backend only (see D-035), so frontend suites were not re-run and their results from the final run above stand.
+
+| Suite | Result |
+|---|---|
+| Backend typecheck, lint, build | pass |
+| Backend `test:unit` | 156 passed (13 files) |
+| Backend `test:integration` | 247 passed (20 files); 3 new in `upi-manual-payments.spec.ts` (walk-in hold floor, unrelated case kept open on confirm, UPI membership refused) |
+| Backend `test:concurrency` | 44 passed (7 files); new UTR race test, 5 rounds, each 1x 200 and 1x 409 `DUPLICATE_UTR`, one payment row |
+| Backend `openapi:check` | up to date (no contract change) |
+| Not re-run | frontend vitest, Playwright `chromium` and `fullstack` (no frontend or contract change; no fullstack spec sells a UPI membership) |
+
+Not fixed, with reasons in D-035: payment after hold expiry (needs an owner decision), UTR format (kept loose on purpose).
+
+## Membership dialog UPI follow-up (task fast-ops-upi)
+`AddMembershipDialog` hides UPI and shows a hint (see D-035). Frontend only.
+
+| Suite | Result |
+|---|---|
+| Frontend typecheck, lint | pass |
+| Frontend vitest | 408 passed; 3 new in `membership-methods.test.ts` |
+| Playwright `chromium` `customers-memberships.spec.ts` | 12 passed; "adds a membership from the profile" now checks the hint and that UPI is not an option |
+| Not re-run | Playwright `fullstack` (its membership flow uses the default cash method, unchanged), full chromium suite |
+
+## Simulator pricing round results (task sim-pricing-round)
+Environment: worktree `bmz-ops`, `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin`, embedded Postgres, host Redis. All numbers are measured in this round.
+
+| Suite | Result |
+|---|---|
+| Backend typecheck, lint | pass |
+| Backend `test:unit` | 199 / 199 |
+| Backend `test:integration` | 308 / 308 |
+| Backend `test:concurrency` | 48 / 48 (includes bundle vs station race and cross-table UTR race) |
+| Backend `test:e2e` | 20 / 20 |
+| Frontend lint, typecheck | pass |
+| Frontend vitest | 439 / 439 |
+| Frontend build | pass |
+| OpenAPI | regenerated, 148 operations, `frontend/contracts/openapi.json` byte-identical to the backend copy |
+| Playwright (`chromium`, `fullstack`) | not run; the owner does browser testing |
+
+Notes:
+* The e2e Razorpay path runs with `RAZORPAY_ENABLED=true` set in `scripts/run-e2e.mjs`. The default-disabled behaviour (422 `PAYMENT_METHOD_DISABLED`) is covered by `test/unit/config.spec.ts` and the integration `upi-manual-payments.spec.ts`.
+* Before the OpenAPI regeneration one unit test (`round2-contract.spec.ts`, every manifest route is published) and one e2e test (operation count) failed; both pass after regeneration.
+* New specs: `sim-bundles-pricing`, `sim-loyalty-pools`, `upi-late-confirm`, `membership-upi-confirm`, `membership-expiry-reminders` (integration), `sim-bundle-concurrency`, `membership-utr-race` (concurrency), `sim-edge-cases` (unit).
+* Existing tests that expected a 90-minute booking to fail without a 90-minute line were updated (`pricing.spec.ts`, `round3-policies.spec.ts`).
+* Not exercised: real UPI payment, Docker build, CI, Razorpay, SMTP, S3, KMS.
+
+Review fixes round (pricing): integration 320/320 (+12: review-fixes-pricing-round, migration-0016-order), unit 199, concurrency 48, e2e 20 (operation count 149), frontend typecheck pass.

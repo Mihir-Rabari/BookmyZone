@@ -108,8 +108,10 @@ export const stationSchema = resourceBase.extend({
 });
 export const gameSchema = resourceBase.extend({
   compatibleStationTypeIds: z.array(z.string()),
-  /** Published DTO: free | addon | own. */
+  /** addon: priced on top of the station rate. own: has its own price. "free" only appears on records saved before the owner's pricing round. */
   pricingMode: z.enum(["free", "addon", "own"]).optional(),
+  /** Loyalty pool the game's paid hours count towards. */
+  loyaltyPoolId: z.string().nullable().optional(),
 });
 export const accessorySchema = resourceBase.extend({
   stockTotal: z.number().int(),
@@ -119,6 +121,22 @@ export const accessorySchema = resourceBase.extend({
    */
   compatibleStationTypeIds: z.array(z.string()).optional(),
   pricingMode: z.enum(["free", "addon", "own"]),
+});
+/** Several stations booked together at one price. */
+export const bundleSchema = resourceBase.extend({
+  stationIds: z.array(z.string()),
+  playerCount: z.number().int(),
+  ratePerHourMinor: z.number().int(),
+  halfHourPriceMinor: z.number().int().nullable(),
+  allowAccessory: z.boolean(),
+});
+/** A loyalty pool: paid hours towards a reward, per game pool, with exclusions. */
+export const loyaltyPoolSchema = resourceBase.extend({
+  thresholdHours: z.number(),
+  rewardHours: z.number(),
+  repeatsPerMonth: z.number().int().nullable(),
+  excludedStationTypeIds: z.array(z.string()),
+  excludedAccessoryIds: z.array(z.string()),
 });
 export const assetCategorySchema = resourceBase;
 export const assetSchema = resourceBase.extend({
@@ -231,6 +249,8 @@ export const resourceSchemas = {
   stations: stationSchema,
   games: gameSchema,
   accessories: accessorySchema,
+  bundles: bundleSchema,
+  "loyalty-pools": loyaltyPoolSchema,
   assets: assetSchema,
   "asset-categories": assetCategorySchema,
   maintenance: maintenanceSchema,
@@ -243,6 +263,8 @@ export const RESOURCE_KINDS = Object.keys(resourceSchemas) as ResourceKind[];
 export type ResourceOf<K extends ResourceKind> = z.infer<(typeof resourceSchemas)[K]>;
 
 export type Customer = ResourceOf<"customers">;
+export type Bundle = ResourceOf<"bundles">;
+export type LoyaltyPool = ResourceOf<"loyalty-pools">;
 export type StationType = ResourceOf<"station-types">;
 export type Station = ResourceOf<"stations">;
 export type Game = ResourceOf<"games">;
@@ -278,10 +300,14 @@ export const availabilitySearchResultSchema = z.object({ slots: z.array(availabi
 
 export const quoteInputSchema = z.object({
   customerId: z.string(),
-  stationId: z.string(),
+  /** A station, or a bundle (`bundleId`). Exactly one of the two. */
+  stationId: z.string().optional(),
+  bundleId: z.string().optional(),
   players: z.number().int().min(1),
   gameId: z.string(),
   accessoryId: z.string().optional(),
+  /** Up to the venue's max accessories per booking. */
+  accessoryIds: z.array(z.string()).optional(),
   startAt: isoInstant,
   durationMinutes: z.number().int().min(1),
   rewardSelection: z.string().optional(),
@@ -356,6 +382,8 @@ export const bookingSchema = z.object({
   /** Captured and refunded payments of the booking. Absent for the mock. */
   paid: z.object({ captured: moneySchema, refunded: moneySchema }).optional(),
   reference: z.string().optional(),
+  /** Manual UPI confirmation state. `confirmed` is false while the booking waits for an admin to confirm the payment. */
+  payment: z.object({ confirmed: z.boolean(), utr: z.string().nullable(), note: z.string().nullable() }).optional(),
   permittedActions: z.array(z.string()),
 });
 export type Booking = z.infer<typeof bookingSchema>;
@@ -449,6 +477,8 @@ export const bookingActionResultSchema = z.object({
   /** Overall refund state and every refund the action created. */
   refund: z.object({ status: z.string(), refunds: z.array(z.object({ id: z.string(), status: z.string() })) }).nullable().optional(),
   forfeiture: z.union([moneySchema, z.object({ payment: z.string(), reward: z.string().optional() })]).nullable().optional(),
+  /** Payment confirmation only: `recorded_released` means the UTR was saved but the booking had already been released. */
+  outcome: z.enum(["confirmed", "recorded_released"]).optional(),
 });
 
 export const sessionCompleteResultSchema = z.object({
@@ -456,13 +486,42 @@ export const sessionCompleteResultSchema = z.object({
   ledgerOutcome: z.string(),
 });
 
+/** Same rule as the backend: 6 to 30 letters or digits (stored upper case). */
+export const UTR_PATTERN = /^[A-Za-z0-9]{6,30}$/;
+export const confirmPaymentInputSchema = z.object({
+  utr: z.string().trim().regex(UTR_PATTERN, "Enter the UTR: 6 to 30 letters or digits, no spaces"),
+  note: z.string().trim().max(500, "At most 500 characters").optional(),
+});
+export type ConfirmPaymentInput = z.infer<typeof confirmPaymentInputSchema>;
+
+export const freeStationSearchInputSchema = z.object({
+  startAt: isoInstant,
+  durationMinutes: z.number().int().min(1),
+  stationTypeId: z.string().optional(),
+  players: z.number().int().min(1).optional(),
+  gameId: z.string().optional(),
+  accessoryId: z.string().optional(),
+});
+export type FreeStationSearchInput = z.infer<typeof freeStationSearchInputSchema>;
+export const freeStationSearchResultSchema = z.object({
+  stations: z.array(z.object({ id: z.string(), name: z.string(), capacity: z.number().int(), stationTypeId: z.string() })),
+  /** Bundles whose stations are all free for the window. Listed next to the stations in the wizard. */
+  bundles: z.array(z.object({ id: z.string(), name: z.string(), stationIds: z.array(z.string()), playerCount: z.number().int(), allowAccessory: z.boolean().optional() })).optional(),
+  reason: z.string().nullable(),
+});
+export type FreeStationSearchResult = z.infer<typeof freeStationSearchResultSchema>;
+
+export const venuePaymentMethodsSchema = z.object({ paymentMethods: z.array(paymentMethodSchema) });
+
 // ---------- attention ----------
 export const attentionCaseSchema = z.object({
   id: z.string(),
   version: z.number().int(),
-  kind: z.enum(["missed_check_in", "late_arrival", "overrun", "payment_mismatch", "dues", "job_dead", "other"]),
+  kind: z.enum(["missed_check_in", "late_arrival", "overrun", "payment_mismatch", "payment_confirmation", "dues", "job_dead", "membership_upi_unconfirmed", "membership_expiring", "payment_for_released_booking", "other"]),
   state: z.enum(["open", "resolved"]),
   bookingId: z.string().nullable(),
+  /** Set for membership cases. */
+  membershipId: z.string().nullable().optional(),
   customerName: z.string(),
   stationName: z.string().nullable(),
   openedAt: isoInstant,
@@ -533,7 +592,7 @@ export const customerMembershipSchema = z.object({
   customerId: z.string(),
   planVersionId: z.string(),
   planName: z.string(),
-  status: z.enum(["upcoming", "active", "expired", "cancelled", "pending_payment"]),
+  status: z.enum(["upcoming", "active", "expired", "cancelled", "pending_payment", "pending_confirmation"]),
   startAt: isoInstant,
   /** Null: the term has no end (the contract allows it). */
   endAt: isoInstant.nullable(),
@@ -543,6 +602,12 @@ export const customerMembershipSchema = z.object({
   /** Held by bookings that have not ended yet (published `benefitUsage.included[].reserved`). */
   reservedMinutes: z.number().int().optional(),
   autopayConsent: z.enum(["none", "granted", "revoked"]),
+  /** False while autopay is switched off for the venue (the default). The consent UI is hidden unless this is true. */
+  autopayEnabled: z.boolean().optional(),
+  /** Alias of `endAt` kept by the server for expiry reminders. */
+  expiresAt: isoInstant.nullable().optional(),
+  /** True when the term ends today in the venue timezone. */
+  expiringToday: z.boolean().optional(),
   /** Not in the published DTOs: only the mock provides it. */
   renewalCancelled: z.boolean().optional(),
   /**

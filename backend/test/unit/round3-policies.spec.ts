@@ -9,13 +9,14 @@ const line = (durationMinutes: number, amountMinor: number, playerCount: number 
 const base = { stationId: S, stationTypeId: T, players: 2 };
 
 describe('Round 3 policies (unit)', () => {
-  it('U-1: reserved duration is priced from the exact configured line; there is no rounding or prorating', () => {
+  it('U-1: reserved duration is priced from the exact configured line or hours x hourly + 30 minute price; there is no rounding or prorating', () => {
     const tariff = [line(30, 10000), line(60, 15000)];
     expect(priceBooking({ ...base, durationMinutes: 30, tariff }).totalMinor).toBe(10000);
     expect(priceBooking({ ...base, durationMinutes: 60, tariff }).totalMinor).toBe(15000);
     // 45 minutes would be 12500 if prorated or 15000 if rounded up; neither happens
     expect(() => priceBooking({ ...base, durationMinutes: 45, tariff })).toThrow();
-    expect(() => priceBooking({ ...base, durationMinutes: 90, tariff })).toThrow();
+    // Simulator semantics (task sim-pricing-round): whole hours x hourly + the custom 30 minute price for a trailing half hour.
+    expect(priceBooking({ ...base, durationMinutes: 90, tariff }).totalMinor).toBe(25000);
   });
 
   it('U-14: player count is a tariff line key, with no separate hourly surcharge', () => {

@@ -1,0 +1,23 @@
+{
+  "id": "FEAT-004",
+  "type": "feat",
+  "description": "One-page pricing and configuration engine modelled on the BookMyZone simulator HTML in the user request (sections: Time & billing, 1 Stations, 2 Accessories, Games, 3 Bundles, Prices by station and player count with hourly and 30-minute price, Loyalty rules, plus plans/memberships), rebuilt in frontend/src/features/pricing/PricingScreen.tsx (route src/app/(admin)/pricing) as ONE page divided into sections (anchored section nav, shared sticky publish bar via config-kit). Use dropdowns/multi-selects for relations (accessory to compatible stations, game to stations, station to type, plan to rules, loyalty pool to games) following the simulator semantics: slot step, max accessories per booking, add-on vs own price for accessories and games, 30-min price (blank = half-hour not bookable), player-count price grid, loyalty thresholds. Read backend/src/modules/pricing/engine.ts, config policy-schemas.ts and the existing config screens (working-hours, settings, loyalty, memberships PlanBuilder, accessories, games, stations) first and map simulator concepts to what the backend supports; where the simulator and existing approved policies (DECISIONS.md U-1..U-14, D-020 player prices, GST inclusive-only) conflict, keep existing money/entitlement behaviour and document each conflict and gap in DECISIONS.md and BLOCKERS.md rather than silently changing it. Add backend support only where small and safe (e.g. 30-minute price fields) with tests and contract regen; otherwise record as open gap. Keep existing Pricing, Working Hours and Settings routes working (link or redirect into sections). Add vitest and Playwright tests for the page (edit price, publish, dropdown relations).",
+  "status": "completed",
+  "steps": [
+    "Map simulator concepts to backend config kinds in a short table in DECISIONS.md",
+    "Rebuild PricingScreen as sectioned single page reusing config-kit publish flow; add relation dropdowns",
+    "Optional minimal backend additions with migration, tests, openapi regen",
+    "Tests and docs"
+  ],
+  "acceptance_criteria": [
+    "Pricing page shows all sections on one page and each relation is edited via dropdown or multi-select",
+    "Editing and publishing a price through the page persists against the real backend (fullstack spec)",
+    "Every simulator/policy conflict is listed in DECISIONS.md"
+  ],
+  "verification": [
+    "cd frontend && npm run typecheck && npm run lint && npm test && npm run test:e2e",
+    "cd backend && npm run test:unit && npm run openapi:check if backend touched"
+  ],
+  "blocked_reason": null,
+  "findings": "No backend change. PricingScreen is one page with anchored sections; Stations/Accessories/Games/Loyalty screens got an `embedded` prop and are reused. Price grid maps hour and 30-minute boxes to playerPrices rows (minutes 60 and 30). Conflicts and gaps (1.5h composition, per-station prices, accessory limit/prices, loyalty pools, bundles) in DECISIONS.md D-033 and BLOCKERS.md B-017. Fixed pre-existing 30-config working hours duplicate alert locator (.first()). Verified: frontend typecheck, lint, vitest 405 pass, chromium e2e (pricing-page, resources-config, smoke) pass, fullstack 72 passed. Fullstack run regenerates frontend/docs/fullstack-screenshots and fullstack-evidence.md (committed). Note: fullstack runs need diag.idle() before page.reload to avoid ERR_ABORTED failures."
+}

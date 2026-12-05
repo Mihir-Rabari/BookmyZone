@@ -56,6 +56,9 @@ export function BookingDetailScreen({ id }: { id: string }) {
               <Row label="Players">{b.players}</Row>
               <Row label="Accessory">{b.accessoryId ? "1 unit" : "None"}</Row>
               {b.paymentMethod ? <Row label="Payment method">{b.paymentMethod}</Row> : null}
+              {b.payment ? <Row label="Payment">{b.payment.confirmed ? "Confirmed" : "Awaiting payment confirmation"}</Row> : null}
+              {b.payment?.utr ? <Row label="UTR">{b.payment.utr}</Row> : null}
+              {b.payment?.note ? <Row label="Payment note">{b.payment.note}</Row> : null}
               {b.includedMinutes ? <Row label="Included membership minutes">{formatDuration(b.includedMinutes)}</Row> : null}
               {b.rewardMinutes ? <Row label="Reward minutes">{formatDuration(b.rewardMinutes)}</Row> : null}
               <Row label="Total">{formatMoneyOrNone(b.total)}</Row>
@@ -146,7 +149,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
                     <span>{formatMoney(l.amount)}</span>
                   </li>
                 ))}
-                <li className="mt-1 flex justify-between gap-4 border-t pt-2 font-semibold">
+                <li className="mt-1 flex justify-between gap-4 border-t pt-2 font-medium">
                   <span>Total</span>
                   <span>{formatMoney(quote.total)}</span>
                 </li>

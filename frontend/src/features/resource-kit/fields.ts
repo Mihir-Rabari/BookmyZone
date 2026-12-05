@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { majorToMinor, minorToMajor } from "@/features/config-kit/minor";
 
 /**
  * Data-driven field definitions. Screens describe their entity as a list of
  * FieldDef; the form, validation schema and API payload are derived from it,
  * so nothing here is specific to a station type such as PC or PS5.
  */
-export type FieldKind = "text" | "textarea" | "integer" | "select" | "checkbox" | "date" | "datetime" | "multiselect";
+export type FieldKind = "text" | "textarea" | "integer" | "select" | "checkbox" | "date" | "datetime" | "multiselect" | "money";
 
 export interface FieldOption {
   value: string;
@@ -65,6 +66,15 @@ export function buildSchema(fields: readonly FieldDef[]) {
           if (f.max !== undefined && n > f.max) ctx.addIssue({ code: "custom", message: `Must be at most ${f.max}` });
         });
         break;
+      case "money":
+        shape[f.name] = z.string().superRefine((v, ctx) => {
+          if (v.trim() === "") {
+            if (f.required) ctx.addIssue({ code: "custom", message: `${f.label} is required` });
+            return;
+          }
+          if (majorToMinor(v) === null) ctx.addIssue({ code: "custom", message: "Enter an amount such as 200.00" });
+        });
+        break;
       default:
         shape[f.name] = z.string().superRefine((v, ctx) => {
           if (f.required && v.trim() === "") ctx.addIssue({ code: "custom", message: `${f.label} is required` });
@@ -87,6 +97,9 @@ export function initialValues(fields: readonly FieldDef[], entity?: Record<strin
         break;
       case "datetime":
         out[f.name] = typeof v === "string" ? isoToLocalInput(v) : "";
+        break;
+      case "money":
+        out[f.name] = typeof v === "number" ? minorToMajor(v) : "";
         break;
       default:
         out[f.name] = v === null || v === undefined ? (f.nullValue ?? "") : String(v);
@@ -111,6 +124,9 @@ export function toPayload(fields: readonly FieldDef[], values: FormValues, editi
         break;
       case "datetime":
         out[f.name] = String(v) === "" ? null : localInputToIso(String(v));
+        break;
+      case "money":
+        out[f.name] = String(v).trim() === "" ? null : majorToMinor(String(v));
         break;
       default: {
         const s = String(v).trim();

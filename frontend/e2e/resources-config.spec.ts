@@ -83,7 +83,7 @@ test.describe("resources", () => {
     await page.getByRole("button", { name: "Create accessory" }).click();
     await expect(page.getByText("Must be at least 0")).toBeVisible();
     await page.getByLabel(/Total stock/).fill("4");
-    await pick(page, /Pricing mode/, "Has its own price");
+    await pick(page, /Pricing mode/, "Own price: charged at its own price");
     await page.getByRole("button", { name: "Create accessory" }).click();
     await expect(page.getByRole("table", { name: "Accessory list" })).toContainText("VR headset");
     expect(d.consoleErrors).toEqual([]);

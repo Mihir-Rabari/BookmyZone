@@ -18,7 +18,7 @@ export const refundOut = (r: RefundRow, currency: string) => ({
 });
 export const paymentOut = (p: PaymentRow) => ({
   id: p.id, orderId: p.orderId, bookingId: p.bookingId, membershipId: p.membershipId, amount: { amountMinor: String(p.amountMinor), currency: p.currency.trim() },
-  method: p.method, state: p.state, providerPaymentId: p.providerPaymentId, capturedAt: p.capturedAt?.toISOString() ?? null, version: Number(p.version), createdAt: p.createdAt.toISOString(),
+  method: p.method, state: p.state, providerPaymentId: p.providerPaymentId, utr: p.utr, note: p.note, capturedAt: p.capturedAt?.toISOString() ?? null, version: Number(p.version), createdAt: p.createdAt.toISOString(),
 });
 
 /** The `refund` block of a cancellation response. `requested` and `processing` both read as processing. */
@@ -44,6 +44,17 @@ export class PaymentsCoreService {
       venueId: venue.id, bookingId: t.bookingId ?? null, membershipId: t.membershipId ?? null, amountMinor, currency: venue.currency, method: 'cash', state: 'captured', capturedAt: now, recordedBy: actor,
     }).returning();
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment.cash_recorded', entityType: 'payment', entityId: p!.id, after: { amountMinor, bookingId: t.bookingId, membershipId: t.membershipId } }, tx);
+    await this.invoices.issueForPayment(tx, venue, actor, p!);
+    return p!;
+  }
+
+  /** A UPI payment the venue received outside the app and an admin confirmed with its UTR. Captured immediately; no gateway involved. */
+  async recordUpi(tx: Tx, venue: VenueScope, actor: string, t: { bookingId?: string; membershipId?: string }, amountMinor: number, utr: string, note: string | null): Promise<PaymentRow> {
+    const now = this.clock.now();
+    const [p] = await tx.insert(payments).values({
+      venueId: venue.id, bookingId: t.bookingId ?? null, membershipId: t.membershipId ?? null, amountMinor, currency: venue.currency, method: 'upi', state: 'captured', capturedAt: now, recordedBy: actor, utr, note,
+    }).returning();
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment.upi_confirmed', entityType: 'payment', entityId: p!.id, after: { amountMinor, bookingId: t.bookingId, membershipId: t.membershipId, utr, note } }, tx);
     await this.invoices.issueForPayment(tx, venue, actor, p!);
     return p!;
   }

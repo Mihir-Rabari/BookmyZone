@@ -10,13 +10,9 @@ import { describeError } from "@/lib/api";
 import type { PaymentMethod } from "@/lib/api/schemas";
 import { formatMoney } from "@/lib/formatting";
 import { useResourceList } from "@/lib/query/hooks";
+import { usePaymentMethods } from "../bookings/hooks";
 import { useAddMembership } from "./hooks";
-
-const METHODS = [
-  { value: "cash", label: "Cash" },
-  { value: "upi", label: "UPI" },
-  { value: "razorpay", label: "Razorpay" },
-];
+import { membershipMethodOptions } from "./membership-methods";
 
 const localNow = () => {
   const d = new Date();
@@ -34,10 +30,11 @@ export function AddMembershipDialog({
   customerId: string;
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  onAdded: (planName: string) => void;
+  onAdded: (planName: string, awaitingUtr: boolean) => void;
 }) {
   const plans = useResourceList("membership-plans", { status: "active", limit: 100 });
   const add = useAddMembership(customerId);
+  const methodOptions = membershipMethodOptions(usePaymentMethods());
   const [planId, setPlanId] = useState("");
   const [start, setStart] = useState(localNow);
   const [method, setMethod] = useState<PaymentMethod>("cash");
@@ -54,7 +51,7 @@ export function AddMembershipDialog({
     setFormError(null);
     try {
       const m = await add.mutateAsync({ planVersionId: planId, startAt: new Date(start).toISOString(), paymentMethod: method });
-      onAdded(m.planName);
+      onAdded(m.planName, m.status === "pending_confirmation");
     } catch (err) {
       setFormError(describeError(err).message);
     }
@@ -73,8 +70,8 @@ export function AddMembershipDialog({
           <FormField label="Start" error={errors.start} required>
             <Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
           </FormField>
-          <FormField label="Payment method">
-            <Select options={METHODS} value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} />
+          <FormField label="Payment method" help={method === "upi" ? "The membership stays unusable until you confirm the UTR." : undefined}>
+            <Select options={methodOptions} value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} />
           </FormField>
           <DialogFooter>
             <Button type="submit" loading={add.isPending}>Add membership</Button>

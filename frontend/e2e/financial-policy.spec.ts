@@ -1,11 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, watch } from "./helpers";
+import { login, pickCustomer, watch } from "./helpers";
 
 async function pick(page: Page, label: string | RegExp, option: string | RegExp) {
   await page.getByRole("combobox", { name: label }).click();
   await page.getByRole("option", { name: option }).click();
 }
-const nextBtn = (page: Page) => page.getByRole("button", { name: "Next", exact: true });
 
 test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
   test("cancellation fee defaults to zero on the captured amount with a configurable deadline", async ({ page }) => {
@@ -38,30 +37,23 @@ test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
   test("booking wizard shows dues and accepts a part payment", async ({ page }) => {
     const d = watch(page);
     await login(page, "/bookings/new");
-    await pick(page, "Customer", /Asha Kulkarni/);
-    await nextBtn(page).click();
+    await pickCustomer(page, "Asha Kulkarni");
     await pick(page, "Station", /PC 3/);
-    await nextBtn(page).click();
-    await nextBtn(page).click();
     await pick(page, "Game", "Tactical Squad");
-    await nextBtn(page).click();
-    await nextBtn(page).click();
-    await page.getByLabel("Duration (minutes)").fill("60");
-    await nextBtn(page).click();
     await expect(page.getByRole("group", { name: "Itemized quote" })).toContainText("Total");
-    await nextBtn(page).click();
+    await page.getByText("Rewards and part payment").click();
     await expect(page.getByText(/outstanding dues|Total due:/i).first()).toBeVisible();
     await page.getByLabel("Amount to pay now").fill("0.50");
     await expect(page.getByTestId("remaining-due")).toBeVisible();
     await page.getByLabel("Amount to pay now").fill("99999999");
-    await page.getByRole("button", { name: "Confirm booking" }).click();
+    await page.getByRole("button", { name: "Book", exact: true }).click();
     await expect(page.getByText("Cannot exceed the total to pay")).toBeVisible();
     await page.getByLabel("Amount to pay now").fill("0.50");
     await pick(page, "Payment method", "UPI");
-    await page.getByRole("button", { name: "Confirm booking" }).click();
+    await page.getByRole("button", { name: "Book", exact: true }).click();
     await expect(page.getByText(/part payment is for cash only/)).toBeVisible();
     await pick(page, "Payment method", "Cash");
-    await page.getByRole("button", { name: "Confirm booking" }).click();
+    await page.getByRole("button", { name: "Book", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
     expect(d.consoleErrors).toEqual([]);
   });
@@ -69,21 +61,14 @@ test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
   test("quote shows the exact tariff note and a server reward preview with its rules", async ({ page }) => {
     const d = watch(page);
     await login(page, "/bookings/new");
-    await pick(page, "Customer", /Asha Kulkarni/);
-    await nextBtn(page).click();
+    await pickCustomer(page, "Asha Kulkarni");
     await pick(page, "Station", /PC 3/);
-    await nextBtn(page).click();
-    await nextBtn(page).click();
     await pick(page, "Game", "Tactical Squad");
-    await nextBtn(page).click();
-    await nextBtn(page).click();
-    await page.getByLabel("Duration (minutes)").fill("60");
-    await nextBtn(page).click();
     const benefits = page.getByTestId("quote-benefits");
     await expect(benefits).toContainText("Nothing is rounded or prorated");
     await expect(page.getByRole("list", { name: "Reward rules" })).toContainText("Earliest-expiring reward minutes are redeemed first");
+    await page.getByText("Rewards and part payment").click();
     await page.getByLabel("Reward minutes to use").fill("30");
-    await page.getByRole("button", { name: "Refresh quote" }).click();
     await expect(benefits).toContainText("30 min of reward minutes");
     await expect(benefits).toContainText("Reward minutes applied");
     expect(d.consoleErrors).toEqual([]);

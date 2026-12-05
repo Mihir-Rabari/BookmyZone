@@ -13,6 +13,7 @@ import { and, eq } from 'drizzle-orm';
 import { DB, type Database } from '../../db/db.module';
 import { AuditService } from '../audit/audit.service';
 import { LoyaltyLedgerService } from './loyalty-ledger.service';
+import { LoyaltyPoolsService } from './loyalty-pools.service';
 import { LoyaltyProgramsService } from './loyalty-programs.service';
 
 const uuid = () => new ParseUUIDPipe();
@@ -23,6 +24,7 @@ export class LoyaltyController {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly programs: LoyaltyProgramsService,
+    private readonly pools: LoyaltyPoolsService,
     private readonly ledger: LoyaltyLedgerService,
     private readonly txs: TxService,
     private readonly idem: IdempotencyService,
@@ -33,6 +35,15 @@ export class LoyaltyController {
     const [c] = await this.db.select({ id: customers.id }).from(customers).where(and(eq(customers.venueId, req.venue!.id), eq(customers.id, id))).limit(1);
     if (!c) throw new AppException('NOT_FOUND', 'Customer not found');
   }
+
+  @Get('loyalty/pools') @Doc('listLoyaltyPools')
+  listPools(@Req() req: AdminRequest) { return this.pools.list(req.venue!); }
+
+  @Post('loyalty/pools') @HttpCode(201) @Doc('createLoyaltyPool')
+  createPool(@Req() req: AdminRequest, @Body() body: unknown) { return this.txs.run((tx) => this.pools.create(tx, req.venue!, req.principal!.userId, body)); }
+
+  @Patch('loyalty/pools/:id') @Doc('updateLoyaltyPool')
+  updatePool(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.txs.run((tx) => this.pools.update(tx, req.venue!, req.principal!.userId, id, body)); }
 
   @Get('loyalty-programs') @Doc('listLoyaltyPrograms')
   list(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.programs.list(req.venue!, { q: q['q'], status: q['status'], cursor: q['cursor'], limit: q['limit'] }); }

@@ -5,13 +5,15 @@ import { Inject } from '@nestjs/common';
 import type { AdminRequest } from '../../common/auth/principal';
 import { DB, type Database } from '../../db/db.module';
 import { venues } from '../../db/schema';
+import { APP_CONFIG, type AppConfig } from '../../config/configuration';
+import { enabledPaymentMethods } from '../payments/payment-methods';
 import { AuthenticatedOnly, RequirePermission } from '../auth/decorators';
 
 @ApiTags('venues')
 @ApiCookieAuth()
 @Controller('venues')
 export class VenuesController {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(@Inject(DB) private readonly db: Database, @Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
   @Get()
   @AuthenticatedOnly()
@@ -37,9 +39,9 @@ export class VenuesController {
   @Get(':venueId')
   @RequirePermission('venue:read')
   @ApiOperation({ operationId: 'getVenue', summary: 'Venue details (venue-scoped)' })
-  @ApiOkResponse({ description: 'Venue' })
+  @ApiOkResponse({ description: 'Venue, including paymentMethods: the payment methods currently enabled (razorpay is omitted while RAZORPAY_ENABLED is off)' })
   get(@Param('venueId', new ParseUUIDPipe()) _venueId: string, @Req() req: AdminRequest) {
     const v = req.venue!;
-    return { id: v.id, orgId: v.orgId, timezone: v.timezone, currency: v.currency };
+    return { id: v.id, orgId: v.orgId, timezone: v.timezone, currency: v.currency, paymentMethods: enabledPaymentMethods(this.config) };
   }
 }

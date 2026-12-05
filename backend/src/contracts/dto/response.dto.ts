@@ -24,6 +24,9 @@ export class IntervalDto {
 export class BookingPaymentSummaryDto {
   @ApiProperty({ type: () => MoneyDto }) captured!: MoneyDto;
   @ApiProperty({ type: () => MoneyDto }) refunded!: MoneyDto;
+  @ApiProperty({ type: Boolean, description: 'False while the booking waits for payment confirmation (pending_payment), expired or cancelled; true once confirmed' }) confirmed!: boolean;
+  @ApiProperty({ type: String, nullable: true, description: 'UTR an admin entered when confirming a UPI payment' }) utr!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Optional note entered when confirming the payment' }) note!: string | null;
 }
 
 export class BookingShiftDto {
@@ -99,7 +102,7 @@ export class BookingPageDto {
 
 export class AttentionCaseDto {
   @ApiProperty(uuidP) id!: string;
-  @ApiProperty({ enum: ['missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other'] }) kind!: string;
+  @ApiProperty({ enum: ['missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other', 'payment_confirmation', 'payment_for_released_booking', 'membership_upi_unconfirmed', 'membership_expiring'] }) kind!: string;
   @ApiProperty({ enum: ['open', 'resolved'] }) state!: string;
   @ApiProperty(uuidNull) bookingId!: string | null;
   @ApiProperty(uuidNull) sessionId!: string | null;

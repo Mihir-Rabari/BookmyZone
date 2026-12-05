@@ -7,7 +7,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { withinOpeningHours } from '../../common/time';
 import type { Database } from '../../db/db.module';
 import {
-  accessories, accessoryAllocations, accessoryStation, gameStation, games, stationAllocations, stationTypes, stations,
+  accessories, accessoryAllocations, accessoryStation, bookings, bundleStations, bundles, gameStation, games, stationAllocations, stationTypes, stations,
 } from '../../db/schema';
 import { ConfigService } from '../config/config.service';
 import { durationDetails, isDurationAllowed, type EffectiveRules } from '../config/policy-schemas';
@@ -18,10 +18,16 @@ export type StationRow = typeof stations.$inferSelect;
 export type GameRow = typeof games.$inferSelect;
 export type AccessoryRow = typeof accessories.$inferSelect;
 
+export type BundleRow = typeof bundles.$inferSelect;
+
 export interface SlotRequest {
-  stationId: string;
+  /** Required unless bundleId is given (then the bundle's anchor station is used). */
+  stationId?: string | null;
+  bundleId?: string | null;
   gameId?: string | null;
   accessoryId?: string | null;
+  /** All accessories of the booking; takes precedence over accessoryId. */
+  accessoryIds?: string[] | null;
   players: number;
   startAt: Date;
   durationMinutes: number;
@@ -33,9 +39,14 @@ export interface RuleOptions {
   admin?: boolean;
 }
 export interface ValidatedContext {
+  /** The station (or, for a bundle, its anchor station = first member by id). */
   station: StationRow;
+  bundle: BundleRow | null;
+  /** Every station the booking occupies (one for a plain booking, all members for a bundle). */
+  members: StationRow[];
   game: GameRow | null;
   accessory: AccessoryRow | null;
+  accessories: AccessoryRow[];
   rules: EffectiveRules;
   endAt: Date;
 }
@@ -47,32 +58,58 @@ const WALK_IN_PAST_TOLERANCE_MS = 5 * 60_000;
 export class BookingContextService {
   constructor(private readonly config: ConfigService, private readonly clock: ClockService) {}
 
-  async loadResources(r: Reader, venueId: string, ids: { stationId: string; gameId?: string | null; accessoryId?: string | null }) {
-    const [row] = await r
-      .select({ s: stations, typeActive: stationTypes.active, typeDeleted: stationTypes.deletedAt })
-      .from(stations)
-      .innerJoin(stationTypes, and(eq(stationTypes.venueId, stations.venueId), eq(stationTypes.id, stations.typeId)))
-      .where(and(eq(stations.venueId, venueId), eq(stations.id, ids.stationId)))
-      .limit(1);
-    if (!row) throw new AppException('NOT_FOUND', 'Station not found');
-    if (!row.s.active || row.s.deletedAt || !row.typeActive || row.typeDeleted) throw new AppException('RESOURCE_INACTIVE', 'Station is inactive or archived');
+  async loadResources(r: Reader, venueId: string, ids: { stationId?: string | null; bundleId?: string | null; gameId?: string | null; accessoryId?: string | null; accessoryIds?: string[] | null }) {
+    const loadStation = async (stationId: string): Promise<StationRow> => {
+      const [row] = await r
+        .select({ s: stations, typeActive: stationTypes.active, typeDeleted: stationTypes.deletedAt })
+        .from(stations)
+        .innerJoin(stationTypes, and(eq(stationTypes.venueId, stations.venueId), eq(stationTypes.id, stations.typeId)))
+        .where(and(eq(stations.venueId, venueId), eq(stations.id, stationId)))
+        .limit(1);
+      if (!row) throw new AppException('NOT_FOUND', 'Station not found');
+      if (!row.s.active || row.s.deletedAt || !row.typeActive || row.typeDeleted) throw new AppException('RESOURCE_INACTIVE', 'Station is inactive or archived');
+      return row.s;
+    };
+    let bundle: BundleRow | null = null;
+    let members: StationRow[];
+    if (ids.bundleId) {
+      [bundle = null] = await r.select().from(bundles).where(and(eq(bundles.venueId, venueId), eq(bundles.id, ids.bundleId))).limit(1).for('share'); // held to commit in a write transaction: a concurrent bundle edit (no key update) waits for the booking
+      if (!bundle) throw new AppException('NOT_FOUND', 'Bundle not found');
+      if (!bundle.active || bundle.deletedAt) throw new AppException('RESOURCE_INACTIVE', 'Bundle is inactive or archived');
+      const memberIds = (await r.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, bundle.id))).map((x) => x.s).sort();
+      if (memberIds.length < 2) throw new AppException('INVALID_CONFIG', 'A bundle needs at least two stations');
+      members = [];
+      for (const id of memberIds) members.push(await loadStation(id));
+    } else {
+      if (!ids.stationId) throw new AppException('INVALID_INPUT', 'stationId or bundleId is required', { fieldErrors: [{ path: 'stationId', message: 'required', code: 'required' }] });
+      members = [await loadStation(ids.stationId)];
+    }
+    const station = members[0]!;
     let game: GameRow | null = null;
     if (ids.gameId) {
       [game = null] = await r.select().from(games).where(and(eq(games.venueId, venueId), eq(games.id, ids.gameId))).limit(1);
       if (!game) throw new AppException('NOT_FOUND', 'Game not found');
       if (!game.active || game.deletedAt) throw new AppException('RESOURCE_INACTIVE', 'Game is inactive or archived');
-      const [link] = await r.select({ id: gameStation.id }).from(gameStation).where(and(eq(gameStation.gameId, game.id), eq(gameStation.stationId, ids.stationId))).limit(1);
-      if (!link) throw new AppException('INCOMPATIBLE_GAME', 'This game cannot be played on the selected station');
+      for (const m of members) {
+        const [link] = await r.select({ id: gameStation.id }).from(gameStation).where(and(eq(gameStation.gameId, game.id), eq(gameStation.stationId, m.id))).limit(1);
+        if (!link) throw new AppException('INCOMPATIBLE_GAME', 'This game cannot be played on the selected station');
+      }
     }
-    let accessory: AccessoryRow | null = null;
-    if (ids.accessoryId) {
-      [accessory = null] = await r.select().from(accessories).where(and(eq(accessories.venueId, venueId), eq(accessories.id, ids.accessoryId))).limit(1);
+    const accIds = ids.accessoryIds ?? (ids.accessoryId ? [ids.accessoryId] : []);
+    if (new Set(accIds).size !== accIds.length) throw new AppException('INVALID_INPUT', 'An accessory can only be added once', { fieldErrors: [{ path: 'accessoryIds', message: 'duplicate accessory', code: 'duplicate' }] });
+    if (bundle && accIds.length && !bundle.allowAccessory) throw new AppException('INCOMPATIBLE_ACCESSORY', 'This bundle does not allow accessories');
+    const accs: AccessoryRow[] = [];
+    for (const accId of accIds) {
+      const [accessory = null] = await r.select().from(accessories).where(and(eq(accessories.venueId, venueId), eq(accessories.id, accId))).limit(1);
       if (!accessory) throw new AppException('NOT_FOUND', 'Accessory not found');
       if (!accessory.active || accessory.deletedAt) throw new AppException('RESOURCE_INACTIVE', 'Accessory is inactive or archived');
-      const [link] = await r.select({ id: accessoryStation.id }).from(accessoryStation).where(and(eq(accessoryStation.accessoryId, accessory.id), eq(accessoryStation.stationId, ids.stationId))).limit(1);
-      if (!link) throw new AppException('INCOMPATIBLE_ACCESSORY', 'This accessory cannot be used with the selected station');
+      for (const m of members) {
+        const [link] = await r.select({ id: accessoryStation.id }).from(accessoryStation).where(and(eq(accessoryStation.accessoryId, accessory.id), eq(accessoryStation.stationId, m.id))).limit(1);
+        if (!link) throw new AppException('INCOMPATIBLE_ACCESSORY', 'This accessory cannot be used with the selected station');
+      }
+      accs.push(accessory);
     }
-    return { station: row.s, game, accessory };
+    return { station, bundle, members, game, accessory: accs[0] ?? null, accessories: accs };
   }
 
   /** All booking-time rules except availability: counts, durations, alignment, lead time, horizon and opening hours. */
@@ -84,8 +121,13 @@ export class BookingContextService {
     if (!isDurationAllowed(rb, req.durationMinutes)) {
       throw new AppException('INVALID_DURATION', rb.allowedDurationsMinutes || rb.minDurationMinutes !== undefined || rb.maxDurationMinutes !== undefined ? `Duration is not one of the supported durations (${rb.allowedDurationsMinutes?.join(', ') ?? 'within the configured bounds'} minutes)` : `Duration must be a positive multiple of ${rb.slotIntervalMinutes} minutes`, { details: durationDetails(rb) });
     }
-    if (!Number.isInteger(req.players) || req.players < 1 || req.players > res.station.maxPlayers) {
+    if (res.bundle) {
+      if (req.players !== res.bundle.playerCount) throw new AppException('PLAYERS_NOT_SUPPORTED', `This bundle is for exactly ${res.bundle.playerCount} players`, { details: { playerCount: res.bundle.playerCount } });
+    } else if (!Number.isInteger(req.players) || req.players < 1 || req.players > res.station.maxPlayers) {
       throw new AppException('INVALID_PLAYER_COUNT', `Player count must be between 1 and ${res.station.maxPlayers}`, { details: { maxPlayers: res.station.maxPlayers } });
+    }
+    if (!opts.admin && res.accessories.length > rb.maxAccessoriesPerBooking) {
+      throw new AppException('ACCESSORY_LIMIT', `At most ${rb.maxAccessoriesPerBooking} accessories can be added to one booking`, { details: { maxAccessoriesPerBooking: rb.maxAccessoriesPerBooking } });
     }
     const start = req.startAt;
     const endAt = new Date(start.getTime() + req.durationMinutes * 60_000);
@@ -148,17 +190,25 @@ export class BookingContextService {
     }
   }
 
-  /** Inserts the station allocation (the DB exclusion constraint is the final arbiter) and the accessory allocation. */
+  /**
+   * Inserts one station allocation per occupied station (all members for a bundle; the DB exclusion constraint is the final arbiter)
+   * and one accessory allocation per accessory. Locks accessories first, then stations, each in id order (one global lock order).
+   */
   async allocate(tx: Tx, venueId: string, bookingId: string, stationId: string, accessoryId: string | null, start: Date, end: Date): Promise<void> {
-    if (accessoryId) await this.lockAndCheckStock(tx, venueId, accessoryId, start, end, 1, bookingId);
-    await this.lockStation(tx, venueId, stationId);
+    const [bk] = await tx.select({ bundleId: bookings.bundleId, accessoryIds: bookings.accessoryIds }).from(bookings).where(eq(bookings.id, bookingId)).limit(1);
+    const accIds = [...new Set(((bk?.accessoryIds as string[] | undefined) ?? []).length ? (bk!.accessoryIds as string[]) : accessoryId ? [accessoryId] : [])].sort();
+    const stationIds = bk?.bundleId
+      ? (await tx.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, bk.bundleId))).map((x) => x.s).sort()
+      : [stationId];
+    for (const a of accIds) await this.lockAndCheckStock(tx, venueId, a, start, end, 1, bookingId);
+    for (const s of stationIds) await this.lockStation(tx, venueId, s);
     try {
-      await tx.insert(stationAllocations).values({ venueId, bookingId, stationId, startAt: start, endAt: end });
+      for (const s of stationIds) await tx.insert(stationAllocations).values({ venueId, bookingId, stationId: s, startAt: start, endAt: end });
     } catch (e) {
-      if (pgCode(e) === '23P01') throw new AppException('STATION_CONFLICT', 'The station is already reserved or under maintenance for part of this interval');
+      if (pgCode(e) === '23P01') throw new AppException('STATION_CONFLICT', bk?.bundleId ? 'A station of this bundle is already reserved or under maintenance for part of this interval' : 'The station is already reserved or under maintenance for part of this interval');
       throw e;
     }
-    if (accessoryId) await tx.insert(accessoryAllocations).values({ venueId, bookingId, accessoryId, startAt: start, endAt: end, qty: 1 });
+    for (const a of accIds) await tx.insert(accessoryAllocations).values({ venueId, bookingId, accessoryId: a, startAt: start, endAt: end, qty: 1 });
   }
 
   async releaseAllocations(tx: Tx, bookingId: string): Promise<void> {

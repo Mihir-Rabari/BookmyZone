@@ -71,6 +71,10 @@ export const payments = pgTable(
     currency: char('currency', { length: 3 }).notNull(),
     method: paymentMethod('method').notNull(),
     providerPaymentId: text('provider_payment_id'),
+    /** Bank reference of a manually confirmed UPI payment (normalized upper case). Unique per venue when set. */
+    utr: text('utr'),
+    /** Optional note the admin typed when confirming the payment. */
+    note: text('note'),
     state: paymentState('state').notNull(),
     capturedAt: tz('captured_at'),
     recordedBy: uuid('recorded_by').references(() => authUser.id),
@@ -83,6 +87,7 @@ export const payments = pgTable(
     tenantFk('payments_booking_fk', [t.venueId, t.bookingId], [bookings.venueId, bookings.id]),
     tenantFk('payments_membership_fk', [t.venueId, t.membershipId], [customerMemberships.venueId, customerMemberships.id]),
     uniqueIndex('payments_provider_uq').on(t.providerPaymentId).where(sql`${t.providerPaymentId} is not null`),
+    uniqueIndex('payments_venue_utr_uq').on(t.venueId, t.utr).where(sql`${t.utr} is not null`),
     check('payments_amount_chk', sql`${t.amountMinor} >= 0`),
     check('payments_target_chk', sql`${t.bookingId} is not null or ${t.membershipId} is not null`),
     index('payments_booking_idx').on(t.venueId, t.bookingId),

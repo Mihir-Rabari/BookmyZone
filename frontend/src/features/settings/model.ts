@@ -23,6 +23,8 @@ export interface PolicyDraft {
   minDuration: string;
   maxDuration: string;
   bookingHorizonDays: string;
+  /** Most accessories one booking may carry. 0 means none. */
+  maxAccessoriesPerBooking: string;
   feeMode: "percent" | "fixed";
   feePercent: string;
   feeFixed: string;
@@ -45,6 +47,7 @@ export function draftFromValues(values: Record<string, unknown>): PolicyDraft {
     minDuration: str(values.minDurationMinutes),
     maxDuration: str(values.maxDurationMinutes),
     bookingHorizonDays: str(values.bookingHorizonDays),
+    maxAccessoriesPerBooking: str(values.maxAccessoriesPerBooking) || "1",
     feeMode: mode,
     feePercent: typeof values.cancellationFeePercent === "number" ? String(values.cancellationFeePercent) : String(DEFAULT_CANCELLATION_FEE_PERCENT),
     cancellationDeadlineMinutes: typeof values.cancellationDeadlineMinutes === "number" ? String(values.cancellationDeadlineMinutes) : "0",
@@ -114,6 +117,10 @@ export function validatePolicies(d: PolicyDraft): { errors: Record<string, strin
     if (h === null || h < 1 || h > 365) errors.bookingHorizonDays = "Enter whole days from 1 to 365";
     else out.bookingHorizonDays = h;
   }
+
+  const maxAcc = int(d.maxAccessoriesPerBooking);
+  if (maxAcc === null || maxAcc > 20) errors.maxAccessoriesPerBooking = "Enter a whole number from 0 to 20";
+  else out.maxAccessoriesPerBooking = maxAcc;
 
   const deadline = int(d.cancellationDeadlineMinutes);
   if (deadline === null || deadline > MAX_CANCELLATION_DEADLINE_MINUTES) errors.cancellationDeadlineMinutes = `Enter whole minutes from 0 to ${MAX_CANCELLATION_DEADLINE_MINUTES}`;

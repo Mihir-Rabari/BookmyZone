@@ -80,3 +80,10 @@ export async function setTheme(page: Page, theme: "light" | "dark" | "system"): 
   const label = { light: "Light theme", dark: "Dark theme", system: "System theme" }[theme];
   await page.getByRole("radio", { name: label }).first().click();
 }
+
+/** Wizard step 1: find a customer by name and pick the first match. Leaves the page on step 2. */
+export async function pickCustomer(page: Page, name: string): Promise<void> {
+  await page.getByLabel(/Find customer/).fill(name);
+  await page.getByRole("button", { name: new RegExp(name) }).first().click();
+  await expect(page.getByText(/Step 2 of 2/)).toBeVisible();
+}

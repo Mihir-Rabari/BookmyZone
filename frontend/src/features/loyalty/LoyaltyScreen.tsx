@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Controller, useForm } from "react-hook-form";
 import { PendingPolicyNotice } from "@/components/feedback/pending-policy-notice";
@@ -25,7 +25,7 @@ import { useCursorPages } from "../customers/use-cursor-pages";
 import { MultiCheck } from "../memberships/MultiCheck";
 import { emptyProgram, programFormSchema, programToForm, toProgramPayload, type ProgramFormValues } from "./program-form";
 
-export function LoyaltyScreen() {
+export function LoyaltyScreen({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
   const pages = useCursorPages();
   const list = useResourceList("loyalty-programs", { cursor: pages.cursor, limit: 25 });
@@ -80,11 +80,18 @@ export function LoyaltyScreen() {
     },
   ];
 
-  return (
-    <ScreenFrame
-      path="/loyalty"
-      actions={<Button onClick={() => setEditing("new")}><Icon name="add" /> New program</Button>}
-    >
+  const newButton = <Button onClick={() => setEditing("new")}><Icon name="add" /> New program</Button>;
+  const frame = (children: ReactNode) =>
+    embedded ? (
+      <>
+        <div className="mb-3 flex justify-end">{newButton}</div>
+        {children}
+      </>
+    ) : (
+      <ScreenFrame path="/loyalty" actions={newButton}>{children}</ScreenFrame>
+    );
+  return frame(
+    <>
       <div className="flex flex-col gap-6">
         <PendingPolicyNotice title="Window anchor and reservation order are pending policy">
           When an accumulation window starts, and which grants are reserved first, are proposed rules awaiting confirmation. Values below are saved as entered and the server applies the approved policy.
@@ -105,7 +112,7 @@ export function LoyaltyScreen() {
             pagination={pages.pagination(list.data?.nextCursor)}
           />
         </section>
-        <CustomerProgress />
+        {embedded ? null : <CustomerProgress />}
       </div>
       <ProgramDialog
         open={editing !== null}
@@ -136,7 +143,7 @@ export function LoyaltyScreen() {
           setArchiving(null);
         }}
       />
-    </ScreenFrame>
+    </>,
   );
 }
 

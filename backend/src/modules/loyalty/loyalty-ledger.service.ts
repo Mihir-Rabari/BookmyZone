@@ -6,7 +6,7 @@ import { pgCode, pgConstraint, type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
 import {
-  benefitLedger, benefitProgress, bookings, customers, loyaltyPrograms, loyaltyVersions, rewardGrants, rewardReservations, stations,
+  benefitLedger, benefitProgress, bookings, bundleStations, customers, games, loyaltyPoolProgress, loyaltyPools, loyaltyPrograms, loyaltyVersions, rewardGrants, rewardReservations, stations,
 } from '../../db/schema';
 import type { Reader } from '../bookings/booking-context.service';
 import { coverageAllows, creditProgress, earnableMinutes, selectReservation, type Coverage, type GrantBalance } from '../benefits/loyalty-engine';
@@ -16,13 +16,24 @@ import type { PlanVersionRules } from '../benefits/rule-engine';
 type GrantRow = typeof rewardGrants.$inferSelect;
 type LedgerKind = (typeof benefitLedger.$inferInsert)['kind'];
 const DAY_MS = 86_400_000;
+type PoolRow = typeof loyaltyPools.$inferSelect;
+
+/** Calendar month key (YYYY-MM) of an instant in the venue time zone. Pool progress resets on the first of each month. */
+export function monthKey(at: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'UTC', year: 'numeric', month: '2-digit' }).formatToParts(at);
+  return `${parts.find((x) => x.type === 'year')!.value}-${parts.find((x) => x.type === 'month')!.value}`;
+}
 
 export interface BookingFacts {
   id: string;
   customerId: string;
   stationId: string;
+  /** Set for a bundle booking: pool exclusions look at every member station, not only the anchor (stationId). */
+  bundleId?: string | null;
   gameId: string | null;
   accessoryId: string | null;
+  /** All accessories of the booking (pool exclusions look at every one). */
+  accessoryIds?: string[];
   players: number;
   startAt: Date;
   endAt: Date;
@@ -96,13 +107,40 @@ export class LoyaltyLedgerService {
     return [...latest.values()].sort();
   }
 
+  /**
+   * The loyalty pool a booking belongs to: the pool of its game, when that pool is active and neither the station type nor any accessory
+   * is excluded. Hours count only in this pool and its free hours are usable only here.
+   */
+  async poolFor(r: Reader, venueId: string, b: Pick<BookingFacts, 'stationId' | 'bundleId' | 'gameId' | 'accessoryId' | 'accessoryIds'>): Promise<PoolRow | null> {
+    if (!b.gameId) return null;
+    const [g] = await r.select({ poolId: games.loyaltyPoolId }).from(games).where(and(eq(games.venueId, venueId), eq(games.id, b.gameId))).limit(1);
+    if (!g?.poolId) return null;
+    const [pool] = await r.select().from(loyaltyPools).where(and(eq(loyaltyPools.venueId, venueId), eq(loyaltyPools.id, g.poolId), eq(loyaltyPools.active, true), isNull(loyaltyPools.deletedAt))).limit(1);
+    if (!pool) return null;
+    const memberIds = b.bundleId ? (await r.select({ s: bundleStations.stationId }).from(bundleStations).where(and(eq(bundleStations.venueId, venueId), eq(bundleStations.bundleId, b.bundleId)))).map((x) => x.s) : [];
+    const stationIds = [...new Set([b.stationId, ...memberIds])];
+    const types = await r.select({ typeId: stations.typeId }).from(stations).where(and(eq(stations.venueId, venueId), inArray(stations.id, stationIds)));
+    if (types.some((t) => (pool.excludedStationTypeIds as string[]).includes(t.typeId))) return null;
+    const excludedAcc = pool.excludedAccessoryIds as string[];
+    const accs = b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []);
+    if (accs.some((a) => excludedAcc.includes(a))) return null;
+    return pool;
+  }
+
+  /** A pool grant is usable only in its own pool; other grants keep the legacy program coverage rule. */
+  private usable(g: GrantRow, cov: Map<string, Coverage | null>, b: Pick<BookingFacts, 'stationId' | 'gameId' | 'accessoryId'>, poolId: string | null): boolean {
+    if (g.loyaltyPoolId) return g.loyaltyPoolId === poolId;
+    return coverageAllows(g.loyaltyVersionId ? cov.get(g.loyaltyVersionId) : null, b);
+  }
+
   // ------------------------------------------------------------ reserve
 
   /** Balance a booking could redeem right now (no locks, display only). */
-  async redeemableMinutes(r: Reader, venueId: string, customerId: string, b: Pick<BookingFacts, 'stationId' | 'gameId' | 'accessoryId' | 'endAt'>): Promise<{ eligible: GrantBalance[]; totalMinutes: number }> {
+  async redeemableMinutes(r: Reader, venueId: string, customerId: string, b: Pick<BookingFacts, 'stationId' | 'bundleId' | 'gameId' | 'accessoryId' | 'accessoryIds' | 'endAt'>): Promise<{ eligible: GrantBalance[]; totalMinutes: number }> {
     const grants = await r.select().from(rewardGrants).where(and(eq(rewardGrants.venueId, venueId), eq(rewardGrants.customerId, customerId))).orderBy(asc(rewardGrants.expiresAt), asc(rewardGrants.id));
     const [bal, cov] = await Promise.all([this.balances(r, venueId, grants.map((g) => g.id)), this.coverageOf(r, venueId, grants)]);
-    const eligible = grants.filter((g) => g.expiresAt >= b.endAt && coverageAllows(g.loyaltyVersionId ? cov.get(g.loyaltyVersionId) : null, b)).map((g) => ({ id: g.id, expiresAt: g.expiresAt, available: bal.get(g.id) ?? 0 })).filter((g) => g.available > 0);
+    const poolId = (await this.poolFor(r, venueId, b))?.id ?? null;
+    const eligible = grants.filter((g) => g.expiresAt >= b.endAt && this.usable(g, cov, b, poolId)).map((g) => ({ id: g.id, expiresAt: g.expiresAt, available: bal.get(g.id) ?? 0 })).filter((g) => g.available > 0);
     return { eligible, totalMinutes: eligible.reduce((s, g) => s + g.available, 0) };
   }
 
@@ -113,7 +151,8 @@ export class LoyaltyLedgerService {
     const grants = await this.lockGrants(tx, venue.id, b.customerId);
     await this.expireDue(tx, venue.id, b.customerId, grants);
     const [bal, cov] = await Promise.all([this.balances(tx, venue.id, grants.map((g) => g.id)), this.coverageOf(tx, venue.id, grants)]);
-    const candidates = grants.filter((g) => coverageAllows(g.loyaltyVersionId ? cov.get(g.loyaltyVersionId) : null, b)).map((g) => ({ id: g.id, expiresAt: g.expiresAt, available: bal.get(g.id) ?? 0 }));
+    const poolId = (await this.poolFor(tx, venue.id, b))?.id ?? null;
+    const candidates = grants.filter((g) => this.usable(g, cov, b, poolId)).map((g) => ({ id: g.id, expiresAt: g.expiresAt, available: bal.get(g.id) ?? 0 }));
     const alloc = selectReservation(candidates, minutes, b.endAt);
     if (!alloc) {
       const usable = candidates.filter((g) => g.available > 0 && g.expiresAt >= b.endAt).reduce((s, g) => s + g.available, 0);
@@ -227,7 +266,8 @@ export class LoyaltyLedgerService {
         sourcesList.push({ key: `mr:${r.id}`, loyaltyVersionId: null, membershipRuleId: r.id, cfg: { thresholdMinutes: e.thresholdMinutes, rewardMinutes: e.rewardMinutes, periodDays: e.periodDays, repeatable: e.repeatable === true }, expiryDays: e.expiryDays });
       }
     }
-    if (sourcesList.length === 0) return { credited: 0, grants: out };
+    const pool = await this.poolFor(tx, venue.id, b);
+    if (sourcesList.length === 0 && !pool) return { credited: 0, grants: out };
     // Serialize earners of one customer so progress windows can never overlap (booking lock is already held by the caller).
     await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.venueId, venue.id), eq(customers.id, b.customerId))).for('no key update');
     let credited = 0;
@@ -250,6 +290,29 @@ export class LoyaltyLedgerService {
         }).returning();
         await this.ledger(tx, { venueId: venue.id, customerId: b.customerId, grantId: g!.id, loyaltyVersionId: s.loyaltyVersionId, bookingId: b.id, kind: 'earn', minutesDelta: r.rewardMinutes, key: `earn:${b.id}:${s.key}`, reason: `earned ${r.rewardMinutes} reward minutes` });
         out.push({ grantId: g!.id, minutes: r.rewardMinutes });
+      }
+    }
+    if (pool) {
+      const marker = await this.ledger(tx, { venueId: venue.id, customerId: b.customerId, grantId: null, bookingId: b.id, kind: 'earn', minutesDelta: 0, key: `earn-credit:${b.id}:pool:${pool.id}`, reason: `credited ${paid} paid minutes to pool ${pool.name}` });
+      if (marker) {
+        const month = monthKey(completedAt, venue.timezone);
+        await tx.insert(loyaltyPoolProgress).values({ venueId: venue.id, customerId: b.customerId, poolId: pool.id, month }).onConflictDoNothing();
+        const [row] = await tx.select().from(loyaltyPoolProgress).where(and(eq(loyaltyPoolProgress.customerId, b.customerId), eq(loyaltyPoolProgress.poolId, pool.id), eq(loyaltyPoolProgress.month, month))).for('update');
+        const paidMinutes = row!.paidMinutes + paid;
+        const reached = Math.floor(paidMinutes / pool.thresholdMinutes);
+        const allowed = pool.repeatsPerMonth === null ? reached : Math.min(reached, pool.repeatsPerMonth);
+        const newGrants = Math.max(0, allowed - row!.rewardsIssued);
+        await tx.update(loyaltyPoolProgress).set({ paidMinutes, rewardsIssued: row!.rewardsIssued + newGrants, updatedAt: this.clock.now() }).where(eq(loyaltyPoolProgress.id, row!.id));
+        credited += paid;
+        if (newGrants > 0) {
+          const minutes = newGrants * pool.rewardMinutes;
+          const [g] = await tx.insert(rewardGrants).values({
+            venueId: venue.id, customerId: b.customerId, loyaltyPoolId: pool.id, earnedMinutes: minutes,
+            expiresAt: new Date(completedAt.getTime() + pool.expiryDays * DAY_MS), sourceEventKey: `earn:${b.id}:pool:${pool.id}`,
+          }).returning();
+          await this.ledger(tx, { venueId: venue.id, customerId: b.customerId, grantId: g!.id, bookingId: b.id, kind: 'earn', minutesDelta: minutes, key: `earn:${b.id}:pool:${pool.id}`, reason: `earned ${minutes} reward minutes in pool ${pool.name}` });
+          out.push({ grantId: g!.id, minutes });
+        }
       }
     }
     return { credited, grants: out };
@@ -276,9 +339,20 @@ export class LoyaltyLedgerService {
     const items = grants.map((g) => {
       const expired = g.expiresAt <= now;
       const raw = bal.get(g.id) ?? 0;
-      return { id: g.id, loyaltyVersionId: g.loyaltyVersionId, earnedMinutes: g.earnedMinutes, availableMinutes: expired ? 0 : raw, reservedMinutes: resMap.get(g.id) ?? 0, expiresAt: g.expiresAt.toISOString(), expired, createdAt: g.createdAt.toISOString() };
+      return { id: g.id, loyaltyVersionId: g.loyaltyVersionId, loyaltyPoolId: g.loyaltyPoolId, earnedMinutes: g.earnedMinutes, availableMinutes: expired ? 0 : raw, reservedMinutes: resMap.get(g.id) ?? 0, expiresAt: g.expiresAt.toISOString(), expired, createdAt: g.createdAt.toISOString() };
     });
-    return { grants: items, balances: { availableMinutes: items.reduce((s, g) => s + g.availableMinutes, 0), reservedMinutes: items.reduce((s, g) => s + g.reservedMinutes, 0) } };
+    const pools = await r.select().from(loyaltyPools).where(and(eq(loyaltyPools.venueId, venue.id), isNull(loyaltyPools.deletedAt))).orderBy(asc(loyaltyPools.name));
+    const month = monthKey(now, venue.timezone);
+    const prog = await r.select().from(loyaltyPoolProgress).where(and(eq(loyaltyPoolProgress.venueId, venue.id), eq(loyaltyPoolProgress.customerId, customerId), eq(loyaltyPoolProgress.month, month)));
+    const poolSummary = pools.map((p) => {
+      const mine = items.filter((g) => g.loyaltyPoolId === p.id && g.availableMinutes > 0);
+      return {
+        poolId: p.id, poolName: p.name, month, hoursThisMonth: (prog.find((x) => x.poolId === p.id)?.paidMinutes ?? 0) / 60,
+        rewardsIssuedThisMonth: prog.find((x) => x.poolId === p.id)?.rewardsIssued ?? 0,
+        freeHoursAvailable: mine.reduce((s, g) => s + g.availableMinutes, 0) / 60, expiresAt: mine.length ? mine.map((g) => g.expiresAt).sort()[0]! : null,
+      };
+    });
+    return { grants: items, pools: poolSummary, balances: { availableMinutes: items.reduce((s, g) => s + g.availableMinutes, 0), reservedMinutes: items.reduce((s, g) => s + g.reservedMinutes, 0) } };
   }
 
   async listLedger(r: Reader, venue: VenueScope, customerId: string, q: { cursor?: string; limit?: unknown }) {
@@ -298,6 +372,6 @@ export class LoyaltyLedgerService {
   async bookingFacts(r: Reader, venueId: string, bookingId: string): Promise<BookingFacts> {
     const [b] = await r.select().from(bookings).where(and(eq(bookings.venueId, venueId), eq(bookings.id, bookingId))).limit(1);
     if (!b) throw new AppException('NOT_FOUND', 'Booking not found');
-    return { id: b.id, customerId: b.customerId, stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes };
+    return { id: b.id, customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes };
   }
 }

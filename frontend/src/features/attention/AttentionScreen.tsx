@@ -16,6 +16,8 @@ import { formatInstant } from "@/lib/formatting";
 import type { AttentionCase } from "@/lib/api/schemas";
 import { useAttentionCases } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
+import { ConfirmPaymentDialog } from "@/features/bookings/ConfirmPaymentDialog";
+import { ConfirmMembershipUpiDialog } from "@/features/memberships/ConfirmMembershipUpiDialog";
 import { ResolveDialog } from "./ResolveDialog";
 
 const ALL = "all";
@@ -24,8 +26,12 @@ export const KIND_LABEL: Record<AttentionCase["kind"], string> = {
   late_arrival: "Late arrival",
   overrun: "Overrun",
   payment_mismatch: "Payment mismatch",
+  payment_confirmation: "Payment to confirm",
   dues: "Dues",
   job_dead: "Background job failed",
+  membership_upi_unconfirmed: "Membership UPI not confirmed",
+  membership_expiring: "Membership expiring",
+  payment_for_released_booking: "Payment for a released booking",
   other: "Needs attention",
 };
 
@@ -37,6 +43,8 @@ export function AttentionScreen() {
   const [resolving, setResolving] = useState<AttentionCase | null>(null);
   const items = list.data?.items ?? [];
   const deepLinked = items.find((i) => i.id === f.case) ?? null;
+  const [confirming, setConfirming] = useState<AttentionCase | null>(null);
+  const [confirmingUtr, setConfirmingUtr] = useState<string | null>(null);
   const active = resolving ?? null;
 
   let body;
@@ -44,7 +52,7 @@ export function AttentionScreen() {
   else if (list.isPending) body = <LoadingState label="Loading attention cases" />;
   else if (list.error) body = <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   else if (items.length === 0)
-    body = <EmptyState icon="success" title={f.state === "open" && f.kind === ALL ? "Nothing needs attention" : "No cases match these filters"} description={f.state === "open" ? "Missed check-ins, late arrivals, overruns, payment mismatches and dues appear here." : "Change the filters to see other cases."} />;
+    body = <EmptyState icon="success" title={f.state === "open" && f.kind === ALL ? "Nothing needs attention" : "No cases match these filters"} description={f.state === "open" ? "Missed check-ins, late arrivals, overruns, UPI payments to confirm, payment mismatches and dues appear here." : "Change the filters to see other cases."} />;
   else
     body = (
       <ul className="flex flex-col gap-3" aria-label="Attention cases">
@@ -53,7 +61,7 @@ export function AttentionScreen() {
             <Card className="flex flex-col gap-3 p-4" id={`case-${c.id}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-semibold">
+                  <h2 className="text-base font-medium">
                     {KIND_LABEL[c.kind]}: {c.customerName}
                   </h2>
                   <p className="text-sm text-foreground-muted">
@@ -70,10 +78,23 @@ export function AttentionScreen() {
                 Shift allowance remaining: {c.shiftAllowanceRemaining} of 1. Payment state is kept separate from the released allocation; open the booking to review payments.
               </p>
               <div className="flex flex-wrap gap-2">
-                {c.state === "open" ? (
+                {c.state === "open" && c.kind === "membership_upi_unconfirmed" && c.membershipId ? (
+                  <Button size="sm" onClick={() => setConfirmingUtr(c.membershipId!)}>
+                    Confirm UTR
+                  </Button>
+                ) : c.state === "open" && c.kind === "membership_expiring" ? null : c.state === "open" && c.kind === "payment_confirmation" && c.bookingId ? (
+                  <Button size="sm" onClick={() => setConfirming(c)}>
+                    Confirm payment
+                  </Button>
+                ) : c.state === "open" ? (
                   <Button size="sm" onClick={() => setResolving(c)}>
                     Resolve
                   </Button>
+                ) : null}
+                {c.membershipId ? (
+                  <Link className="inline-flex h-[var(--cmp-button-height-sm)] items-center px-3 text-xs text-primary-text underline-offset-4 hover:underline" href={`/memberships/${c.membershipId}`}>
+                    Open membership
+                  </Link>
                 ) : null}
                 {c.bookingId ? (
                   <Link className="inline-flex h-[var(--cmp-button-height-sm)] items-center px-3 text-xs text-primary-text underline-offset-4 hover:underline" href={`/bookings/${c.bookingId}`}>
@@ -102,6 +123,8 @@ export function AttentionScreen() {
         </FilterBar>
         {body}
       </div>
+      {confirmingUtr ? <ConfirmMembershipUpiDialog membershipId={confirmingUtr} open onOpenChange={(o) => !o && setConfirmingUtr(null)} /> : null}
+      {confirming?.bookingId ? <ConfirmPaymentDialog bookingId={confirming.bookingId} open onOpenChange={(o) => !o && setConfirming(null)} /> : null}
       {active ? <ResolveDialog item={active} open onOpenChange={(o) => !o && setResolving(null)} /> : null}
       {!active && deepLinked && deepLinked.state === "open" ? <ResolveDialog item={deepLinked} open onOpenChange={(o) => !o && setF({ case: "" })} /> : null}
     </ScreenFrame>

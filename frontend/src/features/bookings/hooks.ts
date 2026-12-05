@@ -1,10 +1,11 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import type { Booking } from "@/lib/api/schemas";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import type { Booking, FreeStationSearchInput, PaymentMethod } from "@/lib/api/schemas";
 import { useVenueMutation } from "@/lib/query/hooks";
 import { useApi } from "@/lib/query/hooks";
 import { useVenueId } from "@/lib/auth/session";
+import { queryKeys } from "@/lib/query/keys";
 
 type Vars = { booking: Booking };
 
@@ -50,4 +51,45 @@ export function useBookingQueries() {
     mutationFn: (v: { bookingId: string; reason: string }) => api.bookings.cancelPreview(venueId, v.bookingId, { reason: v.reason }),
   });
   return { shiftSearch, cancelPreview };
+}
+
+/** Methods the venue accepts. Razorpay is absent while the backend has it turned off (the code for it stays). */
+export function usePaymentMethods(): PaymentMethod[] {
+  const api = useApi();
+  const venueId = useVenueId();
+  const q = useQuery({
+    queryKey: queryKeys.venue(venueId).paymentMethods,
+    queryFn: ({ signal }) => api.venuePayments.methods(venueId, { signal }),
+    staleTime: 5 * 60_000,
+  });
+  return q.data ?? ["cash", "upi"];
+}
+
+/** Stations free for the whole window (booked ones are not returned). Refetches when the window changes. */
+export function useFreeStations(input: FreeStationSearchInput | null) {
+  const api = useApi();
+  const venueId = useVenueId();
+  return useQuery({
+    queryKey: queryKeys.venue(venueId).freeStations(input ?? {}),
+    queryFn: ({ signal }) => api.stations.freeSearch(venueId, input!, { signal }),
+    enabled: input !== null,
+    staleTime: 0,
+  });
+}
+
+/** Free stations per accessory (accessory in stock and compatible), for the "VR Headset on PS 3" style entries. */
+export function useFreeStationsForAccessories(base: Omit<FreeStationSearchInput, "accessoryId"> | null, accessoryIds: string[]) {
+  const api = useApi();
+  const venueId = useVenueId();
+  return useQueries({
+    queries: accessoryIds.map((accessoryId) => {
+      const input = base ? { ...base, accessoryId } : null;
+      return {
+        queryKey: queryKeys.venue(venueId).freeStations(input ?? { accessoryId }),
+        queryFn: ({ signal }: { signal: AbortSignal }) => api.stations.freeSearch(venueId, input!, { signal }),
+        enabled: input !== null,
+        staleTime: 0,
+      };
+    }),
+  });
 }

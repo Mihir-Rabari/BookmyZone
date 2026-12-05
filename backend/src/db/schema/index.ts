@@ -6,3 +6,4 @@ export * from './booking';
 export * from './membership';
 export * from './finance';
 export * from './round2';
+export * from './sim';

@@ -9,9 +9,10 @@ function useStationLookups() {
   return { data: t.items, loading: t.loading, error: t.error };
 }
 
-export function StationsScreen() {
+export function StationsScreen({ embedded }: { embedded?: boolean } = {}) {
   return (
     <ResourceCrudScreen
+      embedded={embedded}
       path="/stations"
       kind="stations"
       noun="station"

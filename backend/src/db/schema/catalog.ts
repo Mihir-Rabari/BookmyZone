@@ -106,6 +106,8 @@ export const games = pgTable(
     name: text('name').notNull(),
     active: boolean('active').notNull().default(true),
     pricingMode: pricingMode('pricing_mode').notNull().default('free'),
+    /** Loyalty pool this game's hours count in (no FK here to avoid a schema import cycle; see loyalty_pools). */
+    loyaltyPoolId: uuid('loyalty_pool_id'),
     version: versionCol(),
     ...timestamps(),
     ...archive(),

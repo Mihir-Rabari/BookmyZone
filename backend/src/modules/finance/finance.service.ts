@@ -12,6 +12,8 @@ import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import { attentionCases, dailyClosings, expenses, payments, refunds, sessions } from '../../db/schema';
+import { APP_CONFIG, type AppConfig } from '../../config/configuration';
+import { assertPaymentMethodEnabled } from '../payments/payment-methods';
 import { AuditService } from '../audit/audit.service';
 import { moneyOut } from '../bookings/quotes.service';
 import { mapDbError } from '../catalog/catalog.service';
@@ -24,7 +26,7 @@ type Expense = typeof expenses.$inferSelect;
 
 @Injectable()
 export class FinanceService {
-  constructor(@Inject(DB) private readonly db: Database, private readonly audit: AuditService, private readonly clock: ClockService) {}
+  constructor(@Inject(DB) private readonly db: Database, private readonly audit: AuditService, private readonly clock: ClockService, @Inject(APP_CONFIG) private readonly appConfig: AppConfig) {}
 
   // ------------------------------------------------------------ expenses
 
@@ -37,6 +39,7 @@ export class FinanceService {
 
   async createExpense(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
     const b = parseInput(z.strictObject({ category: z.string().trim().min(1).max(80), businessDate: date, amount: money(venue.currency), method, receiptRef: z.string().trim().max(200).optional() }), raw);
+    assertPaymentMethodEnabled(this.appConfig, b.method, 'method');
     try {
       const [e] = await tx.insert(expenses).values({ orgId: venue.orgId, venueId: venue.id, category: b.category, businessDate: b.businessDate, amountMinor: Number(b.amount.amountMinor), method: b.method, receiptRef: b.receiptRef ?? null, createdBy: actor }).returning();
       await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'expense.created', entityType: 'expense', entityId: e!.id, after: this.expenseOut(e!, venue.currency) }, tx);
@@ -51,6 +54,7 @@ export class FinanceService {
     const [e] = await tx.select().from(expenses).where(and(eq(expenses.venueId, venue.id), eq(expenses.id, id))).limit(1).for('no key update');
     if (!e) throw new AppException('NOT_FOUND', 'Expense not found');
     assertVersion(Number(e.version), b.expectedVersion, 'expense');
+    if (b.method && b.method !== e.method) assertPaymentMethodEnabled(this.appConfig, b.method, 'method');
     try {
       const [u] = await tx.update(expenses).set({
         category: b.category ?? e.category, businessDate: b.businessDate ?? e.businessDate, amountMinor: b.amount ? Number(b.amount.amountMinor) : Number(e.amountMinor), method: b.method ?? e.method, receiptRef: b.receiptRef ?? e.receiptRef,
