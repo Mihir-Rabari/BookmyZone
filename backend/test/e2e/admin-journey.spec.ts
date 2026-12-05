@@ -390,7 +390,7 @@ test.describe('contract', () => {
     expect(unrouted).toEqual([]);
     // 122 round-1 operations plus 15 round-2 operations (invoices, receipts, dues, lists, autopay, included usage, password reset).
     // Round 3: minus 3 staff routes (U-12), plus password reset and customer dues collection.
-    expect(count).toBe(136);
+    expect(count).toBe(138);
     await anon.dispose();
   });
 });
