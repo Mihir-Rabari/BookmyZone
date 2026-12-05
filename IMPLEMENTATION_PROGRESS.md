@@ -227,6 +227,14 @@ The published response schemas were stricter than the services (`additionalPrope
 * Migration `0014_temp_password_expiry`, env `TEMP_PASSWORD_TTL_HOURS`, guard gate, `/me.mustChangePassword`, `expiresAt` in the reset response, Better Auth hooks for expiry, change and audit (see ADR-016). OpenAPI regenerated and vendored (identical) into `frontend/contracts/openapi.json`.
 * Tests: `test/integration/temp-password.spec.ts` (expiry rejection, gate, change clears gate and revokes other sessions, normal users unaffected) and a config unit test. Backend unit 156 passed; integration 221 passed, 15 skipped (19 files, 2 skipped files).
 
+## Fast ops, manual UPI confirmation (task fast-ops-upi, FEAT-002)
+* Fixes #4: `completeSession` releases station and accessory allocations. Regression test in `booking-lifecycle.spec.ts` fails without the release.
+* `RAZORPAY_ENABLED` flag (default false), `PAYMENT_METHOD_DISABLED` 422, `paymentMethods` on `GET /venues/{id}`. New helper `modules/payments/payment-methods.ts`.
+* Migration `0015_upi_manual_confirmation`: `payments.utr`, `payments.note`, unique `(venue_id, utr)` where not null, attention kind `payment_confirmation`.
+* New routes: `POST /bookings/{id}/confirm-payment` (`confirmBookingPayment`) and `POST /stations/free-search` (`searchFreeStations`). New error codes `DUPLICATE_UTR` (409) and `PAYMENT_METHOD_DISABLED` (422); frontend `error-messages.ts` has no text for them yet.
+* OpenAPI regenerated and copied byte-identically to `frontend/contracts/openapi.json`; frontend `schema.d.ts` still needs `npm run api:generate`.
+* Tests: `test/integration/upi-manual-payments.spec.ts` (flag off, UPI creation with case and no gateway order, UTR mandatory and malformed, duplicate UTR, idempotent replay, case resolution on cancel, hold release and expiry, free-stations). Backend unit 156 passed; integration 229 passed, 15 skipped.
+
 # Frontend
 
 # Frontend implementation progress
