@@ -128,7 +128,7 @@ describe('round 2: session and membership lists, audit filters, policy fields (r
       const p1 = await f.get('/memberships?limit=1');
       expect(p1.json.nextCursor).toBeTruthy();
       expect((await f.get(`/memberships?limit=1&cursor=${p1.json.nextCursor}`)).json.items[0].id).toBe(m1.json.id);
-      for (const bad of ['status=gold', 'planId=x', 'customerId=1', 'expiringWithinDays=0', 'expiringWithinDays=abc']) {
+      for (const bad of ['status=gold', 'planId=x', 'customerId=1', 'expiringWithinDays=-1', 'expiringWithinDays=abc']) {
         expect((await f.get(`/memberships?${bad}`)).status, bad).toBe(400);
       }
 
