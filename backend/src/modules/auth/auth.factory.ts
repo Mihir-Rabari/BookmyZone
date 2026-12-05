@@ -1,8 +1,8 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware, APIError } from 'better-auth/api';
+import { createAuthMiddleware, getSessionFromCtx, APIError } from 'better-auth/api';
 import { twoFactor } from 'better-auth/plugins';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import type { AppConfig } from '../../config/configuration';
 import type { Database } from '../../db/db.module';
 import type { AuditService } from '../audit/audit.service';
@@ -64,6 +64,12 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
         twoFactor: authTwoFactor,
       },
     }),
+    user: {
+      additionalFields: {
+        mustChangePassword: { type: 'boolean', required: false, defaultValue: false, input: false },
+        tempPasswordExpiresAt: { type: 'date', required: false, input: false },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -136,6 +142,17 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
             if (!r.allowed) throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many reset requests; try again later' });
           }
         }
+        if (ctx.path === '/change-password') {
+          const body = ctx.body as { currentPassword?: unknown; newPassword?: unknown } | undefined;
+          if (typeof body?.newPassword === 'string' && body.newPassword === body.currentPassword) {
+            throw new APIError('BAD_REQUEST', { message: 'The new password must differ from the current one', code: 'PASSWORD_UNCHANGED' });
+          }
+          const s = await getSessionFromCtx(ctx).catch(() => null);
+          const u = s?.user as { mustChangePassword?: boolean | null; tempPasswordExpiresAt?: Date | string | null } | undefined;
+          if (u?.mustChangePassword && u.tempPasswordExpiresAt && new Date(u.tempPasswordExpiresAt).getTime() <= Date.now()) {
+            throw new APIError('FORBIDDEN', { message: 'The temporary password has expired; ask an administrator for a new one', code: 'TEMP_PASSWORD_EXPIRED' });
+          }
+        }
         if (config.mfaRequired && ctx.path === '/two-factor/disable') {
           throw new APIError('FORBIDDEN', { message: 'Two-factor authentication cannot be disabled while MFA is mandatory' });
         }
@@ -152,6 +169,22 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
             const [row] = await db.select({ id: authSession.id, userId: authSession.userId }).from(authSession).where(eq(authSession.token, token)).limit(1);
             if (row) await db.insert(authStepUp).values({ sessionId: row.id, userId: row.userId });
           }
+        }
+        if (ctx.path === '/sign-in/email' && !failed) {
+          // An expired temporary password never yields a usable session. Checked after the password was verified so the answer reveals nothing to a guesser.
+          const u = (ctx.context.newSession?.user ?? (ctx.context.returned as { user?: unknown } | undefined)?.user) as { id?: string; mustChangePassword?: boolean | null; tempPasswordExpiresAt?: Date | string | null } | undefined;
+          if (u?.id && u.mustChangePassword && u.tempPasswordExpiresAt && new Date(u.tempPasswordExpiresAt).getTime() <= Date.now()) {
+            await db.delete(authSession).where(eq(authSession.userId, u.id));
+            await audit?.record({ actorUserId: u.id, action: 'auth.sign_in_failed', entityType: 'auth_session', entityId: null, after: { reason: 'temp_password_expired' } }).catch(() => undefined);
+            throw new APIError('FORBIDDEN', { message: 'The temporary password has expired; ask an administrator for a new one', code: 'TEMP_PASSWORD_EXPIRED' });
+          }
+        }
+        if (ctx.path === '/change-password' && !failed && session) {
+          // The password is now chosen by the user: lift the gate and sign every other device out.
+          await db.update(authUser).set({ mustChangePassword: false, tempPasswordExpiresAt: null }).where(eq(authUser.id, session.user.id));
+          await db.delete(authSession).where(and(eq(authSession.userId, session.user.id), ne(authSession.id, session.session.id)));
+          await recordResetEvent('auth.password_changed', session.user.id, { selfService: true });
+          return;
         }
         if (!audit) return;
         const events: Record<string, string> = {

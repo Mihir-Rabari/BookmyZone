@@ -17,6 +17,7 @@ const envSchema = z
     BETTER_AUTH_URL: z.string().url(),
     REQUIRE_ADMIN_MFA: bool.default(false),
     STEP_UP_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+    TEMP_PASSWORD_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     AUTH_RATE_LIMIT_ENABLED: bool.default(true),
     SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(2_592_000).default(28_800),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
@@ -103,6 +104,8 @@ export interface AppConfig {
   /** Always true in production; cannot be turned off there. */
   mfaRequired: boolean;
   stepUpTtlSeconds: number;
+  /** Lifetime of an admin-issued temporary password; it must be replaced by the user before it expires. */
+  tempPasswordTtlHours: number;
   authRateLimitEnabled: boolean;
   sessionTtlSeconds: number;
   logLevel: string;
@@ -166,6 +169,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     betterAuthUrl: e.BETTER_AUTH_URL,
     mfaRequired: e.NODE_ENV === 'production' || e.REQUIRE_ADMIN_MFA,
     stepUpTtlSeconds: e.STEP_UP_TTL_SECONDS,
+    tempPasswordTtlHours: e.TEMP_PASSWORD_TTL_HOURS,
     authRateLimitEnabled: e.AUTH_RATE_LIMIT_ENABLED,
     sessionTtlSeconds: e.SESSION_TTL_SECONDS,
     logLevel: e.LOG_LEVEL,

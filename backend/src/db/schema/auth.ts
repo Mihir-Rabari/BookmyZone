@@ -13,6 +13,9 @@ export const authUser = pgTable('auth_user', {
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
   twoFactorEnabled: boolean('two_factor_enabled').default(false),
+  /** Set when an admin issues a temporary password; cleared when the user chooses their own. */
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
+  tempPasswordExpiresAt: timestamp('temp_password_expires_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

@@ -18,6 +18,13 @@ const prod = {
 } as const;
 
 describe('config validation', () => {
+  it('TEMP_PASSWORD_TTL_HOURS defaults to 24, accepts 1-168 and rejects anything else', () => {
+    expect(loadConfig({ ...base } as NodeJS.ProcessEnv).tempPasswordTtlHours).toBe(24);
+    expect(loadConfig({ ...base, TEMP_PASSWORD_TTL_HOURS: '48' } as NodeJS.ProcessEnv).tempPasswordTtlHours).toBe(48);
+    expect(() => loadConfig({ ...base, TEMP_PASSWORD_TTL_HOURS: '0' } as NodeJS.ProcessEnv)).toThrow();
+    expect(() => loadConfig({ ...base, TEMP_PASSWORD_TTL_HOURS: '169' } as NodeJS.ProcessEnv)).toThrow();
+  });
+
   it('accepts a valid development configuration with defaults', () => {
     const c = loadConfig({ ...base } as NodeJS.ProcessEnv);
     expect(c.nodeEnv).toBe('development');

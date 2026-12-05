@@ -858,6 +858,8 @@
               "MFA_REQUIRED",
               "FORBIDDEN",
               "PREMIUM_ACCESS_REQUIRED",
+              "PASSWORD_CHANGE_REQUIRED",
+              "TEMP_PASSWORD_EXPIRED",
               "NOT_FOUND",
               "STATION_CONFLICT",
               "ACCESSORY_STOCK_EXHAUSTED",
@@ -1935,7 +1937,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "{ userId, email, mfaVerified, grants: [{orgId, venueId, role, permissions}] }"
+            "description": "{ userId, email, mfaVerified, mustChangePassword, grants: [{orgId, venueId, role, permissions}] }"
           }
         },
         "security": [
@@ -3345,6 +3347,11 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "expiresAt": {
+                      "description": "After this instant the temporary password no longer works (TEMP_PASSWORD_TTL_HOURS)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
                     "sessionsRevoked": {
                       "type": "integer"
                     },

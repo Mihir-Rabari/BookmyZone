@@ -261,7 +261,7 @@ const moneyRoutes: PlannedRoute[] = [
 
 const adminRoutes: PlannedRoute[] = [
   { method: 'POST', path: `${V}/admins/:userId/password-reset`, operationId: 'resetAdminPassword', summary: 'Admin-initiated password reset (U-13): sets a one-time temporary password, signs the account out everywhere, audited; step-up required', tag: 'admins', permission: 'admin:reset_password', plannedIn: 'FEAT-003', successStatus: 201,
-    request: obj({ reason: { type: 'string', minLength: 1, maxLength: 500 } }, ['reason']), response: obj({ userId: uuid, temporaryPassword: { type: 'string', description: 'Shown once, never stored or logged; hand it over out of band' }, sessionsRevoked: { type: 'integer' } }) },
+    request: obj({ reason: { type: 'string', minLength: 1, maxLength: 500 } }, ['reason']), response: obj({ userId: uuid, temporaryPassword: { type: 'string', description: 'Shown once, never stored or logged; hand it over out of band' }, sessionsRevoked: { type: 'integer' }, expiresAt: { type: 'string', format: 'date-time', description: 'After this instant the temporary password no longer works (TEMP_PASSWORD_TTL_HOURS)' } }) },
 ];
 
 /** Complete contract manifest. Routes whose behaviour has shipped are documented from here (see common/http/doc.ts). */
