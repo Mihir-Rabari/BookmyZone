@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import { ClockService } from '../../src/common/clock';
 import { TxService } from '../../src/common/db/tx';
+import { attentionCases } from '../../src/db/schema';
 import { BookingsService } from '../../src/modules/bookings/bookings.service';
 import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
 import { startHarness, type TestHarness } from '../helpers/test-app';
@@ -124,6 +125,29 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
     expect(await openCases(a.id)).toHaveLength(0);
   });
 
+  it('keeps a walk-in UPI hold at least one hold window long (expiry is now + holdMinutes, not the near start)', async () => {
+    const now = new Date(Math.ceil(Date.now() / 60_000) * 60_000);
+    clock.freeze(now);
+    const start = new Date(now.getTime() + 3 * 60_000);
+    const r = await f.bookAt({ stationId: f.stationIds[1]!, startAt: start, method: 'upi', walkIn: true });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    expect(new Date(r.json.hold.expiresAt).getTime()).toBe(now.getTime() + 10 * 60_000); // default holdMinutes is 10
+    expect(new Date(r.json.hold.expiresAt).getTime()).toBeGreaterThan(start.getTime());
+    clock.freeze(new Date(start.getTime() + 60_000)); // after the start, still inside the hold: it can be confirmed
+    const c = await confirm(r.json.booking, { utr: 'WALKIN00001' });
+    expect(c.status, JSON.stringify(c.json)).toBe(200);
+    clock.freeze(null);
+  });
+
+  it('leaves unrelated open cases alone when confirming (only payment_confirmation is resolved)', async () => {
+    const { booking } = await upiBooking(f.stationIds[2]!, slot(90));
+    await h.app.get(TxService).run((tx) => tx.insert(attentionCases).values({ venueId: f.v, bookingId: booking.id, kind: 'payment_mismatch', dedupeKey: `payment_mismatch:${booking.id}`, reason: 'test' }));
+    expect((await confirm(booking, { utr: 'KEEPCASE001' })).status).toBe(200);
+    expect(await openCases(booking.id)).toHaveLength(0);
+    const mismatch = (await f.get('/attention?state=open&kind=payment_mismatch')).json.items.filter((x: any) => x.bookingId === booking.id);
+    expect(mismatch).toHaveLength(1);
+  });
+
   it('resolves the case and frees the station when the unconfirmed hold expires at the booked start', async () => {
     const t0 = slot(80);
     const { booking } = await upiBooking(f.stationIds[0]!, t0);
@@ -134,6 +158,26 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
     expect(list.json.items.some((x: any) => x.id === booking.id)).toBe(true);
     expect(await openCases(booking.id)).toHaveLength(0);
     clock.freeze(null);
+  });
+});
+
+describe('UPI memberships', () => {
+  let h: TestHarness;
+  let f: Fixture;
+  beforeAll(async () => {
+    h = await startHarness({ RAZORPAY_ENABLED: 'false' });
+    f = await createFixture(h, 'upi-mem', { stations: 1 });
+  });
+  afterAll(async () => { await h?.close(); });
+
+  it('refuses a paid UPI membership sale (no manual confirmation exists for memberships) and still allows cash', async () => {
+    const p = (await f.post('/membership-plans', { name: 'UpiPlan', priceMinor: '500', validityDays: 30 })).json;
+    const c = await f.createCustomer('UpiMember');
+    const upi = await f.post(`/customers/${c}/memberships`, { planVersionId: p.planVersionId, startAt: new Date().toISOString(), paymentMethod: 'upi' }, f.admin, idem());
+    expect(upi.status, JSON.stringify(upi.json)).toBe(422);
+    expect(upi.json.code).toBe('PAYMENT_METHOD_DISABLED');
+    const cash = await f.post(`/customers/${c}/memberships`, { planVersionId: p.planVersionId, startAt: new Date().toISOString(), paymentMethod: 'cash' }, f.admin, idem());
+    expect(cash.status, JSON.stringify(cash.json)).toBe(201);
   });
 });
 

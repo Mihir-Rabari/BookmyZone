@@ -130,7 +130,7 @@ export class BookingsService {
     for (const h of due) {
       await tx.update(bookingHolds).set({ state: 'expired', version: sql`${bookingHolds.version} + 1`, updatedAt: now }).where(eq(bookingHolds.id, h.id));
       await this.ctx.releaseAllocations(tx, h.bookingId);
-      await this.resolveCases(tx, h.bookingId, null, 'hold_expired');
+      await this.resolveCases(tx, h.bookingId, null, 'hold_expired', 'payment_confirmation');
       const [exp] = await tx.update(bookings).set({ state: 'expired', version: sql`${bookings.version} + 1`, updatedAt: now }).where(and(eq(bookings.id, h.bookingId), eq(bookings.state, 'pending_payment'))).returning({ customerId: bookings.customerId, venueId: bookings.venueId, orgId: bookings.orgId });
       if (exp) {
       await this.loyalty.release(tx, { id: exp.venueId, orgId: exp.orgId, timezone: '', currency: '' }, exp.customerId, h.bookingId, 'hold expired');
@@ -171,7 +171,7 @@ export class BookingsService {
     if (h.expiresAt <= now) throw new AppException('HOLD_EXPIRED', 'The hold has already expired');
     const [u] = await tx.update(bookingHolds).set({ state: 'released', version: sql`${bookingHolds.version} + 1`, updatedAt: now }).where(eq(bookingHolds.id, h.id)).returning();
     await this.ctx.releaseAllocations(tx, h.bookingId);
-    await this.resolveCases(tx, h.bookingId, actor, 'hold_released');
+    await this.resolveCases(tx, h.bookingId, actor, 'hold_released', 'payment_confirmation');
     const [rel] = await tx.update(bookings).set({ state: 'cancelled', version: sql`${bookings.version} + 1`, updatedAt: now }).where(and(eq(bookings.id, h.bookingId), eq(bookings.state, 'pending_payment'))).returning({ customerId: bookings.customerId });
     if (rel) {
       await this.loyalty.release(tx, venue, rel.customerId, h.bookingId, 'hold released');
@@ -313,7 +313,7 @@ export class BookingsService {
       throw e;
     }
     await this.invoices.ensureInvoice(tx, venue, actor, { bookingId: b.id });
-    await this.resolveCases(tx, b.id, actor, 'payment_confirmed');
+    await this.resolveCases(tx, b.id, actor, 'payment_confirmed', 'payment_confirmation');
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.payment_confirmed', entityType: 'booking', entityId: b.id, after: { utr, note: body.note ?? null, paymentId: payment.id, amountMinor: Number(q!.total) } }, tx);
     return { booking: await this.serialize(tx, venue, confirmed), paymentId: payment.id, replayed: false };
   }
@@ -441,8 +441,9 @@ export class BookingsService {
     return { booking: await this.serialize(tx, venue, u!), forfeiture: { payment: 'forfeited', reward: 'forfeited', forfeitedRewardMinutes: forfeitedMinutes, includedForfeited } };
   }
 
-  async resolveCases(tx: Tx, bookingId: string, actor: string | null, resolution: string): Promise<void> {
+  /** Resolves the open cases of a booking. `kind` limits it to one case kind so unrelated cases (for example payment_mismatch) stay open. */
+  async resolveCases(tx: Tx, bookingId: string, actor: string | null, resolution: string, kind?: typeof attentionCases.$inferSelect['kind']): Promise<void> {
     await tx.update(attentionCases).set({ state: 'resolved', resolution, resolvedBy: actor, resolvedAt: this.clock.now(), version: sql`${attentionCases.version} + 1`, updatedAt: this.clock.now() })
-      .where(and(eq(attentionCases.bookingId, bookingId), eq(attentionCases.state, 'open')));
+      .where(and(eq(attentionCases.bookingId, bookingId), eq(attentionCases.state, 'open'), kind ? eq(attentionCases.kind, kind) : undefined));
   }
 }

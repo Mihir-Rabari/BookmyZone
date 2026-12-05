@@ -293,3 +293,17 @@ Environment: worktree `bmz-ops`, `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bi
 | Not run | `test:concurrency`, backend `test:e2e` and `smoke:dist` in this pass, Docker builds, CI, real UPI, Razorpay, SMTP, S3, KMS |
 
 Failures: none. Regenerated fullstack screenshots and `fullstack-evidence.md` were reverted, not committed.
+
+## Review 2026-12-05-000001 follow-up (task fast-ops-upi)
+Environment: worktree `bmz-ops`, `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin`, embedded Postgres, host Redis. Changes are backend only (see D-035), so frontend suites were not re-run and their results from the final run above stand.
+
+| Suite | Result |
+|---|---|
+| Backend typecheck, lint, build | pass |
+| Backend `test:unit` | 156 passed (13 files) |
+| Backend `test:integration` | 247 passed (20 files); 3 new in `upi-manual-payments.spec.ts` (walk-in hold floor, unrelated case kept open on confirm, UPI membership refused) |
+| Backend `test:concurrency` | 44 passed (7 files); new UTR race test, 5 rounds, each 1x 200 and 1x 409 `DUPLICATE_UTR`, one payment row |
+| Backend `openapi:check` | up to date (no contract change) |
+| Not re-run | frontend vitest, Playwright `chromium` and `fullstack` (no frontend or contract change; no fullstack spec sells a UPI membership) |
+
+Not fixed, with reasons in D-035: payment after hold expiry (needs an owner decision), UTR format (kept loose on purpose).

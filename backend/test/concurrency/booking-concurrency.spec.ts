@@ -201,3 +201,33 @@ afterAll(() => {
   mkdirSync('reports', { recursive: true });
   writeFileSync('reports/concurrency-results.json', JSON.stringify({ measuredAt: new Date().toISOString(), results }, null, 2));
 });
+
+describe('two admins confirm different UPI bookings with the same UTR at once', () => {
+  let h: TestHarness;
+  let f: Fixture;
+  let pool: Pool;
+  beforeAll(async () => {
+    h = await startHarness({ RAZORPAY_ENABLED: 'false' });
+    f = await createFixture(h, 'utr-race', { stations: 2 });
+    pool = new Pool({ connectionString: h.databaseUrl, max: 2 });
+  });
+  afterAll(async () => { await pool?.end(); await h?.close(); });
+
+  it('exactly one wins, the loser gets 409 DUPLICATE_UTR and stays pending_payment, and only one payment row exists', async () => {
+    for (let round = 0; round < 5; round++) {
+      const utr = `RACEUTR${round}0001`;
+      const a = (await f.bookAt({ stationId: f.stationIds[0]!, startAt: slot(100 + round * 3), method: 'upi' })).json.booking;
+      const b = (await f.bookAt({ stationId: f.stationIds[1]!, startAt: slot(100 + round * 3), method: 'upi' })).json.booking;
+      const { out, ms } = await fire(2, (i) => f.post(`/bookings/${[a, b][i]!.id}/confirm-payment`, { expectedVersion: [a, b][i]!.version, utr }, f.admin, idem()));
+      record(`utr-race-${round}`, { outcomes: tally(out), elapsedMs: ms });
+      expect(out.filter((r) => r.status === 200)).toHaveLength(1);
+      const lost = out.filter((r) => r.status === 409);
+      expect(lost).toHaveLength(1);
+      expect(lost[0]!.json.code).toBe('DUPLICATE_UTR');
+      const pays = await pool.query(`select count(*)::int n from payments where utr = $1`, [utr]);
+      expect(pays.rows[0].n).toBe(1);
+      const states = await pool.query(`select state from bookings where id = any($1) order by state`, [[a.id, b.id]]);
+      expect(states.rows.map((r) => r.state).sort()).toEqual(['confirmed', 'pending_payment']);
+    }
+  });
+});

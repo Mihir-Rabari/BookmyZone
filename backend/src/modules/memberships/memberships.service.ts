@@ -386,6 +386,8 @@ export class MembershipsService {
     assertPaymentMethodEnabled(this.appConfig, method);
     const now = this.clock.now();
     const price = Number(v.priceMinor);
+    // Only bookings have a manual UPI confirmation step (confirm-payment). A UPI membership term would stay pending_payment forever and block re-sale.
+    if (method === 'upi' && price > 0) throw new AppException('PAYMENT_METHOD_DISABLED', 'UPI is not available for memberships yet; use cash', { fieldErrors: [{ path: 'paymentMethod', message: 'upi is not supported for memberships', code: 'payment_method_disabled' }] });
     const endsAt = v.validityDays ? new Date(startAt.getTime() + v.validityDays * DAY_MS) : null;
     const paidNow = price === 0 || method === 'cash';
     const [m] = await tx.insert(customerMemberships).values({ venueId: venue.id, customerId, versionId: v.id, isDefaultPlan: false, startsAt: startAt, endsAt, state: paidNow ? (startAt > now ? 'upcoming' : 'active') : 'pending_payment' }).returning();
