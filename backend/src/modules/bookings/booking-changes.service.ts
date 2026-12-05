@@ -9,7 +9,7 @@ import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { withinOpeningHours } from '../../common/time';
 import { DB, type Database } from '../../db/db.module';
-import { accessories, attentionCases, bookingAdjustments, bookingShifts, bookings, sessions } from '../../db/schema';
+import { accessories, attentionCases, bundleStations, bookingAdjustments, bookingShifts, bookings, sessions } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { DuesService } from '../billing/dues.service';
 import { ConfigService } from '../config/config.service';
@@ -144,7 +144,8 @@ export class BookingChangesService {
     const now = this.clock.now();
     const lower = Math.max(from.getTime(), now.getTime(), b.scheduledStartAt.getTime() + 1);
     const upper = Math.min(to.getTime(), Math.max(now.getTime(), b.scheduledStartAt.getTime()) + rules.shift.searchHorizonHours * 3_600_000);
-    const busy = await this.ctx.stationBusy(this.db, b.stationId, new Date(lower), new Date(upper + duration * 60_000), b.id);
+    const memberIds = b.bundleId ? (await this.db.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, b.bundleId))).map((x) => x.s) : [b.stationId];
+    const busy = (await Promise.all(memberIds.map((id) => this.ctx.stationBusy(this.db, id, new Date(lower), new Date(upper + duration * 60_000), b.id)))).flat();
     const stock = b.accessoryId ? await this.ctx.accessoryAllocs(this.db, b.accessoryId, new Date(lower), new Date(upper + duration * 60_000), b.id) : [];
     const accTotal = b.accessoryId ? (await this.db.select({ total: accessories.totalQty }).from(accessories).where(eq(accessories.id, b.accessoryId)).limit(1))[0] : undefined;
     const slots: { startAt: string; endAt: string; stationId: string; status: 'full' | 'partial' | 'unavailable'; availableMinutes: number; reasons: string[] }[] = [];
@@ -190,7 +191,7 @@ export class BookingChangesService {
       throw new AppException('INVALID_INTERVAL', `A shift can move at most ${rules.shift.searchHorizonHours} hours ahead`);
     }
     const duration = b.reservedMinutes; // full original duration only, never shortened
-    const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: newStart, durationMinutes: duration }, { admin: true });
+    const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: newStart, durationMinutes: duration }, { admin: true });
     if (Math.floor(newStart.getTime() / 60_000) % rules.booking_rules.slotIntervalMinutes !== 0) throw new AppException('INVALID_INTERVAL', 'Start must fall on a slot boundary', { details: { reason: 'slot_alignment' } });
     await this.revalidateBenefits(tx, venue, b, v.station.typeId, newStart, v.endAt);
     const busy = await this.ctx.stationBusy(tx, b.stationId, newStart, v.endAt, b.id);
@@ -227,7 +228,7 @@ export class BookingChangesService {
     if (arrival <= b.scheduledStartAt) throw new AppException('INVALID_INTERVAL', 'Adjustment only applies to arrivals later than the scheduled start');
     const end = new Date(arrival.getTime() + b.reservedMinutes * 60_000);
     // Full original duration from the actual arrival; the whole new interval is revalidated.
-    const av = await this.ctx.validate(tx, venue, { stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: arrival, durationMinutes: b.reservedMinutes }, { admin: true });
+    const av = await this.ctx.validate(tx, venue, { stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: arrival, durationMinutes: b.reservedMinutes }, { admin: true });
     await this.revalidateBenefits(tx, venue, b, av.station.typeId, arrival, end);
     await this.ctx.releaseAllocations(tx, b.id);
     await this.ctx.allocate(tx, venue.id, b.id, b.stationId, b.accessoryId, arrival, end);
@@ -266,7 +267,7 @@ export class BookingChangesService {
     const includedConsumed = await this.included.consume(tx, venue.id, b.id);
     const [q] = await tx.select({ pv: quotes.policyVersions }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
     const pv = (q?.pv ?? {}) as { loyaltyVersionIds?: string[]; membershipVersionIds?: string[] };
-    const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes }, consumedMinutes + includedConsumed.coveredMinutes,
+    const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes }, consumedMinutes + includedConsumed.coveredMinutes,
       { loyaltyVersionIds: pv.loyaltyVersionIds ?? [], membershipVersions: await this.memberships.loadVersions(tx, venue.id, pv.membershipVersionIds ?? []) }, end);
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'session.completed', entityType: 'session', entityId: s.id, after: { actualEndAt: end, consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, earnedGrants: earned.grants } }, tx);
     return { session: this.sessionOut(us!), booking: await this.bookingsSvc.serialize(tx, venue, ub!), ledger: { consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, creditedPaidMinutes: earned.credited, earnedGrants: earned.grants } };

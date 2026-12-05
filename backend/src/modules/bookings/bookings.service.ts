@@ -94,7 +94,7 @@ export class BookingsService {
     const adjustments = await r.select().from(bookingAdjustments).where(eq(bookingAdjustments.bookingId, b.id)).orderBy(asc(bookingAdjustments.createdAt));
     return {
       id: b.id, reference: b.reference, state: b.state, version: Number(b.version), walkIn: b.walkIn,
-      customerId: b.customerId, stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players,
+      customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players,
       original: { startAt: b.originalStartAt.toISOString(), endAt: b.originalEndAt.toISOString() },
       current: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },
       reservedMinutes: b.reservedMinutes, quoteId: b.quoteId, total: q ? moneyOut(Number(q.totalMinor), q.currency.trim()) : null,
@@ -204,7 +204,7 @@ export class BookingsService {
 
     // Whole-interval revalidation at write time (quotes are display + price only).
     const v = await this.ctx.validate(tx, venue, {
-      stationId: quote.stationId, gameId: quote.gameId, accessoryId: quote.accessoryId, players: quote.players, startAt: quote.startAt, durationMinutes: quote.durationMinutes,
+      stationId: quote.stationId, bundleId: quote.bundleId, gameId: quote.gameId, accessoryId: quote.accessoryId, accessoryIds: quote.accessoryIds as string[], players: quote.players, startAt: quote.startAt, durationMinutes: quote.durationMinutes,
     }, { walkIn: b.walkIn });
 
     // Access gate and benefit stability at write time: the quote price is preserved, never silently recomputed.
@@ -224,7 +224,7 @@ export class BookingsService {
     await this.ctx.allocate(tx, venue.id, row.id, quote.stationId, quote.accessoryId, quote.startAt, v.endAt);
     // Reserve rewards atomically with the booking (and with the pending checkout hold); released on cancel, expiry or hold release.
     if (rewardMinutes > 0) {
-      await this.loyalty.reserve(tx, venue, { id: row.id, customerId: row.customerId, stationId: row.stationId, gameId: row.gameId, accessoryId: row.accessoryId, players: row.players, startAt: row.scheduledStartAt, endAt: row.scheduledEndAt, reservedMinutes: row.reservedMinutes }, rewardMinutes);
+      await this.loyalty.reserve(tx, venue, { id: row.id, customerId: row.customerId, stationId: row.stationId, gameId: row.gameId, accessoryId: row.accessoryId, accessoryIds: row.accessoryIds as string[], players: row.players, startAt: row.scheduledStartAt, endAt: row.scheduledEndAt, reservedMinutes: row.reservedMinutes }, rewardMinutes);
     }
     // Included membership minutes/sessions are reserved in the same transaction under the membership row lock (no double consumption).
     await this.included.reserve(tx, venue.id, { id: row.id, customerId: row.customerId }, (snap.includedAllocations ?? []).map(parseAllocation));
@@ -259,7 +259,7 @@ export class BookingsService {
         // A savepoint keeps the outer transaction usable if the (very unlikely) reference collides.
         return await tx.transaction(async (sp) => {
           const [row] = await sp.insert(bookings).values({
-            orgId: venue.orgId, venueId: venue.id, reference: newReference(), customerId: quote.customerId, stationId: quote.stationId, gameId: quote.gameId, accessoryId: quote.accessoryId,
+            orgId: venue.orgId, venueId: venue.id, reference: newReference(), customerId: quote.customerId, stationId: quote.stationId, gameId: quote.gameId, accessoryId: quote.accessoryId, bundleId: quote.bundleId, accessoryIds: quote.accessoryIds as string[],
             players: quote.players, originalStartAt: quote.startAt, originalEndAt: endAt, scheduledStartAt: quote.startAt, scheduledEndAt: endAt, reservedMinutes: quote.durationMinutes,
             state, quoteId: quote.id, policyVersionId, walkIn, createdBy: actor,
           }).returning();

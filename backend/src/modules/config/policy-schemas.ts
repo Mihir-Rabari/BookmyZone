@@ -13,6 +13,8 @@ export const bookingRules = z
     allowedDurationsMinutes: z.array(z.number().int().min(1).max(1440)).min(1).max(48).optional(),
     minDurationMinutes: z.number().int().min(1).max(1440).optional(),
     maxDurationMinutes: z.number().int().min(1).max(1440).optional(),
+    /** Most accessories one booking may carry (simulator setting). */
+    maxAccessoriesPerBooking: z.number().int().min(0).max(20).default(1),
   })
   .superRefine((v, ctx) => {
     const list = v.allowedDurationsMinutes;

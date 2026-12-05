@@ -25,6 +25,10 @@ export const quotes = pgTable(
     stationId: uuid('station_id').notNull(),
     gameId: uuid('game_id'),
     accessoryId: uuid('accessory_id'),
+    /** Set when a bundle was booked; stationId is then the bundle's anchor (first) station. */
+    bundleId: uuid('bundle_id'),
+    /** All accessories of the booking (accessoryId is the first). */
+    accessoryIds: jsonb('accessory_ids').notNull().default(sql`'[]'::jsonb`),
     players: integer('players').notNull(),
     startAt: tz('start_at').notNull(),
     durationMinutes: integer('duration_minutes').notNull(),
@@ -79,6 +83,8 @@ export const bookings = pgTable(
     stationId: uuid('station_id').notNull(),
     gameId: uuid('game_id'),
     accessoryId: uuid('accessory_id'),
+    bundleId: uuid('bundle_id'),
+    accessoryIds: jsonb('accessory_ids').notNull().default(sql`'[]'::jsonb`),
     players: integer('players').notNull(),
     originalStartAt: tz('original_start_at').notNull(),
     originalEndAt: tz('original_end_at').notNull(),
@@ -139,7 +145,7 @@ export const stationAllocations = pgTable(
     check('station_alloc_interval_chk', sql`${t.endAt} > ${t.startAt}`),
     check('station_alloc_one_owner_chk', sql`(${t.bookingId} is not null)::int + (${t.maintenanceId} is not null)::int = 1`),
     index('station_alloc_active_idx').on(t.stationId, t.startAt, t.endAt).where(sql`${t.active}`),
-    uniqueIndex('station_alloc_booking_active_uq').on(t.bookingId).where(sql`${t.active} and ${t.bookingId} is not null`),
+    uniqueIndex('station_alloc_booking_station_active_uq').on(t.bookingId, t.stationId).where(sql`${t.active} and ${t.bookingId} is not null`),
   ],
 );
 

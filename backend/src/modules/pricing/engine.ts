@@ -16,21 +16,25 @@ export interface TariffLine {
 export interface PriceInput {
   stationId: string;
   stationTypeId: string;
+  /** Bundle booking: the bundle's own prices replace the station price (member stations are not priced separately). */
+  bundle?: { id: string; ratePerHourMinor: number; halfHourPriceMinor: number | null } | null;
   gameId?: string | null;
   gameMode?: 'free' | 'addon' | 'own' | null;
   accessoryId?: string | null;
   accessoryMode?: 'free' | 'addon' | 'own' | null;
+  /** Several accessories (max per booking is a venue setting). When present it replaces accessoryId/accessoryMode. */
+  accessories?: { id: string; mode: 'free' | 'addon' | 'own' }[];
   players: number;
   durationMinutes: number;
   tariff: TariffLine[];
 }
 
 export interface PricedLine {
-  kind: 'station' | 'station_type' | 'game' | 'accessory';
+  kind: 'station' | 'station_type' | 'game' | 'accessory' | 'bundle';
   targetId: string;
   mode: TariffMode;
   amountMinor: number;
-  provenance: { rule: string; matchedPlayerCount: number | null };
+  provenance: { rule: string; matchedPlayerCount: number | null; composition?: string };
 }
 
 export interface PriceResult {
@@ -38,42 +42,91 @@ export interface PriceResult {
   totalMinor: number;
 }
 
-function find(tariff: TariffLine[], kind: TariffTarget, id: string, mode: TariffMode, players: number, duration: number): TariffLine | undefined {
-  const matches = tariff.filter((l) => l.targetKind === kind && l.targetId === id && l.mode === mode && l.durationMinutes === duration);
-  return matches.find((l) => l.playerCount === players) ?? matches.find((l) => l.playerCount === null);
+function match(tariff: TariffLine[], kind: TariffTarget, id: string, mode: TariffMode, players: number): TariffLine[] {
+  const all = tariff.filter((l) => l.targetKind === kind && l.targetId === id && l.mode === mode);
+  const exact = all.filter((l) => l.playerCount === players);
+  return [...exact, ...all.filter((l) => l.playerCount === null && !exact.some((e) => e.durationMinutes === l.durationMinutes))];
 }
 
-function need(tariff: TariffLine[], kind: TariffTarget, id: string, mode: TariffMode, input: PriceInput): TariffLine {
-  const l = find(tariff, kind, id, mode, input.players, input.durationMinutes);
-  if (!l) {
-    throw new AppException('PRICE_MISSING', `No ${mode} price is configured for this ${kind.replace('_', ' ')}, duration and player count`, {
-      details: { targetKind: kind, targetId: id, mode, durationMinutes: input.durationMinutes, players: input.players },
-    });
-  }
-  return l;
+const at = (lines: TariffLine[], minutes: number) => lines.find((l) => l.durationMinutes === minutes);
+
+export interface Component {
+  amountMinor: number;
+  playerCount: number | null;
+  composition: string;
 }
 
 /**
- * Pure pricing. Precedence for the BASE charge: a game priced `own` replaces the station charge, else an accessory priced
- * `own` does, else the station's own tariff (falling back to its station type). Games/accessories priced `addon`
- * add a line on top (add-ons stack). `free` resources add nothing. All amounts are integer paise.
+ * Price of one item for a duration. An exact configured duration line wins. Otherwise whole hours x the hourly line (60) plus,
+ * for a trailing half hour, the custom 30 minute line. A missing 30 minute line means the half hour is not bookable
+ * ('half_hour_blocked'); any other missing line gives null (PRICE_MISSING).
+ */
+export function composeDuration(lines: TariffLine[], duration: number): Component | null | 'half_hour_blocked' {
+  const exact = at(lines, duration);
+  if (exact) return { amountMinor: exact.amountMinor, playerCount: exact.playerCount, composition: `${duration}min` };
+  const hours = Math.floor(duration / 60);
+  const rem = duration % 60;
+  if (rem !== 0 && rem !== 30) return null;
+  const hourly = at(lines, 60);
+  const half = at(lines, 30);
+  if (rem === 30) {
+    if (!half) return hourly || lines.length ? 'half_hour_blocked' : null;
+    if (hours > 0 && !hourly) return null;
+    return { amountMinor: hours * (hourly?.amountMinor ?? 0) + half.amountMinor, playerCount: (hourly ?? half).playerCount, composition: hours ? `${hours}x60min+30min` : '30min' };
+  }
+  if (!hourly) return null;
+  return { amountMinor: hours * hourly.amountMinor, playerCount: hourly.playerCount, composition: `${hours}x60min` };
+}
+
+function missing(kind: string, id: string, mode: TariffMode, input: PriceInput, blocked: boolean): never {
+  const details = { targetKind: kind, targetId: id, mode, durationMinutes: input.durationMinutes, players: input.players };
+  if (blocked) throw new AppException('HALF_HOUR_NOT_BOOKABLE', `A half hour is not bookable: no 30 minute price is configured for this ${kind.replace('_', ' ')}`, { details });
+  throw new AppException('PRICE_MISSING', `No ${mode} price is configured for this ${kind.replace('_', ' ')}, duration and player count`, { details });
+}
+
+function resolve(lines: TariffLine[], kind: string, id: string, mode: TariffMode, input: PriceInput): Component {
+  const c = composeDuration(lines, input.durationMinutes);
+  if (c === 'half_hour_blocked') return missing(kind, id, mode, input, true);
+  if (!c) return missing(kind, id, mode, input, false);
+  return c;
+}
+
+const need = (tariff: TariffLine[], kind: TariffTarget, id: string, mode: TariffMode, input: PriceInput) => resolve(match(tariff, kind, id, mode, input.players), kind, id, mode, input);
+
+/**
+ * Pure pricing. Precedence for the BASE charge: a game priced `own` replaces the base, else an accessory priced `own` does,
+ * else the bundle's price (bundle booking) or the station's tariff (falling back to its station type only when the station has no
+ * base line at all). Games/accessories priced `addon` add a line on top (add-ons stack on whichever base wins). `free` adds nothing.
+ * Every item is priced on its own by composeDuration, so a blank 30 minute price on ANY involved item blocks half-hour durations.
+ * All amounts are integer paise.
  */
 export function priceBooking(input: PriceInput): PriceResult {
   const lines: PricedLine[] = [];
-  const push = (kind: PricedLine['kind'], l: TariffLine, rule: string) =>
-    lines.push({ kind, targetId: l.targetId, mode: l.mode, amountMinor: l.amountMinor, provenance: { rule, matchedPlayerCount: l.playerCount } });
+  const push = (kind: PricedLine['kind'], targetId: string, mode: TariffMode, c: Component, rule: string) =>
+    lines.push({ kind, targetId, mode, amountMinor: c.amountMinor, provenance: { rule, matchedPlayerCount: c.playerCount, composition: c.composition } });
+  const accessories = input.accessories ?? (input.accessoryId ? [{ id: input.accessoryId, mode: input.accessoryMode ?? 'free' }] : []);
+  const ownAcc = accessories.find((a) => a.mode === 'own');
 
   if (input.gameId && input.gameMode === 'own') {
-    push('game', need(input.tariff, 'game', input.gameId, 'own', input), 'game_own_overrides_base');
-  } else if (input.accessoryId && input.accessoryMode === 'own') {
-    push('accessory', need(input.tariff, 'accessory', input.accessoryId, 'own', input), 'accessory_own_overrides_base');
+    push('game', input.gameId, 'own', need(input.tariff, 'game', input.gameId, 'own', input), 'game_own_overrides_base');
+  } else if (ownAcc) {
+    push('accessory', ownAcc.id, 'own', need(input.tariff, 'accessory', ownAcc.id, 'own', input), 'accessory_own_overrides_base');
+  } else if (input.bundle) {
+    const b = input.bundle;
+    const bl: TariffLine[] = [{ targetKind: 'station', targetId: b.id, playerCount: null, durationMinutes: 60, amountMinor: b.ratePerHourMinor, mode: 'base' }];
+    if (b.halfHourPriceMinor !== null) bl.push({ targetKind: 'station', targetId: b.id, playerCount: null, durationMinutes: 30, amountMinor: b.halfHourPriceMinor, mode: 'base' });
+    push('bundle', b.id, 'base', resolve(bl, 'bundle', b.id, 'base', input), 'bundle_base');
+  } else if (match(input.tariff, 'station', input.stationId, 'base', input.players).length) {
+    push('station', input.stationId, 'base', need(input.tariff, 'station', input.stationId, 'base', input), 'station_base');
   } else {
-    const st = find(input.tariff, 'station', input.stationId, 'base', input.players, input.durationMinutes);
-    if (st) push('station', st, 'station_base');
-    else push('station_type', need(input.tariff, 'station_type', input.stationTypeId, 'base', input), 'station_type_base');
+    push('station_type', input.stationTypeId, 'base', need(input.tariff, 'station_type', input.stationTypeId, 'base', input), 'station_type_base');
   }
-  if (input.gameId && input.gameMode === 'addon') push('game', need(input.tariff, 'game', input.gameId, 'addon', input), 'game_addon');
-  if (input.accessoryId && input.accessoryMode === 'addon') push('accessory', need(input.tariff, 'accessory', input.accessoryId, 'addon', input), 'accessory_addon');
+  if (input.gameId && input.gameMode === 'addon') push('game', input.gameId, 'addon', need(input.tariff, 'game', input.gameId, 'addon', input), 'game_addon');
+  for (const a of accessories) {
+    if (a.mode === 'addon') push('accessory', a.id, 'addon', need(input.tariff, 'accessory', a.id, 'addon', input), 'accessory_addon');
+    // Extra own-priced accessories beyond the one that won the base stack as additional charges.
+    else if (a.mode === 'own' && a.id !== ownAcc?.id) push('accessory', a.id, 'own', need(input.tariff, 'accessory', a.id, 'own', input), 'accessory_own_extra');
+  }
 
   const totalMinor = lines.reduce((s, l) => s + l.amountMinor, 0);
   if (!Number.isSafeInteger(totalMinor)) throw new AppException('INVALID_CONFIG', 'Price total exceeds the supported range');

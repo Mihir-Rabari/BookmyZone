@@ -20,15 +20,19 @@ export const QUOTE_TTL_MS = 15 * 60_000;
 
 export const quoteBody = z.strictObject({
   customerId: z.uuid(),
-  stationId: z.uuid(),
+  /** Exactly one of stationId or bundleId. */
+  stationId: z.uuid().optional(),
+  bundleId: z.uuid().optional(),
   players: z.number().int().min(1),
   gameId: z.uuid().optional(),
   accessoryId: z.uuid().optional(),
+  /** Several accessories (at most the venue's maxAccessoriesPerBooking). Takes precedence over accessoryId. */
+  accessoryIds: z.array(z.uuid()).max(20).optional(),
   startAt: z.iso.datetime(),
   durationMinutes: z.number().int().min(1),
   walkIn: z.boolean().optional(),
   rewardSelection: z.strictObject({ minutes: z.number().int().min(1) }).optional(),
-});
+}).refine((b) => Boolean(b.stationId) !== Boolean(b.bundleId), { path: ['stationId'], message: 'provide exactly one of stationId or bundleId' });
 
 export const moneyOut = (amountMinor: number, currency: string) => ({ amountMinor: String(amountMinor), currency });
 
@@ -50,11 +54,13 @@ export class QuotesService {
     const [cust] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.venueId, venue.id), eq(customers.id, b.customerId), isNull(customers.deletedAt))).limit(1);
     if (!cust) throw new AppException('NOT_FOUND', 'Customer not found');
     const startAt = new Date(b.startAt);
-    const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, gameId: b.gameId, accessoryId: b.accessoryId, players: b.players, startAt, durationMinutes: b.durationMinutes }, { walkIn: b.walkIn });
+    const accessoryIds = b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []);
+    const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryIds, players: b.players, startAt, durationMinutes: b.durationMinutes }, { walkIn: b.walkIn });
     const tariff = await this.config.effectiveTariff(venue.id, now, tx);
     const priced = priceBooking({
-      stationId: v.station.id, stationTypeId: v.station.typeId, gameId: v.game?.id, gameMode: v.game?.pricingMode, accessoryId: v.accessory?.id,
-      accessoryMode: v.accessory?.pricingMode, players: b.players, durationMinutes: b.durationMinutes, tariff: tariff?.lines ?? [],
+      stationId: v.station.id, stationTypeId: v.station.typeId, gameId: v.game?.id, gameMode: v.game?.pricingMode,
+      bundle: v.bundle ? { id: v.bundle.id, ratePerHourMinor: Number(v.bundle.ratePerHourMinor), halfHourPriceMinor: v.bundle.halfHourPriceMinor === null ? null : Number(v.bundle.halfHourPriceMinor) } : null,
+      accessories: v.accessories.map((a) => ({ id: a.id, mode: a.pricingMode })), players: b.players, durationMinutes: b.durationMinutes, tariff: tariff?.lines ?? [],
     });
 
     // 1. Access gate (never bypassed by discounts or rewards), 2. membership benefits with deterministic stacking, 3. reward coverage per line.
@@ -71,7 +77,7 @@ export class QuotesService {
     if (b.rewardSelection) {
       rewardMinutes = b.rewardSelection.minutes;
       if (rewardMinutes + includedMinutes > b.durationMinutes) throw new AppException('INVALID_INPUT', 'Reward minutes cannot exceed the booked duration minus the included membership minutes', { fieldErrors: [{ path: 'rewardSelection.minutes', message: 'exceeds duration after included minutes', code: 'too_large' }], details: { includedMinutes } });
-      const redeem = await this.loyalty.redeemableMinutes(tx, venue.id, b.customerId, { stationId: b.stationId, gameId: b.gameId ?? null, accessoryId: b.accessoryId ?? null, endAt: ev.ctx.endAt });
+      const redeem = await this.loyalty.redeemableMinutes(tx, venue.id, b.customerId, { stationId: v.station.id, gameId: b.gameId ?? null, accessoryId: accessoryIds[0] ?? null, accessoryIds, endAt: ev.ctx.endAt });
       const alloc = selectReservation(redeem.eligible, rewardMinutes, ev.ctx.endAt);
       if (!alloc) throw new AppException('REWARD_BALANCE_CONFLICT', 'Not enough valid reward minutes cover the whole interval', { details: { requestedMinutes: rewardMinutes, availableMinutes: redeem.totalMinutes } });
       rewardPlan = alloc;
@@ -93,10 +99,10 @@ export class QuotesService {
 
     const expiresAt = new Date(now.getTime() + QUOTE_TTL_MS);
     const [q] = await tx.insert(quotes).values({
-      orgId: venue.orgId, venueId: venue.id, customerId: b.customerId, stationId: b.stationId, gameId: b.gameId ?? null, accessoryId: b.accessoryId ?? null,
+      orgId: venue.orgId, venueId: venue.id, customerId: b.customerId, stationId: v.station.id, bundleId: v.bundle?.id ?? null, gameId: b.gameId ?? null, accessoryId: accessoryIds[0] ?? null, accessoryIds,
       players: b.players, startAt, durationMinutes: b.durationMinutes, currency: venue.currency, totalMinor,
       resourceSnapshot: {
-        station: { id: v.station.id, label: v.station.label, typeId: v.station.typeId }, game: v.game && { id: v.game.id, name: v.game.name, pricingMode: v.game.pricingMode }, accessory: v.accessory && { id: v.accessory.id, name: v.accessory.name, pricingMode: v.accessory.pricingMode },
+        station: { id: v.station.id, label: v.station.label, typeId: v.station.typeId }, bundle: v.bundle && { id: v.bundle.id, name: v.bundle.name, stationIds: v.members.map((m) => m.id) }, accessories: v.accessories.map((a) => ({ id: a.id, name: a.name, pricingMode: a.pricingMode })), game: v.game && { id: v.game.id, name: v.game.name, pricingMode: v.game.pricingMode }, accessory: v.accessory && { id: v.accessory.id, name: v.accessory.name, pricingMode: v.accessory.pricingMode },
         rewardMinutes, includedMinutes, includedAllocations: inc.allocations.map(serializeAllocation), benefitPayableMinor,
       },
       policyVersions: {

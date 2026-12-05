@@ -66,9 +66,12 @@ const RESOURCES: Resource[] = [
   { slug: 'stations', tag: 'stations', noun: 'station', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
     fields: { typeId: uuid, label: { type: 'string', minLength: 1 }, maxPlayers: { type: 'integer', minimum: 1 }, active: { type: 'boolean' }, assetId: uuid }, required: ['typeId', 'label', 'maxPlayers'] },
   { slug: 'games', tag: 'catalog', noun: 'game', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
-    fields: { name: { type: 'string', minLength: 1 }, active: { type: 'boolean' }, pricingMode: { type: 'string', enum: ['free', 'addon', 'own'] }, compatibleStationIds: arr(uuid) }, required: ['name'] },
+    fields: { name: { type: 'string', minLength: 1 }, active: { type: 'boolean' }, pricingMode: { type: 'string', enum: ['free', 'addon', 'own'] }, loyaltyPoolId: nullable(uuid), compatibleStationIds: arr(uuid) }, required: ['name'] },
   { slug: 'accessories', tag: 'catalog', noun: 'accessory', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
     fields: { name: { type: 'string', minLength: 1 }, active: { type: 'boolean' }, pricingMode: { type: 'string', enum: ['free', 'addon', 'own'] }, totalQty: { type: 'integer', minimum: 0 }, compatibleStationIds: arr(uuid) }, required: ['name', 'totalQty'] },
+  { slug: 'bundles', tag: 'catalog', noun: 'bundle', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
+    fields: { name: { type: 'string', minLength: 1 }, stationIds: arr(uuid), playerCount: { type: 'integer', minimum: 1 }, ratePerHourMinor: { type: 'string', pattern: '^\\d+$' }, halfHourPriceMinor: nullable({ type: 'string', pattern: '^\\d+$' }), allowAccessory: { type: 'boolean' }, active: { type: 'boolean' } },
+    required: ['name', 'stationIds', 'playerCount', 'ratePerHourMinor'], alwaysSet: ['halfHourPriceMinor', 'allowAccessory'] },
   { slug: 'asset-categories', tag: 'inventory', noun: 'asset category', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
     fields: { name: { type: 'string', minLength: 1 }, active: { type: 'boolean' } }, required: ['name'] },
   { slug: 'assets', tag: 'inventory', noun: 'asset', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
@@ -122,16 +125,28 @@ const bookingRef: Schema = { $ref: '#/components/schemas/BookingDto' };
 const lineItem = obj({ kind: { type: 'string' }, description: { type: 'string' }, paidMinutes: { type: 'integer' }, rewardMinutes: { type: 'integer' }, includedMinutes: { type: 'integer', description: 'Minutes covered by the included membership allowance' }, amount: money, discount: money });
 const quote = obj({ quoteId: uuid, expiresAt: isoInstant, lines: arr(lineItem), total: money, eligibleBenefits: arr(anyObject('Benefit preview')), policyVersions: anyObject('Policy version ids used') });
 
+const poolFields = { name: { type: 'string', minLength: 1 }, thresholdHours: { type: 'number', exclusiveMinimum: 0 }, rewardHours: { type: 'number', exclusiveMinimum: 0 }, repeatsPerMonth: nullable({ type: 'integer', minimum: 1 }), expiryDays: { type: 'integer', minimum: 1 }, excludedStationTypeIds: arr(uuid), excludedAccessoryIds: arr(uuid), active: { type: 'boolean' } } as Record<string, Schema>;
+const poolItem = entity(poolFields, ['name', 'thresholdHours', 'rewardHours', 'repeatsPerMonth', 'expiryDays', 'excludedStationTypeIds', 'excludedAccessoryIds', 'active'], false);
+const poolRoutes: PlannedRoute[] = [
+  { method: 'GET', path: `${V}/loyalty/pools`, operationId: 'listLoyaltyPools', summary: 'List loyalty pools', tag: 'loyalty', permission: 'loyalty:read', plannedIn: 'FEAT-002', response: obj({ items: arr(poolItem) }) },
+  { method: 'POST', path: `${V}/loyalty/pools`, operationId: 'createLoyaltyPool', summary: 'Create a loyalty pool (hours count only in the pool; free hours are usable only in it)', tag: 'loyalty', permission: 'loyalty:write', plannedIn: 'FEAT-002', successStatus: 201,
+    request: obj(poolFields, ['name', 'thresholdHours', 'rewardHours']), response: poolItem },
+  { method: 'PATCH', path: `${V}/loyalty/pools/:id`, operationId: 'updateLoyaltyPool', summary: 'Update a loyalty pool (optimistic concurrency)', tag: 'loyalty', permission: 'loyalty:write', plannedIn: 'FEAT-002',
+    request: obj({ expectedVersion, ...poolFields }, ['expectedVersion']), response: poolItem },
+];
+
 const bookingRoutes: PlannedRoute[] = [
+  ...poolRoutes,
   { method: 'POST', path: `${V}/availability/search`, operationId: 'searchAvailability', summary: 'Availability search (display only, never an allocation)', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', successStatus: 200,
-    request: obj({ stationId: uuid, stationTypeId: uuid, players: { type: 'integer', minimum: 1 }, gameId: uuid, accessoryId: uuid, from: isoInstant, to: isoInstant, durationMinutes: minutes }, ['from', 'to', 'durationMinutes']),
+    request: obj({ stationId: uuid, bundleId: uuid, stationTypeId: uuid, players: { type: 'integer', minimum: 1 }, gameId: uuid, accessoryId: uuid, from: isoInstant, to: isoInstant, durationMinutes: minutes }, ['from', 'to', 'durationMinutes']),
     response: obj({ slots: arr(slot) }) },
   { method: 'POST', path: `${V}/stations/free-search`, operationId: 'searchFreeStations', summary: 'Stations free for the whole interval (one call; use it to hide booked stations in a station dropdown)', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', successStatus: 200,
     description: 'Display only, never an allocation. A station is listed only when no booking, hold or maintenance overlaps [startAt, startAt+durationMinutes), the interval is inside opening hours and any requested accessory has stock.',
     request: obj({ startAt: isoInstant, durationMinutes: minutes, stationTypeId: uuid, players: { type: 'integer', minimum: 1 }, gameId: uuid, accessoryId: uuid }, ['startAt', 'durationMinutes']),
-    response: obj({ startAt: isoInstant, endAt: isoInstant, reason: nullable({ type: 'string', description: 'outside_hours or accessory_unavailable when the list is empty for that reason' }), stations: arr(obj({ stationId: uuid, label: { type: 'string' }, typeId: uuid, maxPlayers: { type: 'integer' } })) }) },
+    response: obj({ startAt: isoInstant, endAt: isoInstant, reason: nullable({ type: 'string', description: 'outside_hours or accessory_unavailable when the list is empty for that reason' }), stations: arr(obj({ stationId: uuid, label: { type: 'string' }, typeId: uuid, maxPlayers: { type: 'integer' } })), bundles: arr(obj({ kind: { type: 'string', enum: ['bundle'] }, id: uuid, name: { type: 'string' }, stationIds: arr(uuid), playerCount: { type: 'integer' }, ratePerHourMinor: { type: 'string' }, halfHourPriceMinor: nullable({ type: 'string' }) })) }) },
   { method: 'POST', path: `${V}/quotes`, operationId: 'createQuote', summary: 'Create an immutable itemized quote', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', successStatus: 201,
-    request: obj({ customerId: uuid, stationId: uuid, players: { type: 'integer', minimum: 1 }, gameId: uuid, accessoryId: uuid, startAt: isoInstant, durationMinutes: minutes, walkIn: { type: 'boolean', description: 'Staff walk-in: skips online lead time and slot alignment' }, rewardSelection: anyObject('Optional reward reservation selection (FEAT-003)') }, ['customerId', 'stationId', 'players', 'startAt', 'durationMinutes']),
+    request: obj({ customerId: uuid, stationId: uuid, bundleId: uuid, players: { type: 'integer', minimum: 1 }, gameId: uuid, accessoryId: uuid, accessoryIds: arr(uuid), startAt: isoInstant, durationMinutes: minutes, walkIn: { type: 'boolean', description: 'Staff walk-in: skips online lead time and slot alignment' }, rewardSelection: anyObject('Optional reward reservation selection (FEAT-003)') }, ['customerId', 'players', 'startAt', 'durationMinutes']),
+    description: 'Exactly one of stationId or bundleId. accessoryIds (at most the venue maxAccessoriesPerBooking) takes precedence over accessoryId.',
     response: quote },
   { method: 'POST', path: `${V}/bookings`, operationId: 'createBooking', summary: 'Create booking from a quote (atomic revalidation and allocation)', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', successStatus: 201, idempotent: true,
     request: obj({ quoteId: uuid, paymentMethod: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, expectedQuoteTotal: money, walkIn: { type: 'boolean' }, amountPaidMinor: { type: 'string', pattern: '^\\d+$', description: 'Cash only: amount taken now, at most the total; the rest becomes a due. Omitted = full total.' } }, ['quoteId', 'paymentMethod', 'expectedQuoteTotal']),

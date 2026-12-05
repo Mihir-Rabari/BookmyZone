@@ -7,7 +7,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { withinOpeningHours } from '../../common/time';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
-import { accessories, accessoryAllocations, accessoryStation, gameStation, games, stationAllocations, stations } from '../../db/schema';
+import { accessories, accessoryAllocations, accessoryStation, bundleStations, bundles, gameStation, games, stationAllocations, stations } from '../../db/schema';
 import { ConfigService } from '../config/config.service';
 import { durationDetails, isDurationAllowed } from '../config/policy-schemas';
 import { BookingContextService } from './booking-context.service';
@@ -18,6 +18,8 @@ const MAX_SLOTS = 500;
 
 export const availabilityBody = z.strictObject({
   stationId: z.uuid().optional(),
+  /** Search a bundle: every member station must be free; slots are reported on the bundle's anchor station. */
+  bundleId: z.uuid().optional(),
   stationTypeId: z.uuid().optional(),
   players: z.number().int().min(1).optional(),
   gameId: z.uuid().optional(),
@@ -52,11 +54,18 @@ export class AvailabilityService {
     if (!isDurationAllowed(rb, b.durationMinutes)) throw new AppException('INVALID_DURATION', rb.allowedDurationsMinutes ? `Duration must be one of ${rb.allowedDurationsMinutes.join(', ')} minutes` : `Duration must be a multiple of ${rb.slotIntervalMinutes} minutes`, { details: durationDetails(rb) });
     const sched = await this.config.effectiveSchedule(venue.id, now);
 
+    let bundleMembers: string[] | null = null;
+    let bundleRow: typeof bundles.$inferSelect | null = null;
+    if (b.bundleId) {
+      [bundleRow = null] = await this.db.select().from(bundles).where(and(eq(bundles.venueId, venue.id), eq(bundles.id, b.bundleId), eq(bundles.active, true), isNull(bundles.deletedAt))).limit(1);
+      if (!bundleRow) throw new AppException('NOT_FOUND', 'Bundle not found');
+      bundleMembers = (await this.db.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, bundleRow.id))).map((x) => x.s).sort();
+    }
     const candidates = await this.db.select().from(stations).where(and(
       eq(stations.venueId, venue.id), eq(stations.active, true), isNull(stations.deletedAt),
-      b.stationId ? eq(stations.id, b.stationId) : undefined, b.stationTypeId ? eq(stations.typeId, b.stationTypeId) : undefined,
+      bundleMembers ? eq(stations.id, bundleMembers[0]!) : b.stationId ? eq(stations.id, b.stationId) : undefined, b.stationTypeId && !bundleMembers ? eq(stations.typeId, b.stationTypeId) : undefined,
     )).orderBy(asc(stations.label));
-    if (b.stationId && candidates.length === 0) throw new AppException('NOT_FOUND', 'Station not found');
+    if ((b.stationId || bundleMembers) && candidates.length === 0) throw new AppException('NOT_FOUND', 'Station not found');
 
     let gameStations: Set<string> | null = null;
     if (b.gameId) {
@@ -75,12 +84,16 @@ export class AvailabilityService {
     const horizonEnd = new Date(to.getTime() + b.durationMinutes * 60_000);
     const stock = b.accessoryId ? await this.accessoryAllocs(b.accessoryId, from, horizonEnd) : [];
 
-    const eligible = candidates.filter((s) => (!b.players || b.players <= s.maxPlayers) && (!gameStations || gameStations.has(s.id)) && (!accStations || accStations.has(s.id)));
+    const eligible = candidates.filter((s) => (bundleRow ? !b.players || b.players === bundleRow.playerCount : !b.players || b.players <= s.maxPlayers) && (!gameStations || (bundleMembers ?? [s.id]).every((m) => gameStations.has(m))) && (!accStations || (bundleMembers ?? [s.id]).every((m) => accStations.has(m))));
     const busyByStation = new Map<string, { startAt: Date; endAt: Date }[]>();
     if (eligible.length) {
       const rows = await this.db.select({ stationId: stationAllocations.stationId, startAt: stationAllocations.startAt, endAt: stationAllocations.endAt }).from(stationAllocations)
-        .where(and(inArray(stationAllocations.stationId, eligible.map((s) => s.id)), eq(stationAllocations.active, true), lt(stationAllocations.startAt, horizonEnd), gt(stationAllocations.endAt, from)));
-      for (const r of rows) (busyByStation.get(r.stationId) ?? busyByStation.set(r.stationId, []).get(r.stationId)!).push(r);
+        .where(and(inArray(stationAllocations.stationId, bundleMembers ?? eligible.map((s) => s.id)), eq(stationAllocations.active, true), lt(stationAllocations.startAt, horizonEnd), gt(stationAllocations.endAt, from)));
+      // A bundle is busy whenever any member is busy: all rows count against the anchor station.
+      for (const r of rows) {
+        const key = bundleMembers ? eligible[0]!.id : r.stationId;
+        (busyByStation.get(key) ?? busyByStation.set(key, []).get(key)!).push(r);
+      }
     }
 
     const step = rb.slotIntervalMinutes * 60_000;
@@ -113,7 +126,7 @@ export class AvailabilityService {
     const end = new Date(start.getTime() + b.durationMinutes * 60_000);
     const now = this.clock.now();
     const sched = await this.config.effectiveSchedule(venue.id, now);
-    if (sched && !withinOpeningHours(sched.schedule, venue.timezone, start, end)) return { startAt: start.toISOString(), endAt: end.toISOString(), stations: [], reason: 'outside_hours' };
+    if (sched && !withinOpeningHours(sched.schedule, venue.timezone, start, end)) return { startAt: start.toISOString(), endAt: end.toISOString(), stations: [], bundles: [], reason: 'outside_hours' };
 
     const candidates = await this.db.select().from(stations).where(and(
       eq(stations.venueId, venue.id), eq(stations.active, true), isNull(stations.deletedAt), b.stationTypeId ? eq(stations.typeId, b.stationTypeId) : undefined,
@@ -128,7 +141,7 @@ export class AvailabilityService {
     if (b.accessoryId) {
       const [a] = await this.db.select().from(accessories).where(and(eq(accessories.venueId, venue.id), eq(accessories.id, b.accessoryId), eq(accessories.active, true), isNull(accessories.deletedAt))).limit(1);
       if (!a) throw new AppException('RESOURCE_INACTIVE', 'Accessory is inactive, archived or unknown');
-      if (peakUsage(await this.accessoryAllocs(b.accessoryId, start, end), start, end) + 1 > a.totalQty) return { startAt: start.toISOString(), endAt: end.toISOString(), stations: [], reason: 'accessory_unavailable' };
+      if (peakUsage(await this.accessoryAllocs(b.accessoryId, start, end), start, end) + 1 > a.totalQty) return { startAt: start.toISOString(), endAt: end.toISOString(), stations: [], bundles: [], reason: 'accessory_unavailable' };
       accStations = new Set((await this.db.select({ s: accessoryStation.stationId }).from(accessoryStation).where(eq(accessoryStation.accessoryId, b.accessoryId))).map((r) => r.s));
     }
     const eligible = candidates.filter((s) => (!b.players || b.players <= s.maxPlayers) && (!gameStations || gameStations.has(s.id)) && (!accStations || accStations.has(s.id)));
@@ -139,7 +152,28 @@ export class AvailabilityService {
     return {
       startAt: start.toISOString(), endAt: end.toISOString(), reason: null,
       stations: eligible.filter((s) => !busy.has(s.id)).map((s) => ({ stationId: s.id, label: s.label, typeId: s.typeId, maxPlayers: s.maxPlayers })),
+      bundles: await this.freeBundles(venue.id, start, end, { players: b.players, gameStations, accStations, wantsAccessory: Boolean(b.accessoryId), typeFilter: b.stationTypeId }),
     };
+  }
+
+  /** Active bundles whose member stations are all free for the whole interval (and compatible with the chosen game and accessory). Display only. */
+  private async freeBundles(venueId: string, start: Date, end: Date, f: { players?: number; gameStations: Set<string> | null; accStations: Set<string> | null; wantsAccessory: boolean; typeFilter?: string }) {
+    if (f.typeFilter) return [];
+    const list = await this.db.select().from(bundles).where(and(eq(bundles.venueId, venueId), eq(bundles.active, true), isNull(bundles.deletedAt))).orderBy(asc(bundles.name));
+    if (!list.length) return [];
+    const links = await this.db.select({ bundleId: bundleStations.bundleId, stationId: bundleStations.stationId }).from(bundleStations).where(inArray(bundleStations.bundleId, list.map((x) => x.id)));
+    const ids = [...new Set(links.map((l) => l.stationId))];
+    const activeIds = new Set((await this.db.select({ id: stations.id }).from(stations).where(and(inArray(stations.id, ids), eq(stations.active, true), isNull(stations.deletedAt)))).map((x) => x.id));
+    const busy = new Set((await this.db.select({ stationId: stationAllocations.stationId }).from(stationAllocations)
+      .where(and(inArray(stationAllocations.stationId, ids), eq(stationAllocations.active, true), lt(stationAllocations.startAt, end), gt(stationAllocations.endAt, start)))).map((x) => x.stationId));
+    return list.flatMap((bd) => {
+      const members = links.filter((l) => l.bundleId === bd.id).map((l) => l.stationId).sort();
+      const ok = members.length >= 2 && members.every((m) => activeIds.has(m) && !busy.has(m))
+        && (!f.players || f.players === bd.playerCount)
+        && (!f.gameStations || members.every((m) => f.gameStations!.has(m)))
+        && (!f.wantsAccessory || (bd.allowAccessory && (!f.accStations || members.every((m) => f.accStations!.has(m)))));
+      return ok ? [{ kind: 'bundle' as const, id: bd.id, name: bd.name, stationIds: members, playerCount: bd.playerCount, ratePerHourMinor: String(bd.ratePerHourMinor), halfHourPriceMinor: bd.halfHourPriceMinor === null ? null : String(bd.halfHourPriceMinor) }] : [];
+    });
   }
 
   private async accessoryAllocs(accessoryId: string, from: Date, to: Date) {

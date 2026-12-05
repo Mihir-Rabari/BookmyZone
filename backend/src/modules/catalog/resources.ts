@@ -65,7 +65,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
   },
   games: {
     slug: 'games', entity: 'game', table: games, searchProp: 'name', required: ['name'], compat: 'game',
-    fields: { name: { prop: 'name', schema: str() }, active: { prop: 'active', schema: bool }, pricingMode: { prop: 'pricingMode', schema: mode } },
+    fields: { name: { prop: 'name', schema: str() }, active: { prop: 'active', schema: bool }, pricingMode: { prop: 'pricingMode', schema: mode }, loyaltyPoolId: { prop: 'loyaltyPoolId', schema: z.uuid().nullable() } },
   },
   accessories: {
     slug: 'accessories', entity: 'accessory', table: accessories, searchProp: 'name', required: ['name', 'totalQty'], compat: 'accessory',

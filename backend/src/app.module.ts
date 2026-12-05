@@ -1,3 +1,4 @@
+import { BundlesModule } from './modules/bundles/bundles.module';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
@@ -71,6 +72,7 @@ export class AppModule {
         MaintenanceModule,
         MembershipsModule,
         LoyaltyModule,
+        BundlesModule,
         PaymentsModule,
         FinanceModule,
         AdminsModule,
