@@ -41,6 +41,8 @@ export const sessionSchema = z.object({
   /** Role per venue id. When absent (mock), `user.role` applies to every venue. */
   venueRoles: z.record(z.string(), roleSchema).optional(),
   mfaVerified: z.boolean(),
+  /** True while the account still uses an admin-issued temporary password: only the change-password screen works. */
+  mustChangePassword: z.boolean().optional(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 
@@ -52,14 +54,17 @@ export const loginResultSchema = z.discriminatedUnion("status", [
 ]);
 export type LoginResult = z.infer<typeof loginResultSchema>;
 
+/** Better Auth answers a password change with the new token and the user; the UI only needs to know it worked. */
+export const changePasswordResultSchema = z.object({}).passthrough();
+
 export const okSchema = z.object({ ok: z.literal(true) });
 
 /**
  * Admin-initiated password reset (U-13), used until a verified email provider is configured.
  * Published: POST /venues/{venueId}/admins/{userId}/password-reset. The server sets a temporary password, signs the
- * administrator out everywhere and returns the password once. It has no expiry and no forced change yet.
+ * administrator out everywhere and returns the password once. It expires at `expiresAt` and the administrator must replace it at first sign-in.
  */
-export const adminPasswordResetSchema = z.object({ userId: z.string(), temporaryPassword: z.string().min(1), sessionsRevoked: z.number().int() });
+export const adminPasswordResetSchema = z.object({ userId: z.string(), temporaryPassword: z.string().min(1), sessionsRevoked: z.number().int(), expiresAt: z.string() });
 export type AdminPasswordReset = z.infer<typeof adminPasswordResetSchema>;
 
 /** Better Auth two-factor `enable`: provisioning URI plus one-time backup codes (shown once). */

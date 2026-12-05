@@ -105,6 +105,17 @@ describe("wire adapter against contracts/openapi.json", () => {
     expect(created.compatibleStationTypeIds).toEqual([WIRE.stations.typeId]);
   });
 
+  it("keeps a temporary-password session alive: marks it and skips the gated /venues call", async () => {
+    const { wire, calls } = recorder((r) => {
+      if (r.path === "/api/auth/get-session") return { session: {}, user: { id: "u1", name: "Asha", email: "a@example.test" } };
+      if (r.path.endsWith("/me")) return { userId: "u1", email: "a@example.test", mfaVerified: false, mustChangePassword: true, grants: [] };
+      throw new Error(`unexpected ${r.path}`);
+    });
+    const s = await wire.request({ method: "GET", path: "/api/auth/get-session" });
+    expect(sessionSchema.parse(s)).toMatchObject({ mustChangePassword: true, venues: [] });
+    expect(calls.some((c) => c.path.endsWith("/venues"))).toBe(false);
+  });
+
   it("composes Better Auth session, /me and /venues into the UI session", async () => {
     const { wire } = recorder((r) => {
       if (r.path === "/api/auth/get-session") return { session: {}, user: { id: "u1", name: "Asha", email: "a@example.test" } };
@@ -113,6 +124,7 @@ describe("wire adapter against contracts/openapi.json", () => {
     });
     const s = await wire.request({ method: "GET", path: "/api/auth/get-session" });
     expect(sessionSchema.parse(s)).toMatchObject({ user: { role: "owner" }, mfaVerified: true, venues: [{ id: VENUE }] });
+    expect((s as { mustChangePassword?: boolean }).mustChangePassword).toBeUndefined();
   });
 
   const sessionWith = (grants: unknown[], venueIds: string[]) =>
@@ -799,7 +811,6 @@ describe("operations mappers against the published DTOs", () => {
     const r = await wire.request({ method: "POST", path: ui("memberships", `/${ID}/renew`), body: { expectedVersion: 3 }, idempotencyKey: "k" });
     expect(customerMembershipSchema.safeParse(r).success).toBe(true);
     expect(calls[0].body).toEqual({ expectedVersion: 3 });
-    const before = calls.length;
     const consentCalls = () => calls.filter((c) => c.method === "POST" && c.path.endsWith(`/memberships/${ID}/consent`));
     const details = { providerMandateId: "mandate-1", scope: "Renewal of Gold", evidenceRef: "form-77" };
     const granted = await wire.request({ method: "POST", path: ui("memberships", `/${ID}/consent`), body: { granted: true, expectedVersion: 3, acknowledgedPriceMinor: "99900", ...details }, idempotencyKey: "k" });

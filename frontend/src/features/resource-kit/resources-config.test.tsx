@@ -230,7 +230,8 @@ describe("Settings", () => {
     await user.type(screen.getByLabelText(/^Reason/), "Forgot password");
     await user.click(screen.getByRole("button", { name: "Reset password" }));
     expect(await screen.findByTestId("temporary-password")).toHaveTextContent("Temp-Pass-4821-xK");
-    expect(screen.getByTestId("temp-password-warning")).toHaveTextContent(/does not expire/);
+    expect(screen.getByTestId("temp-password-warning")).toHaveTextContent(/must choose their own password/);
+    expect(screen.getByTestId("temp-password-expiry")).toHaveTextContent(/Valid until/);
     expect(screen.getByRole("button", { name: "Copy password" })).toBeInTheDocument();
   });
 

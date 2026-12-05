@@ -167,6 +167,7 @@ export function composeSession(auth: unknown, me: unknown, venues: unknown) {
     venues: items.map((v) => ({ id: String(v.id), name: String(v.name ?? v.id), timezone: String(v.timezone) })),
     venueRoles,
     mfaVerified: me.mfaVerified === true,
+    ...(me.mustChangePassword === true ? { mustChangePassword: true } : {}),
   };
 }
 
@@ -199,10 +200,9 @@ export function createWireTransport(inner: Transport): Transport {
   async function session(): Promise<unknown> {
     const auth = await inner.request({ method: "GET", path: "/api/auth/get-session" });
     if (!auth) throw new ApiError({ status: 401, code: "AUTH_REQUIRED", message: "Not signed in" });
-    const [me, venues] = await Promise.all([
-      inner.request({ method: "GET", path: `${WIRE_PREFIX}/me` }),
-      inner.request({ method: "GET", path: `${WIRE_PREFIX}/venues` }),
-    ]);
+    const me = await inner.request({ method: "GET", path: `${WIRE_PREFIX}/me` });
+    // While a temporary password is pending the backend answers every route except /me with 403 PASSWORD_CHANGE_REQUIRED.
+    const venues = isObj(me) && me.mustChangePassword === true ? { items: [] } : await inner.request({ method: "GET", path: `${WIRE_PREFIX}/venues` });
     return composeSession(auth, me, venues);
   }
 

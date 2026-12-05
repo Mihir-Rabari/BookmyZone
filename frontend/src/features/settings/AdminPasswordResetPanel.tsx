@@ -87,8 +87,11 @@ export function AdminPasswordResetPanel() {
                 <code data-testid="temporary-password" className="font-mono font-semibold">{result.temporaryPassword}</code>
               </p>
               <p>{result.sessionsRevoked} active {result.sessionsRevoked === 1 ? "session was" : "sessions were"} signed out.</p>
+              <p data-testid="temp-password-expiry">
+                Valid until <time dateTime={result.expiresAt} className="font-semibold">{new Date(result.expiresAt).toLocaleString()}</time>.
+              </p>
               <p data-testid="temp-password-warning" className="text-tone-warning-fg">
-                This password does not expire yet and the administrator is not forced to change it. Ask them to change it right after signing in.
+                The administrator must choose their own password at first sign-in. After the expiry time this password stops working and you must issue a new one.
               </p>
               <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => void navigator.clipboard?.writeText(result.temporaryPassword).then(() => setCopied(true), () => setCopied(false))}>
                 {copied ? "Copied" : "Copy password"}

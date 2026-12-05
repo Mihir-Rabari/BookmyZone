@@ -17,6 +17,8 @@ const BY_CODE: Record<string, Omit<ErrorInfo, "retryable"> & { retryable?: boole
   AUTH_REQUIRED: { title: "Sign in required", message: "Sign in to continue." },
   SESSION_EXPIRED: { title: "Session expired", message: "Your session expired. Sign in again." },
   MFA_REQUIRED: { title: "Verification required", message: "Complete multi-factor verification to continue." },
+  PASSWORD_CHANGE_REQUIRED: { title: "Change your password", message: "Your temporary password must be replaced before you continue." },
+  TEMP_PASSWORD_EXPIRED: { title: "Temporary password expired", message: "This temporary password has expired. Ask an administrator to issue a new one." },
   FORBIDDEN: { title: "Not allowed", message: "You do not have permission for this action." },
   PREMIUM_ACCESS_REQUIRED: { title: "Premium access required", message: "This resource needs a membership with premium access." },
   NOT_FOUND: { title: "Not found", message: "This item does not exist or you cannot access it." },
