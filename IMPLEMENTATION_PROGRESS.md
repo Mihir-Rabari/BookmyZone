@@ -314,3 +314,8 @@ Run on this branch, logs in `.logs/r3fix-*.log`, no retries: `npm run lint` ok (
 * `/change-password` screen and `auth.changePassword` (client, wire passthrough, mock). Session schema gains optional `mustChangePassword`; reset response gains `expiresAt`. Generated `schema.d.ts` regenerated from the new contract.
 * Fixed the unused `before` lint warning in `wire.test.ts`.
 * Verified: eslint clean, tsc clean, vitest 56 files / 391 tests passed, `next build` ok.
+
+## Fast ops, UPI confirmation and issue #4 (frontend, task fast-ops-upi)
+* Done: two-page walk-in wizard with free-only station dropdown, accessory-linked entries, auto quote and Book; `ConfirmPaymentDialog` with mandatory UTR and optional note (booking detail, bookings list, Attention Needed); bookings list All, Confirmed and Unconfirmed filters with UTR column; Razorpay hidden from the payment list via `paymentMethods` while the code remains; wire adapter, zod schemas, mock and generated client updated for `confirm-payment` and `stations/free-search`; error texts for `DUPLICATE_UTR` and `PAYMENT_METHOD_DISABLED`.
+* Tests: vitest (`fast-ops.test.tsx`, wire and mock tests), Playwright mock project (`e2e/fast-ops.spec.ts`, updated `operations`, `financial-policy`), Playwright fullstack specs updated (`50-bookings`, `75-flows`) for the new wizard, UPI confirmation, duplicate UTR and the issue #4 flow.
+* Not verified: a real UPI payment (no gateway; the admin confirms by hand).

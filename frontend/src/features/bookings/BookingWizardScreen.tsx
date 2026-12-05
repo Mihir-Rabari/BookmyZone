@@ -188,6 +188,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
   const [stepError, setStepError] = useState<string | null>(null);
   const [quoteState, setQuoteState] = useState<{ key: string; quote: Quote } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [bookedWith, setBookedWith] = useState<PaymentMethod | null>(null);
 
   const games = useResourceList("games", { limit: 100 });
   const accessories = useResourceList("accessories", { limit: 100 });
@@ -322,11 +323,12 @@ function Wizard({ onNew }: { onNew: () => void }) {
       form.setError("paidNow", { message: paid.error });
       return;
     }
+    setBookedWith(values.paymentMethod);
     create.mutate({ quote, paymentMethod: values.paymentMethod, walkIn: values.walkIn, paidNowMinor: paid.minor });
   });
 
   if (result) {
-    const awaitingUpi = liveState === "pending_payment" && !result.hold;
+    const awaitingUpi = liveState === "pending_payment" && bookedWith === "upi";
     return (
       <Card>
         <CardContent className="flex flex-col gap-4 p-6">
@@ -337,14 +339,17 @@ function Wizard({ onNew }: { onNew: () => void }) {
           {awaitingUpi ? (
             <>
               <p role="status" className="text-sm font-medium">Awaiting payment confirmation</p>
-              <p className="text-sm text-foreground-muted">The UPI payment is not confirmed yet. Confirm it with the UTR from the bank app, here or later from Attention Needed.</p>
+              <p className="text-sm text-foreground-muted">
+                The UPI payment is not confirmed yet. Confirm it with the UTR from the bank app, here or later from Attention Needed.
+                {result.hold ? ` The station is held until ${formatInstant(result.hold.expiresAt, venue.timezone)}.` : ""}
+              </p>
               <Button className="self-start" onClick={() => setConfirming(true)}>
                 Confirm payment
               </Button>
               {confirming ? <ConfirmPaymentDialog bookingId={result.booking.id} open onOpenChange={setConfirming} onDone={() => void created.refetch()} /> : null}
             </>
           ) : null}
-          {liveState === "pending_payment" && result.hold ? (
+          {liveState === "pending_payment" && result.hold && !awaitingUpi ? (
             <>
               <HoldCountdown expiresAt={result.hold.expiresAt} onExpired={() => void created.refetch()} />
               <p className="text-sm text-foreground-muted">Waiting for the payment provider. This page does not confirm the booking; the status above comes from the server.</p>

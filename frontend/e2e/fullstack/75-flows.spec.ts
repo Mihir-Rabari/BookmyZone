@@ -1,74 +1,12 @@
 import type { Page } from "@playwright/test";
-import { expect, go, names, pick, setTheme, shot, signIn, test, chooseKeepIfAsked, type Theme } from "./support";
+import { bookFast, expect, go, names, pick, setTheme, shot, signIn, test, chooseKeepIfAsked, type Theme } from "./support";
 
 // Round 3 flows that earlier runs could not reach (BLOCKERS B-012): attention resolution, no-show, adjust arrival,
 // UPI and Razorpay bookings, an accessory and a part payment in a booking, loyalty earn and redeem, calendar drag.
 // The payment provider is the backend's mock gateway: nothing here proves a real UPI or Razorpay capture.
 test.setTimeout(240_000);
 
-const next = (page: Page) => page.getByRole("button", { name: "Next", exact: true }).click();
-
-/** The Start input holds venue local time "YYYY-MM-DDTHH:MM". Moves it by whole days (the venue has no DST: Asia/Kolkata). */
-async function startPlusDays(page: Page, days: number): Promise<string> {
-  const input = page.getByRole("textbox", { name: "Start", exact: true });
-  const current = await input.inputValue();
-  const [date, time] = current.split("T");
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  const moved = d.toISOString().slice(0, 10);
-  await input.fill(`${moved}T${time}`);
-  return moved;
-}
-
-interface Opts {
-  customer: string;
-  station: string;
-  game: string;
-  method: RegExp;
-  walkIn?: boolean;
-  days?: number;
-  accessory?: string;
-  players?: number;
-  paidNow?: string;
-  reward?: string;
-}
-
-/** Drives the wizard to "Booking created". Returns the booking date (venue local, YYYY-MM-DD) and the quote text. */
-async function book(page: Page, o: Opts): Promise<{ date: string; quote: string }> {
-  await go(page, "/bookings/new", /New booking/);
-  await pick(page, "Customer", o.customer);
-  await next(page);
-  await pick(page, "Station", o.station);
-  await next(page);
-  await page.getByLabel("Number of players").fill(String(o.players ?? 2));
-  await next(page);
-  await pick(page, "Game", o.game);
-  await next(page);
-  if (o.accessory) await pick(page, /Accessory/, o.accessory);
-  await next(page);
-  let date = "";
-  if (o.walkIn) await page.getByLabel("Walk-in, starts now").click();
-  else date = await startPlusDays(page, o.days ?? 1);
-  await page.getByLabel("Duration (minutes)").fill("60");
-  await next(page);
-  if (o.reward) {
-    await page.getByLabel(/Reward minutes to use/).fill(o.reward);
-    await page.getByRole("button", { name: "Refresh quote" }).click();
-    await expect(page.getByTestId("quote-benefits")).toContainText("Reward minutes applied");
-  }
-  const quote = page.getByRole("group", { name: "Itemized quote" });
-  await expect(quote).toContainText("Total");
-  const quoteText = await quote.innerText();
-  await next(page);
-  await pick(page, "Payment method", o.method);
-  if (o.paidNow) {
-    await page.getByLabel(/Amount to pay now/).fill(o.paidNow);
-    await expect(page.getByTestId("remaining-due")).toBeVisible();
-  }
-  await page.getByRole("button", { name: "Confirm booking" }).click();
-  await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
-  return { date, quote: quoteText };
-}
+const book = bookFast;
 
 async function setGrace(page: Page, minutes: string) {
   await go(page, "/settings", "Settings");
@@ -202,16 +140,57 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await setGrace(page, "10");
     });
 
-    test(`UPI and Razorpay bookings wait for the provider; no capture is claimed (${theme})`, async ({ page, diag }) => {
+    test(`UPI bookings wait for an admin to confirm with a UTR, Razorpay is not offered, a reused UTR is refused (${theme})`, async ({ page, diag }) => {
+      diag.allow(/409 .*confirm-payment/, "a UTR that is already recorded is refused with DUPLICATE_UTR (expected)");
       await signIn(page, "owner");
       await setTheme(page, theme);
-      for (const [station, method] of [[n.s1, /UPI/], [station2, /Razorpay/]] as const) {
-        await book(page, { customer: n.customer, station, game: n.game, method, days: 1 });
-        await expect(page.getByText(/Waiting for the payment provider/)).toBeVisible();
+      await go(page, "/bookings/new", /New booking/);
+      await page.getByLabel(/Find customer/).fill(n.customer);
+      await page.getByRole("button", { name: new RegExp(n.customer) }).first().click();
+      await page.getByRole("combobox", { name: "Payment method" }).click();
+      await expect(page.getByRole("option", { name: /Razorpay/ })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      const utr = `UTR${theme === "dark" ? "D" : "L"}${Date.now()}`.slice(0, 20);
+      for (const [i, station] of [n.s1, station2].entries()) {
+        await book(page, { customer: n.customer, station, game: n.game, method: /UPI/, days: 1 + i });
+        await expect(page.getByText("Awaiting payment confirmation")).toBeVisible();
         await expect(page.getByText("Pending payment", { exact: true }).first()).toBeVisible();
         await diag.idle();
       }
-      await shot(page, "flows-provider-pending", theme);
+      await shot(page, "flows-upi-awaiting", theme);
+
+      await go(page, "/attention", "Attention");
+      const cases = page.getByRole("list", { name: "Attention cases" }).getByRole("listitem").filter({ hasText: "Payment to confirm" });
+      await expect(cases.first()).toBeVisible();
+      const confirmOne = async (code: string) => {
+        await cases.first().getByRole("button", { name: "Confirm payment" }).click();
+        const dialog = page.getByRole("dialog", { name: "Confirm payment" });
+        await dialog.getByRole("button", { name: "Confirm payment" }).click();
+        await expect(dialog.getByText(/Enter the UTR/)).toBeVisible();
+        await dialog.getByLabel(/UTR number/).fill(code);
+        await dialog.getByLabel(/Note/).fill("Checked in the bank app");
+        await dialog.getByRole("button", { name: "Confirm payment" }).click();
+        return dialog;
+      };
+      const before = await cases.count();
+      await (async () => {
+        const dialog = await confirmOne(utr);
+        await expect(dialog).toBeHidden();
+      })();
+      await expect(cases).toHaveCount(before - 1);
+      // The same UTR cannot confirm a second booking.
+      const dialog = await confirmOne(utr);
+      await expect(dialog.getByText("UTR already used")).toBeVisible();
+      await diag.idle();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await shot(page, "flows-utr-duplicate", theme);
+
+      await go(page, "/bookings", "Bookings");
+      await page.getByRole("button", { name: "Confirmed", exact: true }).click();
+      await expect(page.getByRole("table", { name: "Bookings" })).toContainText(`UTR ${utr.toUpperCase()}`);
+      await page.getByRole("button", { name: "Unconfirmed", exact: true }).click();
+      await expect(page.getByRole("table", { name: "Bookings" }).getByText("Awaiting confirmation").first()).toBeVisible();
     });
 
     test(`an accessory and a part payment: dues appear, then a confirmed booking is moved on the calendar (${theme})`, async ({ page, diag }) => {

@@ -22,7 +22,7 @@ test("an administrator resets another administrator's password; the temporary pa
   await expect(temp).toBeVisible();
   const password = (await temp.innerText()).trim();
   expect(password.length).toBeGreaterThanOrEqual(12);
-  await expect(form.getByTestId("temp-password-warning")).toContainText("does not expire");
+  await expect(form.getByTestId("temp-password-warning")).toContainText("must choose their own password");
   await expect(form.getByRole("button", { name: "Copy password" })).toBeVisible();
   await diag.idle();
   // Shown once: a reload does not show it again.
@@ -44,5 +44,13 @@ test("an administrator resets another administrator's password; the temporary pa
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("Authentication code").fill(await freshCode("manager"));
   await page.getByRole("button", { name: "Verify" }).click();
+  // The temporary password only opens the change-password screen (go-live): the administrator chooses their own password first.
+  const change = page.getByRole("form", { name: "Change password" });
+  await expect(change).toBeVisible();
+  const own = `Own-${Date.now()}-pass`;
+  await change.getByLabel("Temporary password").fill(password);
+  await change.getByLabel(/^New password/).fill(own);
+  await change.getByLabel("Confirm new password").fill(own);
+  await change.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 });

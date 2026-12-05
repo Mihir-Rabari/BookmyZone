@@ -1,59 +1,40 @@
-import { expect, go, names, pick, setTheme, shot, signIn, test, type Theme } from "./support";
+import { bookFast, expect, go, names, pick, pickCustomer, setTheme, shot, signIn, stationChoices, test, type Theme } from "./support";
 
 test.setTimeout(120_000);
 const next = (page: import("@playwright/test").Page) => page.getByRole("button", { name: "Next", exact: true }).click();
 
-type Page = import("@playwright/test").Page;
-
-/** Drives the eight step wizard. walkIn starts now; otherwise the default start is used. Returns after "Booking created". */
-async function book(page: Page, o: { customer: string; station: string; game: string; walkIn: boolean; method: RegExp; theme: Theme; shotName?: string }) {
-  await go(page, "/bookings/new", /New booking/);
-  await pick(page, "Customer", o.customer);
-  await next(page);
-  await pick(page, "Station", o.station);
-  await next(page);
-  await page.getByLabel("Number of players").fill("2");
-  await next(page);
-  await pick(page, "Game", o.game);
-  await next(page);
-  await next(page); // no accessory
-  if (o.walkIn) await page.getByLabel("Walk-in, starts now").click();
-  await page.getByLabel("Duration (minutes)").fill("60");
-  await next(page);
-  await expect(page.getByRole("group", { name: "Itemized quote" })).toContainText("Total");
-  if (o.shotName) await shot(page, `${o.shotName}-quote`, o.theme);
-  await next(page);
-  await pick(page, "Payment method", o.method);
-  await page.getByRole("button", { name: "Confirm booking" }).click();
-  await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
-}
-
 for (const theme of ["light", "dark"] as Theme[]) {
   const n = names(theme);
   test.describe.serial(`bookings ${theme}`, () => {
-    test(`wizard validates, then a walk-in cash booking is confirmed (${theme})`, async ({ page, diag }) => {
+    test(`wizard validates, then a walk-in cash booking is confirmed in two steps (${theme})`, async ({ page, diag }) => {
       await signIn(page, "owner");
       await setTheme(page, theme);
       await go(page, "/bookings/new", /New booking/);
       await next(page);
       await expect(page.getByRole("alert").filter({ hasText: "Choose a customer" })).toBeVisible();
-      await pick(page, "Customer", n.customer);
-      await next(page);
-      await pick(page, "Station", n.s1);
-      await next(page);
+      await pickCustomer(page, n.customer);
+      expect((await stationChoices(page)).some((c) => c.startsWith(n.s1))).toBe(true);
+      await pick(page, /^Station/, n.s1);
       await page.getByLabel("Number of players").fill("9");
-      await next(page);
       await expect(page.getByText(/fits at most 4 players/)).toBeVisible();
       await diag.idle();
-      await book(page, { customer: n.customer, station: n.s1, game: n.game, walkIn: true, method: /Cash/, theme, shotName: "bookings-wizard" });
+      await bookFast(page, { customer: n.customer, station: n.s1, game: n.game, method: /Cash/, theme, shotName: "bookings-wizard" });
       await expect(page.getByText("Confirmed", { exact: true }).first()).toBeVisible();
       await shot(page, "bookings-created", theme);
+    });
+
+    test(`the station that was just booked is no longer offered for the same time (${theme})`, async ({ page }) => {
+      await signIn(page, "owner");
+      await setTheme(page, theme);
+      await go(page, "/bookings/new", /New booking/);
+      await pickCustomer(page, n.customer);
+      expect((await stationChoices(page)).some((c) => c.startsWith(n.s1))).toBe(false);
     });
 
     test(`a future cash booking on the default start is accepted (${theme})`, async ({ page }) => {
       await signIn(page, "owner");
       await setTheme(page, theme);
-      await book(page, { customer: n.customer, station: `${n.s2} B`, game: n.game, walkIn: false, method: /Cash/, theme });
+      await bookFast(page, { customer: n.customer, station: `${n.s2} B`, game: n.game, walkIn: false, method: /Cash/, theme });
     });
   });
 }
@@ -87,6 +68,13 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await page.getByRole("dialog", { name: "Complete session" }).getByRole("button", { name: "Complete session" }).click();
       await expect(page.getByText("Session completed").first()).toBeVisible();
       await shot(page, "operations-sessions", theme);
+
+      // Issue #4: the station is free again without a manual reload, on the live floor and in the booking dropdown.
+      await go(page, "/live-floor", "Live Floor");
+      await expect(page.getByRole("group", { name: n.s1 })).toContainText("Free now");
+      await go(page, "/bookings/new", /New booking/);
+      await pickCustomer(page, n.customer);
+      expect((await stationChoices(page)).some((c) => c.startsWith(n.s1))).toBe(true);
     });
 
     test(`shift and cancel the future booking with a refund preview (${theme})`, async ({ page, diag }) => {

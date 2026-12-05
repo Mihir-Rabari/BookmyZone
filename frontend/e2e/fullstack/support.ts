@@ -196,3 +196,77 @@ export async function chooseKeepIfAsked(page: Page) {
   const box = page.getByRole("combobox", { name: /How should affected bookings/ });
   if (await box.isVisible()) await pick(page, /How should affected bookings/, /Keep affected bookings/);
 }
+
+export interface BookOpts {
+  customer: string;
+  station: string;
+  game: string;
+  method?: string | RegExp;
+  /** Default true: a walk-in starting now. False moves the start `days` days ahead, on the 15 minute grid. */
+  walkIn?: boolean;
+  days?: number;
+  accessory?: string;
+  players?: number;
+  paidNow?: string;
+  reward?: string;
+  theme?: Theme;
+  shotName?: string;
+}
+
+/** Moves the Start input (venue local "YYYY-MM-DDTHH:MM") ahead by whole days and up to the next 15 minute boundary. */
+async function startPlusDays(page: Page, days: number): Promise<string> {
+  const input = page.getByRole("textbox", { name: "Start", exact: true });
+  const [date, time] = (await input.inputValue()).split("T");
+  const d = new Date(`${date}T${time}:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  d.setUTCMinutes(Math.ceil(d.getUTCMinutes() / 15) * 15, 0, 0);
+  const iso = d.toISOString();
+  await input.fill(iso.slice(0, 16));
+  return iso.slice(0, 10);
+}
+
+/** Wizard step 1: type to find the customer, then pick the first match. Leaves the page on step 2. */
+export async function pickCustomer(page: Page, name: string) {
+  await page.getByLabel(/Find customer/).fill(name);
+  await page.getByRole("button", { name: new RegExp(name) }).first().click();
+  await expect(page.getByText(/Step 2 of 2/)).toBeVisible();
+}
+
+/** Names of the stations the station dropdown offers right now. */
+export async function stationChoices(page: Page): Promise<string[]> {
+  await page.getByRole("combobox", { name: /^Station/ }).click();
+  await expect(page.getByRole("option").first().or(page.getByText(/No station is free|venue is closed/))).toBeVisible();
+  const names = await page.getByRole("option").allTextContents();
+  await page.keyboard.press("Escape");
+  return names;
+}
+
+/** Drives the two step wizard to "Booking created". Returns the booking date (venue local, YYYY-MM-DD) and the quote text. */
+export async function bookFast(page: Page, o: BookOpts): Promise<{ date: string; quote: string }> {
+  await go(page, "/bookings/new", /New booking/);
+  await pickCustomer(page, o.customer);
+  let date = "";
+  if (o.walkIn === false || o.days) date = await startPlusDays(page, o.days ?? 1);
+  await page.getByLabel("Duration (minutes)").fill("60");
+  await pick(page, /^Station/, o.station);
+  await page.getByLabel("Number of players").fill(String(o.players ?? 2));
+  await pick(page, /^Game/, o.game);
+  if (o.accessory) await pick(page, /Accessory/, o.accessory);
+  if (o.reward || o.paidNow) await page.getByText("Rewards and part payment").click();
+  if (o.reward) {
+    await page.getByLabel(/Reward minutes to use/).fill(o.reward);
+    await expect(page.getByTestId("quote-benefits")).toContainText("Reward minutes applied");
+  }
+  const quote = page.getByRole("group", { name: "Itemized quote" });
+  await expect(quote).toContainText("Total");
+  const quoteText = await quote.innerText();
+  if (o.shotName && o.theme) await shot(page, `${o.shotName}-quote`, o.theme);
+  if (o.method) await pick(page, "Payment method", o.method);
+  if (o.paidNow) {
+    await page.getByLabel(/Amount to pay now/).fill(o.paidNow);
+    await expect(page.getByTestId("remaining-due")).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
+  return { date, quote: quoteText };
+}
