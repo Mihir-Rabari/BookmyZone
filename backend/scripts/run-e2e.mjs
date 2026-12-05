@@ -8,9 +8,13 @@ import { createRequire } from 'node:module';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
+// Ask the OS for a free port on all interfaces (the server binds 0.0.0.0). A fixed port inside Linux's ephemeral range
+// (32768-60999) can be taken by any outgoing connection or by the Postgres/Redis ports picked by with-services.mjs.
+const freePort = () => new Promise((res, rej) => { const s = createServer(); s.on('error', rej); s.listen(0, '0.0.0.0', () => { const { port } = s.address(); s.close(() => res(String(port))); }); });
 
 const require = createRequire(import.meta.url);
-const PORT = process.env.E2E_PORT ?? '38212';
+const PORT = process.env.E2E_PORT ?? (await freePort());
 const PASSWORD = 'e2e-correct-horse-battery-1';
 const exportDir = mkdtempSync(join(tmpdir(), 'bmz-e2e-exports-'));
 const env = {
