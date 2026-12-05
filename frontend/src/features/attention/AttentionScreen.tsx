@@ -56,7 +56,7 @@ export function AttentionScreen() {
             <Card className="flex flex-col gap-3 p-4" id={`case-${c.id}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-semibold">
+                  <h2 className="text-base font-medium">
                     {KIND_LABEL[c.kind]}: {c.customerName}
                   </h2>
                   <p className="text-sm text-foreground-muted">

@@ -149,7 +149,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
                     <span>{formatMoney(l.amount)}</span>
                   </li>
                 ))}
-                <li className="mt-1 flex justify-between gap-4 border-t pt-2 font-semibold">
+                <li className="mt-1 flex justify-between gap-4 border-t pt-2 font-medium">
                   <span>Total</span>
                   <span>{formatMoney(quote.total)}</span>
                 </li>

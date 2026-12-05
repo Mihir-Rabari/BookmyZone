@@ -332,7 +332,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
     return (
       <Card>
         <CardContent className="flex flex-col gap-4 p-6">
-          <h2 className="text-lg font-semibold">Booking created</h2>
+          <h2 className="text-lg font-medium">Booking created</h2>
           <div className="flex items-center gap-2 text-sm">
             Status: {liveState ? <StatusBadge kind="booking" value={liveState} /> : null}
           </div>
@@ -379,14 +379,14 @@ function Wizard({ onNew }: { onNew: () => void }) {
     <div className="flex flex-col gap-4">
       <ol className="flex flex-wrap gap-2 text-sm" aria-label="Booking steps">
         {WIZARD_STEPS.map((label, i) => (
-          <li key={label} aria-current={i === step ? "step" : undefined} className={`rounded-full border px-3 py-1 ${i === step ? "border-primary font-semibold" : i < step ? "text-foreground-muted" : "text-foreground-subtle"}`}>
+          <li key={label} aria-current={i === step ? "step" : undefined} className={`rounded-md border px-3 py-1 ${i === step ? "border-primary font-medium" : i < step ? "text-foreground-muted" : "text-foreground-subtle"}`}>
             {i + 1}. {label}
           </li>
         ))}
       </ol>
       <Card>
         <CardContent className="flex max-w-2xl flex-col gap-4 p-6">
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-lg font-medium">
             Step {step + 1} of {WIZARD_STEPS.length}: {WIZARD_STEPS[step]}
           </h2>
 
@@ -509,7 +509,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
                         </li>
                       ))}
                     </ul>
-                    <p className="flex justify-between border-t pt-2 font-semibold">
+                    <p className="flex justify-between border-t pt-2 font-medium">
                       <span>Total</span>
                       <span>{formatMoney(quote.total)}</span>
                     </p>

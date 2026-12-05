@@ -42,7 +42,7 @@ function StationCard({ s, nowMs, sessionFor, onComplete }: { s: FloorStation; no
     <Card className="flex flex-col gap-3 p-4" data-testid={`station-${s.stationId}`} aria-label={s.stationName} role="group">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold">{s.stationName}</h2>
+          <h2 className="text-base font-medium">{s.stationName}</h2>
           <p className="text-xs text-foreground-muted">{s.stationTypeName}</p>
         </div>
         <div className="flex flex-wrap justify-end gap-1">

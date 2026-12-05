@@ -378,3 +378,9 @@ Conflicts and gaps (kept as is, nothing changed silently):
 * **GST.** Prices stay GST inclusive only (U-8). No tax input was added.
 * **Existing routes** `/pricing`, `/working-hours`, `/settings`, `/stations`, `/accessories`, `/games`, `/loyalty` all keep working.
 * **Publish scope.** The publish panel publishes only the pricing doc. Stations, accessories, games and loyalty save immediately through their own dialogs, as before.
+
+## D-034 UI pass with the unslop skill (task fast-ops-upi, FEAT-005)
+* Process: fetched `skills/unslop/SKILL.md` and `references/signs.md` from heydamir/unslop and audited the booking wizard, bookings list and detail, confirm payment dialog, Attention Needed, pricing and live floor against the sign list. These screens already use design-system tokens, Hugeicons, no emoji, no gradients or glows, no pulse or `transition-all`, sentence case and no exclamation marks. Verdict: light slop, so polish mode, no new direction and no palette or layout change. The skill's "wait for the direction" step was skipped because the task said to proceed.
+* Changed: heading and total weights `font-semibold` to `font-medium` (skill: weights 400 and 500) on the five screens, and the wizard step indicator pills from `rounded-full` to `rounded-md`. BMZ accents (#00C853 light, #00FF6E dark) and the tokens are unchanged; `npm run lint` including `check-no-hex` passes.
+* Not changed: font family, the shell, and the live floor status visuals. Suggested only: a single accent number per screen (for example the amount due on the confirm dialog).
+* Visual check: the Playwright screenshot specs (mock and fullstack, light and dark) ran and passed, including axe checks. Screenshots were not reviewed by eye by the agent; regenerated PNGs were not committed because the differences are rendering noise.

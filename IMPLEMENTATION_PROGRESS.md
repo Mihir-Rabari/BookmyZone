@@ -324,3 +324,12 @@ Run on this branch, logs in `.logs/r3fix-*.log`, no retries: `npm run lint` ok (
 * Done: `/pricing` rebuilt as sections (Time & billing, Stations, Accessories, Games, Bundles notice, Prices grid with hour and 30-minute boxes, Loyalty, Plans link) with an anchored nav and a sticky publish column. Stations, Accessories, Games and Loyalty screens gained an `embedded` prop and are reused inside the page. No backend change.
 * Tests: vitest `PricingScreen.test.tsx`; Playwright mock `e2e/pricing-page.spec.ts`; fullstack test appended to `30-config.spec.ts` (grid price survives publish and reload).
 * Gaps: see D-033 (1.5h composition, per-station prices, accessory limit and prices, loyalty pools, bundles).
+
+## Fast ops UI pass and final run (frontend, task fast-ops-upi FEAT-005)
+* Done: unslop polish pass (DECISIONS D-034): weights 400 and 500 only on the touched screens, wizard step pills use a nested radius. Docs: GO_LIVE section I, DECISIONS, TEST_REPORT, traceability, SECURITY_CONTROLS.
+* Verified: see TEST_REPORT.md "Fast ops final run".
+
+### Continuation checkpoint (fast-ops-upi)
+1. All five features are committed on `feat/fast-ops-upi`; push and PR are left to the orchestrator.
+2. Open pricing page gaps (D-033, BLOCKERS B-017), all needing backend fields and an owner decision: bundles, per-station prices, accessory limit per booking, accessory and game own prices, loyalty pools (normal and GTA 6, monthly repeat caps, excluded station types), 1.5h composition (1 hour plus 30 minute price).
+3. Open: the brief asked for a 24 hour UPI hold; the implemented hold runs to the booked start (ADR-017). Autopay renewal is not gated by `RAZORPAY_ENABLED`. A real UPI payment, Docker build, CI, Razorpay, SMTP, S3 and KMS were never exercised.

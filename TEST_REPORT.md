@@ -275,3 +275,21 @@ Notes:
 - Integration went from 221 passed and 15 skipped (earlier runs without the pg tools) to 236 passed and 0 skipped because `REQUIRE_PG_TOOLS=1` and `PG_BIN_DIR` were set.
 - The runtime port fix works: `test:e2e` and `smoke:dist` chose free ports and passed, and `test:e2e` passed twice in a row (20 of 20 each). Two runs do not prove the earlier flake is gone; they show no collision in this pass.
 - Failures: none.
+
+## Fast ops final run (task fast-ops-upi FEAT-005, 2026-12-05)
+Environment: worktree `bmz-ops`, `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin`, embedded Postgres, host Redis. All commands were executed; counts are from the logs.
+
+| Suite | Result |
+|---|---|
+| Backend typecheck, lint, build | pass |
+| Backend `test:unit` | 156 passed (13 files) |
+| Backend `test:integration` | 244 passed (20 files) |
+| Backend `openapi:check` | up to date |
+| Frontend typecheck, lint (with `check-no-hex`) | pass |
+| Frontend vitest | 405 passed (58 files) |
+| Frontend `build` | pass |
+| Frontend Playwright `chromium` (mock API) | 95 passed |
+| Frontend Playwright `fullstack` (real backend, `BMZ_BACKEND_DIR=bmz-ops/backend`) | 72 passed (11.1 min) |
+| Not run | `test:concurrency`, backend `test:e2e` and `smoke:dist` in this pass, Docker builds, CI, real UPI, Razorpay, SMTP, S3, KMS |
+
+Failures: none. Regenerated fullstack screenshots and `fullstack-evidence.md` were reverted, not committed.

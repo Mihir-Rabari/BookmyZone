@@ -193,7 +193,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
                     <dd>{formatMoney({ amountMinor: String(l.amountMinor), currency: draft.currency })}</dd>
                   </div>
                 ))}
-                <div className="flex justify-between gap-2 border-t pt-1 font-semibold">
+                <div className="flex justify-between gap-2 border-t pt-1 font-medium">
                   <dt>Estimated total</dt>
                   <dd>{formatMoney({ amountMinor: String(estimate.totalMinor), currency: draft.currency })}</dd>
                 </div>
@@ -243,7 +243,7 @@ function Section({ id, title, description, children }: { id: string; title: stri
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className="flex scroll-mt-14 flex-col gap-3">
       <div>
-        <h2 id={`${id}-heading`} className="text-lg font-semibold">{title}</h2>
+        <h2 id={`${id}-heading`} className="text-lg font-medium">{title}</h2>
         {description ? <p className="text-sm text-foreground-muted">{description}</p> : null}
       </div>
       {children}

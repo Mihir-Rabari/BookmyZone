@@ -182,3 +182,6 @@ Not driven against the real backend (B-012, B-014, B-015): attention resolution,
 | U-13 admin password reset | Settings | fullstack `85-admin-reset` |
 | U-14 player-count tariff lines | player prices | vitest |
 | Grace default 10, min 0 | Settings | vitest, fullstack `75-flows` |
+
+| U-15 manual UPI with mandatory UTR, Razorpay off by flag | `ConfirmPaymentDialog`, wizard, bookings list, Attention Needed | vitest `fast-ops.test.tsx`, mock e2e `fast-ops.spec.ts`, fullstack `75-flows` (UPI confirm, reused UTR refused) |
+| Issue #4 station freed after early end | live floor, stations, wizard dropdown | vitest, fullstack `75-flows`; backend `booking-lifecycle.spec.ts` |

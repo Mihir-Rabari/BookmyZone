@@ -280,3 +280,12 @@ Authoritative list: `backend/src/config/validation.ts`. The app refuses to start
 - [ ] Accountant sign-off on invoices
 - [ ] Payment mode decided and tested (section 0)
 - [ ] Rollback rehearsed with the previous image digest
+
+### I. UPI-only operating steps (task fast-ops-upi)
+
+1. Leave `RAZORPAY_ENABLED` unset or `false` (default false). Razorpay payment methods are rejected with 422 `PAYMENT_METHOD_DISABLED` and hidden from the app; the code and existing orders stay. Set `PAYMENT_PROVIDER=mock` unless section 0 item 1 is settled.
+2. Apply migration `0015_upi_manual_confirmation` (adds `payments.utr`, `payments.note`, a unique index on `(venue_id, utr)` and the attention kind `payment_confirmation`). It is additive, so section F rollback rules still hold.
+3. A UPI booking is created `pending_payment` and opens an Attention Needed case. The customer pays to the venue UPI ID at the desk or later.
+4. Confirm payment procedure: open Attention Needed, the booking, or the bookings list row action and choose Confirm payment. Enter the UTR from the bank or UPI app (mandatory, 6 to 30 letters or digits, stored upper case) and an optional note. The permission is `payment:record`. A UTR already used in the venue is refused ("UTR already used", 409 `DUPLICATE_UTR`). Never type a UTR you have not seen in the bank statement or UPI app. Confirming records the payment, issues the invoice and receipt and resolves the case.
+5. Hold behaviour: an unconfirmed UPI booking holds its station until the booked start, and never less than the normal hold window after creation (`min` of nothing shorter than `now + holdMinutes`). It is not confirmed automatically. Staff must confirm, cancel or release it, or it expires at the hold end. The task brief mentioned a 24 hour hold; the code does not implement that, see DECISIONS ADR-017.
+6. Issue #4 fix: ending a session early now releases the station (and accessory) allocation at once, so the live floor and booking dropdowns show the station as free. Migration is not needed for this.
