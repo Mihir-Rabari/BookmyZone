@@ -13,6 +13,7 @@ describe("membership expiry helpers", () => {
     expect(expiringToday(items).map((i) => i.id)).toEqual([1]);
   });
   it("detects terms awaiting a UTR", () => {
+    expect(awaitingUtr({ status: "pending_payment" })).toBe(true);
     expect(awaitingUtr({ status: "pending_confirmation" })).toBe(true);
     expect(awaitingUtr({ status: "active" })).toBe(false);
   });

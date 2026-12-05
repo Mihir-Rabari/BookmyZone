@@ -46,8 +46,8 @@ export function useMembershipActions() {
   });
   const confirmUpi = useVenueMutation({
     intent: "membership.confirm-upi",
-    mutationFn: (c, v: { id: string; expectedVersion: number; utr: string; notes?: string }) =>
-      c.api.memberships.confirmUpi(c.venueId, v.id, { utr: v.utr, ...(v.notes ? { notes: v.notes } : {}) }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),
+    mutationFn: (c, v: { id: string; utr: string; notes?: string }) =>
+      c.api.memberships.confirmUpi(c.venueId, v.id, { utr: v.utr, ...(v.notes ? { notes: v.notes } : {}) }, { idempotencyKey: c.idempotencyKey }),
     invalidate: inv,
   });
   return { renew, cancelRenewal, consent, confirmUpi };

@@ -300,10 +300,14 @@ export const availabilitySearchResultSchema = z.object({ slots: z.array(availabi
 
 export const quoteInputSchema = z.object({
   customerId: z.string(),
-  stationId: z.string(),
+  /** A station, or a bundle (`bundleId`). Exactly one of the two. */
+  stationId: z.string().optional(),
+  bundleId: z.string().optional(),
   players: z.number().int().min(1),
   gameId: z.string(),
   accessoryId: z.string().optional(),
+  /** Up to the venue's max accessories per booking. */
+  accessoryIds: z.array(z.string()).optional(),
   startAt: isoInstant,
   durationMinutes: z.number().int().min(1),
   rewardSelection: z.string().optional(),
@@ -473,6 +477,8 @@ export const bookingActionResultSchema = z.object({
   /** Overall refund state and every refund the action created. */
   refund: z.object({ status: z.string(), refunds: z.array(z.object({ id: z.string(), status: z.string() })) }).nullable().optional(),
   forfeiture: z.union([moneySchema, z.object({ payment: z.string(), reward: z.string().optional() })]).nullable().optional(),
+  /** Payment confirmation only: `recorded_released` means the UTR was saved but the booking had already been released. */
+  outcome: z.enum(["confirmed", "recorded_released"]).optional(),
 });
 
 export const sessionCompleteResultSchema = z.object({
@@ -499,6 +505,8 @@ export const freeStationSearchInputSchema = z.object({
 export type FreeStationSearchInput = z.infer<typeof freeStationSearchInputSchema>;
 export const freeStationSearchResultSchema = z.object({
   stations: z.array(z.object({ id: z.string(), name: z.string(), capacity: z.number().int(), stationTypeId: z.string() })),
+  /** Bundles whose stations are all free for the window. Listed next to the stations in the wizard. */
+  bundles: z.array(z.object({ id: z.string(), name: z.string(), stationIds: z.array(z.string()), playerCount: z.number().int(), allowAccessory: z.boolean().optional() })).optional(),
   reason: z.string().nullable(),
 });
 export type FreeStationSearchResult = z.infer<typeof freeStationSearchResultSchema>;

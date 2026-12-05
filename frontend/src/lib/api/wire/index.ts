@@ -549,13 +549,17 @@ export function createWireTransport(inner: Transport): Transport {
             const want = req.query?.status;
             return { items: page.items.map(toUi).filter((i) => !want || want === "all" || (i as { status: string }).status === want), nextCursor: page.nextCursor ?? null };
           }
-          if (req.method === "GET") return toUi(await inner.request(out));
+          if (req.method === "GET") {
+            // The contract has no single pool read: find it in the list.
+            const page = (await inner.request({ ...out, path: out.path.replace(/\/[^/]+$/, "") })) as { items: Json[] };
+            const hit = page.items.find((i) => i.id === rid);
+            if (!hit) throw new ApiError({ status: 404, code: "NOT_FOUND", message: "Loyalty pool not found" });
+            return toUi(hit);
+          }
           if (req.method === "POST" && rid && (action === "archive" || action === "restore")) {
-            const current = (await inner.request({ method: "GET", path: out.path.replace(/\/(archive|restore)$/, "") })) as Json;
-            const { id: _i, version: _v, createdAt: _c, updatedAt: _u, ...rest } = current;
-            void _i; void _v; void _c; void _u;
+            // Pools have no archive endpoint: switching `active` off is the equivalent.
             const exp = isObj(req.body) ? req.body.expectedVersion : undefined;
-            return toUi(await inner.request({ ...out, method: "PATCH", path: out.path.replace(/\/(archive|restore)$/, ""), body: { ...rest, active: action === "restore", ...(typeof exp === "number" ? { expectedVersion: exp } : {}) } }));
+            return toUi(await inner.request({ ...out, method: "PATCH", path: out.path.replace(/\/(archive|restore)$/, ""), body: { active: action === "restore", ...(typeof exp === "number" ? { expectedVersion: exp } : {}) } }));
           }
           if ((req.method === "POST" || req.method === "PATCH") && isObj(req.body)) {
             let body = toWireBody(kind, req.body);

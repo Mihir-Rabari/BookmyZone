@@ -33,8 +33,9 @@ export function ConfirmPaymentDialog({ bookingId, open, onOpenChange, onDone }: 
     confirm.mutate(
       { bookingId, expectedVersion: b.version, utr: v.utr, note: v.note?.trim() || undefined },
       {
-        onSuccess: () => {
-          toast({ title: "Payment confirmed", description: `${b.customerName} on ${b.stationName}`, tone: "success" });
+        onSuccess: (res) => {
+          if (res.outcome === "recorded_released") toast({ title: "Payment recorded, booking already released", description: `${b.customerName} on ${b.stationName}. The station was released before this payment, so it is waiting in Attention Needed.`, tone: "warning" });
+          else toast({ title: "Payment confirmed", description: `${b.customerName} on ${b.stationName}`, tone: "success" });
           onOpenChange(false);
           onDone?.();
         },

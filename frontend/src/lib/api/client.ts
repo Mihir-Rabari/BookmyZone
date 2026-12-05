@@ -91,7 +91,7 @@ export interface ApiClient {
     get(v: V, id: string, o?: ReadOptions): Promise<S.CustomerMembership>;
     list(v: V, params?: ListParams & { expiringWithinDays?: number }, o?: ReadOptions): Promise<Page<S.CustomerMembership>>;
     /** Records the UTR of a UPI membership payment. 409 DUPLICATE_UTR when the UTR is already used in the venue. */
-    confirmUpi(v: V, id: string, input: { utr: string; notes?: string }, m: MutationOptions): Promise<S.CustomerMembership>;
+    confirmUpi(v: V, id: string, input: { utr: string; notes?: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.CustomerMembership>;
     previewPlan(v: V, planId: string, bookingContext: Record<string, unknown>): Promise<z.infer<typeof S.planPreviewSchema>>;
   };
   payments: {

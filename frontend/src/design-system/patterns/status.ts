@@ -44,7 +44,7 @@ export const STATUS_MAP = {
     active: { label: "Active", tone: "success", icon: "success" },
     expired: { label: "Expired", tone: "neutral", icon: "clock" },
     cancelled: { label: "Renewal cancelled", tone: "warning", icon: "close" },
-    pending_payment: { label: "Awaiting payment", tone: "warning", icon: "clock" },
+    pending_payment: { label: "Awaiting payment confirmation", tone: "warning", icon: "clock" },
     pending_confirmation: { label: "Awaiting UTR confirmation", tone: "warning", icon: "clock" },
   },
   payment: {

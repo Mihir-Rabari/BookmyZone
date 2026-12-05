@@ -20,7 +20,7 @@ import { ApiError } from "@/lib/api";
 import { useSession, useVenue, useVenueId } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
 import type { Customer, PaymentMethod, Quote } from "@/lib/api/schemas";
-import { useApi, useBooking, useResourceList, useVenueMutation } from "@/lib/query/hooks";
+import { useApi, useBooking, useConfig, useResourceList, useVenueMutation } from "@/lib/query/hooks";
 import { CustomerDuesPanel } from "@/features/documents/DuesPanel";
 import { CustomerFormDialog } from "@/features/customers/CustomerFormDialog";
 import { useCustomerRewards } from "@/features/customers/hooks";
@@ -42,10 +42,12 @@ const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Cash", upi: "UPI", 
 
 const schema = z.object({
   customerId: z.string().min(1, "Choose a customer"),
-  stationId: z.string().min(1, "Choose a station"),
+  /** A single station, or empty while a bundle is chosen. */
+  stationId: z.string(),
+  bundleId: z.string(),
   players: z.coerce.number({ message: "Enter the number of players" }).int("Use a whole number").min(1, "At least 1 player"),
   gameId: z.string().min(1, "Choose a game"),
-  accessoryId: z.string(),
+  accessoryIds: z.array(z.string()),
   start: z.string().min(1, "Choose a start date and time"),
   walkIn: z.boolean(),
   duration: z.coerce.number({ message: "Enter the duration in minutes" }).int("Use whole minutes").min(15, "At least 15 minutes").max(720, "At most 12 hours"),
@@ -54,6 +56,8 @@ const schema = z.object({
   paidNow: z.string(),
   /** Reward minutes to apply to the quote. Blank means none. The server decides what is eligible. */
   rewardMinutes: z.string().refine((x) => parseRewardMinutes(x).error === undefined, "Use whole minutes, at least 1"),
+}).superRefine((val, ctx) => {
+  if (!val.stationId && !val.bundleId) ctx.addIssue({ code: "custom", path: ["stationId"], message: "Choose a station" });
 });
 
 /** Returns the part payment in minor units, null for the full total, or an error message. */
@@ -81,6 +85,19 @@ type Out = z.output<typeof schema>;
 /** Option values of the station dropdown: a plain station, or an accessory entry that also fixes the accessory. */
 const stationValue = (stationId: string) => `s:${stationId}`;
 const accessoryValue = (accessoryId: string, stationId: string) => `a:${accessoryId}:${stationId}`;
+const bundleValue = (bundleId: string) => `b:${bundleId}`;
+
+/** Accessories one booking may carry. The venue default is 1. */
+export function accessoryLimit(policyValue: unknown): number {
+  return typeof policyValue === "number" && Number.isInteger(policyValue) && policyValue >= 0 ? policyValue : 1;
+}
+
+/** Adds or removes an accessory without going over the limit. */
+export function toggleAccessory(current: string[], id: string, on: boolean, limit: number): string[] {
+  if (!on) return current.filter((x) => x !== id);
+  if (current.includes(id) || current.length >= limit) return current;
+  return [...current, id];
+}
 
 export function BookingWizardScreen() {
   const { can } = useSession();
@@ -193,10 +210,11 @@ function Wizard({ onNew }: { onNew: () => void }) {
   const games = useResourceList("games", { limit: 100 });
   const accessories = useResourceList("accessories", { limit: 100 });
   const stations = useResourceList("stations", { limit: 100 });
+  const bundleDefs = useResourceList("bundles", { limit: 100 });
 
   const form = useForm<Values, unknown, Out>({
     resolver: zodResolver(schema),
-    defaultValues: { customerId: "", stationId: "", players: 1, gameId: "", accessoryId: NONE, start: isoToZonedLocal(new Date().toISOString(), venue.timezone), walkIn: true, duration: 60, paymentMethod: "cash", paidNow: "", rewardMinutes: "" },
+    defaultValues: { customerId: "", stationId: "", bundleId: "", players: 1, gameId: "", accessoryIds: [], start: isoToZonedLocal(new Date().toISOString(), venue.timezone), walkIn: true, duration: 60, paymentMethod: "cash", paidNow: "", rewardMinutes: "" },
   });
   const v = useWatch({ control: form.control }) as Values;
   const { errors } = form.formState;
@@ -214,37 +232,49 @@ function Wizard({ onNew }: { onNew: () => void }) {
   );
   const accessoryFree = useFreeStationsForAccessories(slot, accessoryEntries.map((a) => a.id));
 
+  const policies = useConfig("policies");
+  const maxAccessories = accessoryLimit((policies.data?.values as { maxAccessoriesPerBooking?: unknown } | undefined)?.maxAccessoriesPerBooking);
+
   const stationOptions = useMemo(() => {
+    const bundleOptions = (free.data?.bundles ?? []).map((b) => ({ value: bundleValue(b.id), label: `${b.name} (bundle, ${b.playerCount} players)` }));
     const plain = (free.data?.stations ?? []).map((s) => ({ value: stationValue(s.id), label: `${s.name} (up to ${s.capacity} players)` }));
     const linked = accessoryEntries.flatMap((a, i) =>
       (accessoryFree[i]?.data?.stations ?? []).map((s) => ({ value: accessoryValue(a.id, s.id), label: `${a.name} on ${s.name}` })),
     );
-    return [...plain, ...linked];
+    return [...plain, ...bundleOptions, ...linked];
   }, [free.data, accessoryEntries, accessoryFree]);
   const freeStations = free.data?.stations ?? [];
+  const bundle = v.bundleId ? (free.data?.bundles ?? []).find((b) => b.id === v.bundleId) : undefined;
   const station = freeStations.find((s) => s.id === v.stationId) ?? stations.data?.items.find((s) => s.id === v.stationId);
-  const stationCapacity = station?.capacity;
+  const memberStations = bundle ? bundle.stationIds.map((id) => stations.data?.items.find((s) => s.id === id)) : [];
+  const stationCapacity = bundle ? bundle.playerCount : station?.capacity;
+  const chosenName = bundle?.name ?? station?.name;
 
-  const selectedValue = v.stationId ? (v.accessoryId && v.accessoryId !== NONE && stationOptions.some((o) => o.value === accessoryValue(v.accessoryId, v.stationId)) ? accessoryValue(v.accessoryId, v.stationId) : stationValue(v.stationId)) : "";
-  const stationStillFree = !v.stationId || stationOptions.some((o) => o.value === stationValue(v.stationId) || o.value.endsWith(`:${v.stationId}`));
+  const linkedAccessory = (v.accessoryIds ?? []).find((id) => stationOptions.some((o) => o.value === accessoryValue(id, v.stationId)));
+  const selectedValue = v.bundleId ? bundleValue(v.bundleId) : v.stationId ? (linkedAccessory ? accessoryValue(linkedAccessory, v.stationId) : stationValue(v.stationId)) : "";
+  const stationStillFree = v.bundleId ? stationOptions.some((o) => o.value === bundleValue(v.bundleId)) : !v.stationId || stationOptions.some((o) => o.value === stationValue(v.stationId) || o.value.endsWith(`:${v.stationId}`));
   // A station that stops being free (time or duration changed, or someone booked it) leaves the selection.
   useEffect(() => {
-    if (step === 1 && free.data && v.stationId && !stationStillFree) {
+    if (step === 1 && free.data && (v.stationId || v.bundleId) && !stationStillFree) {
       form.setValue("stationId", "");
+      form.setValue("bundleId", "");
       form.setValue("gameId", "");
-      form.setValue("accessoryId", NONE);
+      form.setValue("accessoryIds", []);
     }
-  }, [step, free.data, v.stationId, stationStillFree, form]);
+  }, [step, free.data, v.stationId, v.bundleId, stationStillFree, form]);
 
-  const typeId = station?.stationTypeId;
-  const compatibleGames = (games.data?.items ?? []).filter((g) => g.status === "active" && (!typeId || g.compatibleStationTypeIds.includes(typeId)));
-  const compatibleAccessories = (accessories.data?.items ?? []).filter(
-    (a) => a.status === "active" && a.stockTotal > 0 && (!typeId || !a.compatibleStationTypeIds || a.compatibleStationTypeIds.includes(typeId)),
-  );
+  // A bundle is compatible with a game or accessory only when every station of it is.
+  const typeIds = bundle ? memberStations.map((s) => s?.stationTypeId).filter((x): x is string => Boolean(x)) : station?.stationTypeId ? [station.stationTypeId] : [];
+  const compatibleGames = (games.data?.items ?? []).filter((g) => g.status === "active" && typeIds.every((t) => g.compatibleStationTypeIds.includes(t)));
+  const bundleAllowsAccessory = bundle ? (bundleDefs.data?.items.find((b) => b.id === bundle.id)?.allowAccessory ?? bundle.allowAccessory !== false) : true;
+  const accessoriesAllowed = maxAccessories > 0 && bundleAllowsAccessory;
+  const compatibleAccessories = accessoriesAllowed
+    ? (accessories.data?.items ?? []).filter((a) => a.status === "active" && a.stockTotal > 0 && typeIds.every((t) => !a.compatibleStationTypeIds || a.compatibleStationTypeIds.includes(t)))
+    : [];
   // Fewest clicks: a single compatible game is chosen for the operator.
   useEffect(() => {
-    if (step === 1 && v.stationId && !v.gameId && compatibleGames.length === 1) form.setValue("gameId", compatibleGames[0].id);
-  }, [step, v.stationId, v.gameId, compatibleGames, form]);
+    if (step === 1 && (v.stationId || v.bundleId) && !v.gameId && compatibleGames.length === 1) form.setValue("gameId", compatibleGames[0].id);
+  }, [step, v.stationId, v.bundleId, v.gameId, compatibleGames, form]);
 
   const players = Number(v.players);
   const playersOk = Number.isInteger(players) && players >= 1 && (stationCapacity === undefined || players <= stationCapacity);
@@ -256,10 +286,10 @@ function Wizard({ onNew }: { onNew: () => void }) {
     mutationFn: (_key: string) =>
       api.quotes.create(venueId, {
         customerId: v.customerId,
-        stationId: v.stationId,
+        ...(v.bundleId ? { bundleId: v.bundleId } : { stationId: v.stationId }),
         players,
         gameId: v.gameId,
-        accessoryId: v.accessoryId === NONE ? undefined : v.accessoryId,
+        ...((v.accessoryIds ?? []).length ? { accessoryIds: v.accessoryIds } : {}),
         startAt: startIso!,
         durationMinutes: Number(v.duration),
         ...(parseRewardMinutes(v.rewardMinutes ?? "").minutes ? { rewardSelection: String(parseRewardMinutes(v.rewardMinutes ?? "").minutes) } : {}),
@@ -267,8 +297,8 @@ function Wizard({ onNew }: { onNew: () => void }) {
       }),
     onSuccess: (q, k) => setQuoteState({ key: k, quote: q }),
   });
-  const quoteReady = step === 1 && Boolean(v.customerId && v.stationId && v.gameId && startIso && durationOk && playersOk && stationStillFree);
-  const key = JSON.stringify([quoteReady, v.customerId, v.stationId, v.gameId, v.accessoryId, players, startIso, v.duration, v.rewardMinutes, v.walkIn]);
+  const quoteReady = step === 1 && Boolean(v.customerId && (v.stationId || v.bundleId) && v.gameId && startIso && durationOk && playersOk && stationStillFree);
+  const key = JSON.stringify([quoteReady, v.customerId, v.stationId, v.bundleId, v.gameId, v.accessoryIds, players, startIso, v.duration, v.rewardMinutes, v.walkIn]);
   const { mutate: askQuote } = quoteMutation;
   // Only a quote asked for the current inputs counts; an older answer is ignored.
   const quote = quoteState && quoteState.key === key ? quoteState.quote : null;
@@ -311,11 +341,11 @@ function Wizard({ onNew }: { onNew: () => void }) {
   const book = form.handleSubmit((values) => {
     if (!quote) return;
     if (!stationStillFree) {
-      setStepError("That station is no longer free. Choose another station or time.");
+      setStepError("That station or bundle is no longer free. Choose another one or another time.");
       return;
     }
     if (stationCapacity !== undefined && values.players > stationCapacity) {
-      form.setError("players", { message: `${station?.name ?? "The station"} fits at most ${stationCapacity} players` });
+      form.setError("players", { message: `${chosenName ?? "The station"} fits at most ${stationCapacity} players` });
       return;
     }
     const paid = values.paymentMethod === "cash" ? checkPaidNow(values.paidNow, quote.total.amountMinor) : values.paidNow.trim() === "" ? { minor: null } : { minor: null, error: "A part payment is for cash only. Choose Cash or leave this empty" };
@@ -456,10 +486,20 @@ function Wizard({ onNew }: { onNew: () => void }) {
                       value={selectedValue}
                       onValueChange={(val) => {
                         const [kind, a, b] = val.split(":");
+                        if (kind === "b") {
+                          const picked = (free.data?.bundles ?? []).find((x) => x.id === a);
+                          form.setValue("bundleId", a, { shouldValidate: true });
+                          form.setValue("stationId", "");
+                          form.setValue("gameId", "");
+                          form.setValue("accessoryIds", []);
+                          if (picked) form.setValue("players", picked.playerCount, { shouldValidate: true });
+                          return;
+                        }
                         const nextStation = kind === "a" ? b : a;
-                        const changed = nextStation !== form.getValues("stationId");
+                        const changed = nextStation !== form.getValues("stationId") || form.getValues("bundleId") !== "";
+                        form.setValue("bundleId", "");
                         form.setValue("stationId", nextStation, { shouldValidate: true });
-                        form.setValue("accessoryId", kind === "a" ? a : changed ? NONE : form.getValues("accessoryId"));
+                        form.setValue("accessoryIds", kind === "a" ? [a] : changed ? [] : form.getValues("accessoryIds"));
                         if (changed) form.setValue("gameId", "");
                       }}
                       placeholder={free.isPending ? "Loading stations" : "Choose a station"}
@@ -471,30 +511,48 @@ function Wizard({ onNew }: { onNew: () => void }) {
               {free.error ? <ActionError error={free.error} /> : null}
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Number of players" error={errors.players?.message} help={station && stationCapacity ? `${station.name} fits up to ${stationCapacity} players.` : undefined} required>
-                  <Input type="number" inputMode="numeric" min={1} max={stationCapacity} {...form.register("players", { onChange: () => void form.trigger("players") })} />
+                <FormField label="Number of players" error={errors.players?.message} help={bundle ? `${bundle.name} is priced for ${bundle.playerCount} players.` : station && stationCapacity ? `${station.name} fits up to ${stationCapacity} players.` : undefined} required>
+                  <Input type="number" inputMode="numeric" min={1} max={stationCapacity} readOnly={Boolean(bundle)} {...form.register("players", { onChange: () => void form.trigger("players") })} />
                 </FormField>
                 <Controller
                   control={form.control}
                   name="gameId"
                   render={({ field }) => (
-                    <FormField label="Game" error={errors.gameId?.message} help={v.stationId ? "Only games compatible with the station are listed." : "Choose a station first."} required>
+                    <FormField label="Game" error={errors.gameId?.message} help={v.stationId || v.bundleId ? "Only games compatible with the station are listed." : "Choose a station first."} required>
                       <Select value={field.value} onValueChange={field.onChange} placeholder="Choose a game" options={compatibleGames.map((g) => ({ value: g.id, label: g.name }))} />
                     </FormField>
                   )}
                 />
               </div>
-              {stationCapacity !== undefined && players > stationCapacity ? <p role="alert" className="text-xs text-tone-danger-fg">{station?.name} fits at most {stationCapacity} players</p> : null}
+              {stationCapacity !== undefined && players > stationCapacity ? <p role="alert" className="text-xs text-tone-danger-fg">{chosenName} fits at most {stationCapacity} players</p> : null}
 
-              <Controller
-                control={form.control}
-                name="accessoryId"
-                render={({ field }) => (
-                  <FormField label="Accessory (at most one unit)" error={errors.accessoryId?.message} help="Accessories that fit the chosen station and are in stock.">
-                    <Select value={field.value} onValueChange={field.onChange} options={[{ value: NONE, label: "No accessory" }, ...compatibleAccessories.map((a) => ({ value: a.id, label: a.name }))]} />
-                  </FormField>
-                )}
-              />
+              {maxAccessories === 0 ? null : maxAccessories <= 1 ? (
+                <Controller
+                  control={form.control}
+                  name="accessoryIds"
+                  render={({ field }) => (
+                    <FormField label="Accessory (at most one unit)" error={errors.accessoryIds?.message} help={!bundleAllowsAccessory ? "This bundle does not allow accessories." : "Accessories that fit the chosen station and are in stock."}>
+                      <Select value={(field.value ?? [])[0] ?? NONE} onValueChange={(val) => field.onChange(val === NONE ? [] : [val])} options={[{ value: NONE, label: "No accessory" }, ...compatibleAccessories.map((a) => ({ value: a.id, label: a.name }))]} />
+                    </FormField>
+                  )}
+                />
+              ) : (
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="text-sm font-medium">Accessories (up to {maxAccessories})</legend>
+                  {compatibleAccessories.length === 0 ? <p className="text-sm text-foreground-muted">{!bundleAllowsAccessory ? "This bundle does not allow accessories." : "No accessories fit the chosen station."}</p> : null}
+                  {compatibleAccessories.map((a) => {
+                    const on = (v.accessoryIds ?? []).includes(a.id);
+                    const full = !on && (v.accessoryIds ?? []).length >= maxAccessories;
+                    return (
+                      <div key={a.id} className="flex items-center gap-2">
+                        <Checkbox id={`f-acc-${a.id}`} checked={on} disabled={full} onCheckedChange={(c) => form.setValue("accessoryIds", toggleAccessory(form.getValues("accessoryIds") ?? [], a.id, c === true, maxAccessories))} />
+                        <Label htmlFor={`f-acc-${a.id}`}>{a.name}</Label>
+                      </div>
+                    );
+                  })}
+                  {(v.accessoryIds ?? []).length >= maxAccessories ? <p className="text-xs text-foreground-muted">The limit of {maxAccessories} accessories is reached.</p> : null}
+                </fieldset>
+              )}
 
               <div className="flex flex-col gap-2" aria-live="polite">
                 {quoteMutation.isPending ? <p role="status" className="text-sm">Getting the price from the server</p> : null}
@@ -516,7 +574,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
                     {quote.eligibleBenefits.length ? <p className="text-sm">Benefits applied: {quote.eligibleBenefits.join(", ")}</p> : null}
                     <QuoteBenefits quote={quote} rewardRequested={Boolean(parseRewardMinutes(v.rewardMinutes ?? "").minutes)} />
                     <p className="text-xs text-foreground-muted">
-                      {station?.name}, {formatInstant(startIso ?? "", venue.timezone)}, {String(v.duration)} min. Quote valid until {formatInstant(quote.expiresAt, venue.timezone, { timeStyle: "short" })}.
+                      {chosenName}, {formatInstant(startIso ?? "", venue.timezone)}, {String(v.duration)} min. Quote valid until {formatInstant(quote.expiresAt, venue.timezone, { timeStyle: "short" })}.
                     </p>
                     {quoteExpired ? <p role="alert" className="text-sm text-tone-danger-fg">This quote expired. Request a new one.</p> : null}
                   </div>

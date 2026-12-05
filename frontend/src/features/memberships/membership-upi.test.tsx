@@ -18,7 +18,7 @@ async function upiMembership(api: Api, key: string) {
 describe("membership UPI confirmation", () => {
   it("creates a membership that waits for a UTR", async () => {
     const { api } = await renderScreen(<div />);
-    expect((await upiMembership(api, "m1")).status).toBe("pending_confirmation");
+    expect((await upiMembership(api, "m1")).status).toBe("pending_payment");
   });
 
   it("requires a UTR and activates the membership with one", async () => {
@@ -30,7 +30,7 @@ describe("membership UPI confirmation", () => {
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Confirm payment" })).toBeEnabled());
     await user.click(within(dialog).getByRole("button", { name: "Confirm payment" }));
     expect(await within(dialog).findByText(/Enter the UTR/)).toBeInTheDocument();
-    expect((await api2.memberships.get("v-1", m.id)).status).toBe("pending_confirmation");
+    expect((await api2.memberships.get("v-1", m.id)).status).toBe("pending_payment");
     await user.type(within(dialog).getByLabelText(/UTR number/), "UTRM123456");
     await user.click(within(dialog).getByRole("button", { name: "Confirm payment" }));
     await waitFor(async () => expect((await api2.memberships.get("v-1", m.id)).status).toBe("active"));
@@ -41,7 +41,7 @@ describe("membership UPI confirmation", () => {
     const { api } = await renderScreen(<div />);
     const a = await upiMembership(api, "m3");
     const b = await upiMembership(api, "m4");
-    await api.memberships.confirmUpi("v-1", a.id, { utr: "DUPUTR123" }, { idempotencyKey: "c3", expectedVersion: a.version });
+    await api.memberships.confirmUpi("v-1", a.id, { utr: "DUPUTR123" }, { idempotencyKey: "c3" });
     await renderScreen(<ConfirmMembershipUpiDialog membershipId={b.id} open onOpenChange={() => {}} />, { wrap: () => api });
     const dialog = await screen.findByRole("dialog", { name: "Confirm membership payment" });
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Confirm payment" })).toBeEnabled());

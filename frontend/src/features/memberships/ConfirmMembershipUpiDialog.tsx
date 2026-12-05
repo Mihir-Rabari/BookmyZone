@@ -23,7 +23,7 @@ export function ConfirmMembershipUpiDialog({ membershipId, open, onOpenChange, o
   const submit = form.handleSubmit((v) => {
     if (!m) return;
     confirmUpi.mutate(
-      { id: m.id, expectedVersion: m.version, utr: v.utr, notes: v.note?.trim() || undefined },
+      { id: m.id, utr: v.utr, notes: v.note?.trim() || undefined },
       {
         onSuccess: () => {
           toast({ title: "Membership payment confirmed", description: m.planName, tone: "success" });

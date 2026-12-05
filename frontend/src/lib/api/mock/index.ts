@@ -282,7 +282,11 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
         return used < acc.stockTotal;
       })
       .map((s) => ({ id: s.id, name: s.name, capacity: s.capacity, stationTypeId: s.stationTypeId }));
-    return { stations, reason: null };
+    const freeIds = new Set(stations.map((s) => s.id));
+    const bundles = db.collections.bundles
+      .filter((b) => b.status === "active" && b.playerCount >= players && b.stationIds.length > 0 && b.stationIds.every((id) => freeIds.has(id) || (db.collections.stations.some((s) => s.id === id && s.status === "active" && s.online) && !overlaps(id, startAt, end))))
+      .map((b) => ({ id: b.id, name: b.name, stationIds: b.stationIds, playerCount: b.playerCount, allowAccessory: b.allowAccessory }));
+    return { stations, bundles, reason: null };
   });
 
   // ---- availability, quotes ----
@@ -304,11 +308,16 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
   r("POST", `${V}/quotes`, (c) => {
     const input = c.body as unknown as S.QuoteInput;
-    const station = find(db.collections.stations, input.stationId);
+    const bundle = input.bundleId ? find(db.collections.bundles, input.bundleId) : null;
+    if (bundle && input.accessoryIds?.length && !bundle.allowAccessory) throw err(422, "ACCESSORY_NOT_ALLOWED", "This bundle does not allow accessories");
+    const station = find(db.collections.stations, bundle ? bundle.stationIds[0] : input.stationId ?? "");
+    const maxAcc = Number((db.config.policies.values as { maxAccessoriesPerBooking?: number }).maxAccessoriesPerBooking ?? 1);
+    if ((input.accessoryIds?.length ?? 0) > maxAcc) throw err(422, "ACCESSORY_LIMIT", `At most ${maxAcc} accessories per booking`);
     const game = find(db.collections.games, input.gameId);
     if (!game.compatibleStationTypeIds.includes(station.stationTypeId)) throw err(422, "INCOMPATIBLE_GAME", "Game not supported on this station");
-    if (input.players > station.capacity) throw err(400, "INVALID_PLAYER_COUNT", "Too many players");
-    const rate = Number((db.config.pricing.values as { ratePerHourMinor: number }).ratePerHourMinor);
+    if (!bundle && input.players > station.capacity) throw err(400, "INVALID_PLAYER_COUNT", "Too many players");
+    const rate = bundle ? bundle.ratePerHourMinor : Number((db.config.pricing.values as { ratePerHourMinor: number }).ratePerHourMinor);
+    if (bundle && input.durationMinutes === 30 && bundle.halfHourPriceMinor === null) throw err(422, "HALF_HOUR_NOT_BOOKABLE", "A 30 minute booking is not available for this bundle");
     // U-1: the reserved duration is priced at the configured tariff exactly. A duration the tariff cannot price exactly is refused, never rounded.
     const exact = (minutes: number) => {
       if ((rate * minutes) % 60 !== 0) throw err(400, "INVALID_DURATION", "The tariff has no exact price for this duration", { durationMinutes: ["Choose a duration the tariff prices exactly"] });
@@ -326,7 +335,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       lines[0].rewardMinutes = sel;
       lines[0].discount = money(discount);
     }
-    if (input.accessoryId) lines.push({ label: "Accessory", amount: money(5000) });
+    for (const aid of [...(input.accessoryIds ?? []), ...(input.accessoryId ? [input.accessoryId] : [])]) lines.push({ label: db.collections.accessories.find((a) => a.id === aid)?.name ?? "Accessory", amount: money(5000) });
     const total = money(lines.reduce((a, l) => a + Number(l.amount.amountMinor), 0) - discount);
     const q = { quoteId: id("q"), expiresAt: iso(addMin(now(), 10)), lines, total, eligibleBenefits: sel > 0 ? [`${sel} reward minutes`] : [], policyVersions: { pricing: String(db.config.pricing.version) } };
     db.quotes.set(q.quoteId, { ...q, input });
@@ -364,8 +373,10 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const i = quote.input;
     const start = new Date(i.startAt);
     const end = addMin(start, i.durationMinutes);
-    if (overlaps(i.stationId, start, end)) throw err(409, "STATION_CONFLICT", "Station is no longer available");
-    const station = find(db.collections.stations, i.stationId);
+    const bundle = i.bundleId ? find(db.collections.bundles, i.bundleId) : null;
+    const memberIds = bundle ? bundle.stationIds : [i.stationId ?? ""];
+    if (memberIds.some((sid) => overlaps(sid, start, end))) throw err(409, "STATION_CONFLICT", "Station is no longer available");
+    const station = find(db.collections.stations, memberIds[0]);
     const cust = find(db.collections.customers, i.customerId);
     const game = find(db.collections.games, i.gameId);
     const method = c.body.paymentMethod as S.PaymentMethod;
@@ -375,7 +386,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const upi = method === "upi";
     const b: S.Booking & { quoteId?: string } = {
       id: id("bk"), version: 1, state: upi ? "pending_payment" : "confirmed", customerId: cust.id, customerName: cust.name,
-      stationId: station.id, stationName: station.name, gameId: game.id, gameName: game.name, accessoryId: i.accessoryId ?? null,
+      stationId: station.id, stationName: station.name, gameId: game.id, gameName: game.name, accessoryId: i.accessoryId ?? i.accessoryIds?.[0] ?? null,
       players: i.players, originalStartAt: iso(start), originalEndAt: iso(end), currentStartAt: iso(start), currentEndAt: iso(end),
       durationMinutes: i.durationMinutes, total: quote.total, paymentMethod: method, shiftUid: null, permittedActions: [], quoteId: quote.quoteId,
       payment: { confirmed: !upi, utr: null, note: null },
@@ -408,6 +419,14 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       return res;
     });
   bookingAction("confirm-payment", (c, b) => {
+    if ((b.state === "released_attention" || b.state === "expired") && b.paymentMethod === "upi") {
+      const utr = typeof c.body.utr === "string" ? c.body.utr.trim().toUpperCase() : "";
+      if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(400, "INVALID_INPUT", "Invalid input", { utr: ["6 to 30 letters or digits"] });
+      if (db.bookings.some((x) => x.id !== b.id && x.payment?.utr === utr)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
+      b.payment = { confirmed: true, utr, note: null };
+      db.attention.push({ id: id("att"), version: 1, kind: "payment_for_released_booking", state: "open", bookingId: b.id, customerName: b.customerName, stationName: b.stationName, openedAt: iso(now()), allocationReleased: true, shiftAllowanceRemaining: 0, summary: "A UPI payment arrived after the booking was released" });
+      return { ...bookingResult(b), outcome: "recorded_released" };
+    }
     if (b.state !== "pending_payment" || b.paymentMethod !== "upi") throw err(422, "INVALID_TRANSITION", "This booking has no UPI payment to confirm");
     const utr = typeof c.body.utr === "string" ? c.body.utr.trim() : "";
     if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(400, "INVALID_INPUT", "Invalid input", { utr: ["6 to 30 letters or digits"] });
@@ -574,7 +593,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   r("POST", `${V}/customers/:id/memberships`, (c) => {
     const plan = find(db.collections["membership-plans"], reqStr(c, "planVersionId"));
     const start = new Date(reqStr(c, "startAt"));
-    const m: S.CustomerMembership = { id: id("cm"), version: 1, customerId: c.params.id, planVersionId: plan.id, planName: plan.name, status: c.body.paymentMethod === "upi" ? "pending_confirmation" : start > now() ? "upcoming" : "active", startAt: iso(start), endAt: plan.validityDays === null ? null : iso(addMin(start, plan.validityDays * 1440)), includedMinutes: plan.includedMinutes ?? 0, redeemedMinutes: 0, reservedMinutes: 0, autopayConsent: "none", renewalCancelled: false };
+    const m: S.CustomerMembership = { id: id("cm"), version: 1, customerId: c.params.id, planVersionId: plan.id, planName: plan.name, status: c.body.paymentMethod === "upi" ? "pending_payment" : start > now() ? "upcoming" : "active", startAt: iso(start), endAt: plan.validityDays === null ? null : iso(addMin(start, plan.validityDays * 1440)), includedMinutes: plan.includedMinutes ?? 0, redeemedMinutes: 0, reservedMinutes: 0, autopayConsent: "none", renewalCancelled: false };
     db.memberships.push(m);
     audit("create", "membership", m.id);
     return m;
@@ -589,7 +608,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const utr = reqStr(c, "utr");
     if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(422, "INVALID_INPUT", "Enter the UTR: 6 to 30 letters or digits");
     if (db.memberships.some((o) => o.id !== m.id && (o as { utr?: string }).utr === utr)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
-    if (m.status !== "pending_confirmation") throw err(409, "INVALID_TRANSITION", "This membership is not waiting for a UTR");
+    if (m.status !== "pending_payment") throw err(409, "INVALID_TRANSITION", "This membership is not waiting for a UTR");
     (m as { utr?: string }).utr = utr;
     m.status = new Date(m.startAt) > now() ? "upcoming" : "active";
     bump(m);

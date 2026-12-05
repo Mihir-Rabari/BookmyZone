@@ -160,7 +160,20 @@ export function createDomainRoutes(inner: Transport) {
         const page = (await send(req, `${v}/attention`)) as Page;
         const bookings = await bookingsById(venue, page.items.map((c) => str(c.bookingId)));
         const L = await lookups(venue, customerIdsOf([...bookings.values()]), false);
-        return { items: page.items.map((c) => attentionToUi(c, bookings.get(str(c.bookingId)), L)), nextCursor: page.nextCursor ?? null };
+        // Membership cases name their customer through the membership.
+        const memberCustomer = new Map<string, string>();
+        await Promise.all(
+          page.items.filter((c) => typeof c.membershipId === "string" && !c.bookingId).map(async (c) => {
+            try {
+              const m = (await get(`${v}/memberships/${str(c.membershipId)}`)) as Json;
+              const cust = (await get(`${v}/customers/${str(m.customerId)}`)) as Json;
+              if (typeof cust.displayName === "string") memberCustomer.set(str(c.id), cust.displayName);
+            } catch {
+              /* the case then shows no customer name */
+            }
+          }),
+        );
+        return { items: page.items.map((c) => attentionToUi(c, bookings.get(str(c.bookingId)), L, memberCustomer.get(str(c.id)))), nextCursor: page.nextCursor ?? null };
       }
       if (req.method === "POST" && seg[2] === "resolve") {
         const open = (await all(`${v}/attention`, {})).find((c) => c.id === seg[1]);
