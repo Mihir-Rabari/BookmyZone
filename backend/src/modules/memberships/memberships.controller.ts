@@ -54,6 +54,11 @@ export class MembershipsController {
     return this.idem.respond(req, res, body, 201, (tx) => this.svc.renew(tx, req.venue!, req.principal!.userId, id, body));
   }
 
+  @Post('memberships/:id/confirm-upi') @HttpCode(200) @Doc('confirmMembershipUpi')
+  confirmUpi(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+    return this.idem.respond(req, res, body, 200, (tx) => this.svc.confirmUpi(tx, req.venue!, req.principal!.userId, id, body));
+  }
+
   @Post('memberships/:id/cancel-renewal') @HttpCode(200) @Doc('cancelMembershipRenewal')
   cancelRenewal(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.txs.run((tx) => this.svc.cancelRenewal(tx, req.venue!, req.principal!.userId, id, body)); }
 

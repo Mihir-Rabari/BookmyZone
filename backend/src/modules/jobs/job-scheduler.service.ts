@@ -18,6 +18,8 @@ export const CADENCE: { kind: string; everySeconds: number; needsGateway?: boole
   { kind: JOB_KINDS.autopayRenewal, everySeconds: 900, needsGateway: true },
   /** Daily reports: the handler works out which venue business dates are closed and idempotently persists a run or a revision for each. */
   { kind: JOB_KINDS.reportDaily, everySeconds: 3600 },
+  /** Membership expiry reminders (Attention cases); hourly so the case exists early on the expiry day, idempotent per membership. */
+  { kind: JOB_KINDS.membershipExpiry, everySeconds: 3600 },
 ];
 
 @Injectable()

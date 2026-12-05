@@ -49,12 +49,12 @@ export class PaymentsCoreService {
   }
 
   /** A UPI payment the venue received outside the app and an admin confirmed with its UTR. Captured immediately; no gateway involved. */
-  async recordUpi(tx: Tx, venue: VenueScope, actor: string, t: { bookingId: string }, amountMinor: number, utr: string, note: string | null): Promise<PaymentRow> {
+  async recordUpi(tx: Tx, venue: VenueScope, actor: string, t: { bookingId?: string; membershipId?: string }, amountMinor: number, utr: string, note: string | null): Promise<PaymentRow> {
     const now = this.clock.now();
     const [p] = await tx.insert(payments).values({
-      venueId: venue.id, bookingId: t.bookingId, amountMinor, currency: venue.currency, method: 'upi', state: 'captured', capturedAt: now, recordedBy: actor, utr, note,
+      venueId: venue.id, bookingId: t.bookingId ?? null, membershipId: t.membershipId ?? null, amountMinor, currency: venue.currency, method: 'upi', state: 'captured', capturedAt: now, recordedBy: actor, utr, note,
     }).returning();
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment.upi_confirmed', entityType: 'payment', entityId: p!.id, after: { amountMinor, bookingId: t.bookingId, utr, note } }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment.upi_confirmed', entityType: 'payment', entityId: p!.id, after: { amountMinor, bookingId: t.bookingId, membershipId: t.membershipId, utr, note } }, tx);
     await this.invoices.issueForPayment(tx, venue, actor, p!);
     return p!;
   }

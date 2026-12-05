@@ -7,6 +7,7 @@ import { jobRuns } from '../../db/schema';
 import { BookingChangesService } from '../bookings/booking-changes.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
+import { MembershipReminderService } from '../memberships/membership-reminder.service';
 import { PaymentsService } from '../payments/payments.service';
 import { JobsService } from './jobs.service';
 
@@ -19,6 +20,7 @@ export const JOB_KINDS = {
   backupDaily: 'backup_daily',
   autopayRenewal: 'autopay_renewal',
   reportDaily: 'report_daily',
+  membershipExpiry: 'membership_expiry_reminders',
 } as const;
 
 /** Binds the existing idempotent service methods to the durable queue. Each re-checks state under its own locks. */
@@ -33,12 +35,14 @@ export class JobHandlersService implements OnApplicationBootstrap {
     private readonly changes: BookingChangesService,
     private readonly payments: PaymentsService,
     private readonly ledger: LoyaltyLedgerService,
+    private readonly membershipReminders: MembershipReminderService,
   ) {}
 
   onApplicationBootstrap(): void {
     this.jobs.register(JOB_KINDS.holdExpiry, async () => ({ expired: await this.txs.run((tx) => this.bookings.expireDueHolds(tx, null)) }));
     this.jobs.register(JOB_KINDS.showupSweep, async () => ({ expired: await this.changes.sweepShowups() }));
     this.jobs.register(JOB_KINDS.paymentReconcile, async () => ({ ...(await this.payments.reconcile()) }));
+    this.jobs.register(JOB_KINDS.membershipExpiry, async () => ({ ...(await this.membershipReminders.sync(null)) }));
     this.jobs.register(JOB_KINDS.rewardExpiry, () => this.expireRewards());
     this.jobs.register(JOB_KINDS.jobsGc, async () => {
       const cutoff = new Date(this.clock.now().getTime() - 14 * 86_400_000);

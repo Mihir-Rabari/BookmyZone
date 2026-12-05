@@ -11,6 +11,7 @@ import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import { attentionCases, bookings, sessions, stationAllocations, stations } from '../../db/schema';
+import { MembershipReminderService } from '../memberships/membership-reminder.service';
 import { AuditService } from '../audit/audit.service';
 import { BookingChangesService } from './booking-changes.service';
 import { BookingsService } from './bookings.service';
@@ -30,18 +31,20 @@ export class OperationsService {
     private readonly audit: AuditService,
     private readonly bookingsSvc: BookingsService,
     private readonly changes: BookingChangesService,
+    private readonly membershipReminders: MembershipReminderService,
   ) {}
 
   private caseOut(c: typeof attentionCases.$inferSelect) {
-    return { id: c.id, kind: c.kind, state: c.state, bookingId: c.bookingId, sessionId: c.sessionId, reason: c.reason, resolution: c.resolution, version: Number(c.version), createdAt: c.createdAt.toISOString(), resolvedAt: c.resolvedAt?.toISOString() ?? null };
+    return { id: c.id, kind: c.kind, state: c.state, bookingId: c.bookingId, sessionId: c.sessionId, paymentId: c.paymentId, membershipId: c.membershipId, reason: c.reason, resolution: c.resolution, version: Number(c.version), createdAt: c.createdAt.toISOString(), resolvedAt: c.resolvedAt?.toISOString() ?? null };
   }
 
   async listAttention(venue: VenueScope, q: { state?: string; kind?: string; cursor?: string; limit?: unknown }) {
     const limit = parseLimit(q.limit);
     const cursor = decodeCursor(q.cursor);
     if (q.state && !['open', 'resolved'].includes(q.state)) throw new AppException('INVALID_INPUT', 'state must be open or resolved', { fieldErrors: [{ path: 'state', message: 'invalid' }] });
-    const kinds = ['missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other', 'payment_confirmation'];
+    const kinds = ['missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other', 'payment_confirmation', 'payment_for_released_booking', 'membership_upi_unconfirmed', 'membership_expiring'];
     if (q.kind && !kinds.includes(q.kind)) throw new AppException('INVALID_INPUT', 'unknown kind', { fieldErrors: [{ path: 'kind', message: 'invalid' }] });
+    await this.membershipReminders.sync(venue.id); // renewal reminders are on-read as well as daily
     const rows = await this.db.select().from(attentionCases).where(and(
       eq(attentionCases.venueId, venue.id), q.state ? eq(attentionCases.state, q.state as 'open' | 'resolved') : undefined, q.kind ? eq(attentionCases.kind, q.kind as never) : undefined,
       cursor ? or(lt(attentionCases.createdAt, new Date(cursor.t)), and(eq(attentionCases.createdAt, new Date(cursor.t)), lt(attentionCases.id, cursor.id))) : undefined,

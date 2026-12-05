@@ -294,28 +294,63 @@ export class BookingsService {
     const body = parseInput(confirmPaymentBody, raw);
     const utr = body.utr.toUpperCase();
     const b = await this.lockBooking(tx, venue.id, bookingId);
-    if (b.state !== 'pending_payment') {
+    const duplicateUtr = () => new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
+    const late = b.state === 'expired' || b.state === 'cancelled';
+    if (b.state !== 'pending_payment' && !late) {
       const [prev] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.method, 'upi'), eq(payments.utr, utr), eq(payments.state, 'captured'))).limit(1);
-      if (prev) return { booking: await this.serialize(tx, venue, b), paymentId: prev.id, replayed: true };
+      if (prev) return { booking: await this.serialize(tx, venue, b), paymentId: prev.id, replayed: true, outcome: 'confirmed' as const };
       throw new AppException('INVALID_TRANSITION', `A ${b.state} booking has no payment to confirm`, { details: { state: b.state } });
     }
-    assertVersion(Number(b.version), body.expectedVersion, 'booking');
-    const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.utr, utr))).limit(1);
-    if (dup) throw new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
-    const [q] = await tx.select({ total: quotes.totalMinor }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
-    const confirmed = await this.confirmPendingPayment(tx, venue, b.id);
-    let payment: typeof payments.$inferSelect;
-    try {
-      // A savepoint keeps the transaction usable when two admins race on the same UTR.
-      payment = await tx.transaction((sp) => this.paymentsCore.recordUpi(sp, venue, actor, { bookingId: b.id }, Number(q!.total), utr, body.note ?? null));
-    } catch (e) {
-      if (pgCode(e) === '23505' && pgConstraint(e) === 'payments_venue_utr_uq') throw new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
-      throw e;
+    if (late) {
+      // The same UTR on an already recorded late payment is a replay, never a second payment.
+      const [prev] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.method, 'upi'), eq(payments.utr, utr), eq(payments.state, 'captured'))).limit(1);
+      if (prev) return { booking: await this.serialize(tx, venue, b), paymentId: prev.id, replayed: true, outcome: 'recorded_released' as const };
+    } else {
+      assertVersion(Number(b.version), body.expectedVersion, 'booking');
     }
+    const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.utr, utr))).limit(1);
+    if (dup) throw duplicateUtr();
+    const [q] = await tx.select({ total: quotes.totalMinor }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
+    const record = async () => {
+      try {
+        // A savepoint keeps the transaction usable when two admins race on the same UTR.
+        return await tx.transaction((sp) => this.paymentsCore.recordUpi(sp, venue, actor, { bookingId: b.id }, Number(q!.total), utr, body.note ?? null));
+      } catch (e) {
+        if (pgCode(e) === '23505' && pgConstraint(e) === 'payments_venue_utr_uq') throw duplicateUtr();
+        throw e;
+      }
+    };
+    if (late) {
+      // Late UTR (hold expired or released): the money arrived, so it is never lost. Confirm when the same stations are still free,
+      // otherwise record the payment, keep the booking released and open a case so staff rebook or refund.
+      const now = this.clock.now();
+      let reallocated = false;
+      if (b.state === 'expired' && b.scheduledEndAt > now) {
+        try {
+          await tx.transaction((sp) => this.ctx.allocate(sp, venue.id, b.id, b.stationId, b.accessoryId, b.scheduledStartAt, b.scheduledEndAt));
+          reallocated = true;
+        } catch (e) {
+          if (!(e instanceof AppException) || (e.code !== 'STATION_CONFLICT' && e.code !== 'ACCESSORY_STOCK_EXHAUSTED')) throw e;
+        }
+      }
+      const payment = await record();
+      if (reallocated) {
+        const [u] = await tx.update(bookings).set({ state: 'confirmed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
+        await this.invoices.ensureInvoice(tx, venue, actor, { bookingId: b.id });
+        await this.resolveCases(tx, b.id, actor, 'payment_confirmed', 'payment_confirmation');
+        await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.payment_confirmed', entityType: 'booking', entityId: b.id, after: { utr, note: body.note ?? null, paymentId: payment.id, amountMinor: Number(q!.total), late: true } }, tx);
+        return { booking: await this.serialize(tx, venue, u!), paymentId: payment.id, replayed: false, outcome: 'confirmed' as const };
+      }
+      await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: b.id, paymentId: payment.id, kind: 'payment_for_released_booking', dedupeKey: `payment_for_released_booking:${b.id}`, reason: 'Payment received for released booking, rebook or refund' }).onConflictDoNothing();
+      await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.late_payment_recorded', entityType: 'booking', entityId: b.id, after: { utr, note: body.note ?? null, paymentId: payment.id, amountMinor: Number(q!.total), bookingState: b.state } }, tx);
+      return { booking: await this.serialize(tx, venue, b), paymentId: payment.id, replayed: false, outcome: 'recorded_released' as const };
+    }
+    const confirmed = await this.confirmPendingPayment(tx, venue, b.id);
+    const payment = await record();
     await this.invoices.ensureInvoice(tx, venue, actor, { bookingId: b.id });
     await this.resolveCases(tx, b.id, actor, 'payment_confirmed', 'payment_confirmation');
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.payment_confirmed', entityType: 'booking', entityId: b.id, after: { utr, note: body.note ?? null, paymentId: payment.id, amountMinor: Number(q!.total) } }, tx);
-    return { booking: await this.serialize(tx, venue, confirmed), paymentId: payment.id, replayed: false };
+    return { booking: await this.serialize(tx, venue, confirmed), paymentId: payment.id, replayed: false, outcome: 'confirmed' as const };
   }
 
   // ------------------------------------------------------------ read
