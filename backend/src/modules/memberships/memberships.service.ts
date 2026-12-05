@@ -17,6 +17,8 @@ import { BookingContextService } from '../bookings/booking-context.service';
 import { moneyOut } from '../bookings/quotes.service';
 import { mapDbError } from '../catalog/catalog.service';
 import { ConfigService } from '../config/config.service';
+import { APP_CONFIG, type AppConfig } from '../../config/configuration';
+import { assertPaymentMethodEnabled } from '../payments/payment-methods';
 import { PaymentsCoreService } from '../payments/payments-core.service';
 import { priceBooking } from '../pricing/engine';
 import { IncludedUsageService } from './included-usage.service';
@@ -71,6 +73,7 @@ export class MembershipsService {
     private readonly ctx: BookingContextService,
     private readonly config: ConfigService,
     private readonly includedUsage: IncludedUsageService,
+    @Inject(APP_CONFIG) private readonly appConfig: AppConfig,
   ) {}
 
   // ------------------------------------------------------------ plans
@@ -380,6 +383,7 @@ export class MembershipsService {
 
   /** Sells a membership term. Paid terms are `pending_payment` until the gateway captures (or cash is recorded immediately). */
   private async sell(tx: Tx, venue: VenueScope, actor: string, customerId: string, v: VersionRow, startAt: Date, method: 'cash' | 'upi' | 'razorpay', action: string): Promise<CustomerMembership> {
+    assertPaymentMethodEnabled(this.appConfig, method);
     const now = this.clock.now();
     const price = Number(v.priceMinor);
     const endsAt = v.validityDays ? new Date(startAt.getTime() + v.validityDays * DAY_MS) : null;

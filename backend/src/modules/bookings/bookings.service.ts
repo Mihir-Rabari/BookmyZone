@@ -15,6 +15,8 @@ import {
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
+import { APP_CONFIG, type AppConfig } from '../../config/configuration';
+import { assertPaymentMethodEnabled } from '../payments/payment-methods';
 import { BookingContextService, type Reader } from './booking-context.service';
 import { computeCancellation } from './cancellation';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
@@ -64,6 +66,7 @@ export class BookingsService {
     private readonly included: IncludedUsageService,
     private readonly paymentsCore: PaymentsCoreService,
     private readonly invoices: InvoicesService,
+    @Inject(APP_CONFIG) private readonly appConfig: AppConfig,
   ) {}
 
   // ------------------------------------------------------------ serialization
@@ -173,6 +176,7 @@ export class BookingsService {
 
   async create(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
     const b = parseInput(createBookingBody, raw);
+    assertPaymentMethodEnabled(this.appConfig, b.paymentMethod);
     const now = this.clock.now();
     await this.expireDueHolds(tx, venue.id);
 

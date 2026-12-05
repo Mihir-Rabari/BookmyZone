@@ -48,6 +48,8 @@ export function testConfig(databaseUrl: string, overrides: Record<string, string
     ...(process.env.REDIS_URL ? { REDIS_URL: process.env.REDIS_URL } : {}),
     AUTH_RATE_LIMIT_ENABLED: 'false',
     LOG_LEVEL: 'silent',
+    // Existing gateway specs exercise the razorpay code path; the disabled default has its own spec.
+    RAZORPAY_ENABLED: 'true',
     // Test files share one Redis and one client IP; keep the shared API limit out of the way (the rate-limit specs set their own).
     API_RATE_LIMIT_PER_MINUTE: '100000',
     JOBS_ENABLED: 'false',

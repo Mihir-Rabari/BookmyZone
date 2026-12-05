@@ -21,6 +21,7 @@ import { moneyOut } from '../bookings/quotes.service';
 import { MembershipsService } from '../memberships/memberships.service';
 import { PaymentIntentsService } from './payment-intents.service';
 import { paymentOut, PaymentsCoreService, refundOut, type PaymentRow } from './payments-core.service';
+import { assertPaymentMethodEnabled } from './payment-methods';
 import { assertGatewayUsable, PAYMENT_PROVIDER, type PaymentProvider, type ProviderPayment } from './provider';
 
 const orderBody = z.strictObject({ bookingId: z.uuid().optional(), membershipId: z.uuid().optional() })
@@ -69,6 +70,8 @@ export class PaymentsService {
    * a provider id plus its payment intent. `finishOrder` performs the gateway call after this commits. Returns the order id.
    */
   async createOrder(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
+    // Only NEW gateway orders are closed when Razorpay is off; verifying, refunding and webhooks for existing orders keep working.
+    assertPaymentMethodEnabled(this.config, 'razorpay', 'paymentMethod');
     this.assertGateway();
     const b = parseInput(orderBody, raw);
     const now = this.clock.now();
