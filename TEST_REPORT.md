@@ -252,3 +252,26 @@ Baseline and new tests are listed in FINAL_VERIFICATION.md "Round 3 baseline". N
 - New `integration/response-contract.spec.ts` (9 tests): builds the OpenAPI document from the running app, sends real requests (expenses, plans with named rules and `renewable`, loyalty programs, catalog resources, quote, booking, cancel preview, cancel, calendar, holds, payments, invoices, dues, sessions, memberships, report runs) and validates each 2xx body with Ajv against the declared schema. It includes a negative check (an undeclared field is rejected) and a coverage floor of 40 operations. Before the schema fixes it failed on plan, program, expense, customer, quote, cancel preview, calendar and booking responses.
 - Plan behaviour tests in the same file: rule names stored and returned, unchanged names and flag create no version, a renamed rule or flipped flag creates version 2 or 3, empty name rejected, non-renewable plan refuses renewal and autopay consent (422).
 - Gates: unit 155/155, integration 227/227, concurrency 41/41, e2e 20/20, `openapi:check` current. `ajv` and `ajv-formats` were added as dev dependencies (already in the lockfile as transitive packages).
+
+## Go-live pass (2026-12-05)
+
+Environment: authoring sandbox, Node 22.23, embedded PostgreSQL 17 and Redis 7.2.5 through `scripts/with-services.mjs`, `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin`, `REQUIRE_PG_TOOLS=1`. Commands run from the commit that follows `5b2ca25` plus the documentation commit; no source code changed in this pass.
+
+| Gate | Result |
+|---|---|
+| Backend lint, typecheck, build | pass |
+| Backend unit | 156 passed |
+| Backend integration | 236 passed, 0 skipped (with `PG_BIN_DIR` and `REQUIRE_PG_TOOLS=1`, so backup tests ran) |
+| Backend concurrency | 43 passed |
+| Backend `smoke:dist` | pass (`/health/ready` 200, postgres and redis up) |
+| Backend e2e (API-level Playwright) | 20 passed, run twice back to back, both green |
+| Backend `openapi:check` | up to date |
+| Frontend lint (with `check-no-hex`), typecheck, build | pass |
+| Frontend vitest | 391 passed (56 files) |
+| Frontend Playwright mock project (`chromium`, `build:e2e`) | 90 passed |
+| Not run | Frontend `fullstack` Playwright project (needs the full local stack; last evidence in `frontend/docs/fullstack-evidence.md`), Docker image builds (no usable daemon), GitHub CI, anything against Razorpay, SMTP, S3, KMS or AWS |
+
+Notes:
+- Integration went from 221 passed and 15 skipped (earlier runs without the pg tools) to 236 passed and 0 skipped because `REQUIRE_PG_TOOLS=1` and `PG_BIN_DIR` were set.
+- The runtime port fix works: `test:e2e` and `smoke:dist` chose free ports and passed, and `test:e2e` passed twice in a row (20 of 20 each). Two runs do not prove the earlier flake is gone; they show no collision in this pass.
+- Failures: none.

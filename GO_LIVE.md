@@ -20,7 +20,19 @@ Verified means executed by tests against real PostgreSQL 17 and Redis 7.2.5 proc
 
 Results of the go-live pass (`TEST_REPORT.md`, section "Go-live pass", has the full record):
 
-@@RESULTS@@
+| Gate | Result |
+|---|---|
+| Backend lint, typecheck, build | pass |
+| Backend unit | 156 passed |
+| Backend integration | 236 passed, 0 skipped (with `PG_BIN_DIR` and `REQUIRE_PG_TOOLS=1`, so backup tests ran) |
+| Backend concurrency | 43 passed |
+| Backend `smoke:dist` | pass (`/health/ready` 200, postgres and redis up) |
+| Backend e2e (API-level Playwright) | 20 passed, run twice back to back, both green |
+| Backend `openapi:check` | up to date |
+| Frontend lint (with `check-no-hex`), typecheck, build | pass |
+| Frontend vitest | 391 passed (56 files) |
+| Frontend Playwright mock project (`chromium`, `build:e2e`) | 90 passed |
+| Not run | Frontend `fullstack` Playwright project (needs the full local stack; last evidence in `frontend/docs/fullstack-evidence.md`), Docker image builds (no usable daemon), GitHub CI, anything against Razorpay, SMTP, S3, KMS or AWS |
 
 What is covered:
 
