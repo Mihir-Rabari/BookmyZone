@@ -30,6 +30,8 @@ const BY_CODE: Record<string, Omit<ErrorInfo, "retryable"> & { retryable?: boole
   HOLD_EXPIRED: { title: "Hold expired", message: "The payment hold expired. Check availability and create a new booking." },
   REWARD_BALANCE_CONFLICT: { title: "Reward balance changed", message: "The reward balance changed. Request a new quote." },
   PAYMENT_STATE_CONFLICT: { title: "Payment state changed", message: "The payment is in a different state now. Refresh to see it." },
+  DUPLICATE_UTR: { title: "UTR already used", message: "This UTR is already recorded on another payment. Check the number and try again." },
+  PAYMENT_METHOD_DISABLED: { title: "Payment method unavailable", message: "This payment method is turned off. Choose Cash or UPI." },
   CONFIG_UNSUPPORTED: { title: "Not supported on this screen", message: "This configuration uses options this screen cannot show or edit without losing data. Nothing was changed." },
   CONFIG_BOOKING_CONFLICT: { title: "Existing bookings affected", message: "Resolve the listed conflicts before publishing this change." },
   INCOMPATIBLE_GAME: { title: "Game not supported", message: "This game cannot be played on the selected station." },

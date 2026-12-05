@@ -67,6 +67,7 @@ export function bookingToUi(w: Json, L: Lookups): Json {
     ...(typeof w.includedMinutes === "number" ? { includedMinutes: w.includedMinutes } : {}),
     ...(typeof w.rewardMinutes === "number" ? { rewardMinutes: w.rewardMinutes } : {}),
     ...(payment && isObj(payment.captured) && isObj(payment.refunded) ? { paid: { captured: payment.captured, refunded: payment.refunded } } : {}),
+    ...(payment && typeof payment.confirmed === "boolean" ? { payment: { confirmed: payment.confirmed, utr: nullableStr(payment.utr), note: nullableStr(payment.note) } } : {}),
     reference: str(w.reference),
     permittedActions: Array.isArray(w.permittedActions) ? w.permittedActions : [],
   };
@@ -164,6 +165,7 @@ const ATTENTION_LABEL: Record<string, string> = {
   late_arrival: "Late arrival",
   overrun: "Overrun",
   payment_mismatch: "Payment mismatch",
+  payment_confirmation: "Payment awaiting confirmation",
   outstanding_dues: "Outstanding dues",
   job_dead: "A background job failed permanently",
   other: "Needs attention",
@@ -261,6 +263,15 @@ export function calendarToUi(w: Json, L: Lookups): Json {
       };
     });
   return { events };
+}
+
+// ---------- free stations ----------
+/** `POST /stations/free-search` response to the UI model. */
+export function freeStationsToUi(w: Json): Json {
+  const stations = arr(w.stations)
+    .filter((s) => typeof s.stationId === "string")
+    .map((s) => ({ id: s.stationId, name: str(s.label), capacity: num(s.maxPlayers, 1), stationTypeId: str(s.typeId) }));
+  return { stations, reason: nullableStr(w.reason) };
 }
 
 // ---------- availability and quotes ----------

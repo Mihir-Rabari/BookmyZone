@@ -356,6 +356,8 @@ export const bookingSchema = z.object({
   /** Captured and refunded payments of the booking. Absent for the mock. */
   paid: z.object({ captured: moneySchema, refunded: moneySchema }).optional(),
   reference: z.string().optional(),
+  /** Manual UPI confirmation state. `confirmed` is false while the booking waits for an admin to confirm the payment. */
+  payment: z.object({ confirmed: z.boolean(), utr: z.string().nullable(), note: z.string().nullable() }).optional(),
   permittedActions: z.array(z.string()),
 });
 export type Booking = z.infer<typeof bookingSchema>;
@@ -456,11 +458,36 @@ export const sessionCompleteResultSchema = z.object({
   ledgerOutcome: z.string(),
 });
 
+/** Same rule as the backend: 6 to 30 letters or digits (stored upper case). */
+export const UTR_PATTERN = /^[A-Za-z0-9]{6,30}$/;
+export const confirmPaymentInputSchema = z.object({
+  utr: z.string().trim().regex(UTR_PATTERN, "Enter the UTR: 6 to 30 letters or digits, no spaces"),
+  note: z.string().trim().max(500, "At most 500 characters").optional(),
+});
+export type ConfirmPaymentInput = z.infer<typeof confirmPaymentInputSchema>;
+
+export const freeStationSearchInputSchema = z.object({
+  startAt: isoInstant,
+  durationMinutes: z.number().int().min(1),
+  stationTypeId: z.string().optional(),
+  players: z.number().int().min(1).optional(),
+  gameId: z.string().optional(),
+  accessoryId: z.string().optional(),
+});
+export type FreeStationSearchInput = z.infer<typeof freeStationSearchInputSchema>;
+export const freeStationSearchResultSchema = z.object({
+  stations: z.array(z.object({ id: z.string(), name: z.string(), capacity: z.number().int(), stationTypeId: z.string() })),
+  reason: z.string().nullable(),
+});
+export type FreeStationSearchResult = z.infer<typeof freeStationSearchResultSchema>;
+
+export const venuePaymentMethodsSchema = z.object({ paymentMethods: z.array(paymentMethodSchema) });
+
 // ---------- attention ----------
 export const attentionCaseSchema = z.object({
   id: z.string(),
   version: z.number().int(),
-  kind: z.enum(["missed_check_in", "late_arrival", "overrun", "payment_mismatch", "dues", "job_dead", "other"]),
+  kind: z.enum(["missed_check_in", "late_arrival", "overrun", "payment_mismatch", "payment_confirmation", "dues", "job_dead", "other"]),
   state: z.enum(["open", "resolved"]),
   bookingId: z.string().nullable(),
   customerName: z.string(),

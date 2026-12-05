@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { ScreenFrame } from "@/components/layout/screen-frame";
@@ -19,23 +19,26 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiError } from "@/lib/api";
 import { useSession, useVenue, useVenueId } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
-import type { PaymentMethod, Quote } from "@/lib/api/schemas";
+import type { Customer, PaymentMethod, Quote } from "@/lib/api/schemas";
 import { useApi, useBooking, useResourceList, useVenueMutation } from "@/lib/query/hooks";
 import { CustomerDuesPanel } from "@/features/documents/DuesPanel";
+import { CustomerFormDialog } from "@/features/customers/CustomerFormDialog";
 import { useCustomerRewards } from "@/features/customers/hooks";
 import { QuoteBenefits } from "./QuoteBenefits";
 import { parseRewardMinutes } from "@/features/loyalty/reward-rules";
 import { useCustomerDues } from "@/features/documents/hooks";
 import { parseMajorToMinor } from "@/features/payments/lib";
 import { ActionError } from "./action-error";
+import { ConfirmPaymentDialog } from "./ConfirmPaymentDialog";
 import { HoldCountdown } from "./HoldCountdown";
+import { useFreeStations, useFreeStationsForAccessories, usePaymentMethods } from "./hooks";
 import { useExpired } from "./use-expired";
-import { defaultStartIso, isoToZonedLocal, zonedLocalToIso } from "./time";
+import { isoToZonedLocal, zonedLocalToIso } from "./time";
 
-export const WIZARD_STEPS = ["Customer", "Station", "Players", "Game", "Accessory", "Date, time and duration", "Quote", "Payment"] as const;
+/** Two pages: pick the customer, then everything else on one page. */
+export const WIZARD_STEPS = ["Customer", "Station, game and payment"] as const;
 const NONE = "none";
-/** The backend default for online and admin phone bookings: a start must be at least this far ahead (walk-ins are exempt). */
-const DEFAULT_LEAD_MINUTES = 10;
+const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Cash", upi: "UPI", razorpay: "Razorpay (payment hold of 10 minutes)" };
 
 const schema = z.object({
   customerId: z.string().min(1, "Choose a customer"),
@@ -75,10 +78,13 @@ function WizardDues({ customerId }: { customerId: string }) {
 type Values = z.input<typeof schema>;
 type Out = z.output<typeof schema>;
 
-const STEP_FIELDS: (keyof Values)[][] = [["customerId"], ["stationId"], ["players"], ["gameId"], ["accessoryId"], ["start", "duration"], ["rewardMinutes"], ["paymentMethod"]];
+/** Option values of the station dropdown: a plain station, or an accessory entry that also fixes the accessory. */
+const stationValue = (stationId: string) => `s:${stationId}`;
+const accessoryValue = (accessoryId: string, stationId: string) => `a:${accessoryId}:${stationId}`;
 
 export function BookingWizardScreen() {
   const { can } = useSession();
+  const [run, setRun] = useState(0);
   if (!can("operations.manage")) {
     return (
       <ScreenFrame path="/bookings" title="New booking">
@@ -97,57 +103,160 @@ export function BookingWizardScreen() {
         </Link>
       }
     >
-      <Wizard />
+      <Wizard key={run} onNew={() => setRun((n) => n + 1)} />
     </ScreenFrame>
   );
 }
 
-function Wizard() {
+/** Step 1: type to find a customer, pick with the mouse or the keyboard, or create one inline. */
+function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; error?: string }) {
+  const [q, setQ] = useState("");
+  const [creating, setCreating] = useState(false);
+  const customers = useResourceList("customers", { q: q.trim() || undefined, limit: 8 });
+  const results = (customers.data?.items ?? []).filter((c) => c.status === "active");
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const onInputKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      optionRefs.current[0]?.focus();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (results.length === 1 || (q.trim() && results[0])) onPick(results[0]);
+    }
+  };
+  const onOptionKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      optionRefs.current[Math.min(i + 1, results.length - 1)]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (i === 0) document.getElementById("f-customer-search")?.focus();
+      else optionRefs.current[i - 1]?.focus();
+    }
+  };
+
+  return (
+    <>
+      <FormField label="Find customer" help="Search by name, phone or UID. Press Enter to pick the first match." error={error} required>
+        <Input id="f-customer-search" autoFocus autoComplete="off" role="combobox" aria-expanded aria-controls="customer-results" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onInputKey} />
+      </FormField>
+      {customers.error ? <ErrorState error={customers.error} onRetry={() => void customers.refetch()} /> : null}
+      <ul id="customer-results" role="listbox" aria-label="Customers" className="flex flex-col gap-1">
+        {results.map((c, i) => (
+          <li key={c.id} role="option" aria-selected={false}>
+            <button
+              ref={(el) => {
+                optionRefs.current[i] = el;
+              }}
+              type="button"
+              onClick={() => onPick(c)}
+              onKeyDown={(e) => onOptionKey(e, i)}
+              className="flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-surface-muted focus-visible:outline focus-visible:outline-2"
+            >
+              <span className="font-medium">{c.name}</span>
+              <span className="text-foreground-muted">{c.phone}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {customers.data && results.length === 0 ? <p className="text-sm text-foreground-muted">No customers match.</p> : null}
+      <Button variant="secondary" className="self-start" onClick={() => setCreating(true)}>
+        New customer
+      </Button>
+      {creating ? (
+        <CustomerFormDialog
+          open
+          onOpenChange={(o) => !o && setCreating(false)}
+          onSaved={(c) => {
+            setCreating(false);
+            onPick(c);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function Wizard({ onNew }: { onNew: () => void }) {
   const api = useApi();
   const venueId = useVenueId();
   const venue = useVenue();
+  const methods = usePaymentMethods();
   const [step, setStep] = useState(0);
-  const [customerQuery, setCustomerQuery] = useState("");
+  const [customer, setCustomer] = useState<Customer | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteState, setQuoteState] = useState<{ key: string; quote: Quote } | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
-  const customers = useResourceList("customers", { q: customerQuery || undefined, limit: 50 });
-  const stations = useResourceList("stations", { limit: 100 });
   const games = useResourceList("games", { limit: 100 });
   const accessories = useResourceList("accessories", { limit: 100 });
+  const stations = useResourceList("stations", { limit: 100 });
 
   const form = useForm<Values, unknown, Out>({
     resolver: zodResolver(schema),
-    defaultValues: { customerId: "", stationId: "", players: 1, gameId: "", accessoryId: NONE, start: isoToZonedLocal(defaultStartIso(DEFAULT_LEAD_MINUTES), venue.timezone), walkIn: false, duration: 60, paymentMethod: "cash", paidNow: "", rewardMinutes: "" },
+    defaultValues: { customerId: "", stationId: "", players: 1, gameId: "", accessoryId: NONE, start: isoToZonedLocal(new Date().toISOString(), venue.timezone), walkIn: true, duration: 60, paymentMethod: "cash", paidNow: "", rewardMinutes: "" },
   });
   const v = useWatch({ control: form.control }) as Values;
   const { errors } = form.formState;
 
   const rewards = useCustomerRewards(v.customerId || undefined);
-  const station = stations.data?.items.find((s) => s.id === v.stationId);
-  const stationOptions = (stations.data?.items ?? []).filter((s) => s.status === "active");
-  const compatibleGames = (games.data?.items ?? []).filter((g) => g.status === "active" && (!station || g.compatibleStationTypeIds.includes(station.stationTypeId)));
-  const compatibleAccessories = (accessories.data?.items ?? []).filter((a) => a.status === "active" && (!station || !a.compatibleStationTypeIds || a.compatibleStationTypeIds.includes(station.stationTypeId)));
   const startIso = zonedLocalToIso(v.start, venue.timezone);
+  const durationOk = Number.isInteger(Number(v.duration)) && Number(v.duration) >= 15 && Number(v.duration) <= 720;
 
-  const availability = useMutation({
-    mutationFn: () =>
-      api.availability.search(venueId, {
-        stationId: v.stationId,
-        players: Number(v.players),
-        gameId: v.gameId,
-        accessoryId: v.accessoryId === NONE ? undefined : v.accessoryId,
-        from: startIso!,
-        to: new Date(new Date(startIso!).getTime() + Number(v.duration) * 60_000).toISOString(),
-        durationMinutes: Number(v.duration),
-      }),
-  });
+  // ---- stations that are free for the whole window (booked ones never appear) ----
+  const slot = startIso && durationOk ? { startAt: startIso, durationMinutes: Number(v.duration) } : null;
+  const free = useFreeStations(slot);
+  const accessoryEntries = useMemo(
+    () => (accessories.data?.items ?? []).filter((a) => a.status === "active" && a.stockTotal > 0 && a.pricingMode === "own" && a.compatibleStationTypeIds && a.compatibleStationTypeIds.length > 0),
+    [accessories.data],
+  );
+  const accessoryFree = useFreeStationsForAccessories(slot, accessoryEntries.map((a) => a.id));
+
+  const stationOptions = useMemo(() => {
+    const plain = (free.data?.stations ?? []).map((s) => ({ value: stationValue(s.id), label: `${s.name} (up to ${s.capacity} players)` }));
+    const linked = accessoryEntries.flatMap((a, i) =>
+      (accessoryFree[i]?.data?.stations ?? []).map((s) => ({ value: accessoryValue(a.id, s.id), label: `${a.name} on ${s.name}` })),
+    );
+    return [...plain, ...linked];
+  }, [free.data, accessoryEntries, accessoryFree]);
+  const freeStations = free.data?.stations ?? [];
+  const station = freeStations.find((s) => s.id === v.stationId) ?? stations.data?.items.find((s) => s.id === v.stationId);
+  const stationCapacity = station?.capacity;
+
+  const selectedValue = v.stationId ? (v.accessoryId && v.accessoryId !== NONE && stationOptions.some((o) => o.value === accessoryValue(v.accessoryId, v.stationId)) ? accessoryValue(v.accessoryId, v.stationId) : stationValue(v.stationId)) : "";
+  const stationStillFree = !v.stationId || stationOptions.some((o) => o.value === stationValue(v.stationId) || o.value.endsWith(`:${v.stationId}`));
+  // A station that stops being free (time or duration changed, or someone booked it) leaves the selection.
+  useEffect(() => {
+    if (step === 1 && free.data && v.stationId && !stationStillFree) {
+      form.setValue("stationId", "");
+      form.setValue("gameId", "");
+      form.setValue("accessoryId", NONE);
+    }
+  }, [step, free.data, v.stationId, stationStillFree, form]);
+
+  const typeId = station?.stationTypeId;
+  const compatibleGames = (games.data?.items ?? []).filter((g) => g.status === "active" && (!typeId || g.compatibleStationTypeIds.includes(typeId)));
+  const compatibleAccessories = (accessories.data?.items ?? []).filter(
+    (a) => a.status === "active" && a.stockTotal > 0 && (!typeId || !a.compatibleStationTypeIds || a.compatibleStationTypeIds.includes(typeId)),
+  );
+  // Fewest clicks: a single compatible game is chosen for the operator.
+  useEffect(() => {
+    if (step === 1 && v.stationId && !v.gameId && compatibleGames.length === 1) form.setValue("gameId", compatibleGames[0].id);
+  }, [step, v.stationId, v.gameId, compatibleGames, form]);
+
+  const players = Number(v.players);
+  const playersOk = Number.isInteger(players) && players >= 1 && (stationCapacity === undefined || players <= stationCapacity);
+
+  // ---- live quote: asked whenever the inputs are complete ----
   const quoteMutation = useMutation({
-    mutationFn: () =>
+    // The variable only tags the answer with the inputs it was asked for.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    mutationFn: (_key: string) =>
       api.quotes.create(venueId, {
         customerId: v.customerId,
         stationId: v.stationId,
-        players: Number(v.players),
+        players,
         gameId: v.gameId,
         accessoryId: v.accessoryId === NONE ? undefined : v.accessoryId,
         startAt: startIso!,
@@ -155,45 +264,42 @@ function Wizard() {
         ...(parseRewardMinutes(v.rewardMinutes ?? "").minutes ? { rewardSelection: String(parseRewardMinutes(v.rewardMinutes ?? "").minutes) } : {}),
         ...(v.walkIn ? { walkIn: true } : {}),
       }),
-    onSuccess: setQuote,
+    onSuccess: (q, k) => setQuoteState({ key: k, quote: q }),
   });
+  const quoteReady = step === 1 && Boolean(v.customerId && v.stationId && v.gameId && startIso && durationOk && playersOk && stationStillFree);
+  const key = JSON.stringify([quoteReady, v.customerId, v.stationId, v.gameId, v.accessoryId, players, startIso, v.duration, v.rewardMinutes, v.walkIn]);
+  const { mutate: askQuote } = quoteMutation;
+  // Only a quote asked for the current inputs counts; an older answer is ignored.
+  const quote = quoteState && quoteState.key === key ? quoteState.quote : null;
+  useEffect(() => {
+    if (!quoteReady) return;
+    const t = setTimeout(() => askQuote(key), 300);
+    return () => clearTimeout(t);
+  }, [key, quoteReady, askQuote]);
+
   const create = useVenueMutation({
     intent: "booking.create",
     mutationFn: (c, vars: { quote: Quote; paymentMethod: PaymentMethod; walkIn: boolean; paidNowMinor: string | null }) =>
       c.api.bookings.create(c.venueId, { quoteId: vars.quote.quoteId, paymentMethod: vars.paymentMethod, expectedQuoteTotal: vars.quote.total, ...(vars.paidNowMinor ? { amountPaidMinor: vars.paidNowMinor } : {}), ...(vars.walkIn ? { walkIn: true } : {}) }, { idempotencyKey: c.idempotencyKey }),
   });
 
+  const pickCustomer = (c: Customer) => {
+    setCustomer(c);
+    form.setValue("customerId", c.id, { shouldValidate: true });
+    goTo(1);
+  };
   const goTo = (n: number) => {
     setStepError(null);
+    if (n === 1 && form.getValues("walkIn")) form.setValue("start", isoToZonedLocal(new Date().toISOString(), venue.timezone));
     setStep(n);
   };
+  useEffect(() => {
+    if (step === 1) document.getElementById("f-station")?.focus();
+  }, [step]);
 
   const next = async () => {
     setStepError(null);
-    const fields = STEP_FIELDS[step];
-    if (fields.length && !(await form.trigger(fields))) return;
-    if (step === 2 && station && Number(v.players) > station.capacity) {
-      form.setError("players", { message: `${station.name} fits at most ${station.capacity} players` });
-      return;
-    }
-    if (step === 5) {
-      if (!startIso) return form.setError("start", { message: "Enter a valid date and time" });
-      try {
-        const r = await availability.mutateAsync();
-        const slot = r.slots.find((s) => s.stationId === v.stationId);
-        if (!slot || slot.availability !== "full") {
-          setStepError(`${station?.name ?? "The station"} is not free for the full ${String(v.duration)} minutes at that time. Choose another time or station.`);
-          return;
-        }
-      } catch {
-        return;
-      }
-    }
-    if (step === 5) {
-      setQuote(null);
-      quoteMutation.mutate();
-    }
-    goTo(step + 1);
+    if (await form.trigger(["customerId"])) goTo(1);
   };
 
   const quoteExpired = useExpired(quote?.expiresAt);
@@ -201,8 +307,16 @@ function Wizard() {
   const created = useBooking(result?.booking.id);
   const liveState = created.data?.booking.state ?? result?.booking.state;
 
-  const confirm = form.handleSubmit((values) => {
+  const book = form.handleSubmit((values) => {
     if (!quote) return;
+    if (!stationStillFree) {
+      setStepError("That station is no longer free. Choose another station or time.");
+      return;
+    }
+    if (stationCapacity !== undefined && values.players > stationCapacity) {
+      form.setError("players", { message: `${station?.name ?? "The station"} fits at most ${stationCapacity} players` });
+      return;
+    }
     const paid = values.paymentMethod === "cash" ? checkPaidNow(values.paidNow, quote.total.amountMinor) : values.paidNow.trim() === "" ? { minor: null } : { minor: null, error: "A part payment is for cash only. Choose Cash or leave this empty" };
     if (paid.error) {
       form.setError("paidNow", { message: paid.error });
@@ -212,6 +326,7 @@ function Wizard() {
   });
 
   if (result) {
+    const awaitingUpi = liveState === "pending_payment" && !result.hold;
     return (
       <Card>
         <CardContent className="flex flex-col gap-4 p-6">
@@ -219,6 +334,16 @@ function Wizard() {
           <div className="flex items-center gap-2 text-sm">
             Status: {liveState ? <StatusBadge kind="booking" value={liveState} /> : null}
           </div>
+          {awaitingUpi ? (
+            <>
+              <p role="status" className="text-sm font-medium">Awaiting payment confirmation</p>
+              <p className="text-sm text-foreground-muted">The UPI payment is not confirmed yet. Confirm it with the UTR from the bank app, here or later from Attention Needed.</p>
+              <Button className="self-start" onClick={() => setConfirming(true)}>
+                Confirm payment
+              </Button>
+              {confirming ? <ConfirmPaymentDialog bookingId={result.booking.id} open onOpenChange={setConfirming} onDone={() => void created.refetch()} /> : null}
+            </>
+          ) : null}
           {liveState === "pending_payment" && result.hold ? (
             <>
               <HoldCountdown expiresAt={result.hold.expiresAt} onExpired={() => void created.refetch()} />
@@ -229,15 +354,21 @@ function Wizard() {
             </>
           ) : null}
           {liveState === "expired" ? <p role="alert" className="text-sm text-tone-danger-fg">The hold expired and the booking was not confirmed.</p> : null}
-          <Link className={buttonVariants({ variant: "secondary" }) + " self-start"} href={`/bookings/${result.booking.id}`}>
-            Open booking
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link className={buttonVariants({ variant: "secondary" })} href={`/bookings/${result.booking.id}`}>
+              Open booking
+            </Link>
+            <Button variant="secondary" onClick={onNew}>
+              New booking
+            </Button>
+          </div>
         </CardContent>
       </Card>
     );
   }
 
   const bookingConflict = create.error instanceof ApiError && ["STATION_CONFLICT", "REWARD_BALANCE_CONFLICT", "HOLD_EXPIRED"].includes(create.error.code);
+  const paymentOptions = methods.map((m) => ({ value: m, label: METHOD_LABEL[m] }));
 
   return (
     <div className="flex flex-col gap-4">
@@ -249,213 +380,195 @@ function Wizard() {
         ))}
       </ol>
       <Card>
-        <CardContent className="flex max-w-xl flex-col gap-4 p-6">
+        <CardContent className="flex max-w-2xl flex-col gap-4 p-6">
           <h2 className="text-lg font-semibold">
             Step {step + 1} of {WIZARD_STEPS.length}: {WIZARD_STEPS[step]}
           </h2>
 
           {step === 0 ? (
             <>
-              <FormField label="Find customer" help="Search by name, phone or UID.">
-                <Input value={customerQuery} onChange={(e) => setCustomerQuery(e.target.value)} />
-              </FormField>
-              <Controller
-                control={form.control}
-                name="customerId"
-                render={({ field }) => (
-                  <FormField label="Customer" error={errors.customerId?.message} required>
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      placeholder={customers.isPending ? "Loading customers" : "Choose a customer"}
-                      options={(customers.data?.items ?? []).filter((c) => c.status === "active").map((c) => ({ value: c.id, label: `${c.name} (${c.phone})` }))}
-                    />
-                  </FormField>
-                )}
-              />
-              {customers.error ? <ErrorState error={customers.error} onRetry={() => void customers.refetch()} /> : null}
-              {customers.data && customers.data.items.length === 0 ? <p className="text-sm text-foreground-muted">No customers match. Create the customer first on the Customers screen.</p> : null}
+              <CustomerPicker onPick={pickCustomer} error={errors.customerId?.message} />
+              <div className="flex gap-2">
+                <Button variant="secondary" disabled>
+                  Back
+                </Button>
+                <Button onClick={() => void next()}>Next</Button>
+              </div>
             </>
           ) : null}
 
           {step === 1 ? (
-            <Controller
-              control={form.control}
-              name="stationId"
-              render={({ field }) => (
-                <FormField label="Station" error={errors.stationId?.message} required>
-                  <Select
-                    value={field.value}
-                    onValueChange={(val) => {
-                      field.onChange(val);
-                      form.setValue("gameId", "");
-                    }}
-                    placeholder={stations.isPending ? "Loading stations" : "Choose a station"}
-                    options={stationOptions.map((s) => ({ value: s.id, label: `${s.name} (up to ${s.capacity} players)${s.online ? "" : ", offline"}`, disabled: !s.online }))}
+            <form onSubmit={book} noValidate className="flex flex-col gap-4">
+              <p className="text-sm">
+                Customer: <strong>{customer?.name ?? "Selected customer"}</strong>{" "}
+                <button type="button" className="text-primary-text underline-offset-2 hover:underline" onClick={() => goTo(0)}>
+                  Change
+                </button>
+              </p>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Start" error={errors.start?.message} help={`Venue time (${venue.timezone}).`} required>
+                  <Input
+                    type="datetime-local"
+                    {...form.register("start", {
+                      onChange: () => form.setValue("walkIn", false),
+                    })}
                   />
                 </FormField>
-              )}
-            />
-          ) : null}
-
-          {step === 2 ? (
-            <FormField label="Number of players" error={errors.players?.message} help={station ? `${station.name} fits up to ${station.capacity} players.` : undefined} required>
-              <Input type="number" inputMode="numeric" min={1} {...form.register("players")} />
-            </FormField>
-          ) : null}
-
-          {step === 3 ? (
-            <Controller
-              control={form.control}
-              name="gameId"
-              render={({ field }) => (
-                <FormField label="Game" error={errors.gameId?.message} help="Only games compatible with the selected station are listed." required>
-                  <Select value={field.value} onValueChange={field.onChange} placeholder="Choose a game" options={compatibleGames.map((g) => ({ value: g.id, label: g.name }))} />
+                <FormField label="Duration (minutes)" error={errors.duration?.message} required>
+                  <Input type="number" inputMode="numeric" min={15} step={15} {...form.register("duration")} />
                 </FormField>
-              )}
-            />
-          ) : null}
-
-          {step === 4 ? (
-            <Controller
-              control={form.control}
-              name="accessoryId"
-              render={({ field }) => (
-                <FormField label="Accessory (at most one unit)" error={errors.accessoryId?.message}>
-                  <Select
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    options={[{ value: NONE, label: "No accessory" }, ...compatibleAccessories.map((a) => ({ value: a.id, label: a.name }))]}
-                  />
-                </FormField>
-              )}
-            />
-          ) : null}
-
-          {step === 5 ? (
-            <>
-              <FormField label="Start" error={errors.start?.message} help={`Venue time (${venue.timezone}).`} required>
-                <Input type="datetime-local" {...form.register("start")} />
-              </FormField>
+              </div>
               <Controller
                 control={form.control}
                 name="walkIn"
                 render={({ field }) => (
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        id="f-walkIn"
-                        checked={Boolean(field.value)}
-                        onCheckedChange={(c) => {
-                          field.onChange(c === true);
-                          if (c === true) form.setValue("start", isoToZonedLocal(new Date().toISOString(), venue.timezone));
-                        }}
-                      />
-                      <Label htmlFor="f-walkIn">Walk-in, starts now</Label>
-                    </div>
-                    <p className="text-xs text-foreground-muted">A walk-in can start right now. Other bookings must start on the booking grid, with the minimum notice set in Settings.</p>
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="f-walkIn"
+                      checked={Boolean(field.value)}
+                      onCheckedChange={(c) => {
+                        field.onChange(c === true);
+                        if (c === true) form.setValue("start", isoToZonedLocal(new Date().toISOString(), venue.timezone));
+                      }}
+                    />
+                    <Label htmlFor="f-walkIn">Walk-in, starts now</Label>
                   </div>
                 )}
               />
-              <FormField label="Duration (minutes)" error={errors.duration?.message} help="The full reserved duration is priced and held." required>
-                <Input type="number" inputMode="numeric" min={15} step={15} {...form.register("duration")} />
-              </FormField>
-              <ActionError error={availability.error} />
-            </>
-          ) : null}
 
-          {step === 6 ? (
-            <>
-              <FormField
-                label="Reward minutes to use"
-                error={errors.rewardMinutes?.message}
-                help={rewards.data ? `Available: ${rewards.data.availableMinutes} min. Leave blank to use none. The server applies them earliest-expiring first and shows the result in the quote.` : "Leave blank to use none. The server shows the result in the quote."}
-              >
-                <Input type="number" inputMode="numeric" min={1} step={1} {...form.register("rewardMinutes")} />
-              </FormField>
-              {quoteMutation.isPending ? <p role="status">Getting the price from the server</p> : null}
-              <ActionError error={quoteMutation.error} />
-              {quote ? (
-                <div className="flex flex-col gap-2" aria-label="Itemized quote" role="group">
-                  <ul className="flex flex-col gap-1 text-sm">
-                    {quote.lines.map((l) => (
-                      <li key={l.label} className="flex justify-between gap-4">
-                        <span>{l.label}</span>
-                        <span>{formatMoney(l.amount)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="flex justify-between border-t pt-2 font-semibold">
-                    <span>Total</span>
-                    <span>{formatMoney(quote.total)}</span>
-                  </p>
-                  {quote.eligibleBenefits.length ? <p className="text-sm">Benefits applied: {quote.eligibleBenefits.join(", ")}</p> : null}
-                  <QuoteBenefits quote={quote} rewardRequested={Boolean(parseRewardMinutes(v.rewardMinutes ?? "").minutes)} />
-                  <p className="text-xs text-foreground-muted">
-                    {station?.name}, {formatInstant(startIso ?? "", venue.timezone)}, {String(v.duration)} min. Quote valid until {formatInstant(quote.expiresAt, venue.timezone, { timeStyle: "short" })}.
-                  </p>
-                  {quoteExpired ? <p role="alert" className="text-sm text-tone-danger-fg">This quote expired. Request a new one.</p> : null}
-                </div>
-              ) : null}
-              <Button variant="secondary" className="self-start" loading={quoteMutation.isPending} onClick={() => quoteMutation.mutate()}>
-                Refresh quote
-              </Button>
-            </>
-          ) : null}
-
-          {step === 7 ? (
-            <form onSubmit={confirm} noValidate className="flex flex-col gap-4">
               <Controller
                 control={form.control}
-                name="paymentMethod"
-                render={({ field }) => (
-                  <FormField label="Payment method" error={errors.paymentMethod?.message} required>
+                name="stationId"
+                render={() => (
+                  <FormField
+                    label="Station"
+                    error={errors.stationId?.message}
+                    help={free.data && stationOptions.length === 0 ? (free.data.reason === "outside_hours" ? "The venue is closed at that time." : "No station is free for that time and duration.") : "Only stations that are free for the whole time are listed."}
+                    required
+                  >
                     <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      options={[
-                        { value: "cash", label: "Cash" },
-                        { value: "upi", label: "UPI" },
-                        { value: "razorpay", label: "Razorpay (payment hold of 10 minutes)" },
-                      ]}
+                      value={selectedValue}
+                      onValueChange={(val) => {
+                        const [kind, a, b] = val.split(":");
+                        const nextStation = kind === "a" ? b : a;
+                        const changed = nextStation !== form.getValues("stationId");
+                        form.setValue("stationId", nextStation, { shouldValidate: true });
+                        form.setValue("accessoryId", kind === "a" ? a : changed ? NONE : form.getValues("accessoryId"));
+                        if (changed) form.setValue("gameId", "");
+                      }}
+                      placeholder={free.isPending ? "Loading stations" : "Choose a station"}
+                      options={stationOptions}
                     />
                   </FormField>
                 )}
               />
-              {quote ? <p className="text-sm">Total to pay: <strong>{formatMoney(quote.total)}</strong></p> : null}
-              <FormField label="Amount to pay now" error={errors.paidNow?.message} help="Leave empty to pay the full total. A smaller amount is a part payment, and the rest is tracked as a due for this customer.">
-                <Input inputMode="decimal" autoComplete="off" {...form.register("paidNow")} />
-              </FormField>
-              {quote && paidPreview(v.paidNow, quote) ? <p className="text-sm" data-testid="remaining-due">Remaining due after this payment: <strong>{paidPreview(v.paidNow, quote)}</strong></p> : null}
+              {free.error ? <ActionError error={free.error} /> : null}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Number of players" error={errors.players?.message} help={station && stationCapacity ? `${station.name} fits up to ${stationCapacity} players.` : undefined} required>
+                  <Input type="number" inputMode="numeric" min={1} max={stationCapacity} {...form.register("players")} />
+                </FormField>
+                <Controller
+                  control={form.control}
+                  name="gameId"
+                  render={({ field }) => (
+                    <FormField label="Game" error={errors.gameId?.message} help={v.stationId ? "Only games compatible with the station are listed." : "Choose a station first."} required>
+                      <Select value={field.value} onValueChange={field.onChange} placeholder="Choose a game" options={compatibleGames.map((g) => ({ value: g.id, label: g.name }))} />
+                    </FormField>
+                  )}
+                />
+              </div>
+              {stationCapacity !== undefined && players > stationCapacity ? <p role="alert" className="text-xs text-tone-danger-fg">{station?.name} fits at most {stationCapacity} players</p> : null}
+
+              <Controller
+                control={form.control}
+                name="accessoryId"
+                render={({ field }) => (
+                  <FormField label="Accessory (at most one unit)" error={errors.accessoryId?.message} help="Accessories that fit the chosen station and are in stock.">
+                    <Select value={field.value} onValueChange={field.onChange} options={[{ value: NONE, label: "No accessory" }, ...compatibleAccessories.map((a) => ({ value: a.id, label: a.name }))]} />
+                  </FormField>
+                )}
+              />
+
+              <div className="flex flex-col gap-2" aria-live="polite">
+                {quoteMutation.isPending ? <p role="status" className="text-sm">Getting the price from the server</p> : null}
+                <ActionError error={quoteMutation.error} />
+                {quote ? (
+                  <div className="flex flex-col gap-2 rounded-md border p-3" aria-label="Itemized quote" role="group">
+                    <ul className="flex flex-col gap-1 text-sm">
+                      {quote.lines.map((l) => (
+                        <li key={l.label} className="flex justify-between gap-4">
+                          <span>{l.label}</span>
+                          <span>{formatMoney(l.amount)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="flex justify-between border-t pt-2 font-semibold">
+                      <span>Total</span>
+                      <span>{formatMoney(quote.total)}</span>
+                    </p>
+                    {quote.eligibleBenefits.length ? <p className="text-sm">Benefits applied: {quote.eligibleBenefits.join(", ")}</p> : null}
+                    <QuoteBenefits quote={quote} rewardRequested={Boolean(parseRewardMinutes(v.rewardMinutes ?? "").minutes)} />
+                    <p className="text-xs text-foreground-muted">
+                      {station?.name}, {formatInstant(startIso ?? "", venue.timezone)}, {String(v.duration)} min. Quote valid until {formatInstant(quote.expiresAt, venue.timezone, { timeStyle: "short" })}.
+                    </p>
+                    {quoteExpired ? <p role="alert" className="text-sm text-tone-danger-fg">This quote expired. Request a new one.</p> : null}
+                  </div>
+                ) : !quoteMutation.isPending ? (
+                  <p className="text-sm text-foreground-muted">The price appears once the station, game and time are chosen.</p>
+                ) : null}
+                {quoteExpired ? (
+                  <Button variant="secondary" className="self-start" loading={quoteMutation.isPending} onClick={() => askQuote(key)}>
+                    Refresh quote
+                  </Button>
+                ) : null}
+              </div>
+
+              <Controller
+                control={form.control}
+                name="paymentMethod"
+                render={({ field }) => (
+                  <FormField label="Payment method" error={errors.paymentMethod?.message} help={field.value === "upi" ? "The booking waits for an admin to confirm the payment with the UTR." : undefined} required>
+                    <Select value={field.value} onValueChange={field.onChange} options={paymentOptions} />
+                  </FormField>
+                )}
+              />
+              <details className="rounded-md border p-3">
+                <summary className="cursor-pointer text-sm font-medium">Rewards and part payment</summary>
+                <div className="mt-3 flex flex-col gap-4">
+                  <FormField
+                    label="Reward minutes to use"
+                    error={errors.rewardMinutes?.message}
+                    help={rewards.data ? `Available: ${rewards.data.availableMinutes} min. Leave blank to use none. The server applies them earliest-expiring first and shows the result in the quote.` : "Leave blank to use none. The server shows the result in the quote."}
+                  >
+                    <Input type="number" inputMode="numeric" min={1} step={1} {...form.register("rewardMinutes")} />
+                  </FormField>
+                  {quote ? <p className="text-sm">Total to pay: <strong>{formatMoney(quote.total)}</strong></p> : null}
+                  <FormField label="Amount to pay now" error={errors.paidNow?.message} help="Leave empty to pay the full total. A smaller amount is a part payment, and the rest is tracked as a due for this customer.">
+                    <Input inputMode="decimal" autoComplete="off" {...form.register("paidNow")} />
+                  </FormField>
+                  {quote && paidPreview(v.paidNow, quote) ? <p className="text-sm" data-testid="remaining-due">Remaining due after this payment: <strong>{paidPreview(v.paidNow, quote)}</strong></p> : null}
+                </div>
+              </details>
               {v.customerId ? <WizardDues customerId={v.customerId} /> : null}
               <ActionError error={create.error} />
-              {bookingConflict ? (
-                <Button variant="secondary" className="self-start" onClick={() => goTo(5)}>
-                  Choose another time
-                </Button>
+              {bookingConflict ? <p className="text-sm text-foreground-muted">Change the time or the station above, then book again.</p> : null}
+              {stepError ? (
+                <p role="alert" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">
+                  {stepError}
+                </p>
               ) : null}
-              <Button type="submit" className="self-start" loading={create.isPending} disabled={!quote || quoteExpired}>
-                Confirm booking
-              </Button>
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => goTo(0)}>
+                  Back
+                </Button>
+                <Button type="submit" loading={create.isPending} disabled={!quote || quoteExpired}>
+                  Book
+                </Button>
+              </div>
             </form>
           ) : null}
-
-          {stepError ? (
-            <p role="alert" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">
-              {stepError}
-            </p>
-          ) : null}
-
-          <div className="flex gap-2">
-            <Button variant="secondary" disabled={step === 0} onClick={() => goTo(step - 1)}>
-              Back
-            </Button>
-            {step < WIZARD_STEPS.length - 1 ? (
-              <Button onClick={() => void next()} loading={availability.isPending} disabled={step === 6 && (!quote || quoteExpired)}>
-                Next
-              </Button>
-            ) : null}
-          </div>
         </CardContent>
       </Card>
     </div>

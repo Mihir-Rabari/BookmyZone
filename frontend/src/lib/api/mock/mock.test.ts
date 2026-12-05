@@ -68,13 +68,30 @@ describe("mock adapter contract shape", () => {
     expect(err).toMatchObject({ status: 409, code: "STATION_CONFLICT" });
   });
 
-  it("razorpay bookings stay pending with a hold, never confirmed", async () => {
+  it("razorpay is refused while disabled, and upi bookings wait for a confirmation with a UTR", async () => {
     const api = authed();
     const start = new Date(Date.now() + 4 * 86_400_000).toISOString();
     const q = await api.quotes.create("v-1", { customerId: "c-1", stationId: "st-1", players: 2, gameId: "g-2", startAt: start, durationMinutes: 60 });
-    const r = await api.bookings.create("v-1", { quoteId: q.quoteId, paymentMethod: "razorpay", expectedQuoteTotal: q.total }, { idempotencyKey: "rz" });
+    await expect(api.bookings.create("v-1", { quoteId: q.quoteId, paymentMethod: "razorpay", expectedQuoteTotal: q.total }, { idempotencyKey: "rz" })).rejects.toMatchObject({ code: "PAYMENT_METHOD_DISABLED" });
+    expect(await api.venuePayments.methods("v-1")).toEqual(["cash", "upi"]);
+    const r = await api.bookings.create("v-1", { quoteId: q.quoteId, paymentMethod: "upi", expectedQuoteTotal: q.total }, { idempotencyKey: "up" });
     expect(r.booking.state).toBe("pending_payment");
-    expect(r.hold).not.toBeNull();
+    expect(r.booking.permittedActions).toContain("confirm_payment");
+    expect((await api.attention.list("v-1", { state: "open", kind: "payment_confirmation" })).items).toHaveLength(1);
+    await expect(api.bookings.confirmPayment("v-1", r.booking.id, { utr: "ab" }, { idempotencyKey: "c0", expectedVersion: r.booking.version })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const ok = await api.bookings.confirmPayment("v-1", r.booking.id, { utr: "utr123456", note: "paid" }, { idempotencyKey: "c1", expectedVersion: r.booking.version });
+    expect(ok.booking.state).toBe("confirmed");
+    expect(ok.booking.payment).toEqual({ confirmed: true, utr: "UTR123456", note: "paid" });
+    expect((await api.attention.list("v-1", { state: "open", kind: "payment_confirmation" })).items).toHaveLength(0);
+  });
+
+  it("free-search hides a station that is booked for the window", async () => {
+    const api = authed();
+    const seeded = (await api.bookings.get("v-1", "bk-1")).booking;
+    const during = new Date(new Date(seeded.currentStartAt).getTime() + 10 * 60_000).toISOString();
+    const r = await api.stations.freeSearch("v-1", { startAt: during, durationMinutes: 30 });
+    expect(r.stations.map((s) => s.id)).not.toContain(seeded.stationId);
+    expect(r.stations.length).toBeGreaterThan(0);
   });
 
   it("allows only one shift per booking", async () => {

@@ -16,6 +16,7 @@ import { formatInstant } from "@/lib/formatting";
 import type { AttentionCase } from "@/lib/api/schemas";
 import { useAttentionCases } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
+import { ConfirmPaymentDialog } from "@/features/bookings/ConfirmPaymentDialog";
 import { ResolveDialog } from "./ResolveDialog";
 
 const ALL = "all";
@@ -24,6 +25,7 @@ export const KIND_LABEL: Record<AttentionCase["kind"], string> = {
   late_arrival: "Late arrival",
   overrun: "Overrun",
   payment_mismatch: "Payment mismatch",
+  payment_confirmation: "Payment to confirm",
   dues: "Dues",
   job_dead: "Background job failed",
   other: "Needs attention",
@@ -37,6 +39,7 @@ export function AttentionScreen() {
   const [resolving, setResolving] = useState<AttentionCase | null>(null);
   const items = list.data?.items ?? [];
   const deepLinked = items.find((i) => i.id === f.case) ?? null;
+  const [confirming, setConfirming] = useState<AttentionCase | null>(null);
   const active = resolving ?? null;
 
   let body;
@@ -44,7 +47,7 @@ export function AttentionScreen() {
   else if (list.isPending) body = <LoadingState label="Loading attention cases" />;
   else if (list.error) body = <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   else if (items.length === 0)
-    body = <EmptyState icon="success" title={f.state === "open" && f.kind === ALL ? "Nothing needs attention" : "No cases match these filters"} description={f.state === "open" ? "Missed check-ins, late arrivals, overruns, payment mismatches and dues appear here." : "Change the filters to see other cases."} />;
+    body = <EmptyState icon="success" title={f.state === "open" && f.kind === ALL ? "Nothing needs attention" : "No cases match these filters"} description={f.state === "open" ? "Missed check-ins, late arrivals, overruns, UPI payments to confirm, payment mismatches and dues appear here." : "Change the filters to see other cases."} />;
   else
     body = (
       <ul className="flex flex-col gap-3" aria-label="Attention cases">
@@ -70,7 +73,11 @@ export function AttentionScreen() {
                 Shift allowance remaining: {c.shiftAllowanceRemaining} of 1. Payment state is kept separate from the released allocation; open the booking to review payments.
               </p>
               <div className="flex flex-wrap gap-2">
-                {c.state === "open" ? (
+                {c.state === "open" && c.kind === "payment_confirmation" && c.bookingId ? (
+                  <Button size="sm" onClick={() => setConfirming(c)}>
+                    Confirm payment
+                  </Button>
+                ) : c.state === "open" ? (
                   <Button size="sm" onClick={() => setResolving(c)}>
                     Resolve
                   </Button>
@@ -102,6 +109,7 @@ export function AttentionScreen() {
         </FilterBar>
         {body}
       </div>
+      {confirming?.bookingId ? <ConfirmPaymentDialog bookingId={confirming.bookingId} open onOpenChange={(o) => !o && setConfirming(null)} /> : null}
       {active ? <ResolveDialog item={active} open onOpenChange={(o) => !o && setResolving(null)} /> : null}
       {!active && deepLinked && deepLinked.state === "open" ? <ResolveDialog item={deepLinked} open onOpenChange={(o) => !o && setF({ case: "" })} /> : null}
     </ScreenFrame>

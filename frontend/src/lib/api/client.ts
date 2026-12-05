@@ -61,7 +61,11 @@ export interface ApiClient {
     cancelPreview(v: V, id: string, input: { reason: string }): Promise<z.infer<typeof S.cancelPreviewSchema>>;
     cancel(v: V, id: string, input: { previewId: string; reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
     noShow(v: V, id: string, input: { reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
+    confirmPayment(v: V, id: string, input: S.ConfirmPaymentInput, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
   };
+  stations: { freeSearch(v: V, input: S.FreeStationSearchInput, o?: ReadOptions): Promise<S.FreeStationSearchResult> };
+  /** Payment methods the venue currently accepts (razorpay is absent while the backend flag is off). */
+  venuePayments: { methods(v: V, o?: ReadOptions): Promise<S.PaymentMethod[]> };
   sessions: {
     list(v: V, params?: ListParams & { state?: string }, o?: ReadOptions): Promise<Page<S.SessionRecord>>;
     complete(v: V, id: string, input: { actualEndAt: string }, m: MutationOptions): Promise<z.infer<typeof S.sessionCompleteResultSchema>>;
@@ -215,6 +219,13 @@ export function createApiClient(t: Transport): ApiClient {
         call(S.cancelPreviewSchema, { method: "POST", path: `${v(venue)}/bookings/${id(bid)}/cancel-preview`, body: input }),
       cancel: (venue, bid, input, m) => mutate(S.bookingActionResultSchema, `${v(venue)}/bookings/${id(bid)}/cancel`, input, m),
       noShow: (venue, bid, input, m) => mutate(S.bookingActionResultSchema, `${v(venue)}/bookings/${id(bid)}/no-show`, input, m),
+      confirmPayment: (venue, bid, input, m) => mutate(S.bookingActionResultSchema, `${v(venue)}/bookings/${id(bid)}/confirm-payment`, input, m),
+    },
+    stations: {
+      freeSearch: (venue, input, o) => call(S.freeStationSearchResultSchema, { method: "POST", path: `${v(venue)}/stations/free-search`, body: input, signal: o?.signal }),
+    },
+    venuePayments: {
+      methods: async (venue, o) => (await get(S.venuePaymentMethodsSchema, v(venue), undefined, o)).paymentMethods,
     },
     sessions: {
       list: (venue, params, o) => get(S.pageOf(S.sessionRecordSchema), `${v(venue)}/sessions`, params, o),

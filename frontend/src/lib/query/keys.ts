@@ -26,6 +26,8 @@ export const queryKeys = {
     liveFloor: (at?: string) => [...root(venueId), "live-floor", at ?? "now"] as const,
     calendar: (params: object) => [...root(venueId), "calendar", params] as const,
     availability: (params: object) => [...root(venueId), "availability", params] as const,
+    freeStations: (params: object) => [...root(venueId), "availability", "free-stations", params] as const,
+    paymentMethods: [...root(venueId), "payment-methods"] as const,
     customer: (customerId: string) => ({
       memberships: [...root(venueId), "customer", customerId, "memberships"] as const,
       rewards: [...root(venueId), "customer", customerId, "rewards"] as const,

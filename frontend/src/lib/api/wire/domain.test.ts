@@ -84,7 +84,7 @@ const withLookups = (main: Responder): Responder => (r) => {
 const BOOKING = {
   id: ID, reference: "BMZ-1", state: "confirmed", version: 3, walkIn: false, customerId: ID, stationId: ID, gameId: ID, accessoryId: null, players: 2,
   original: { startAt: T, endAt: T2 }, current: { startAt: "2026-03-01T10:30:00.000Z", endAt: "2026-03-01T11:30:00.000Z" }, reservedMinutes: 60, quoteId: ID, total: inr(30000),
-  shiftCount: 1, rewardMinutes: 15, includedMinutes: 30, payment: { captured: inr(30000), refunded: inr(0) },
+  shiftCount: 1, rewardMinutes: 15, includedMinutes: 30, payment: { captured: inr(30000), refunded: inr(0), confirmed: true, utr: null, note: null },
   shifts: [{ id: ID2, oldStartAt: T, newStartAt: "2026-03-01T10:30:00.000Z", reason: "Customer asked", createdAt: T }], adjustments: [], session: null, hold: null,
   permittedActions: ["check_in", "cancel"], createdAt: T, updatedAt: T,
 };
@@ -174,6 +174,28 @@ describe("bookings", () => {
       assert(S.bookingActionResultSchema.parse(await wire.request({ method: "POST", path: ui(`bookings/${ID}/${action}`), body, idempotencyKey: "k" })));
       expect(calls.find((c) => c.method === "POST")!.path).toBe(wirePath(`bookings/${ID}/${action}`));
     }
+  });
+
+  it("confirm-payment sends the UTR, drops an empty note and maps the payment summary", async () => {
+    const out = { booking: { ...BOOKING, state: "confirmed", payment: { captured: inr(30000), refunded: inr(0), confirmed: true, utr: "UTR123456", note: null } }, paymentId: ID2, replayed: false };
+    expect(check(respSchema("post", "bookings/{id}/confirm-payment"), out)).toBeNull();
+    const { wire, calls } = recorder(withLookups(() => out));
+    const r = S.bookingActionResultSchema.parse(await wire.request({ method: "POST", path: ui(`bookings/${ID}/confirm-payment`), body: { utr: "UTR123456", note: "", expectedVersion: 3 }, idempotencyKey: "k" }));
+    expect(r.booking.payment).toEqual({ confirmed: true, utr: "UTR123456", note: null });
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.path).toBe(wirePath(`bookings/${ID}/confirm-payment`));
+    expect(post.body).toEqual({ utr: "UTR123456", expectedVersion: 3 });
+  });
+
+  it("free-search maps only the free stations to UI stations and is not mistaken for a station id", async () => {
+    const out = { startAt: T, endAt: T2, stations: [{ stationId: ID, label: "Console 1", maxPlayers: 4, typeId: ID2 }], reason: null };
+    expect(check(respSchema("post", "stations/free-search"), out)).toBeNull();
+    const { wire, calls } = recorder(withLookups(() => out));
+    const body = { startAt: T, durationMinutes: 60 };
+    const r = S.freeStationSearchResultSchema.parse(await wire.request({ method: "POST", path: ui("stations/free-search"), body }));
+    expect(r.stations).toEqual([{ id: ID, name: "Console 1", capacity: 4, stationTypeId: ID2 }]);
+    expect(check(reqSchema("post", "stations/free-search"), body)).toBeNull();
+    expect(calls.find((c) => c.method === "POST")!.path).toBe(wirePath("stations/free-search"));
   });
 
   // Found against the real backend: the check-in dialog sends the empty note as reason "" (400, min length 1).
