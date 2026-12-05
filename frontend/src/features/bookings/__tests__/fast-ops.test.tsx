@@ -29,7 +29,7 @@ describe("walk-in wizard", () => {
     expect(screen.getByText(/Step 1 of 2: Customer/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose a customer");
-    await user.type(screen.getByRole("combobox", { name: /Find customer/ }), "Asha");
+    await user.type(screen.getByLabelText(/Find customer/), "Asha");
     await user.click(await screen.findByRole("button", { name: /Asha Kulkarni/ }));
     expect(await screen.findByText(/Step 2 of 2/)).toBeInTheDocument();
     for (const label of [/Station/, /Number of players/, /^Game/, /Accessory/, /Payment method/, /Duration/, /Start/]) expect(screen.getAllByLabelText(label).length).toBeGreaterThan(0);
@@ -38,7 +38,7 @@ describe("walk-in wizard", () => {
   it("books a walk-in in two steps and offers only free stations", async () => {
     const user = userEvent.setup();
     const { api } = await renderScreen(<BookingWizardScreen />);
-    await user.type(screen.getByRole("combobox", { name: /Find customer/ }), "Asha{Enter}");
+    await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
     await screen.findByText(/Step 2 of 2/);
     // Console 1 hosts the live seeded session and Console 3 is offline: neither is offered.
     await user.click(screen.getByRole("combobox", { name: /^Station/ }));
@@ -58,7 +58,7 @@ describe("walk-in wizard", () => {
   it("lists a wheel as 'Racing wheel on Console 2' and preselects the accessory", async () => {
     const user = userEvent.setup();
     await renderScreen(<BookingWizardScreen />);
-    await user.type(screen.getByRole("combobox", { name: /Find customer/ }), "Asha{Enter}");
+    await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
     await screen.findByText(/Step 2 of 2/);
     await user.click(screen.getByRole("combobox", { name: /^Station/ }));
     await user.click(await screen.findByRole("option", { name: "Racing wheel on Console 2" }));
@@ -69,7 +69,7 @@ describe("walk-in wizard", () => {
   it("a UPI booking shows 'Awaiting payment confirmation', hides Razorpay, and lands in Attention Needed", async () => {
     const user = userEvent.setup();
     const { api } = await renderScreen(<BookingWizardScreen />);
-    await user.type(screen.getByRole("combobox", { name: /Find customer/ }), "Asha{Enter}");
+    await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
     await screen.findByText(/Step 2 of 2/);
     await user.click(screen.getByRole("combobox", { name: /^Station/ }));
     await user.click(await screen.findByRole("option", { name: /^PC 3/ }));
@@ -140,10 +140,10 @@ describe("confirm payment", () => {
     const { api, qc } = await renderScreen(<BookingsListScreen />);
     const made = await upiBooking(api);
     await qc.invalidateQueries();
-    await user.click(screen.getByRole("tab", { name: "Unconfirmed" }));
+    await user.click(screen.getByRole("button", { name: "Unconfirmed" }));
     expect(await screen.findByRole("button", { name: /Confirm payment for Asha Kulkarni/ })).toBeInTheDocument();
     await api.bookings.confirmPayment("v-1", made.booking.id, { utr: "UTR777666" }, { idempotencyKey: "cp", expectedVersion: made.booking.version });
-    await user.click(screen.getByRole("tab", { name: "Confirmed" }));
+    await user.click(screen.getByRole("button", { name: "Confirmed" }));
     expect(await screen.findByText("UTR UTR777666")).toBeInTheDocument();
   });
 });

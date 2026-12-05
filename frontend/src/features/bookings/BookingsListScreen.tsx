@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DatePicker } from "@/components/ui/date-picker";
 import { DataTable } from "@/components/ui/data-table";
 import { FilterBar } from "@/components/ui/filter-bar";
@@ -23,7 +22,7 @@ import { addDays, zonedDateStartIso } from "./time";
 import { ForbiddenState } from "@/components/ui/states";
 
 const ALL = "all";
-/** Tabs over the status filter. Unconfirmed bookings are the ones waiting for an admin to confirm a UPI payment. */
+/** Quick filters over the status filter. Unconfirmed bookings are the ones waiting for an admin to confirm a UPI payment. */
 const TABS = [
   { value: ALL, label: "All" },
   { value: "confirmed", label: "Confirmed" },
@@ -138,15 +137,13 @@ export function BookingsListScreen() {
       }
     >
       <div className="flex flex-col gap-4">
-        <Tabs value={TABS.some((t) => t.value === f.state) ? f.state : ""} onValueChange={(v) => changeFilter({ state: v })}>
-          <TabsList aria-label="Payment confirmation">
-            {TABS.map((t) => (
-              <TabsTrigger key={t.value} value={t.value}>
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <div role="group" aria-label="Payment confirmation" className="flex gap-2">
+          {TABS.map((t) => (
+            <Button key={t.value} size="sm" variant={f.state === t.value ? "primary" : "secondary"} aria-pressed={f.state === t.value} onClick={() => changeFilter({ state: t.value })}>
+              {t.label}
+            </Button>
+          ))}
+        </div>
         <FilterBar onReset={() => { setCursors([]); reset(); }}>
           <div className="flex min-w-40 flex-col gap-1.5">
             <Label htmlFor="bk-state">Status</Label>

@@ -139,12 +139,12 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
   return (
     <>
       <FormField label="Find customer" help="Search by name, phone or UID. Press Enter to pick the first match." error={error} required>
-        <Input id="f-customer-search" autoFocus autoComplete="off" role="combobox" aria-expanded aria-controls="customer-results" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onInputKey} />
+        <Input id="f-customer-search" autoFocus autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onInputKey} />
       </FormField>
       {customers.error ? <ErrorState error={customers.error} onRetry={() => void customers.refetch()} /> : null}
-      <ul id="customer-results" role="listbox" aria-label="Customers" className="flex flex-col gap-1">
+      <ul aria-label="Customers" className="flex flex-col gap-1">
         {results.map((c, i) => (
-          <li key={c.id} role="option" aria-selected={false}>
+          <li key={c.id}>
             <button
               ref={(el) => {
                 optionRefs.current[i] = el;
@@ -416,7 +416,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
                   />
                 </FormField>
                 <FormField label="Duration (minutes)" error={errors.duration?.message} required>
-                  <Input type="number" inputMode="numeric" min={15} step={15} {...form.register("duration")} />
+                  <Input type="number" inputMode="numeric" min={15} step={15} {...form.register("duration", { onChange: () => void form.trigger("duration") })} />
                 </FormField>
               </div>
               <Controller
@@ -467,7 +467,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Number of players" error={errors.players?.message} help={station && stationCapacity ? `${station.name} fits up to ${stationCapacity} players.` : undefined} required>
-                  <Input type="number" inputMode="numeric" min={1} max={stationCapacity} {...form.register("players")} />
+                  <Input type="number" inputMode="numeric" min={1} max={stationCapacity} {...form.register("players", { onChange: () => void form.trigger("players") })} />
                 </FormField>
                 <Controller
                   control={form.control}

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { login, setTheme, watch } from "./helpers";
+import { login, pickCustomer, setTheme, watch } from "./helpers";
 
 const SIZES = [
   { name: "desktop", width: 1440, height: 900 },
@@ -62,34 +62,27 @@ test.describe("operations screens", () => {
     noProblems(d);
   });
 
-  test("booking wizard creates a Razorpay booking with a 10 minute hold and no false confirmation", async ({ page }) => {
+  test("booking wizard books a UPI walk-in in two steps, hides Razorpay and waits for payment confirmation", async ({ page }) => {
     const d = watch(page);
     await login(page, "/bookings/new");
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Choose a customer" })).toBeVisible();
-    await pick(page, "Customer", /Asha Kulkarni/);
-    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await pickCustomer(page, "Asha Kulkarni");
     await pick(page, "Station", /PC 3/);
-    await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByLabel("Number of players").fill("3");
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await expect(page.getByText("fits at most 1 players")).toBeVisible();
-    await page.getByLabel("Number of players").fill("1");
-    await page.getByRole("button", { name: "Next", exact: true }).click();
     await pick(page, "Game", "Tactical Squad");
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await page.getByRole("button", { name: "Next", exact: true }).click(); // no accessory
+    await expect(page.getByText("PC 3 fits at most 1 players")).toBeVisible();
+    await page.getByLabel("Number of players").fill("1");
     await page.getByLabel("Duration (minutes)").fill("5");
-    await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByText("At least 15 minutes")).toBeVisible();
     await page.getByLabel("Duration (minutes)").fill("60");
-    await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("group", { name: "Itemized quote" })).toContainText("Total");
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await pick(page, "Payment method", /Razorpay/);
-    await page.getByRole("button", { name: "Confirm booking" }).click();
+    await page.getByRole("combobox", { name: "Payment method" }).click();
+    await expect(page.getByRole("option", { name: /Razorpay/ })).toHaveCount(0);
+    await page.getByRole("option", { name: "UPI" }).click();
+    await page.getByRole("button", { name: "Book", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
-    await expect(page.getByTestId("hold-countdown")).toContainText(/(9:5\d|10:00)/);
+    await expect(page.getByText("Awaiting payment confirmation")).toBeVisible();
     await expect(page.getByText("Pending payment")).toBeVisible();
     await expect(page.getByText("Confirmed", { exact: true })).toHaveCount(0);
     noProblems(d);
