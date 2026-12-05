@@ -39,6 +39,9 @@ export class BookingsController {
   @Post('availability/search') @HttpCode(200) @Doc('searchAvailability')
   search(@Req() req: AdminRequest, @Body() body: unknown) { return this.availability.search(req.venue!, body); }
 
+  @Post('stations/free-search') @HttpCode(200) @Doc('searchFreeStations')
+  freeStations(@Req() req: AdminRequest, @Body() body: unknown) { return this.availability.freeStations(req.venue!, body); }
+
   @Post('quotes') @HttpCode(201) @Doc('createQuote')
   quote(@Req() req: AdminRequest, @Body() body: unknown) { return this.txs.run((tx) => this.quotes.create(tx, req.venue!, req.principal!.userId, body)); }
 

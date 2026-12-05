@@ -27,6 +27,15 @@ export const availabilityBody = z.strictObject({
   durationMinutes: z.number().int().min(1),
 });
 
+export const freeStationsBody = z.strictObject({
+  startAt: z.iso.datetime(),
+  durationMinutes: z.number().int().min(1),
+  stationTypeId: z.uuid().optional(),
+  players: z.number().int().min(1).optional(),
+  gameId: z.uuid().optional(),
+  accessoryId: z.uuid().optional(),
+});
+
 /** Display-only availability. Never an allocation: createBooking revalidates atomically. */
 @Injectable()
 export class AvailabilityService {
@@ -91,6 +100,46 @@ export class AvailabilityService {
       }
     }
     return { slots };
+  }
+
+  /**
+   * Stations that are free for the WHOLE interval [startAt, startAt + duration): no active booking, hold or maintenance overlaps it, the interval is
+   * inside opening hours, and the accessory (if any) has stock. One query for all stations, so a booking form can hide booked stations.
+   * Display only; createBooking revalidates atomically. Start alignment and lead time are not judged here (walk-ins are exempt from both).
+   */
+  async freeStations(venue: VenueScope, raw: unknown) {
+    const b = parseInput(freeStationsBody, raw);
+    const start = new Date(b.startAt);
+    const end = new Date(start.getTime() + b.durationMinutes * 60_000);
+    const now = this.clock.now();
+    const sched = await this.config.effectiveSchedule(venue.id, now);
+    if (sched && !withinOpeningHours(sched.schedule, venue.timezone, start, end)) return { startAt: start.toISOString(), endAt: end.toISOString(), stations: [], reason: 'outside_hours' };
+
+    const candidates = await this.db.select().from(stations).where(and(
+      eq(stations.venueId, venue.id), eq(stations.active, true), isNull(stations.deletedAt), b.stationTypeId ? eq(stations.typeId, b.stationTypeId) : undefined,
+    )).orderBy(asc(stations.label));
+    let gameStations: Set<string> | null = null;
+    if (b.gameId) {
+      const [g] = await this.db.select().from(games).where(and(eq(games.venueId, venue.id), eq(games.id, b.gameId), eq(games.active, true), isNull(games.deletedAt))).limit(1);
+      if (!g) throw new AppException('RESOURCE_INACTIVE', 'Game is inactive, archived or unknown');
+      gameStations = new Set((await this.db.select({ s: gameStation.stationId }).from(gameStation).where(eq(gameStation.gameId, b.gameId))).map((r) => r.s));
+    }
+    let accStations: Set<string> | null = null;
+    if (b.accessoryId) {
+      const [a] = await this.db.select().from(accessories).where(and(eq(accessories.venueId, venue.id), eq(accessories.id, b.accessoryId), eq(accessories.active, true), isNull(accessories.deletedAt))).limit(1);
+      if (!a) throw new AppException('RESOURCE_INACTIVE', 'Accessory is inactive, archived or unknown');
+      if (peakUsage(await this.accessoryAllocs(b.accessoryId, start, end), start, end) + 1 > a.totalQty) return { startAt: start.toISOString(), endAt: end.toISOString(), stations: [], reason: 'accessory_unavailable' };
+      accStations = new Set((await this.db.select({ s: accessoryStation.stationId }).from(accessoryStation).where(eq(accessoryStation.accessoryId, b.accessoryId))).map((r) => r.s));
+    }
+    const eligible = candidates.filter((s) => (!b.players || b.players <= s.maxPlayers) && (!gameStations || gameStations.has(s.id)) && (!accStations || accStations.has(s.id)));
+    const busy = eligible.length
+      ? new Set((await this.db.select({ stationId: stationAllocations.stationId }).from(stationAllocations)
+        .where(and(inArray(stationAllocations.stationId, eligible.map((s) => s.id)), eq(stationAllocations.active, true), lt(stationAllocations.startAt, end), gt(stationAllocations.endAt, start)))).map((r) => r.stationId))
+      : new Set<string>();
+    return {
+      startAt: start.toISOString(), endAt: end.toISOString(), reason: null,
+      stations: eligible.filter((s) => !busy.has(s.id)).map((s) => ({ stationId: s.id, label: s.label, typeId: s.typeId, maxPlayers: s.maxPlayers })),
+    };
   }
 
   private async accessoryAllocs(accessoryId: string, from: Date, to: Date) {

@@ -29038,6 +29038,201 @@
         ]
       }
     },
+    "/api/v1/admin/venues/{venueId}/stations/free-search": {
+      "post": {
+        "description": "Requires permission `booking:read`. Display only, never an allocation. A station is listed only when no booking, hold or maintenance overlaps [startAt, startAt+durationMinutes), the interval is inside opening hours and any requested accessory has stock.",
+        "operationId": "searchFreeStations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "accessoryId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "durationMinutes": {
+                    "description": "Duration in whole minutes",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "gameId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "players": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "startAt": {
+                    "description": "UTC instant (ISO 8601)",
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "stationTypeId": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "startAt",
+                  "durationMinutes"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "endAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "reason": {
+                      "description": "outside_hours or accessory_unavailable when the list is empty for that reason",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "startAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "stations": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "maxPlayers": {
+                            "type": "integer"
+                          },
+                          "stationId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "typeId": {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Stations free for the whole interval (one call; use it to hide booked stations in a station dropdown)",
+        "tags": [
+          "Bookings",
+          "bookings"
+        ]
+      }
+    },
     "/api/v1/webhooks/razorpay": {
       "post": {
         "description": "Duplicate event ids produce no second effect. Invalid signature answers 403 FORBIDDEN. Mismatched amount/currency/order is recorded and rejected without capturing.",

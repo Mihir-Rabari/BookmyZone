@@ -136,3 +136,31 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
     clock.freeze(null);
   });
 });
+
+describe('free stations for a window (station dropdown)', () => {
+  let h: TestHarness;
+  let f: Fixture;
+  beforeAll(async () => {
+    h = await startHarness();
+    f = await createFixture(h, 'free', { stations: 3 });
+  });
+  afterAll(async () => { await h?.close(); });
+
+  it('lists only stations free for the whole window, including held UPI bookings and partial overlaps', async () => {
+    const t0 = slot(100);
+    const free = (startAt: Date, minutes = 60) => f.post('/stations/free-search', { startAt: startAt.toISOString(), durationMinutes: minutes });
+    const ids = async (startAt: Date, minutes = 60) => ((await free(startAt, minutes)).json.stations as any[]).map((s) => s.stationId).sort();
+    const all = [...f.stationIds].sort();
+    expect(await ids(t0)).toEqual(all);
+
+    expect((await f.bookAt({ stationId: f.stationIds[0]!, startAt: t0, method: 'cash' })).status).toBe(201);
+    expect((await f.bookAt({ stationId: f.stationIds[1]!, startAt: t0, method: 'upi' })).status).toBe(201); // unconfirmed hold still blocks
+    expect(await ids(t0)).toEqual([f.stationIds[2]!]);
+    // a window that only partly overlaps a booking excludes the station too; an adjacent one does not
+    expect(await ids(new Date(t0.getTime() + 30 * 60_000))).toEqual([f.stationIds[2]!]);
+    expect(await ids(new Date(t0.getTime() + 60 * 60_000))).toEqual(all);
+    expect(await ids(new Date(t0.getTime() - 30 * 60_000), 30)).toEqual(all);
+    const bad = await f.post('/stations/free-search', { startAt: t0.toISOString() });
+    expect(bad.status).toBe(400);
+  });
+});
