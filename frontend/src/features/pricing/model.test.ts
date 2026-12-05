@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftFromValues, estimateQuote, validatePricing } from "./model";
+import { draftFromValues, estimateQuote, removeTargetPlayerCount, setTargetPrice, targetPlayerCounts, validatePricing } from "./model";
 
 const base = { ratePerHourMinor: 20000, currency: "INR" };
 
@@ -41,5 +41,40 @@ describe("pricing model", () => {
     expect(estimateQuote(v, 4, 60)?.totalMinor).toBe(28000);
     expect(estimateQuote(v, 4, 30)?.totalMinor).toBe(12000);
     expect(estimateQuote(v, 2, 45)).toBeNull();
+  });
+});
+
+describe("per station and extra prices", () => {
+  const S = "st-1";
+  it("round trips station lines and treats a missing 30 minute line as not bookable", () => {
+    const d = draftFromValues({ ...base, targetLines: [{ targetKind: "station", targetId: S, mode: "base", players: 2, minutes: 60, priceMinor: 30000 }] });
+    expect(d.targets).toEqual([{ kind: "station", targetId: S, mode: "base", players: "2", minutes: "60", price: "300.00" }]);
+    const r = validatePricing(d);
+    expect(r.values?.targetLines).toEqual([{ targetKind: "station", targetId: S, mode: "base", players: 2, minutes: 60, priceMinor: 30000 }]);
+    expect(r.values?.targetLines?.some((l) => l.minutes === 30)).toBe(false);
+  });
+  it("sets, updates and clears a cell", () => {
+    const key = { kind: "station" as const, targetId: S, mode: "base" as const, players: 1, minutes: 30 };
+    let rows = setTargetPrice([], key, "150");
+    expect(rows).toHaveLength(1);
+    rows = setTargetPrice(rows, key, "160");
+    expect(rows[0].price).toBe("160");
+    expect(setTargetPrice(rows, key, " ")).toEqual([]);
+  });
+  it("lists party sizes and removes one", () => {
+    const rows = setTargetPrice(setTargetPrice([], { kind: "station", targetId: S, mode: "base", players: 3, minutes: 60 }, "1"), { kind: "station", targetId: S, mode: "base", players: 0, minutes: 60 }, "2");
+    expect(targetPlayerCounts(rows)).toEqual([0, 3]);
+    expect(targetPlayerCounts(removeTargetPlayerCount(rows, 3))).toEqual([0]);
+  });
+  it("flags a bad amount and a duplicate", () => {
+    const d = draftFromValues(base);
+    d.targets = [
+      { kind: "accessory", targetId: "a", mode: "addon", players: "0", minutes: "60", price: "abc" },
+      { kind: "accessory", targetId: "b", mode: "own", players: "0", minutes: "60", price: "10" },
+      { kind: "accessory", targetId: "b", mode: "own", players: "0", minutes: "60", price: "11" },
+    ];
+    const r = validatePricing(d);
+    expect(r.errors["targets.0.price"]).toBeDefined();
+    expect(r.errors["targets.2.price"]).toMatch(/twice/);
   });
 });

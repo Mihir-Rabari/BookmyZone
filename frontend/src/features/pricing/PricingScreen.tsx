@@ -13,12 +13,15 @@ import { useSession } from "@/lib/auth/session";
 import { useConfig } from "@/lib/query/hooks";
 import { AccessoriesScreen } from "@/features/accessories/AccessoriesScreen";
 import { GamesScreen } from "@/features/games/GamesScreen";
+import { BundlesScreen } from "@/features/bundles/BundlesScreen";
+import { LoyaltyPoolsScreen } from "@/features/loyalty/LoyaltyPoolsScreen";
 import { LoyaltyScreen } from "@/features/loyalty/LoyaltyScreen";
 import { StationsScreen } from "@/features/stations/StationsScreen";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ConfigDoc } from "@/lib/api/schemas";
 import { formatMoney } from "@/lib/formatting";
+import { ExtraPriceCards, StationPriceGrid } from "./TargetPrices";
 import { draftFromValues, estimateQuote, GRID_MINUTES, validatePricing, type PricingDraft } from "./model";
 
 export function PricingScreen() {
@@ -173,6 +176,11 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
         </Card>
         </Section>
 
+        <Section id="station-prices" title="Prices per station" description="Hour and 30 minute price per station and party size. Accessory and game prices follow.">
+          <StationPriceGrid rows={draft.targets} update={(fn) => { setTouched(true); setDraft((d) => ({ ...d, targets: fn(d.targets) })); }} errors={touched ? errors : undefined} />
+          <ExtraPriceCards rows={draft.targets} update={(fn) => { setTouched(true); setDraft((d) => ({ ...d, targets: fn(d.targets) })); }} errors={touched ? errors : undefined} />
+        </Section>
+
         <LoyaltyAndPlansSections />
       </div>
 
@@ -225,6 +233,7 @@ const SECTIONS = [
   ["games", "Games"],
   ["bundles", "Bundles"],
   ["prices", "Prices"],
+  ["station-prices", "Station prices"],
   ["loyalty", "Loyalty"],
   ["plans", "Plans"],
 ] as const;
@@ -256,14 +265,16 @@ function BookingRulesSummary() {
   const q = useConfig("policies");
   const grid = (q.data?.values as { gridMinutes?: unknown } | undefined)?.gridMinutes;
   const slot = typeof grid === "number" ? `${grid} minutes` : "the venue default";
+  const maxAcc = (q.data?.values as { maxAccessoriesPerBooking?: unknown } | undefined)?.maxAccessoriesPerBooking;
   return (
     <Card>
       <CardHeader><CardTitle>Slot step and booking limits</CardTitle></CardHeader>
       <CardContent className="flex flex-col gap-2 text-sm">
         <p>Slot step: {q.isPending ? "loading" : slot}. Prices below apply to durations that are a multiple of the slot step.</p>
+        <p>Max accessories per booking: {q.isPending ? "loading" : typeof maxAcc === "number" ? maxAcc : "the venue default (1)"}.</p>
         <p className="text-foreground-muted">Slot step, lead time and allowed durations are booking rules. Opening windows are working hours. Both are published with their own history.</p>
         <p className="flex gap-4">
-          <Link className="underline" href="/settings">Edit booking rules in Settings</Link>
+          <Link className="underline" href="/settings">Edit booking rules and max accessories in Settings</Link>
           <Link className="underline" href="/working-hours">Edit opening hours</Link>
         </p>
       </CardContent>
@@ -287,12 +298,8 @@ function EmbeddedSections() {
       <Section id="games" title="Games" description="Choose the station types each game runs on.">
         {resources ? <GamesScreen embedded /> : note}
       </Section>
-      <Section id="bundles" title="3. Bundles">
-        <Card>
-          <CardContent className="pt-4 text-sm text-foreground-muted">
-            Fixed-price bundles are not supported yet. Use the price grid for per-party-size prices and membership plans for packages. This is recorded as an open gap.
-          </CardContent>
-        </Card>
+      <Section id="bundles" title="3. Bundles" description="Book several stations together at one price. Pick the stations from the list, then set the players and prices. The wizard lists each bundle next to the stations.">
+        {resources ? <BundlesScreen embedded /> : note}
       </Section>
     </>
   );
@@ -302,8 +309,9 @@ export function LoyaltyAndPlansSections() {
   const { can } = useSession();
   return (
     <>
-      <Section id="loyalty" title="Loyalty rules" description="Paid time needed, reward time given, accumulation window and the games or accessories a reward covers (chosen from dropdowns inside each program).">
-        {can("resources.manage") ? <LoyaltyScreen embedded /> : <p className="text-sm text-foreground-muted">You need the resources permission to edit this section.</p>}
+      <Section id="loyalty" title="Loyalty rules" description="Loyalty pools: paid hours needed, reward hours, rewards per month and the station types and accessories that do not count. Assign a pool to each game in the Games section.">
+        {can("resources.manage") ? <LoyaltyPoolsScreen embedded /> : <p className="text-sm text-foreground-muted">You need the resources permission to edit this section.</p>}
+        {can("resources.manage") ? <details className="text-sm"><summary className="cursor-pointer text-foreground-muted">Older loyalty programs</summary><LoyaltyScreen embedded /></details> : null}
       </Section>
       <Section id="plans" title="Plans">
         <Card>

@@ -103,3 +103,13 @@ describe("cancellation policy (U-2)", () => {
     expect(validatePolicies({ ...d, cancellationDeadlineMinutes: "" }).errors.cancellationDeadlineMinutes).toBeDefined();
   });
 });
+
+describe("max accessories per booking", () => {
+  it("defaults to 1, accepts 0 to 20 and rejects other values", () => {
+    const d = draftFromValues(policies);
+    expect(d.maxAccessoriesPerBooking).toBe("1");
+    expect(validatePolicies({ ...d, maxAccessoriesPerBooking: "0" }).values?.maxAccessoriesPerBooking).toBe(0);
+    expect(validatePolicies({ ...d, maxAccessoriesPerBooking: "3" }).values?.maxAccessoriesPerBooking).toBe(3);
+    expect(validatePolicies({ ...d, maxAccessoriesPerBooking: "x" }).errors.maxAccessoriesPerBooking).toBeDefined();
+  });
+});

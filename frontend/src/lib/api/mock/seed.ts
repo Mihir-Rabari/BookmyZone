@@ -239,6 +239,8 @@ export function createSeed(now: () => Date): MockDb {
       maintenance,
       "membership-plans": plans,
       "loyalty-programs": loyalty,
+      bundles: [],
+      "loyalty-pools": [],
       expenses,
     },
     bookings,

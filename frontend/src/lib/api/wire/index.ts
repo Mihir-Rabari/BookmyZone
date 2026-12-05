@@ -43,13 +43,18 @@ export const WIRE_KINDS = [
   "maintenance",
 ] as const;
 export type WireKind = (typeof WIRE_KINDS)[number];
+/** Kinds of the owner's pricing round. They are not in the published OpenAPI document yet, so they are routed but not part of WIRE_KINDS. */
+const SIM_KINDS = ["bundles", "loyalty-pools"] as const;
+type RoutedKind = WireKind | (typeof SIM_KINDS)[number];
 
 /** UI key -> wire key, per kind. Keys not listed are not sent (contract bodies are strict). */
-const REQUEST_KEYS: Record<WireKind, Record<string, string>> = {
+const REQUEST_KEYS: Record<RoutedKind, Record<string, string>> = {
   "station-types": { name: "name", description: "description" },
   stations: { name: "label", stationTypeId: "typeId", capacity: "maxPlayers", online: "active" },
-  games: { name: "name", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds" },
+  games: { name: "name", pricingMode: "pricingMode", loyaltyPoolId: "loyaltyPoolId", compatibleStationIds: "compatibleStationIds" },
   accessories: { name: "name", stockTotal: "totalQty", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds" },
+  bundles: { name: "name", stationIds: "stationIds", playerCount: "playerCount", ratePerHourMinor: "ratePerHourMinor", halfHourPriceMinor: "halfHourPriceMinor", allowAccessory: "allowAccessory" },
+  "loyalty-pools": { name: "name", thresholdHours: "thresholdHours", rewardHours: "rewardHours", repeatsPerMonth: "repeatsPerMonth", excludedStationTypeIds: "excludedStationTypeIds", excludedAccessoryIds: "excludedAccessoryIds" },
   assets: {
     name: "name",
     categoryId: "categoryId",
@@ -62,7 +67,10 @@ const REQUEST_KEYS: Record<WireKind, Record<string, string>> = {
   maintenance: { stationId: "stationId", assetId: "assetId", startAt: "startAt", endAt: "endAt", note: "reason" },
 };
 
-export function toWireBody(kind: WireKind, input: Json): Json {
+/** Keys where null means "clear the value" and must reach the backend. */
+const NULLABLE_KEYS: Partial<Record<RoutedKind, string[]>> = { games: ["loyaltyPoolId"], bundles: ["halfHourPriceMinor"], "loyalty-pools": ["repeatsPerMonth"] };
+
+export function toWireBody(kind: RoutedKind, input: Json): Json {
   const map = REQUEST_KEYS[kind];
   const out: Json = {};
   for (const [ui, wire] of Object.entries(map)) {
@@ -70,6 +78,7 @@ export function toWireBody(kind: WireKind, input: Json): Json {
     if (v === undefined || v === null || v === "") continue;
     out[wire] = v;
   }
+  for (const key of NULLABLE_KEYS[kind] ?? []) if (input[key] === null) out[map[key]] = null;
   if (kind === "maintenance" && out.reason === undefined && typeof input.name === "string" && input.name) out.reason = input.name;
   if (kind === "maintenance" && out.reason === undefined) out.reason = "Maintenance";
   if (typeof input.expectedVersion === "number") out.expectedVersion = input.expectedVersion;
@@ -83,7 +92,7 @@ function base(w: Json, status: Status) {
 }
 
 /** Wire item to UI item. `typeOfStation` is needed for games and accessories. */
-export function toUiItem(kind: WireKind, w: Json, status: Status, typeOfStation?: Map<string, string>): Json {
+export function toUiItem(kind: RoutedKind, w: Json, status: Status, typeOfStation?: Map<string, string>): Json {
   switch (kind) {
     case "station-types":
       return { ...base(w, status), name: w.name, description: w.description ?? null };
@@ -92,13 +101,25 @@ export function toUiItem(kind: WireKind, w: Json, status: Status, typeOfStation?
     case "games": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
       const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
-      return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, pricingMode: w.pricingMode };
+      return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, pricingMode: w.pricingMode, loyaltyPoolId: w.loyaltyPoolId ?? null };
     }
     case "accessories": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
       const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
       return { ...base(w, status), name: w.name, stockTotal: w.totalQty, pricingMode: w.pricingMode, ...(typeOfStation ? { compatibleStationTypeIds: types } : {}) };
     }
+    case "bundles":
+      return { ...base(w, status), name: w.name, stationIds: Array.isArray(w.stationIds) ? w.stationIds : [], playerCount: Number(w.playerCount), ratePerHourMinor: Number(w.ratePerHourMinor), halfHourPriceMinor: w.halfHourPriceMinor === null || w.halfHourPriceMinor === undefined ? null : Number(w.halfHourPriceMinor), allowAccessory: w.allowAccessory === true };
+    case "loyalty-pools":
+      return {
+        ...base(w, w.active === false ? "archived" : "active"),
+        name: w.name,
+        thresholdHours: Number(w.thresholdHours),
+        rewardHours: Number(w.rewardHours),
+        repeatsPerMonth: w.repeatsPerMonth === null || w.repeatsPerMonth === undefined ? null : Number(w.repeatsPerMonth),
+        excludedStationTypeIds: Array.isArray(w.excludedStationTypeIds) ? w.excludedStationTypeIds : [],
+        excludedAccessoryIds: Array.isArray(w.excludedAccessoryIds) ? w.excludedAccessoryIds : [],
+      };
     case "assets":
       return {
         ...base(w, status),
@@ -172,7 +193,7 @@ export function composeSession(auth: unknown, me: unknown, venues: unknown) {
 }
 
 /** Field errors come back keyed by wire names; forms use UI names. */
-function renameFieldErrors(kind: WireKind, e: unknown): unknown {
+function renameFieldErrors(kind: RoutedKind, e: unknown): unknown {
   if (!(e instanceof ApiError) || !e.fieldErrors) return e;
   const back = Object.fromEntries(Object.entries(REQUEST_KEYS[kind]).map(([ui, wire]) => [wire, ui]));
   const fieldErrors: Record<string, string[]> = {};
@@ -181,12 +202,12 @@ function renameFieldErrors(kind: WireKind, e: unknown): unknown {
 }
 
 const POLICY_LABEL: Record<string, string> = { booking_rules: "booking rules", showup: "show-up grace", hold: "payment hold", shift: "shift search", cancellation: "cancellation fee" };
-const ACTIVE_KINDS = new Set<WireKind>(["station-types", "stations", "games", "accessories", "asset-categories"]);
+const ACTIVE_KINDS = new Set<RoutedKind>(["station-types", "stations", "games", "accessories", "bundles", "loyalty-pools", "asset-categories"]);
 const CONFIG_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(pricing|policies|schedule)(?:/(versions|preview))?$`);
 const OPS_PATH = new RegExp(
   `^${UI_PREFIX}/venues/([^/]+)/(sessions|audit|memberships(?:/[^/]+(?:/(?:renew|cancel-renewal|consent))?)?|customers/[^/]+/memberships)$`,
 );
-const RESOURCE_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(${WIRE_KINDS.join("|")})(?:/([^/]+?)(?:/(archive|restore))?)?$`);
+const RESOURCE_PATH = new RegExp(`^${UI_PREFIX}/venues/([^/]+)/(${[...WIRE_KINDS, ...SIM_KINDS].join("|")})(?:/([^/]+?)(?:/(archive|restore))?)?$`);
 
 /** True for the backend's "enroll an authenticator first" answer (401 MFA_REQUIRED, details.reason enrollment_required). */
 export function isEnrollmentRequired(e: unknown): boolean {
@@ -195,7 +216,8 @@ export function isEnrollmentRequired(e: unknown): boolean {
 
 /** Wrap a transport so UI-model requests are served by the published backend contract. */
 export function createWireTransport(inner: Transport): Transport {
-  const wirePath = (p: string) => (p.startsWith(`${UI_PREFIX}/`) ? `${WIRE_PREFIX}${p.slice(UI_PREFIX.length)}` : p);
+  /** The UI calls loyalty pools `loyalty-pools`; the contract serves them at `loyalty/pools`. */
+  const wirePath = (p: string) => (p.startsWith(`${UI_PREFIX}/`) ? `${WIRE_PREFIX}${p.slice(UI_PREFIX.length)}`.replace(/\/loyalty-pools(?=\/|$)/, "/loyalty/pools") : p);
 
   async function session(): Promise<unknown> {
     const auth = await inner.request({ method: "GET", path: "/api/auth/get-session" });
@@ -222,7 +244,7 @@ export function createWireTransport(inner: Transport): Transport {
     return map;
   }
 
-  async function archivedIds(venue: string, kind: WireKind): Promise<Set<string>> {
+  async function archivedIds(venue: string, kind: RoutedKind): Promise<Set<string>> {
     const page = (await inner.request({
       method: "GET",
       path: `${WIRE_PREFIX}/venues/${venue}/${kind}`,
@@ -517,9 +539,34 @@ export function createWireTransport(inner: Transport): Transport {
       const m = RESOURCE_PATH.exec(path);
       if (m) {
         const [, venue, kindRaw, rid, action] = m;
-        const kind = kindRaw as WireKind;
+        const kind = kindRaw as RoutedKind;
         const out = { ...req, path: wirePath(path) };
 
+        if (kind === "loyalty-pools") {
+          const toUi = (w: unknown) => toUiItem(kind, w as Json, "active");
+          if (req.method === "GET" && !rid) {
+            const page = (await inner.request({ ...out, query: { limit: req.query?.limit, cursor: req.query?.cursor } })) as { items: Json[]; nextCursor: string | null };
+            const want = req.query?.status;
+            return { items: page.items.map(toUi).filter((i) => !want || want === "all" || (i as { status: string }).status === want), nextCursor: page.nextCursor ?? null };
+          }
+          if (req.method === "GET") return toUi(await inner.request(out));
+          if (req.method === "POST" && rid && (action === "archive" || action === "restore")) {
+            const current = (await inner.request({ method: "GET", path: out.path.replace(/\/(archive|restore)$/, "") })) as Json;
+            const { id: _i, version: _v, createdAt: _c, updatedAt: _u, ...rest } = current;
+            void _i; void _v; void _c; void _u;
+            const exp = isObj(req.body) ? req.body.expectedVersion : undefined;
+            return toUi(await inner.request({ ...out, method: "PATCH", path: out.path.replace(/\/(archive|restore)$/, ""), body: { ...rest, active: action === "restore", ...(typeof exp === "number" ? { expectedVersion: exp } : {}) } }));
+          }
+          if ((req.method === "POST" || req.method === "PATCH") && isObj(req.body)) {
+            let body = toWireBody(kind, req.body);
+            if (req.method === "POST") body = { ...body, active: true };
+            try {
+              return toUi(await inner.request({ ...out, body }));
+            } catch (e) {
+              throw renameFieldErrors(kind, e);
+            }
+          }
+        }
         if (req.method === "GET" && !rid) {
           const rawStatus = req.query?.status;
           const status = rawStatus === "active" || rawStatus === "archived" ? rawStatus : "all";
@@ -555,7 +602,7 @@ export function createWireTransport(inner: Transport): Transport {
           let body = toWireBody(kind, req.body);
           if (kind === "games" || kind === "accessories") body = await expandGameBody(venue, req.body, body);
           if (req.method === "POST" && ACTIVE_KINDS.has(kind) && !("active" in body)) body = { ...body, active: true };
-          if (req.method === "POST" && (kind === "games" || kind === "accessories") && !("pricingMode" in body)) body.pricingMode = "free";
+          if (req.method === "POST" && (kind === "games" || kind === "accessories") && !("pricingMode" in body)) body.pricingMode = "addon";
           let w: Json;
           try {
             w = (await inner.request({ ...out, body })) as Json;

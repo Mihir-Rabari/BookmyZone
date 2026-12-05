@@ -89,7 +89,7 @@ describe("wire adapter against contracts/openapi.json", () => {
     const { wire, calls } = recorder((r) => (r.path.endsWith("/stations") ? { items: [WIRE.stations], nextCursor: null } : WIRE.games));
     await wire.request({ method: "POST", path: `/api/v1/venues/${VENUE}/games`, body: { name: "Kart", compatibleStationTypeIds: [ID] }, idempotencyKey: "k" });
     const post = calls.find((c) => c.method === "POST")!;
-    expect(post.body).toMatchObject({ name: "Kart", compatibleStationIds: [ID], pricingMode: "free", active: true });
+    expect(post.body).toMatchObject({ name: "Kart", compatibleStationIds: [ID], pricingMode: "addon", active: true });
     expect(valid(bodySchema("post", "games"), post.body).errors).toBeNull();
     expect(post.idempotencyKey).toBe("k");
   });
@@ -421,7 +421,7 @@ describe("config mapper against the published config endpoints", () => {
       const doc = (await wire.request({ method: "GET", path: ui("pricing") })) as { version: number; publishedAt: string; unsupported: string[]; values: Record<string, unknown> };
       expect(calls.some((c) => c.path === `/api/v1/admin/venues/${VENUE}/pricing`)).toBe(true);
       expect(doc).toMatchObject({ version: 2, publishedAt: ROW(2).createdAt, unsupported: [] });
-      expect(doc.values).toMatchObject({ ratePerHourMinor: 20000, currency: "INR", durationTariffs: [{ minutes: 30, priceMinor: 12000 }], playerPrices: [], preservedLines: [line("game", GAME, 60, "5000", "addon")] });
+      expect(doc.values).toMatchObject({ ratePerHourMinor: 20000, currency: "INR", durationTariffs: [{ minutes: 30, priceMinor: 12000 }], playerPrices: [], targetLines: [{ targetKind: "game", targetId: GAME, mode: "addon", players: 0, minutes: 60, priceMinor: 5000 }], preservedLines: [] });
     });
 
     it("maps lines with a player count to player prices and writes them back as tariff lines", async () => {

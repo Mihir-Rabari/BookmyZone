@@ -103,6 +103,9 @@ function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: C
             <FormField label="Longest duration (minutes)" error={show("maxDuration")} help="Empty means no maximum.">
               <Input inputMode="numeric" value={draft.maxDuration} onChange={(e) => set("maxDuration", e.target.value)} />
             </FormField>
+            <FormField label="Max accessories per booking" error={show("maxAccessoriesPerBooking")} help="How many accessories one booking can carry. 0 turns accessories off for bookings.">
+              <Input inputMode="numeric" value={draft.maxAccessoriesPerBooking} onChange={(e) => set("maxAccessoriesPerBooking", e.target.value)} />
+            </FormField>
             <div className="sm:col-span-2">
               <FormField label="Allowed durations (minutes)" error={show("allowedDurations")} help="Comma separated, for example 30, 60, 90, 120. Every duration needs a price, and a publish is rejected if one has none. Empty allows any multiple of the grid.">
                 <Input value={draft.allowedDurations} onChange={(e) => set("allowedDurations", e.target.value)} />

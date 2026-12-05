@@ -10,13 +10,28 @@ export interface PricingDraft {
   durations: { minutes: string; price: string }[];
   /** Total price for exactly this party size and duration. Overrides the duration tariff for that party size. */
   players: { players: string; minutes: string; price: string }[];
+  /** Prices of one station, accessory or game. players "0" means any party size. */
+  targets: TargetRow[];
 }
+
+export type TargetKind = "station" | "accessory" | "game";
+export interface TargetRow {
+  kind: TargetKind;
+  targetId: string;
+  /** base for stations, addon or own for accessories and games. */
+  mode: "base" | "addon" | "own";
+  players: string;
+  minutes: string;
+  price: string;
+}
+export interface TargetLine { targetKind: TargetKind; targetId: string; mode: TargetRow["mode"]; players: number; minutes: number; priceMinor: number }
 
 export interface PricingValues {
   ratePerHourMinor: number;
   currency: string;
   durationTariffs: { minutes: number; priceMinor: number }[];
   playerPrices: { players: number; minutes: number; priceMinor: number }[];
+  targetLines?: TargetLine[];
   [extra: string]: unknown;
 }
 
@@ -29,6 +44,7 @@ export function draftFromValues(values: Record<string, unknown>): PricingDraft {
     rate: rate === null ? "" : minorToMajor(rate),
     durations: rows<{ minutes: number; priceMinor: number }>(values.durationTariffs).map((t) => ({ minutes: String(t.minutes), price: minorToMajor(t.priceMinor) })),
     players: rows<{ players: number; minutes: number; priceMinor: number }>(values.playerPrices).map((t) => ({ players: String(t.players), minutes: String(t.minutes), price: minorToMajor(t.priceMinor) })),
+    targets: rows<TargetLine>(values.targetLines).map((t) => ({ kind: t.targetKind, targetId: t.targetId, mode: t.mode, players: String(t.players), minutes: String(t.minutes), price: minorToMajor(t.priceMinor) })),
   };
 }
 
@@ -87,6 +103,23 @@ export function validatePricing(d: PricingDraft): { errors: PricingErrors; value
   }
   const sortedPl = okPl.sort((a, b) => a.players - b.players || a.minutes - b.minutes);
 
+  const seenTargets = new Set<string>();
+  const targetLines: TargetLine[] = [];
+  d.targets.forEach((r, i) => {
+    const players = /^\d+$/.test(r.players.trim()) ? Number(r.players) : NaN;
+    const minutes = /^\d+$/.test(r.minutes.trim()) ? Number(r.minutes) : NaN;
+    const priceMinor = majorToMinor(r.price);
+    if (!(players >= 0)) errors[`targets.${i}.price`] = "Enter a whole number of players";
+    else if (!(minutes >= 1)) errors[`targets.${i}.price`] = "Enter whole minutes, at least 1";
+    else if (priceMinor === null) errors[`targets.${i}.price`] = "Enter an amount such as 150.00";
+    else {
+      const key = `${r.kind}|${r.targetId}|${r.mode}|${players}|${minutes}`;
+      if (seenTargets.has(key)) errors[`targets.${i}.price`] = "This price is entered twice";
+      seenTargets.add(key);
+      targetLines.push({ targetKind: r.kind, targetId: r.targetId, mode: r.mode, players, minutes, priceMinor });
+    }
+  });
+
   if (Object.keys(errors).length > 0) return { errors, values: null };
   return {
     errors,
@@ -95,6 +128,7 @@ export function validatePricing(d: PricingDraft): { errors: PricingErrors; value
       currency: d.currency,
       durationTariffs: sortedDur.map((r) => ({ minutes: r.minutes, priceMinor: r.priceMinor! })),
       playerPrices: sortedPl.map((r) => ({ players: r.players, minutes: r.minutes, priceMinor: r.priceMinor! })),
+      targetLines,
     },
   };
 }
@@ -115,4 +149,27 @@ export function estimateQuote(v: PricingValues, players: number, minutes: number
   const base = minutes === 60 ? v.ratePerHourMinor : v.durationTariffs.find((t) => t.minutes === minutes)?.priceMinor;
   if (base === undefined) return null;
   return { lines: [{ label: `${minutes} minute tariff`, amountMinor: base }], totalMinor: base };
+}
+
+/** Row index in `draft.targets` for one price cell, or -1. */
+export function targetIndex(rows: TargetRow[], kind: TargetKind, targetId: string, players: number, minutes: number, mode: TargetRow["mode"] = "base"): number {
+  return rows.findIndex((r) => r.kind === kind && r.targetId === targetId && r.mode === mode && r.players === String(players) && r.minutes === String(minutes));
+}
+
+/** Sets one price cell. A blank price removes the line, which makes that option not bookable (for a 30 minute cell) or unpriced. */
+export function setTargetPrice(rows: TargetRow[], key: Omit<TargetRow, "price" | "players" | "minutes"> & { players: number; minutes: number }, price: string): TargetRow[] {
+  const i = targetIndex(rows, key.kind, key.targetId, key.players, key.minutes, key.mode);
+  if (price.trim() === "") return i < 0 ? rows : rows.filter((_, k) => k !== i);
+  if (i < 0) return [...rows, { kind: key.kind, targetId: key.targetId, mode: key.mode, players: String(key.players), minutes: String(key.minutes), price }];
+  return rows.map((r, k) => (k === i ? { ...r, price } : r));
+}
+
+/** Party sizes that already have a price for any station, ascending. 0 is "any party size". */
+export function targetPlayerCounts(rows: TargetRow[]): number[] {
+  return [...new Set(rows.filter((r) => r.kind === "station").map((r) => Number(r.players)))].filter((n) => n >= 0).sort((a, b) => a - b);
+}
+
+/** Drops the station lines of a party size. */
+export function removeTargetPlayerCount(rows: TargetRow[], n: number): TargetRow[] {
+  return rows.filter((r) => !(r.kind === "station" && r.players === String(n)));
 }

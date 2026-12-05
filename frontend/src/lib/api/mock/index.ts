@@ -207,6 +207,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       }
       case "loyalty-programs": return { periodDays: num("periodDays", 90), expiryDays: num("expiryDays", 60), paidMinutesThreshold: num("paidMinutesThreshold", 600), rewardMinutes: num("rewardMinutes", 60), rewardGameIds: Array.isArray(input.rewardGameIds) ? input.rewardGameIds : [], rewardAccessoryIds: Array.isArray(input.rewardAccessoryIds) ? input.rewardAccessoryIds : [] };
       case "expenses": return { category: str("category", "general") ?? "general", amount: money(typeof input.amountMinor === "string" && /^\d+$/.test(input.amountMinor) ? input.amountMinor : num("amountMinor", 0)), incurredOn: str("incurredOn", iso(now()).slice(0, 10)), note: str("note", null), method: input.method === "upi" || input.method === "razorpay" ? input.method : "cash" };
+      case "bundles": return { stationIds: Array.isArray(input.stationIds) ? input.stationIds : [], playerCount: num("playerCount", 2), ratePerHourMinor: num("ratePerHourMinor", 0), halfHourPriceMinor: typeof input.halfHourPriceMinor === "number" ? input.halfHourPriceMinor : null, allowAccessory: input.allowAccessory === true };
+      case "loyalty-pools": return { thresholdHours: num("thresholdHours", 10), rewardHours: num("rewardHours", 1), repeatsPerMonth: typeof input.repeatsPerMonth === "number" ? input.repeatsPerMonth : null, excludedStationTypeIds: Array.isArray(input.excludedStationTypeIds) ? input.excludedStationTypeIds : [], excludedAccessoryIds: Array.isArray(input.excludedAccessoryIds) ? input.excludedAccessoryIds : [] };
       default: return {};
     }
   };

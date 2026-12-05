@@ -108,8 +108,10 @@ export const stationSchema = resourceBase.extend({
 });
 export const gameSchema = resourceBase.extend({
   compatibleStationTypeIds: z.array(z.string()),
-  /** Published DTO: free | addon | own. */
+  /** addon: priced on top of the station rate. own: has its own price. "free" only appears on records saved before the owner's pricing round. */
   pricingMode: z.enum(["free", "addon", "own"]).optional(),
+  /** Loyalty pool the game's paid hours count towards. */
+  loyaltyPoolId: z.string().nullable().optional(),
 });
 export const accessorySchema = resourceBase.extend({
   stockTotal: z.number().int(),
@@ -119,6 +121,22 @@ export const accessorySchema = resourceBase.extend({
    */
   compatibleStationTypeIds: z.array(z.string()).optional(),
   pricingMode: z.enum(["free", "addon", "own"]),
+});
+/** Several stations booked together at one price. */
+export const bundleSchema = resourceBase.extend({
+  stationIds: z.array(z.string()),
+  playerCount: z.number().int(),
+  ratePerHourMinor: z.number().int(),
+  halfHourPriceMinor: z.number().int().nullable(),
+  allowAccessory: z.boolean(),
+});
+/** A loyalty pool: paid hours towards a reward, per game pool, with exclusions. */
+export const loyaltyPoolSchema = resourceBase.extend({
+  thresholdHours: z.number(),
+  rewardHours: z.number(),
+  repeatsPerMonth: z.number().int().nullable(),
+  excludedStationTypeIds: z.array(z.string()),
+  excludedAccessoryIds: z.array(z.string()),
 });
 export const assetCategorySchema = resourceBase;
 export const assetSchema = resourceBase.extend({
@@ -231,6 +249,8 @@ export const resourceSchemas = {
   stations: stationSchema,
   games: gameSchema,
   accessories: accessorySchema,
+  bundles: bundleSchema,
+  "loyalty-pools": loyaltyPoolSchema,
   assets: assetSchema,
   "asset-categories": assetCategorySchema,
   maintenance: maintenanceSchema,
@@ -243,6 +263,8 @@ export const RESOURCE_KINDS = Object.keys(resourceSchemas) as ResourceKind[];
 export type ResourceOf<K extends ResourceKind> = z.infer<(typeof resourceSchemas)[K]>;
 
 export type Customer = ResourceOf<"customers">;
+export type Bundle = ResourceOf<"bundles">;
+export type LoyaltyPool = ResourceOf<"loyalty-pools">;
 export type StationType = ResourceOf<"station-types">;
 export type Station = ResourceOf<"stations">;
 export type Game = ResourceOf<"games">;

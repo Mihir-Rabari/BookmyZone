@@ -161,7 +161,7 @@ export function ResourceForm({
               <Input
                 {...form.register(f.name)}
                 type={f.kind === "date" ? "date" : f.kind === "datetime" ? "datetime-local" : "text"}
-                inputMode={f.kind === "integer" ? "numeric" : undefined}
+                inputMode={f.kind === "integer" ? "numeric" : f.kind === "money" ? "decimal" : undefined}
                 placeholder={f.placeholder}
               />
             )}

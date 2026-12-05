@@ -10,9 +10,9 @@ function useAccessoryLookups() {
 }
 
 const PRICING = [
-  { value: "free", label: "Included free" },
-  { value: "addon", label: "Priced as an add-on" },
-  { value: "own", label: "Has its own price" },
+  { value: "addon", label: "Add-on: price is added on top of the station rate" },
+  { value: "own", label: "Own price: charged at its own price" },
+  { value: "free", label: "Included free (older setting)" },
 ];
 
 export function AccessoriesScreen({ embedded }: { embedded?: boolean } = {}) {
@@ -26,7 +26,7 @@ export function AccessoriesScreen({ embedded }: { embedded?: boolean } = {}) {
       fields={(types) => [
         { name: "compatibleStationTypeIds", label: "Compatible station types", kind: "multiselect", options: types.map((t) => ({ value: t.id, label: t.name })), help: "The accessory can only be booked on stations of these types. With none selected it cannot be booked." },
         { name: "stockTotal", label: "Total stock", kind: "integer", required: true, min: 0, max: 100000, help: "Cannot go below the quantity already allocated to upcoming bookings." },
-        { name: "pricingMode", label: "Pricing mode", kind: "select", required: true, options: PRICING },
+        { name: "pricingMode", label: "Pricing mode", kind: "select", required: true, options: PRICING.filter((p) => p.value !== "free"), help: "Set the price in the price section below." },
       ]}
       columns={(types) => [
         { id: "compat", header: "Compatible with", accessorFn: (r: Accessory) => (r.compatibleStationTypeIds ? r.compatibleStationTypeIds.map((id) => types.find((t) => t.id === id)?.name ?? "Unknown type").join(", ") || "No station types" : "Any station") },
