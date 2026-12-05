@@ -333,3 +333,12 @@ Run on this branch, logs in `.logs/r3fix-*.log`, no retries: `npm run lint` ok (
 1. All five features are committed on `feat/fast-ops-upi`; push and PR are left to the orchestrator.
 2. Open pricing page gaps (D-033, BLOCKERS B-017), all needing backend fields and an owner decision: bundles, per-station prices, accessory limit per booking, accessory and game own prices, loyalty pools (normal and GTA 6, monthly repeat caps, excluded station types), 1.5h composition (1 hour plus 30 minute price).
 3. Open: the brief asked for a 24 hour UPI hold; the implemented hold runs to the booked start (ADR-017). Autopay renewal is not gated by `RAZORPAY_ENABLED`. A real UPI payment, Docker build, CI, Razorpay, SMTP, S3 and KMS were never exercised.
+
+## Simulator pricing round (task sim-pricing-round)
+* Done: FEAT-001 backend pricing (bundles, per-station prices, own/addon modes, max accessories, 1.5h composition, loyalty pools, migration 0016), FEAT-002 backend payments and memberships (late UTR outcome, membership UPI confirm, autopay off, expiry reminders, e2e Razorpay flag, migration 0017), FEAT-003 frontend (pricing page, wizard, memberships, attention). Docs: DECISIONS D-036, GO_LIVE section J, TEST_REPORT, BLOCKERS B-017 resolved. OpenAPI regenerated (148 operations) and copied to the frontend.
+
+### Continuation checkpoint (sim-pricing-round)
+1. All work is committed on `feat/fast-ops-upi`; nothing is pushed.
+2. Next: the owner runs browser testing (Playwright `chromium` and `fullstack` were not run). Update screenshots only if differences are real.
+3. Open small items: no drizzle snapshots for 0016 and 0017 (run `drizzle-kit generate` if wanted); bundle lines are not in the tariff editor; pool hours are whole numbers in the UI; membership benefits see only the first accessory; `wire.test.ts` validates only published kinds.
+4. Still never exercised: real UPI payment, Docker build, CI, Razorpay, SMTP, S3 and KMS.

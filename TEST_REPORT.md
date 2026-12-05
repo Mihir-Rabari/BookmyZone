@@ -317,3 +317,26 @@ Not fixed, with reasons in D-035: payment after hold expiry (needs an owner deci
 | Frontend vitest | 408 passed; 3 new in `membership-methods.test.ts` |
 | Playwright `chromium` `customers-memberships.spec.ts` | 12 passed; "adds a membership from the profile" now checks the hint and that UPI is not an option |
 | Not re-run | Playwright `fullstack` (its membership flow uses the default cash method, unchanged), full chromium suite |
+
+## Simulator pricing round results (task sim-pricing-round)
+Environment: worktree `bmz-ops`, `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bin`, embedded Postgres, host Redis. All numbers are measured in this round.
+
+| Suite | Result |
+|---|---|
+| Backend typecheck, lint | pass |
+| Backend `test:unit` | 199 / 199 |
+| Backend `test:integration` | 308 / 308 |
+| Backend `test:concurrency` | 48 / 48 (includes bundle vs station race and cross-table UTR race) |
+| Backend `test:e2e` | 20 / 20 |
+| Frontend lint, typecheck | pass |
+| Frontend vitest | 439 / 439 |
+| Frontend build | pass |
+| OpenAPI | regenerated, 148 operations, `frontend/contracts/openapi.json` byte-identical to the backend copy |
+| Playwright (`chromium`, `fullstack`) | not run; the owner does browser testing |
+
+Notes:
+* The e2e Razorpay path runs with `RAZORPAY_ENABLED=true` set in `scripts/run-e2e.mjs`. The default-disabled behaviour (422 `PAYMENT_METHOD_DISABLED`) is covered by `test/unit/config.spec.ts` and the integration `upi-manual-payments.spec.ts`.
+* Before the OpenAPI regeneration one unit test (`round2-contract.spec.ts`, every manifest route is published) and one e2e test (operation count) failed; both pass after regeneration.
+* New specs: `sim-bundles-pricing`, `sim-loyalty-pools`, `upi-late-confirm`, `membership-upi-confirm`, `membership-expiry-reminders` (integration), `sim-bundle-concurrency`, `membership-utr-race` (concurrency), `sim-edge-cases` (unit).
+* Existing tests that expected a 90-minute booking to fail without a 90-minute line were updated (`pricing.spec.ts`, `round3-policies.spec.ts`).
+* Not exercised: real UPI payment, Docker build, CI, Razorpay, SMTP, S3, KMS.

@@ -289,3 +289,26 @@ Authoritative list: `backend/src/config/validation.ts`. The app refuses to start
 4. Confirm payment procedure: open Attention Needed, the booking, or the bookings list row action and choose Confirm payment. Enter the UTR from the bank or UPI app (mandatory, 6 to 30 letters or digits, stored upper case) and an optional note. The permission is `payment:record`. A UTR already used in the venue is refused ("UTR already used", 409 `DUPLICATE_UTR`). Never type a UTR you have not seen in the bank statement or UPI app. Confirming records the payment, issues the invoice and receipt and resolves the case.
 5. Hold behaviour: an unconfirmed UPI booking holds its station until the booked start, and never less than the normal hold window after creation (`min` of nothing shorter than `now + holdMinutes`). It is not confirmed automatically. Staff must confirm, cancel or release it, or it expires at the hold end. The task brief mentioned a 24 hour hold; the code does not implement that, see DECISIONS ADR-017.
 6. Issue #4 fix: ending a session early now releases the station (and accessory) allocation at once, so the live floor and booking dropdowns show the station as free. Migration is not needed for this.
+
+### J. Pricing, late UPI, membership UPI and reminders (task sim-pricing-round)
+
+Environment flags:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `RAZORPAY_ENABLED` | `false` | Leave off for UPI-only operation. |
+| `AUTOPAY_ENABLED` | `false` | Leave off. Renewals and consent are refused. |
+| `MEMBERSHIP_EXPIRY_REMINDER_DAYS` | `0` | 0 raises a reminder on the day a membership ends. Set 3 to be warned 3 days earlier. |
+
+Steps:
+
+1. Deploy with migrations `0016_bundles_pricing_loyalty_pools` and `0017` applied. Both are additive. They are hand-written with no drizzle snapshot, so apply them with the normal migrator and check a copy of the database first.
+2. Open the Pricing page. Set per-station prices (hourly and 30-minute per player count). Leave a 30-minute price blank for any station, bundle, game or accessory where a half hour must not be sold. A 90-minute booking is then priced as 1 hour plus the 30-minute price; if any item has no 30-minute price, 30 and 90 minute bookings are refused.
+3. Create bundles (two or more stations, player count, prices, allow accessory). Booking a bundle blocks all its stations.
+4. Set each accessory and game to `addon` (price is added) or `own` (price replaces the base). Own game beats own accessory beats station price.
+5. Set max accessories per booking in Settings (default 1).
+6. Create loyalty pools, assign games to a pool, and exclude station types or accessories that should not earn. Free hours can only be used in the same pool.
+7. Late UPI payment: if a customer pays after the hold ended, still use Confirm payment with the UTR. If the station is free the booking is confirmed. If not, the payment is recorded and an Attention case "Payment received for released booking, rebook or refund" appears. Rebook the customer or refund them, then resolve the case.
+8. UPI memberships: sell the membership with UPI. It stays pending and unusable and shows in Attention. Confirm it with the UTR (mandatory) and optional notes. A UTR already used on any booking or membership in the venue is refused.
+9. Renewals are off. Do not set `AUTOPAY_ENABLED`. Staff renew by selling a new term. Use the "Expiring today" filter on Memberships and the Attention reminders to call customers.
+10. Browser testing of these screens is done by the owner. It was not run this round.
