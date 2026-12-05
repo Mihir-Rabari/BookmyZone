@@ -1,0 +1,42 @@
+# `config` and `up -d postgres redis` were run with podman-compose in the authoring sandbox; the `api` profile was not
+# run through compose (BLOCKERS.md B-001). Not run with Docker Compose.
+# Local development dependencies. Tests do not need this: `npm run test:integration` starts its own
+# real PostgreSQL and Redis processes (backend/scripts/with-services.mjs).
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: bmz
+      POSTGRES_PASSWORD: bmz
+      POSTGRES_DB: bmz
+    ports: ['5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U bmz']
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7
+    ports: ['6379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 10
+  # Optional: the production image against the services above (`docker compose --profile app up --build`).
+  api:
+    profiles: ['app']
+    build: { context: ., dockerfile: backend/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      NODE_ENV: development
+      APP_ORIGIN: http://localhost:3000
+      API_BASE_URL: http://localhost:3001
+      BETTER_AUTH_URL: http://localhost:3001
+      BETTER_AUTH_SECRET: dev-only-secret-dev-only-secret-dev-only-0123
+      DATABASE_URL: postgres://bmz:bmz@postgres:5432/bmz
+      REDIS_URL: redis://redis:6379
+    ports: ['3001:3001']
+volumes:
+  pgdata: {}
