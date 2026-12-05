@@ -10,13 +10,9 @@ import { describeError } from "@/lib/api";
 import type { PaymentMethod } from "@/lib/api/schemas";
 import { formatMoney } from "@/lib/formatting";
 import { useResourceList } from "@/lib/query/hooks";
+import { usePaymentMethods } from "../bookings/hooks";
 import { useAddMembership } from "./hooks";
-
-const METHODS = [
-  { value: "cash", label: "Cash" },
-  { value: "upi", label: "UPI" },
-  { value: "razorpay", label: "Razorpay" },
-];
+import { membershipMethodOptions } from "./membership-methods";
 
 const localNow = () => {
   const d = new Date();
@@ -38,6 +34,7 @@ export function AddMembershipDialog({
 }) {
   const plans = useResourceList("membership-plans", { status: "active", limit: 100 });
   const add = useAddMembership(customerId);
+  const methodOptions = membershipMethodOptions(usePaymentMethods());
   const [planId, setPlanId] = useState("");
   const [start, setStart] = useState(localNow);
   const [method, setMethod] = useState<PaymentMethod>("cash");
@@ -73,8 +70,8 @@ export function AddMembershipDialog({
           <FormField label="Start" error={errors.start} required>
             <Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
           </FormField>
-          <FormField label="Payment method">
-            <Select options={METHODS} value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} />
+          <FormField label="Payment method" help="UPI is not available for paid memberships.">
+            <Select options={methodOptions} value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} />
           </FormField>
           <DialogFooter>
             <Button type="submit" loading={add.isPending}>Add membership</Button>

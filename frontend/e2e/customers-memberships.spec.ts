@@ -65,6 +65,11 @@ test.describe("customers", () => {
     await nav(page, "Customers");
     await page.getByRole("link", { name: "Priya Nair" }).click();
     await page.getByRole("button", { name: "Add membership" }).click();
+    await expect(page.getByText("UPI is not available for paid memberships.")).toBeVisible();
+    await page.getByRole("combobox", { name: /Payment method/ }).click();
+    await expect(page.getByRole("option", { name: "Cash" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "UPI" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Add membership" }).last().click();
     await expect(page.getByRole("alert").filter({ hasText: "Choose a plan" })).toBeVisible();
     await pick(page, /^Plan/, "Gold monthly");

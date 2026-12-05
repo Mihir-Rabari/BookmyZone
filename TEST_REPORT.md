@@ -307,3 +307,13 @@ Environment: worktree `bmz-ops`, `PG_BIN_DIR=/projects/sandbox/.bmz-tools/pg17bi
 | Not re-run | frontend vitest, Playwright `chromium` and `fullstack` (no frontend or contract change; no fullstack spec sells a UPI membership) |
 
 Not fixed, with reasons in D-035: payment after hold expiry (needs an owner decision), UTR format (kept loose on purpose).
+
+## Membership dialog UPI follow-up (task fast-ops-upi)
+`AddMembershipDialog` hides UPI and shows a hint (see D-035). Frontend only.
+
+| Suite | Result |
+|---|---|
+| Frontend typecheck, lint | pass |
+| Frontend vitest | 408 passed; 3 new in `membership-methods.test.ts` |
+| Playwright `chromium` `customers-memberships.spec.ts` | 12 passed; "adds a membership from the profile" now checks the hint and that UPI is not an option |
+| Not re-run | Playwright `fullstack` (its membership flow uses the default cash method, unchanged), full chromium suite |
