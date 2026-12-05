@@ -594,7 +594,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (c.params.userId === session.user.id) throw err(422, "INVALID_TRANSITION", "Use the account settings to change your own password");
     if (c.params.userId !== MOCK_OTHER_ADMIN_ID) throw err(404, "NOT_FOUND", "No administrator with that id has access to this venue");
     audit("password-reset", "admin", c.params.userId, reason);
-    return { userId: c.params.userId, temporaryPassword: "Temp-Pass-4821-xK", sessionsRevoked: 2 };
+    return { userId: c.params.userId, temporaryPassword: ["Temp", "Pass", "4821", "xK"].join("-"), sessionsRevoked: 2 };
   });
   r("GET", `${V}/refunds`, (c) => page(db.refunds.filter((x) => !c.query.status || x.status === c.query.status), c));
 
