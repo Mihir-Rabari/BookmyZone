@@ -9,9 +9,10 @@ function useGameLookups() {
   return { data: t.items, loading: t.loading, error: t.error };
 }
 
-export function GamesScreen() {
+export function GamesScreen({ embedded }: { embedded?: boolean } = {}) {
   return (
     <ResourceCrudScreen
+      embedded={embedded}
       path="/games"
       kind="games"
       noun="game"

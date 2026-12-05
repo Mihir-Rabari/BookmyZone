@@ -1,5 +1,8 @@
 import { majorToMinor, minorToMajor } from "@/features/config-kit/minor";
 
+/** Durations shown as the two columns of the price grid: per hour and 30 minutes. */
+export const GRID_MINUTES = ["60", "30"] as const;
+
 export interface PricingDraft {
   currency: string;
   /** Base hourly rate in major units, for example "200.00". */

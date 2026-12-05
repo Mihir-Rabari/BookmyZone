@@ -349,3 +349,32 @@ The code prints configuration; it does not decide tax treatment. Nothing below i
 * The bookings list has All, Confirmed and Unconfirmed quick filters (they set the `state` filter to none, `confirmed` and `pending_payment`) and a Payment column with the UTR once confirmed. They are plain toggle buttons, not Radix tabs, because tabs without panels fail axe (`aria-controls` to nothing).
 * Razorpay: the code stays (type, error message, adapter). The wizard lists only the methods in `GET /venues/{id}` `paymentMethods`; the mock serves cash and UPI and answers 422 `PAYMENT_METHOD_DISABLED` for razorpay.
 * Issue #4 (frontend): `useVenueMutation` already invalidates the whole venue cache by default, and the session, check-in, cancel and confirm-payment mutations do not narrow it, so stations, live floor, availability, bookings, calendar and attention refetch after each of them. This is covered by a component test (live floor shows "Free now" right after completing) and by the e2e specs. The backend fix (release the allocation on completion) is what makes the refetched data correct.
+
+## D-033 One-page pricing and configuration engine (task fast-ops-upi, FEAT-004)
+`/pricing` is one page with an anchored section nav and a sticky right column holding the quote preview and the shared `ConfigPublishPanel`. No money behaviour changed and no backend change was made.
+
+Simulator concept to backend mapping:
+
+| Simulator | Backend or page element | Edited how |
+| --- | --- | --- |
+| Time & billing: slot step | `booking_rules.slotIntervalMinutes` (policies doc, own version history) | read-only summary and link to Settings |
+| Time & billing: base rate | pricing doc `ratePerHourMinor` and `currency` | inputs on the page, published with the pricing doc |
+| 1. Stations (type, max players, active) | `stations` resource (`stationTypeId`, `capacity`, `online`) | embedded Stations list; station type is a dropdown |
+| 2. Accessories (qty, add-on or own, compatible stations) | `accessories` resource (`stockTotal`, `pricingMode` free/addon/own, `compatibleStationTypeIds`) | embedded list; pricing mode dropdown, compatible station types multiselect |
+| Games (add-on or own, available-on stations) | `games` resource (`compatibleStationTypeIds`) | embedded list; station types multiselect |
+| Prices by station and player count (hour box, 30-min box) | pricing doc `playerPrices` rows with `minutes` 60 and 30 | price grid; a "Add a party size" dropdown adds a row; blank 30-min box removes that row |
+| Loyalty rules | `loyalty-programs` resource (threshold, reward, window, games and accessories covered) | embedded Loyalty list, covered games chosen by checklist inside each program |
+| Plans | membership plans | link to the plan builder |
+
+Conflicts and gaps (kept as is, nothing changed silently):
+* **1.5h pricing.** The simulator prices 1.5h as the 1 hour price plus the 30 minute price. The backend prices an exact configured duration (a tariff or player price for exactly that many minutes) with no proration or composition (see the `estimateQuote` note and `engine.ts`). To get a 90 minute price the owner adds a 90 minute duration tariff or player price. Composition would change money behaviour and needs an owner decision.
+* **30-minute price blank.** In the simulator blank means 30 minutes is not bookable. Here a blank 30-minute grid box means no 30-minute player price for that party size; 30 minutes is bookable only if a duration tariff, a booking rules allowed duration and the slot step allow it. The page text says so.
+* **Prices per station.** The simulator prices by station and player count. The published pricing doc is venue wide (the backend `tariffPayload` with `station`/`station_type` targets is not exposed by the config API used by this screen). Per-station and per-type prices are an open gap.
+* **Accessory limit per booking and accessory per-hour and 30-minute prices.** The backend has no "max accessories per booking" setting and accessory and game prices are not fields on the resource DTOs (only `pricingMode`). Open gap.
+* **Game own price overriding station price and accessory own price.** Precedence is enforced only by the backend engine; the page does not model it. Open gap in the UI.
+* **Bundles.** No bundle concept in the backend. Section shows a notice. Open gap.
+* **Loyalty pools (normal and GTA 6) and monthly repeats, excluded station types.** Backend programs have a threshold, reward minutes, accumulation window and covered games or accessories, with no pool, repeat cap or excluded station type fields. U-1..U-14 policies stay in force. Open gap.
+* **Slot step 30 or 60.** Backend allows 5 to 120 minutes. Edited in Settings, not on this page, because it is a different versioned document.
+* **GST.** Prices stay GST inclusive only (U-8). No tax input was added.
+* **Existing routes** `/pricing`, `/working-hours`, `/settings`, `/stations`, `/accessories`, `/games`, `/loyalty` all keep working.
+* **Publish scope.** The publish panel publishes only the pricing doc. Stations, accessories, games and loyalty save immediately through their own dialogs, as before.

@@ -15,9 +15,10 @@ const PRICING = [
   { value: "own", label: "Has its own price" },
 ];
 
-export function AccessoriesScreen() {
+export function AccessoriesScreen({ embedded }: { embedded?: boolean } = {}) {
   return (
     <ResourceCrudScreen
+      embedded={embedded}
       path="/accessories"
       kind="accessories"
       noun="accessory"

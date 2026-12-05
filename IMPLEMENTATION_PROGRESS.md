@@ -319,3 +319,8 @@ Run on this branch, logs in `.logs/r3fix-*.log`, no retries: `npm run lint` ok (
 * Done: two-page walk-in wizard with free-only station dropdown, accessory-linked entries, auto quote and Book; `ConfirmPaymentDialog` with mandatory UTR and optional note (booking detail, bookings list, Attention Needed); bookings list All, Confirmed and Unconfirmed filters with UTR column; Razorpay hidden from the payment list via `paymentMethods` while the code remains; wire adapter, zod schemas, mock and generated client updated for `confirm-payment` and `stations/free-search`; error texts for `DUPLICATE_UTR` and `PAYMENT_METHOD_DISABLED`.
 * Tests: vitest (`fast-ops.test.tsx`, wire and mock tests), Playwright mock project (`e2e/fast-ops.spec.ts`, updated `operations`, `financial-policy`), Playwright fullstack specs updated (`50-bookings`, `75-flows`) for the new wizard, UPI confirmation, duplicate UTR and the issue #4 flow.
 * Not verified: a real UPI payment (no gateway; the admin confirms by hand).
+
+## One-page pricing and configuration engine (frontend, task fast-ops-upi FEAT-004)
+* Done: `/pricing` rebuilt as sections (Time & billing, Stations, Accessories, Games, Bundles notice, Prices grid with hour and 30-minute boxes, Loyalty, Plans link) with an anchored nav and a sticky publish column. Stations, Accessories, Games and Loyalty screens gained an `embedded` prop and are reused inside the page. No backend change.
+* Tests: vitest `PricingScreen.test.tsx`; Playwright mock `e2e/pricing-page.spec.ts`; fullstack test appended to `30-config.spec.ts` (grid price survives publish and reload).
+* Gaps: see D-033 (1.5h composition, per-station prices, accessory limit and prices, loyalty pools, bundles).
