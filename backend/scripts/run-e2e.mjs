@@ -20,6 +20,9 @@ const exportDir = mkdtempSync(join(tmpdir(), 'bmz-e2e-exports-'));
 const env = {
   ...process.env, NODE_ENV: 'development', PORT, APP_ORIGIN: 'http://localhost:3000', API_BASE_URL: `http://localhost:${PORT}`,
   BETTER_AUTH_URL: `http://localhost:${PORT}`, BETTER_AUTH_SECRET: 'e2e-secret-e2e-secret-e2e-secret-123456', LOG_LEVEL: 'warn',
+  // Razorpay is off by default (RAZORPAY_ENABLED=false, covered by test/integration/upi-manual-payments.spec.ts and unit/config.spec.ts); the kept
+  // Razorpay path (order, webhook, refund) is exercised here, so this server turns it on explicitly.
+  RAZORPAY_ENABLED: 'true', AUTOPAY_ENABLED: 'false',
   REQUIRE_ADMIN_MFA: 'true', PAYMENT_PROVIDER: 'mock', RAZORPAY_KEY_SECRET: 'e2e-key-secret', RAZORPAY_WEBHOOK_SECRET: 'e2e-webhook-secret',
   JOBS_ENABLED: 'true', JOB_TICK_SECONDS: '1', EXPORT_DIR: exportDir, AUTH_RATE_LIMIT_ENABLED: 'false', API_RATE_LIMIT_PER_MINUTE: '100000',
 };

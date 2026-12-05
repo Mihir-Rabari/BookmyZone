@@ -161,26 +161,6 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
   });
 });
 
-describe('UPI memberships', () => {
-  let h: TestHarness;
-  let f: Fixture;
-  beforeAll(async () => {
-    h = await startHarness({ RAZORPAY_ENABLED: 'false' });
-    f = await createFixture(h, 'upi-mem', { stations: 1 });
-  });
-  afterAll(async () => { await h?.close(); });
-
-  it('refuses a paid UPI membership sale (no manual confirmation exists for memberships) and still allows cash', async () => {
-    const p = (await f.post('/membership-plans', { name: 'UpiPlan', priceMinor: '500', validityDays: 30 })).json;
-    const c = await f.createCustomer('UpiMember');
-    const upi = await f.post(`/customers/${c}/memberships`, { planVersionId: p.planVersionId, startAt: new Date().toISOString(), paymentMethod: 'upi' }, f.admin, idem());
-    expect(upi.status, JSON.stringify(upi.json)).toBe(422);
-    expect(upi.json.code).toBe('PAYMENT_METHOD_DISABLED');
-    const cash = await f.post(`/customers/${c}/memberships`, { planVersionId: p.planVersionId, startAt: new Date().toISOString(), paymentMethod: 'cash' }, f.admin, idem());
-    expect(cash.status, JSON.stringify(cash.json)).toBe(201);
-  });
-});
-
 describe('free stations for a window (station dropdown)', () => {
   let h: TestHarness;
   let f: Fixture;

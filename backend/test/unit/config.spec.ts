@@ -76,3 +76,13 @@ describe('config validation', () => {
     expect(() => loadConfig({ ...base, TRUSTED_ORIGINS: '*' } as NodeJS.ProcessEnv)).toThrow();
   });
 });
+
+describe('config defaults for the go-live flags', () => {
+  it('Razorpay and autopay are off and the expiry reminder window is today', () => {
+    const c = loadConfig({ ...base } as NodeJS.ProcessEnv);
+    expect(c.razorpayEnabled).toBe(false);
+    expect(c.autopayEnabled).toBe(false);
+    expect(c.membershipExpiryReminderDays).toBe(0);
+    expect(loadConfig({ ...base, AUTOPAY_ENABLED: 'true', MEMBERSHIP_EXPIRY_REMINDER_DAYS: '3' } as NodeJS.ProcessEnv)).toMatchObject({ autopayEnabled: true, membershipExpiryReminderDays: 3 });
+  });
+});
