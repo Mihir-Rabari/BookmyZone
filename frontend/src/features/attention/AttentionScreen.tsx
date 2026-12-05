@@ -17,6 +17,7 @@ import type { AttentionCase } from "@/lib/api/schemas";
 import { useAttentionCases } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
 import { ConfirmPaymentDialog } from "@/features/bookings/ConfirmPaymentDialog";
+import { ConfirmMembershipUpiDialog } from "@/features/memberships/ConfirmMembershipUpiDialog";
 import { ResolveDialog } from "./ResolveDialog";
 
 const ALL = "all";
@@ -28,6 +29,9 @@ export const KIND_LABEL: Record<AttentionCase["kind"], string> = {
   payment_confirmation: "Payment to confirm",
   dues: "Dues",
   job_dead: "Background job failed",
+  membership_upi_unconfirmed: "Membership UPI not confirmed",
+  membership_expiring: "Membership expiring",
+  payment_for_released_booking: "Payment for a released booking",
   other: "Needs attention",
 };
 
@@ -40,6 +44,7 @@ export function AttentionScreen() {
   const items = list.data?.items ?? [];
   const deepLinked = items.find((i) => i.id === f.case) ?? null;
   const [confirming, setConfirming] = useState<AttentionCase | null>(null);
+  const [confirmingUtr, setConfirmingUtr] = useState<string | null>(null);
   const active = resolving ?? null;
 
   let body;
@@ -73,7 +78,11 @@ export function AttentionScreen() {
                 Shift allowance remaining: {c.shiftAllowanceRemaining} of 1. Payment state is kept separate from the released allocation; open the booking to review payments.
               </p>
               <div className="flex flex-wrap gap-2">
-                {c.state === "open" && c.kind === "payment_confirmation" && c.bookingId ? (
+                {c.state === "open" && c.kind === "membership_upi_unconfirmed" && c.membershipId ? (
+                  <Button size="sm" onClick={() => setConfirmingUtr(c.membershipId!)}>
+                    Confirm UTR
+                  </Button>
+                ) : c.state === "open" && c.kind === "membership_expiring" ? null : c.state === "open" && c.kind === "payment_confirmation" && c.bookingId ? (
                   <Button size="sm" onClick={() => setConfirming(c)}>
                     Confirm payment
                   </Button>
@@ -81,6 +90,11 @@ export function AttentionScreen() {
                   <Button size="sm" onClick={() => setResolving(c)}>
                     Resolve
                   </Button>
+                ) : null}
+                {c.membershipId ? (
+                  <Link className="inline-flex h-[var(--cmp-button-height-sm)] items-center px-3 text-xs text-primary-text underline-offset-4 hover:underline" href={`/memberships/${c.membershipId}`}>
+                    Open membership
+                  </Link>
                 ) : null}
                 {c.bookingId ? (
                   <Link className="inline-flex h-[var(--cmp-button-height-sm)] items-center px-3 text-xs text-primary-text underline-offset-4 hover:underline" href={`/bookings/${c.bookingId}`}>
@@ -109,6 +123,7 @@ export function AttentionScreen() {
         </FilterBar>
         {body}
       </div>
+      {confirmingUtr ? <ConfirmMembershipUpiDialog membershipId={confirmingUtr} open onOpenChange={(o) => !o && setConfirmingUtr(null)} /> : null}
       {confirming?.bookingId ? <ConfirmPaymentDialog bookingId={confirming.bookingId} open onOpenChange={(o) => !o && setConfirming(null)} /> : null}
       {active ? <ResolveDialog item={active} open onOpenChange={(o) => !o && setResolving(null)} /> : null}
       {!active && deepLinked && deepLinked.state === "open" ? <ResolveDialog item={deepLinked} open onOpenChange={(o) => !o && setF({ case: "" })} /> : null}

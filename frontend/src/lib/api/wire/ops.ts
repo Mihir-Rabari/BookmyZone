@@ -76,6 +76,9 @@ export function membershipToUi(w: Json): Json {
     status: w.state,
     startAt: w.startsAt,
     endAt: nullableStr(w.endsAt),
+    expiresAt: nullableStr(w.expiresAt ?? w.endsAt),
+    ...(typeof w.expiringToday === "boolean" ? { expiringToday: w.expiringToday } : {}),
+    autopayEnabled: w.autopayEnabled === true,
     autopayConsent: hasConsent ? "granted" : "none",
     ...(consent && typeof consent.consentedPrice === "string" && /^\d+$/.test(consent.consentedPrice)
       ? { consentedRenewalPrice: { amountMinor: consent.consentedPrice, currency: str(w.priceCurrency, "INR") } }

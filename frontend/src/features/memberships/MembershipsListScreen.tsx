@@ -24,6 +24,8 @@ import { useResourceList, useResourceMutations } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
 import { useVenue } from "@/lib/auth/session";
 import { useCursorPages } from "../customers/use-cursor-pages";
+import { ConfirmMembershipUpiDialog } from "./ConfirmMembershipUpiDialog";
+import { autopayVisible, awaitingUtr, isExpiringToday } from "./expiry";
 import { useMembershipList } from "./hooks";
 import { formatTerm, hasUsage } from "./term";
 import { PlanBuilder } from "./PlanBuilder";
@@ -206,11 +208,18 @@ function PlansTab({
 function TermsTab() {
   const venue = useVenue();
   const pages = useCursorPages();
-  const list = useMembershipList({ cursor: pages.cursor, limit: 25 });
+  const [onlyExpiring, setOnlyExpiring] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const list = useMembershipList({ cursor: pages.cursor, limit: 25, expiringWithinDays: onlyExpiring ? 0 : undefined });
   const customers = useResourceList("customers", { limit: 100 });
   const names = new Map((customers.data?.items ?? []).map((c) => [c.id, c.name]));
   const tz = venue?.timezone ?? "UTC";
 
+  const consentCol: ColumnDef<CustomerMembership, unknown> = {
+      id: "consent",
+      header: "Autopay",
+      cell: ({ row }) => (row.original.autopayConsent === "granted" ? "Consent granted" : row.original.autopayConsent === "revoked" ? "Consent revoked" : "No consent"),
+    };
   const columns: ColumnDef<CustomerMembership, unknown>[] = [
     {
       id: "customer",
@@ -222,15 +231,25 @@ function TermsTab() {
       ),
     },
     { id: "plan", header: "Plan", accessorKey: "planName" },
-    { id: "status", header: "Status", cell: ({ row }) => <StatusBadge kind="membership" value={row.original.status} /> },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row }) => (
+        <span className="flex flex-wrap gap-1">
+          <StatusBadge kind="membership" value={row.original.status} />
+          {isExpiringToday(row.original) ? <Badge tone="warning">Expiring today</Badge> : null}
+        </span>
+      ),
+    },
     { id: "term", header: "Term", cell: ({ row }) => formatTerm(row.original, tz) },
     ...(hasUsage(list.data?.items ?? [])
       ? [{ id: "used", header: "Hours used", cell: ({ row }: { row: { original: CustomerMembership } }) => (row.original.includedMinutes === undefined || row.original.redeemedMinutes === undefined ? "" : `${formatDuration(row.original.redeemedMinutes)} of ${formatDuration(row.original.includedMinutes)}`) }]
       : []),
+    ...(autopayVisible(list.data?.items ?? []) ? [consentCol] : []),
     {
-      id: "consent",
-      header: "Autopay",
-      cell: ({ row }) => (row.original.autopayConsent === "granted" ? "Consent granted" : row.original.autopayConsent === "revoked" ? "Consent revoked" : "No consent"),
+      id: "utr",
+      header: () => <span className="sr-only">Confirm payment</span>,
+      cell: ({ row }) => (awaitingUtr(row.original) ? <Button size="sm" onClick={() => setConfirming(row.original.id)}>Confirm UTR</Button> : null),
     },
     {
       id: "open",
@@ -243,6 +262,12 @@ function TermsTab() {
     },
   ];
   return (
+    <>
+    <div className="flex items-center gap-2">
+      <Button variant={onlyExpiring ? "primary" : "secondary"} size="sm" aria-pressed={onlyExpiring} onClick={() => { pages.reset(); setOnlyExpiring((v) => !v); }}>
+        Expiring today
+      </Button>
+    </div>
     <DataTable
       caption="Customer memberships"
       columns={columns}
@@ -255,5 +280,7 @@ function TermsTab() {
       emptyDescription="Memberships appear here once a customer buys a plan from their profile."
       pagination={pages.pagination(list.data?.nextCursor)}
     />
+    {confirming ? <ConfirmMembershipUpiDialog membershipId={confirming} open onOpenChange={(o) => !o && setConfirming(null)} /> : null}
+    </>
   );
 }

@@ -20,6 +20,8 @@ import { useVenue } from "@/lib/auth/session";
 import { formatDuration, formatInstant, formatMoneyOrNone } from "@/lib/formatting";
 import { useBookings, useCustomerMemberships, useResource, useResourceMutations } from "@/lib/query/hooks";
 import { formatTerm, hasUsage } from "../memberships/term";
+import { ConfirmMembershipUpiDialog } from "../memberships/ConfirmMembershipUpiDialog";
+import { autopayVisible, awaitingUtr, expiringToday, isExpiringToday } from "../memberships/expiry";
 import { AddMembershipDialog } from "./AddMembershipDialog";
 import { CustomerFormDialog } from "./CustomerFormDialog";
 import { CustomerDuesPanel } from "@/features/documents/DuesPanel";
@@ -143,16 +145,32 @@ function MembershipsSection({ customerId, disabled }: { customerId: string; disa
   const { toast } = useToast();
   const q = useCustomerMemberships(customerId);
   const [adding, setAdding] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const expiring = expiringToday(q.data ?? []);
   const columns: ColumnDef<CustomerMembership, unknown>[] = [
     { id: "plan", header: "Plan", accessorKey: "planName" },
-    { id: "status", header: "Status", cell: ({ row }) => <StatusBadge kind="membership" value={row.original.status} /> },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row }) => (
+        <span className="flex flex-wrap gap-1">
+          <StatusBadge kind="membership" value={row.original.status} />
+          {isExpiringToday(row.original) ? <Badge tone="warning">Expiring today</Badge> : null}
+        </span>
+      ),
+    },
     { id: "term", header: "Term", cell: ({ row }) => formatTerm(row.original, venue.timezone) },
     ...(hasUsage(q.data ?? []) ? [
       { id: "included", header: "Included", cell: ({ row }: { row: { original: CustomerMembership } }) => (row.original.includedMinutes === undefined ? "" : formatDuration(row.original.includedMinutes)) },
       { id: "redeemed", header: "Redeemed", cell: ({ row }: { row: { original: CustomerMembership } }) => (row.original.redeemedMinutes === undefined ? "" : formatDuration(row.original.redeemedMinutes)) },
       { id: "remaining", header: "Remaining", cell: ({ row }: { row: { original: CustomerMembership } }) => (row.original.includedMinutes === undefined || row.original.redeemedMinutes === undefined ? "" : formatDuration(Math.max(0, row.original.includedMinutes - row.original.redeemedMinutes))) },
     ] : []),
-    { id: "consent", header: "Autopay", cell: ({ row }) => ({ none: "No consent", granted: "Consent granted", revoked: "Consent revoked" })[row.original.autopayConsent] },
+    ...(autopayVisible(q.data ?? []) ? [{ id: "consent", header: "Autopay", cell: ({ row }: { row: { original: CustomerMembership } }) => ({ none: "No consent", granted: "Consent granted", revoked: "Consent revoked" })[row.original.autopayConsent] }] : []),
+    {
+      id: "utr",
+      header: () => <span className="sr-only">Confirm payment</span>,
+      cell: ({ row }) => (awaitingUtr(row.original) ? <Button size="sm" onClick={() => setConfirming(row.original.id)}>Confirm UTR</Button> : null),
+    },
     {
       id: "open",
       header: () => <span className="sr-only">Open</span>,
@@ -171,6 +189,12 @@ function MembershipsSection({ customerId, disabled }: { customerId: string; disa
           <Icon name="add" /> Add membership
         </Button>
       </div>
+      {expiring.length > 0 ? (
+        <section aria-label="Expiring today" className="flex flex-col gap-1 rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm">
+          <h3 className="font-medium">Expiring today</h3>
+          <ul>{expiring.map((m) => <li key={m.id}>{m.planName} ends today at {formatInstant(m.endAt ?? m.startAt, venue.timezone, { timeStyle: "short" })}</li>)}</ul>
+        </section>
+      ) : null}
       <DataTable
         caption="Customer memberships"
         columns={columns}
@@ -182,13 +206,14 @@ function MembershipsSection({ customerId, disabled }: { customerId: string; disa
         emptyTitle="No paid memberships"
         emptyDescription="This customer is on the default free plan only."
       />
+      {confirming ? <ConfirmMembershipUpiDialog membershipId={confirming} open onOpenChange={(o) => !o && setConfirming(null)} /> : null}
       <AddMembershipDialog
         customerId={customerId}
         open={adding}
         onOpenChange={setAdding}
-        onAdded={(name) => {
+        onAdded={(name, awaitingUtrNow) => {
           setAdding(false);
-          toast({ title: `${name} membership added`, tone: "success" });
+          toast({ title: awaitingUtrNow ? `${name} added, confirm the UTR to activate it` : `${name} membership added`, tone: "success" });
         }}
       />
     </div>

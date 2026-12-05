@@ -566,25 +566,41 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
 
   // ---- customers & memberships ----
-  r("GET", `${V}/customers/:id/memberships`, (c) => db.memberships.filter((m) => m.customerId === c.params.id));
+  r("GET", `${V}/customers/:id/memberships`, (c) => db.memberships.filter((m) => m.customerId === c.params.id).map(withExpiry));
   r("GET", `${V}/customers/:id/rewards`, () => ({ availableMinutes: 60, reservedMinutes: 0, expiringMinutes: 0, progressMinutes: 240, thresholdMinutes: 600 }));
   r("GET", `${V}/customers/:id/ledger`, (c) => page([{ id: "led-1", at: iso(addMin(now(), -1440)), kind: "earned", minutes: 60, bookingId: "bk-3", note: null }], c));
   r("POST", `${V}/customers/:id/memberships`, (c) => {
     const plan = find(db.collections["membership-plans"], reqStr(c, "planVersionId"));
     const start = new Date(reqStr(c, "startAt"));
-    const m: S.CustomerMembership = { id: id("cm"), version: 1, customerId: c.params.id, planVersionId: plan.id, planName: plan.name, status: start > now() ? "upcoming" : "active", startAt: iso(start), endAt: plan.validityDays === null ? null : iso(addMin(start, plan.validityDays * 1440)), includedMinutes: plan.includedMinutes ?? 0, redeemedMinutes: 0, reservedMinutes: 0, autopayConsent: "none", renewalCancelled: false };
+    const m: S.CustomerMembership = { id: id("cm"), version: 1, customerId: c.params.id, planVersionId: plan.id, planName: plan.name, status: c.body.paymentMethod === "upi" ? "pending_confirmation" : start > now() ? "upcoming" : "active", startAt: iso(start), endAt: plan.validityDays === null ? null : iso(addMin(start, plan.validityDays * 1440)), includedMinutes: plan.includedMinutes ?? 0, redeemedMinutes: 0, reservedMinutes: 0, autopayConsent: "none", renewalCancelled: false };
     db.memberships.push(m);
     audit("create", "membership", m.id);
     return m;
   });
-  r("GET", `${V}/memberships`, (c) => page(db.memberships, c));
+  const withExpiry = (m: S.CustomerMembership): S.CustomerMembership => ({ ...m, expiresAt: m.endAt, expiringToday: m.status === "active" && m.endAt !== null && m.endAt.slice(0, 10) === iso(now()).slice(0, 10) });
+  r("GET", `${V}/memberships`, (c) => {
+    const items = db.memberships.map(withExpiry);
+    return page(c.query.expiringWithinDays === undefined ? items : items.filter((m) => m.expiringToday), c);
+  });
+  r("POST", `${V}/memberships/:id/confirm-upi`, (c) => {
+    const m = find(db.memberships, c.params.id);
+    const utr = reqStr(c, "utr");
+    if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(422, "INVALID_INPUT", "Enter the UTR: 6 to 30 letters or digits");
+    if (db.memberships.some((o) => o.id !== m.id && (o as { utr?: string }).utr === utr)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
+    if (m.status !== "pending_confirmation") throw err(409, "INVALID_TRANSITION", "This membership is not waiting for a UTR");
+    (m as { utr?: string }).utr = utr;
+    m.status = new Date(m.startAt) > now() ? "upcoming" : "active";
+    bump(m);
+    audit("confirm-upi", "membership", m.id);
+    return m;
+  });
   /** ADR-016: like the backend, a membership of a non-renewable plan cannot be renewed or given autopay consent. */
   const planRenewable = (m: S.CustomerMembership) => db.collections["membership-plans"].find((p) => p.id === m.planVersionId)?.renewable !== false;
   const refuseNonRenewable = (m: S.CustomerMembership) => {
     if (!planRenewable(m)) throw err(422, "INVALID_TRANSITION", "This plan is not renewable");
   };
   r("GET", `${V}/memberships/:id`, (c) => {
-    const m = find(db.memberships, c.params.id);
+    const m = withExpiry(find(db.memberships, c.params.id));
     return { ...m, planRenewable: planRenewable(m) };
   });
   const mAction = (suffix: string, fn: (m: S.CustomerMembership, c: Ctx) => void) =>

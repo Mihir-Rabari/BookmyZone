@@ -487,9 +487,11 @@ export const venuePaymentMethodsSchema = z.object({ paymentMethods: z.array(paym
 export const attentionCaseSchema = z.object({
   id: z.string(),
   version: z.number().int(),
-  kind: z.enum(["missed_check_in", "late_arrival", "overrun", "payment_mismatch", "payment_confirmation", "dues", "job_dead", "other"]),
+  kind: z.enum(["missed_check_in", "late_arrival", "overrun", "payment_mismatch", "payment_confirmation", "dues", "job_dead", "membership_upi_unconfirmed", "membership_expiring", "payment_for_released_booking", "other"]),
   state: z.enum(["open", "resolved"]),
   bookingId: z.string().nullable(),
+  /** Set for membership cases. */
+  membershipId: z.string().nullable().optional(),
   customerName: z.string(),
   stationName: z.string().nullable(),
   openedAt: isoInstant,
@@ -560,7 +562,7 @@ export const customerMembershipSchema = z.object({
   customerId: z.string(),
   planVersionId: z.string(),
   planName: z.string(),
-  status: z.enum(["upcoming", "active", "expired", "cancelled", "pending_payment"]),
+  status: z.enum(["upcoming", "active", "expired", "cancelled", "pending_payment", "pending_confirmation"]),
   startAt: isoInstant,
   /** Null: the term has no end (the contract allows it). */
   endAt: isoInstant.nullable(),
@@ -570,6 +572,12 @@ export const customerMembershipSchema = z.object({
   /** Held by bookings that have not ended yet (published `benefitUsage.included[].reserved`). */
   reservedMinutes: z.number().int().optional(),
   autopayConsent: z.enum(["none", "granted", "revoked"]),
+  /** False while autopay is switched off for the venue (the default). The consent UI is hidden unless this is true. */
+  autopayEnabled: z.boolean().optional(),
+  /** Alias of `endAt` kept by the server for expiry reminders. */
+  expiresAt: isoInstant.nullable().optional(),
+  /** True when the term ends today in the venue timezone. */
+  expiringToday: z.boolean().optional(),
   /** Not in the published DTOs: only the mock provides it. */
   renewalCancelled: z.boolean().optional(),
   /**

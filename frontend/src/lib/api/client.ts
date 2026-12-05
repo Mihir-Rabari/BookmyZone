@@ -89,7 +89,9 @@ export interface ApiClient {
     cancelRenewal(v: V, id: string, m: MutationOptions): Promise<S.CustomerMembership>;
     consent(v: V, id: string, input: { granted: boolean; providerMandateId: string; scope?: string; evidenceRef?: string; acknowledgedPriceMinor?: string }, m: MutationOptions): Promise<S.CustomerMembership>;
     get(v: V, id: string, o?: ReadOptions): Promise<S.CustomerMembership>;
-    list(v: V, params?: ListParams, o?: ReadOptions): Promise<Page<S.CustomerMembership>>;
+    list(v: V, params?: ListParams & { expiringWithinDays?: number }, o?: ReadOptions): Promise<Page<S.CustomerMembership>>;
+    /** Records the UTR of a UPI membership payment. 409 DUPLICATE_UTR when the UTR is already used in the venue. */
+    confirmUpi(v: V, id: string, input: { utr: string; notes?: string }, m: MutationOptions): Promise<S.CustomerMembership>;
     previewPlan(v: V, planId: string, bookingContext: Record<string, unknown>): Promise<z.infer<typeof S.planPreviewSchema>>;
   };
   payments: {
@@ -257,6 +259,7 @@ export function createApiClient(t: Transport): ApiClient {
       renew: (venue, mid, m) => mutate(S.customerMembershipSchema, `${v(venue)}/memberships/${id(mid)}/renew`, {}, m),
       cancelRenewal: (venue, mid, m) => mutate(S.customerMembershipSchema, `${v(venue)}/memberships/${id(mid)}/cancel-renewal`, {}, m),
       consent: (venue, mid, input, m) => mutate(S.customerMembershipSchema, `${v(venue)}/memberships/${id(mid)}/consent`, input, m),
+      confirmUpi: (venue, mid, input, m) => mutate(S.customerMembershipSchema, `${v(venue)}/memberships/${id(mid)}/confirm-upi`, input, m),
       get: (venue, mid, o) => get(S.customerMembershipSchema, `${v(venue)}/memberships/${id(mid)}`, undefined, o),
       list: (venue, params, o) => get(S.pageOf(S.customerMembershipSchema), `${v(venue)}/memberships`, params, o),
       previewPlan: (venue, planId, bookingContext) =>
