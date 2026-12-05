@@ -2,6 +2,8 @@
 
 Admin-only gaming venue management. Monorepo with two apps sharing one API contract.
 
+> **Going live? Read [GO_LIVE.md](GO_LIVE.md) first.** It covers what is verified and what is not, the approved owner decisions, the accountant checklist, known gaps, a local-run guide for your PC and the AWS deployment runbook. Nothing has been deployed yet.
+
 | Path | What |
 |---|---|
 | `backend/` | NestJS modular monolith (PostgreSQL, Redis, Drizzle, better-auth). |
