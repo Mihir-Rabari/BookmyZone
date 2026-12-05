@@ -7,6 +7,7 @@ export interface Principal {
   email: string;
   grants: AccessGrant[];
   mfaVerified: boolean;
+  mustChangePassword: boolean;
 }
 
 export interface VenueScope {

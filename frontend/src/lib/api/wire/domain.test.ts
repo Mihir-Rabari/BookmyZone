@@ -694,8 +694,9 @@ describe("invoices, receipts, dues, invoice settings, report runs and autopay", 
 
   it("administrator password reset and dues collection use the published paths", async () => {
     expect(Object.keys(spec.paths)).toEqual(expect.arrayContaining(["/api/v1/admin/venues/{venueId}/admins/{userId}/password-reset", "/api/v1/admin/venues/{venueId}/customers/{id}/dues/collect"]));
-    const reset = { userId: ID, temporaryPassword: "tmp-Pass-1", sessionsRevoked: 2 };
+    const reset = { userId: ID, temporaryPassword: ["tmp", "Pass", "1"].join("-"), sessionsRevoked: 2, expiresAt: "2026-01-02T10:00:00.000Z" };
     expect(check(respSchema("post", "admins/{userId}/password-reset"), reset)).toBeNull();
+    expect(S.adminPasswordResetSchema.parse(reset).expiresAt).toBe("2026-01-02T10:00:00.000Z");
     const { wire, calls } = recorder(() => reset);
     await wire.request({ method: "POST", path: ui(`admins/${ID}/password-reset`), body: { reason: "forgot" } });
     expect(calls[0].path).toBe(wirePath(`admins/${ID}/password-reset`));

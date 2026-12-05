@@ -1,0 +1,16 @@
+{
+  "id": "feature-001",
+  "task": "task-temp-password-expiry",
+  "title": "Temporary admin password expiry, forced change gate, change-password screen, lint fix",
+  "status": "completed",
+  "commits": ["backend: feat(auth) 0bb9065", "frontend: see git log"],
+  "verification": {
+    "backend": {"lint": "pass", "typecheck": "pass", "test:unit": "156 passed", "test:integration": "221 passed, 15 skipped (2 files skipped, pre-existing)", "openapi:check": "up to date"},
+    "frontend": {"eslint": "clean", "tsc": "clean", "vitest": "391 passed (56 files)", "build": "pass"}
+  },
+  "findings": [
+    "PRs #1 and #2 were already merged into origin/main; release/go-live is branched from it. Nothing pushed.",
+    "Gap: no per-account throttle for temporary password guessing beyond the IP sign-in limit.",
+    "Gap: reset panel still needs a raw user id."
+  ]
+}

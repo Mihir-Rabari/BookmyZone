@@ -1,0 +1,13 @@
+version: 2
+secret:
+  # These paths hold deliberately fake credentials used by the in-memory mock API and by tests. None is a real secret.
+  # 'demo-password' is also the needle that frontend/scripts/check-no-mock-bundle.mjs searches for in production bundles,
+  # so it cannot be built at runtime without weakening that check.
+  ignored_paths:
+    - frontend/scripts/check-no-mock-bundle.mjs
+    - frontend/src/lib/api/mock/**
+    - frontend/src/**/*.test.ts
+    - frontend/src/**/*.test.tsx
+    - frontend/e2e/**
+    - backend/test/**
+    - backend/scripts/run-e2e.mjs

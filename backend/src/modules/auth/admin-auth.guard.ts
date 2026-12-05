@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import type { AdminRequest } from '../../common/auth/principal';
 import { AppException } from '../../common/errors/app-exception';
-import { AUTHENTICATED_ONLY_KEY, PERMISSION_KEY, PUBLIC_KEY } from './decorators';
+import { ALLOW_PASSWORD_CHANGE_KEY, AUTHENTICATED_ONLY_KEY, PERMISSION_KEY, PUBLIC_KEY } from './decorators';
 import { AuthService } from './auth.service';
 import { permissionsForVenue, STEP_UP_PERMISSIONS, type Permission } from './rbac';
 
@@ -36,8 +36,21 @@ export class AdminAuthGuard implements CanActivate {
       throw new AppException(hadCookie ? 'SESSION_EXPIRED' : 'AUTH_REQUIRED', hadCookie ? 'Session expired or revoked' : 'Authentication required');
     }
 
-    const user = session.user as { id: string; email: string; twoFactorEnabled?: boolean | null };
+    const user = session.user as { id: string; email: string; twoFactorEnabled?: boolean | null; mustChangePassword?: boolean | null; tempPasswordExpiresAt?: Date | string | null };
     const mfaVerified = user.twoFactorEnabled === true;
+    const mustChangePassword = user.mustChangePassword === true;
+    if (mustChangePassword) {
+      const exp = user.tempPasswordExpiresAt ? new Date(user.tempPasswordExpiresAt) : null;
+      if (exp && exp.getTime() <= Date.now()) {
+        throw new AppException('TEMP_PASSWORD_EXPIRED', 'The temporary password has expired; ask an administrator for a new one');
+      }
+      if (!this.reflector.getAllAndOverride<boolean>(ALLOW_PASSWORD_CHANGE_KEY, targets)) {
+        throw new AppException('PASSWORD_CHANGE_REQUIRED', 'Change the temporary password before using the admin API', { details: { changeEndpoint: '/api/auth/change-password' } });
+      }
+      // Only identity (/me) is reachable from here, so the client can learn it must show the change-password screen even before MFA enrolment.
+      req.principal = { userId: user.id, sessionId: session.session.id, email: user.email, grants: await this.authService.loadGrants(user.id), mfaVerified, mustChangePassword };
+      return true;
+    }
     if (this.config.mfaRequired && !mfaVerified) {
       throw new AppException('MFA_REQUIRED', 'Multi-factor authentication enrollment is required before accessing admin data', {
         details: { reason: 'enrollment_required' },
@@ -46,7 +59,7 @@ export class AdminAuthGuard implements CanActivate {
 
     const grants = await this.authService.loadGrants(user.id);
     if (grants.length === 0) throw new AppException('FORBIDDEN', 'No admin access is granted to this account');
-    req.principal = { userId: user.id, sessionId: session.session.id, email: user.email, grants, mfaVerified };
+    req.principal = { userId: user.id, sessionId: session.session.id, email: user.email, grants, mfaVerified, mustChangePassword };
 
     if (this.reflector.getAllAndOverride<boolean>(AUTHENTICATED_ONLY_KEY, targets)) return true;
 

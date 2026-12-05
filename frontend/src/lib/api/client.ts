@@ -31,6 +31,8 @@ export interface ApiClient {
     getTotpUri(input: { password: string }): Promise<string>;
     /** Turns TOTP off (`two-factor/disable`). Needs the current password. */
     disableMfa(input: { password: string }): Promise<void>;
+    /** Replaces the current password (Better Auth `change-password`). Verifies the current one, signs out other devices and lifts the temporary password gate. */
+    changePassword(input: { currentPassword: string; newPassword: string }): Promise<void>;
     requestPasswordReset(input: { email: string }): Promise<void>;
     confirmPasswordReset(input: { token: string; password: string }): Promise<void>;
     /** U-13: an administrator resets another administrator's password. Needs MFA step-up and a reason. Not idempotency-replayed. */
@@ -174,6 +176,9 @@ export function createApiClient(t: Transport): ApiClient {
       },
       logout: async () => {
         await call(S.okSchema, { method: "POST", path: `${AUTH}/sign-out`, body: {} });
+      },
+      changePassword: async (input) => {
+        await call(S.changePasswordResultSchema, { method: "POST", path: `${AUTH}/change-password`, body: { ...input, revokeOtherSessions: true } });
       },
       requestPasswordReset: async (input) => {
         await call(S.okSchema, { method: "POST", path: `${AUTH}/request-password-reset`, body: input });

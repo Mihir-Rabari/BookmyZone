@@ -44,7 +44,8 @@ function NoVenueAccess() {
 }
 
 function Guard({ children }: { children: ReactNode }) {
-  const { status, mfaRequired, mfaEnrollment, can, noVenueAccess } = useSession();
+  const { status, mfaRequired, mfaEnrollment, can, noVenueAccess, session } = useSession();
+  const mustChangePassword = session?.mustChangePassword === true;
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -55,7 +56,11 @@ function Guard({ children }: { children: ReactNode }) {
     router.replace(mfaEnrollment ? `/mfa/setup?next=${next}` : mfaRequired ? `/mfa?next=${next}` : `/login?next=${next}`);
   }, [status, mfaRequired, mfaEnrollment, router, pathname, search]);
 
-  if (status !== "authenticated") {
+  useEffect(() => {
+    if (status === "authenticated" && mustChangePassword) router.replace("/change-password");
+  }, [status, mustChangePassword, router]);
+
+  if (status !== "authenticated" || mustChangePassword) {
     return (
       <div className="mx-auto max-w-xl p-8">
         <LoadingState label="Checking your session" rows={3} />

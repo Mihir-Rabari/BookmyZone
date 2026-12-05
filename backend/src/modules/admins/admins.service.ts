@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
@@ -7,6 +7,7 @@ import { AppException } from '../../common/errors/app-exception';
 import type { Tx } from '../../common/db/tx';
 import { parseInput } from '../../common/zod-body';
 import { adminAccess, authAccount, authSession, authUser } from '../../db/schema';
+import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 
@@ -20,7 +21,7 @@ const body = z.strictObject({ reason: z.string().trim().min(1).max(500) });
  */
 @Injectable()
 export class AdminsService {
-  constructor(private readonly authService: AuthService, private readonly audit: AuditService) {}
+  constructor(private readonly authService: AuthService, private readonly audit: AuditService, @Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
   /** Hash first (slow, outside the transaction); the transaction only writes. */
   async prepare(): Promise<{ password: string; hash: string }> {
@@ -48,11 +49,13 @@ export class AdminsService {
     // Written in this transaction (not through Better Auth's own connection) so the password change, the revoked sessions and the audit row commit together.
     const changed = await tx.update(authAccount).set({ password: secret.hash, updatedAt: new Date() }).where(and(eq(authAccount.userId, user.id), eq(authAccount.providerId, 'credential'))).returning({ id: authAccount.id });
     if (changed.length === 0) throw new AppException('INVALID_TRANSITION', 'This account has no password credential to reset');
+    const expiresAt = new Date(Date.now() + this.config.tempPasswordTtlHours * 3_600_000);
+    await tx.update(authUser).set({ mustChangePassword: true, tempPasswordExpiresAt: expiresAt, updatedAt: new Date() }).where(eq(authUser.id, user.id));
     const revoked = await tx.delete(authSession).where(eq(authSession.userId, user.id)).returning({ id: authSession.id });
     await this.audit.record({
       orgId: venue.orgId, venueId: venue.id, actorUserId: principal.userId, action: 'admin.password_reset', entityType: 'auth_user', entityId: user.id, reason: b.reason,
-      after: { initiatedBy: 'admin', sessionsRevoked: revoked.length, email: user.email },
+      after: { initiatedBy: 'admin', sessionsRevoked: revoked.length, email: user.email, expiresAt: expiresAt.toISOString() },
     }, tx);
-    return { userId: user.id, temporaryPassword: secret.password, sessionsRevoked: revoked.length };
+    return { userId: user.id, temporaryPassword: secret.password, sessionsRevoked: revoked.length, expiresAt: expiresAt.toISOString() };
   }
 }

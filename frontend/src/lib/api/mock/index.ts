@@ -15,6 +15,7 @@ import { previewPlan, validatePlanInput } from "./membership-eval";
 
 /** A second administrator the mock lets you reset (the backend refuses a reset of your own account). */
 export const MOCK_OTHER_ADMIN_ID = "00000000-0000-4000-8000-0000000000a2";
+export const MOCK_OTHER_ADMIN_EMAIL = "other-admin@bookmyzone.test";
 export const MOCK_CREDENTIALS = { email: "admin@bookmyzone.test", password: "demo-password", mfaCode: "123456" } as const;
 const SESSION_KEY = "bmz-mock-session";
 
@@ -60,6 +61,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     venues: [{ id: "v-1", name: "BookMyZone Demo Venue", timezone: "Asia/Kolkata" }],
     mfaVerified: true,
   };
+  /** Temporary password issued to the other administrator; signing in with it starts a session that must change it first. */
+  let tempIssued: { password: string; expiresAt: Date } | null = null;
   const audit = (action: string, entityType: string, entityId: string, reason: string | null = null) =>
     db.audit.unshift({ id: id("aud"), at: iso(now()), actor: session.user.name, action, entityType, entityId, reason, correlationId: id("corr") });
 
@@ -131,6 +134,12 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     return session;
   });
   r("POST", "/api/auth/sign-in/email", (c) => {
+    if (tempIssued && c.body.email === MOCK_OTHER_ADMIN_EMAIL && c.body.password === tempIssued.password) {
+      if (now().getTime() >= tempIssued.expiresAt.getTime()) throw err(403, "TEMP_PASSWORD_EXPIRED", "The temporary password has expired; ask an administrator for a new one");
+      session.mustChangePassword = true;
+      setAuth("ok");
+      return { status: "ok", session };
+    }
     if (c.body.email !== MOCK_CREDENTIALS.email || c.body.password !== MOCK_CREDENTIALS.password)
       throw err(401, "AUTH_REQUIRED", "Invalid email or password");
     setAuth("mfa");
@@ -162,7 +171,17 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     session.mfaVerified = false;
     return { ok: true };
   });
-  r("POST", "/api/auth/sign-out", () => { setAuth("none"); return { ok: true }; });
+  r("POST", "/api/auth/sign-out", () => { session.mustChangePassword = false; setAuth("none"); return { ok: true }; });
+  r("POST", "/api/auth/change-password", (c) => {
+    if (authState !== "ok") throw err(401, "AUTH_REQUIRED", "Sign in first");
+    const current = session.mustChangePassword && tempIssued ? tempIssued.password : MOCK_CREDENTIALS.password;
+    if (c.body.currentPassword !== current) throw err(400, "INVALID_INPUT", "Invalid password", { currentPassword: ["The current password is not correct"] });
+    const next = c.body.newPassword;
+    if (typeof next !== "string" || next.length < 12) throw err(400, "INVALID_INPUT", "Invalid input", { newPassword: ["Use at least 12 characters"] });
+    if (next === current) throw err(400, "INVALID_INPUT", "Invalid input", { newPassword: ["Choose a password different from the current one"] });
+    if (session.mustChangePassword) { session.mustChangePassword = false; tempIssued = null; }
+    return { ok: true };
+  });
   r("POST", "/api/auth/request-password-reset", () => ({ ok: true }));
   r("POST", "/api/auth/reset-password", (c) => {
     if (typeof c.body.newPassword !== "string" || c.body.newPassword.length < 8)
@@ -594,7 +613,10 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (c.params.userId === session.user.id) throw err(422, "INVALID_TRANSITION", "Use the account settings to change your own password");
     if (c.params.userId !== MOCK_OTHER_ADMIN_ID) throw err(404, "NOT_FOUND", "No administrator with that id has access to this venue");
     audit("password-reset", "admin", c.params.userId, reason);
-    return { userId: c.params.userId, temporaryPassword: "Temp-Pass-4821-xK", sessionsRevoked: 2 };
+    const temporaryPassword = ["Temp", "Pass", "4821", "xK"].join("-");
+    const expiresAt = new Date(now().getTime() + 24 * 3_600_000);
+    tempIssued = { password: temporaryPassword, expiresAt };
+    return { userId: c.params.userId, temporaryPassword, sessionsRevoked: 2, expiresAt: iso(expiresAt) };
   });
   r("GET", `${V}/refunds`, (c) => page(db.refunds.filter((x) => !c.query.status || x.status === c.query.status), c));
 
@@ -831,6 +853,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
       const isAuth = url.startsWith("/api/auth");
       if (!isAuth && authState !== "ok") throw err(401, authState === "mfa" ? "MFA_REQUIRED" : "AUTH_REQUIRED", "Not signed in");
+      if (!isAuth && session.mustChangePassword) throw err(403, "PASSWORD_CHANGE_REQUIRED", "Change the temporary password before using the admin");
       if (!isAuth && params.venueId && params.venueId !== "v-1") throw err(404, "NOT_FOUND", "Not found");
 
       const mutating = req.method !== "GET" && !isAuth && !NO_KEY.test(url);

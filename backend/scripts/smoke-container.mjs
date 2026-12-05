@@ -3,10 +3,14 @@
 // Steps: migrate inside the image, boot it, probe /health/ready, run a backup and a restore rehearsal with the
 // image's own pg_dump 17 through dist/cli/backup.js, confirm it runs as non-root. Exit code 1 on any failure.
 import { spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
+// Ask the OS for a free port on all interfaces (the server binds 0.0.0.0). A fixed port inside Linux's ephemeral range
+// (32768-60999) can be taken by any outgoing connection or by the Postgres/Redis ports picked by with-services.mjs.
+const freePort = () => new Promise((res, rej) => { const s = createServer(); s.on('error', rej); s.listen(0, '0.0.0.0', () => { const { port } = s.address(); s.close(() => res(String(port))); }); });
 
 const bin = (process.env.CONTAINER_BIN ?? 'docker').split(' ');
 const image = process.env.IMAGE ?? 'bmz-backend:test';
-const port = process.env.SMOKE_PORT ?? '38212';
+const port = process.env.SMOKE_PORT ?? (await freePort());
 const name = `bmz-smoke-${process.pid}`;
 const dbUrl = process.env.DATABASE_URL;
 if (!dbUrl) { console.error('DATABASE_URL is required (run via with-services.mjs)'); process.exit(2); }
