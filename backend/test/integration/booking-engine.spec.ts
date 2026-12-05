@@ -146,7 +146,7 @@ describe('availability, allocation, holds and idempotency (real PostgreSQL)', ()
     // walk-in booking starting in 3 minutes: hold expiry is capped by the start
     const w = await f.createStation('H2');
     const soon = plus(new Date(Math.ceil(Date.now() / 60_000) * 60_000), 3);
-    const wb = await f.bookAt({ stationId: w, startAt: soon, method: 'upi', walkIn: true });
+    const wb = await f.bookAt({ stationId: w, startAt: soon, method: 'razorpay', walkIn: true });
     expect(wb.status, JSON.stringify(wb.json)).toBe(201);
     expect(new Date(wb.json.hold.expiresAt).getTime()).toBe(soon.getTime());
 

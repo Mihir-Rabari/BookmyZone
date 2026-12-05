@@ -40,7 +40,7 @@ export class OperationsService {
     const limit = parseLimit(q.limit);
     const cursor = decodeCursor(q.cursor);
     if (q.state && !['open', 'resolved'].includes(q.state)) throw new AppException('INVALID_INPUT', 'state must be open or resolved', { fieldErrors: [{ path: 'state', message: 'invalid' }] });
-    const kinds = ['missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other'];
+    const kinds = ['missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other', 'payment_confirmation'];
     if (q.kind && !kinds.includes(q.kind)) throw new AppException('INVALID_INPUT', 'unknown kind', { fieldErrors: [{ path: 'kind', message: 'invalid' }] });
     const rows = await this.db.select().from(attentionCases).where(and(
       eq(attentionCases.venueId, venue.id), q.state ? eq(attentionCases.state, q.state as 'open' | 'resolved') : undefined, q.kind ? eq(attentionCases.kind, q.kind as never) : undefined,

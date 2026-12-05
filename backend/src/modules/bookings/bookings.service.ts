@@ -28,6 +28,13 @@ import { moneyOut } from './quotes.service';
 
 type BookingRow = typeof bookings.$inferSelect;
 
+export const confirmPaymentBody = z.strictObject({
+  expectedVersion: z.number().int().min(1),
+  /** Bank reference of the UPI transfer. Mandatory; stored upper case. */
+  utr: z.string().trim().regex(/^[A-Za-z0-9]{6,30}$/, 'UTR must be 6 to 30 letters or digits'),
+  note: z.string().trim().max(500).optional(),
+});
+
 export const createBookingBody = z.strictObject({
   quoteId: z.uuid(),
   paymentMethod: z.enum(['cash', 'upi', 'razorpay']),
@@ -43,9 +50,12 @@ export function newReference(): string {
   return 'BMZ-' + [...bytes].map((b) => CROCKFORD[b % 32]).join('');
 }
 
+/** States a booking only reaches once its payment (or cash/zero total) was accepted. pending_payment, expired and cancelled bookings are unconfirmed. */
+const PAYMENT_CONFIRMED_STATES: string[] = ['confirmed', 'live', 'completed', 'released_attention', 'no_show'];
+
 export function permittedActions(b: Pick<BookingRow, 'state' | 'shiftCount'>, maxShifts = 1): string[] {
   switch (b.state) {
-    case 'pending_payment': return ['release_hold', 'cancel'];
+    case 'pending_payment': return ['confirm_payment', 'release_hold', 'cancel'];
     case 'confirmed': return ['check_in', 'adjust_arrival', ...(b.shiftCount < maxShifts ? ['shift'] : []), 'cancel', 'no_show'];
     case 'released_attention': return ['check_in_recovery', 'adjust_arrival', ...(b.shiftCount < maxShifts ? ['shift'] : []), 'cancel', 'no_show'];
     case 'live': return ['complete_session'];
@@ -78,6 +88,7 @@ export class BookingsService {
     const rewardMinutes = await this.loyalty.reservedMinutes(r, venue.id, b.id);
     const includedMinutes = (await this.included.forBooking(r, venue.id, b.id)).includedMinutes;
     const money = await this.capturedAndRefunded(r, venue.id, b.id);
+    const [upi] = await r.select({ utr: payments.utr, note: payments.note, method: payments.method }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.state, 'captured'), sql`${payments.utr} is not null`)).limit(1);
     const shifts = await r.select().from(bookingShifts).where(eq(bookingShifts.bookingId, b.id));
     const maxShifts = (await this.config.effectiveRules(venue.id, this.clock.now(), r)).shift.maxSuccessfulShifts;
     const adjustments = await r.select().from(bookingAdjustments).where(eq(bookingAdjustments.bookingId, b.id)).orderBy(asc(bookingAdjustments.createdAt));
@@ -88,7 +99,7 @@ export class BookingsService {
       current: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },
       reservedMinutes: b.reservedMinutes, quoteId: b.quoteId, total: q ? moneyOut(Number(q.totalMinor), q.currency.trim()) : null,
       shiftCount: b.shiftCount, rewardMinutes, includedMinutes,
-      payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency) },
+      payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: PAYMENT_CONFIRMED_STATES.includes(b.state), utr: upi?.utr ?? null, note: upi?.note ?? null },
       shifts: shifts.map((x) => ({ id: x.id, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null } : null,
@@ -119,6 +130,7 @@ export class BookingsService {
     for (const h of due) {
       await tx.update(bookingHolds).set({ state: 'expired', version: sql`${bookingHolds.version} + 1`, updatedAt: now }).where(eq(bookingHolds.id, h.id));
       await this.ctx.releaseAllocations(tx, h.bookingId);
+      await this.resolveCases(tx, h.bookingId, null, 'hold_expired');
       const [exp] = await tx.update(bookings).set({ state: 'expired', version: sql`${bookings.version} + 1`, updatedAt: now }).where(and(eq(bookings.id, h.bookingId), eq(bookings.state, 'pending_payment'))).returning({ customerId: bookings.customerId, venueId: bookings.venueId, orgId: bookings.orgId });
       if (exp) {
       await this.loyalty.release(tx, { id: exp.venueId, orgId: exp.orgId, timezone: '', currency: '' }, exp.customerId, h.bookingId, 'hold expired');
@@ -159,6 +171,7 @@ export class BookingsService {
     if (h.expiresAt <= now) throw new AppException('HOLD_EXPIRED', 'The hold has already expired');
     const [u] = await tx.update(bookingHolds).set({ state: 'released', version: sql`${bookingHolds.version} + 1`, updatedAt: now }).where(eq(bookingHolds.id, h.id)).returning();
     await this.ctx.releaseAllocations(tx, h.bookingId);
+    await this.resolveCases(tx, h.bookingId, actor, 'hold_released');
     const [rel] = await tx.update(bookings).set({ state: 'cancelled', version: sql`${bookings.version} + 1`, updatedAt: now }).where(and(eq(bookings.id, h.bookingId), eq(bookings.state, 'pending_payment'))).returning({ customerId: bookings.customerId });
     if (rel) {
       await this.loyalty.release(tx, venue, rel.customerId, h.bookingId, 'hold released');
@@ -226,8 +239,15 @@ export class BookingsService {
 
     let hold: typeof bookingHolds.$inferSelect | null = null;
     if (state === 'pending_payment') {
-      const expiresAt = new Date(Math.min(now.getTime() + v.rules.hold.holdMinutes * 60_000, quote.startAt.getTime()));
-      [hold = null] = await tx.insert(bookingHolds).values({ venueId: venue.id, bookingId: row.id, expiresAt }).returning();
+      // Manual UPI (U-15): the admin confirms the transfer at the desk or later, so the hold lasts until the booked start (never shorter than the
+      // normal hold window, which keeps walk-ins starting now confirmable). Other pending payments keep the capped checkout hold.
+      const holdEnd = b.paymentMethod === 'upi'
+        ? Math.max(quote.startAt.getTime(), now.getTime() + v.rules.hold.holdMinutes * 60_000)
+        : Math.min(now.getTime() + v.rules.hold.holdMinutes * 60_000, quote.startAt.getTime());
+      [hold = null] = await tx.insert(bookingHolds).values({ venueId: venue.id, bookingId: row.id, expiresAt: new Date(holdEnd) }).returning();
+      if (b.paymentMethod === 'upi') {
+        await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: row.id, kind: 'payment_confirmation', dedupeKey: `payment_confirmation:${row.id}`, reason: 'UPI payment is waiting for admin confirmation (enter the UTR)' }).onConflictDoNothing();
+      }
     }
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.created', entityType: 'booking', entityId: row.id, after: { reference: row.reference, state, stationId: row.stationId, startAt: row.scheduledStartAt, endAt: row.scheduledEndAt, paymentMethod: b.paymentMethod, rewardMinutes } }, tx);
     return { booking: await this.serialize(tx, venue, row), hold: hold ? this.holdOut(hold) : null, paymentOrder: null };
@@ -264,6 +284,38 @@ export class BookingsService {
     await tx.update(bookingHolds).set({ state: 'converted', version: sql`${bookingHolds.version} + 1`, updatedAt: now }).where(eq(bookingHolds.id, h.id));
     const [u] = await tx.update(bookings).set({ state: 'confirmed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
     return u!;
+  }
+
+  /**
+   * An admin confirms that a UPI transfer arrived. The UTR is mandatory and unique per venue. Records a captured UPI payment for the quote
+   * total, confirms the booking, issues the invoice and receipt, resolves the payment_confirmation case. Replays of the same UTR are idempotent.
+   */
+  async confirmPayment(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
+    const body = parseInput(confirmPaymentBody, raw);
+    const utr = body.utr.toUpperCase();
+    const b = await this.lockBooking(tx, venue.id, bookingId);
+    if (b.state !== 'pending_payment') {
+      const [prev] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.method, 'upi'), eq(payments.utr, utr), eq(payments.state, 'captured'))).limit(1);
+      if (prev) return { booking: await this.serialize(tx, venue, b), paymentId: prev.id, replayed: true };
+      throw new AppException('INVALID_TRANSITION', `A ${b.state} booking has no payment to confirm`, { details: { state: b.state } });
+    }
+    assertVersion(Number(b.version), body.expectedVersion, 'booking');
+    const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.utr, utr))).limit(1);
+    if (dup) throw new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
+    const [q] = await tx.select({ total: quotes.totalMinor }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
+    const confirmed = await this.confirmPendingPayment(tx, venue, b.id);
+    let payment: typeof payments.$inferSelect;
+    try {
+      // A savepoint keeps the transaction usable when two admins race on the same UTR.
+      payment = await tx.transaction((sp) => this.paymentsCore.recordUpi(sp, venue, actor, { bookingId: b.id }, Number(q!.total), utr, body.note ?? null));
+    } catch (e) {
+      if (pgCode(e) === '23505' && pgConstraint(e) === 'payments_venue_utr_uq') throw new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
+      throw e;
+    }
+    await this.invoices.ensureInvoice(tx, venue, actor, { bookingId: b.id });
+    await this.resolveCases(tx, b.id, actor, 'payment_confirmed');
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.payment_confirmed', entityType: 'booking', entityId: b.id, after: { utr, note: body.note ?? null, paymentId: payment.id, amountMinor: Number(q!.total) } }, tx);
+    return { booking: await this.serialize(tx, venue, confirmed), paymentId: payment.id, replayed: false };
   }
 
   // ------------------------------------------------------------ read
@@ -389,7 +441,7 @@ export class BookingsService {
     return { booking: await this.serialize(tx, venue, u!), forfeiture: { payment: 'forfeited', reward: 'forfeited', forfeitedRewardMinutes: forfeitedMinutes, includedForfeited } };
   }
 
-  async resolveCases(tx: Tx, bookingId: string, actor: string, resolution: string): Promise<void> {
+  async resolveCases(tx: Tx, bookingId: string, actor: string | null, resolution: string): Promise<void> {
     await tx.update(attentionCases).set({ state: 'resolved', resolution, resolvedBy: actor, resolvedAt: this.clock.now(), version: sql`${attentionCases.version} + 1`, updatedAt: this.clock.now() })
       .where(and(eq(attentionCases.bookingId, bookingId), eq(attentionCases.state, 'open')));
   }

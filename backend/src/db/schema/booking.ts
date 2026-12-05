@@ -11,7 +11,7 @@ export const bookingState = pgEnum('booking_state', [
 ]);
 export const sessionState = pgEnum('session_state', ['live', 'completed']);
 export const attentionKind = pgEnum('attention_kind', [
-  'missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other',
+  'missed_checkin', 'late_arrival', 'overrun', 'payment_mismatch', 'outstanding_dues', 'job_dead', 'other', 'payment_confirmation',
 ]);
 export const attentionState = pgEnum('attention_state', ['open', 'resolved']);
 

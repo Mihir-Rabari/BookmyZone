@@ -26,7 +26,8 @@
               "payment_mismatch",
               "outstanding_dues",
               "job_dead",
-              "other"
+              "other",
+              "payment_confirmation"
             ],
             "type": "string"
           },
@@ -617,13 +618,34 @@
           "captured": {
             "$ref": "#/components/schemas/MoneyDto"
           },
+          "confirmed": {
+            "description": "False while the booking waits for payment confirmation (pending_payment), expired or cancelled; true once confirmed",
+            "type": "boolean"
+          },
+          "note": {
+            "description": "Optional note entered when confirming the payment",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "refunded": {
             "$ref": "#/components/schemas/MoneyDto"
+          },
+          "utr": {
+            "description": "UTR an admin entered when confirming a UPI payment",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "captured",
-          "refunded"
+          "refunded",
+          "confirmed",
+          "utr",
+          "note"
         ],
         "type": "object"
       },
@@ -871,6 +893,7 @@
               "INCLUDED_BALANCE_CONFLICT",
               "PAYMENT_STATE_CONFLICT",
               "CONFIG_BOOKING_CONFLICT",
+              "DUPLICATE_UTR",
               "INCOMPATIBLE_GAME",
               "INCOMPATIBLE_ACCESSORY",
               "RESOURCE_INACTIVE",
@@ -882,6 +905,7 @@
               "SHIFT_PARTIAL_ONLY",
               "INVALID_TRANSITION",
               "REFUND_LIMIT",
+              "PAYMENT_METHOD_DISABLED",
               "RATE_LIMITED",
               "NOT_IMPLEMENTED",
               "DEPENDENCY_UNAVAILABLE",
@@ -1986,7 +2010,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Venue"
+            "description": "Venue, including paymentMethods: the payment methods currently enabled (razorpay is omitted while RAZORPAY_ENABLED is off)"
           }
         },
         "security": [
@@ -7925,6 +7949,179 @@
         "tags": [
           "Bookings",
           "sessions"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/bookings/{id}/confirm-payment": {
+      "post": {
+        "description": "Requires permission `payment:record`. Only for pending_payment bookings. Records a captured UPI payment for the quote total, confirms the booking, issues invoice and receipt, and resolves the payment_confirmation attention case. Missing or malformed utr answers 400 INVALID_INPUT; a UTR already used in the venue answers 409 DUPLICATE_UTR. Replaying the same UTR on an already confirmed booking returns the booking with replayed=true.",
+        "operationId": "confirmBookingPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "description": "Optimistic concurrency token from the last read",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "note": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "utr": {
+                    "description": "Bank reference (UTR) of the UPI transfer; trimmed and stored upper case",
+                    "maxLength": 30,
+                    "minLength": 6,
+                    "pattern": "^[A-Za-z0-9]{6,30}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "utr"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "booking": {
+                      "$ref": "#/components/schemas/BookingDto"
+                    },
+                    "paymentId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirm a manual UPI payment (UTR mandatory) and confirm the booking",
+        "tags": [
+          "Bookings",
+          "payments"
         ]
       }
     },

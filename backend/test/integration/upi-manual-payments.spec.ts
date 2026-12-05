@@ -1,4 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Pool } from 'pg';
+import { ClockService } from '../../src/common/clock';
+import { TxService } from '../../src/common/db/tx';
+import { BookingsService } from '../../src/modules/bookings/bookings.service';
 import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
 import { startHarness, type TestHarness } from '../helpers/test-app';
 
@@ -29,5 +33,106 @@ describe('razorpay disabled by default', () => {
     const o = await f.post('/payments/orders', { bookingId: '00000000-0000-4000-8000-000000000000' }, f.admin, idem());
     expect(o.status).toBe(422);
     expect(o.json.code).toBe('PAYMENT_METHOD_DISABLED');
+  });
+});
+
+describe('manual UPI confirmation with a mandatory UTR', () => {
+  let h: TestHarness;
+  let f: Fixture;
+  let clock: ClockService;
+  beforeAll(async () => {
+    h = await startHarness({ RAZORPAY_ENABLED: 'false' });
+    f = await createFixture(h, 'upi', { stations: 3 });
+    clock = h.app.get(ClockService);
+  });
+  afterAll(async () => { clock.freeze(null); await h?.close(); });
+
+  const upiBooking = async (stationId: string, startAt: Date) => {
+    const r = await f.bookAt({ stationId, startAt, method: 'upi' });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    return r.json as any;
+  };
+  const confirm = (b: any, body: object, key = idem()) => f.post(`/bookings/${b.id}/confirm-payment`, { expectedVersion: b.version, ...body }, f.admin, key);
+  const openCases = async (bookingId: string) => (await f.get('/attention?state=open&kind=payment_confirmation')).json.items.filter((x: any) => x.bookingId === bookingId);
+
+  it('creates a pending_payment booking with an open payment_confirmation case and no gateway order', async () => {
+    const r = await upiBooking(f.stationIds[0]!, slot(50));
+    expect(r.booking.state).toBe('pending_payment');
+    expect(r.booking.payment.confirmed).toBe(false);
+    expect(r.booking.permittedActions).toContain('confirm_payment');
+    expect(r.paymentOrder).toBeNull();
+    expect(r.hold.state).toBe('active');
+    // the hold lasts until the booked start, not the short checkout window
+    expect(r.hold.expiresAt).toBe(r.booking.current.startAt);
+    expect(await openCases(r.booking.id)).toHaveLength(1);
+    const pool = new Pool({ connectionString: h.databaseUrl, max: 1 });
+    const orders = await pool.query(`select count(*)::int n from payment_orders where booking_id = $1`, [r.booking.id]);
+    await pool.end();
+    expect(orders.rows[0].n).toBe(0);
+    const listed = await f.get('/bookings?state=pending_payment');
+    expect(listed.json.items.some((x: any) => x.id === r.booking.id && x.payment.confirmed === false)).toBe(true);
+  });
+
+  it('requires a UTR, rejects malformed UTRs, then confirms with a captured payment and resolves the case', async () => {
+    const { booking } = await upiBooking(f.stationIds[1]!, slot(52));
+    const none = await confirm(booking, {});
+    expect(none.status).toBe(400);
+    expect(none.json.code).toBe('INVALID_INPUT');
+    expect((await confirm(booking, { utr: '   ' })).status).toBe(400);
+    expect((await confirm(booking, { utr: 'ab-12' })).status).toBe(400);
+    expect((await confirm(booking, { utr: 'A'.repeat(31) })).status).toBe(400);
+    expect((await confirm({ ...booking, version: 999 }, { utr: 'ABC123456' })).status).toBe(409);
+
+    const key = idem();
+    const ok = await confirm(booking, { utr: ' hdfc1234567890 ', note: 'paid at desk' }, key);
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    expect(ok.json.booking.state).toBe('confirmed');
+    expect(ok.json.booking.payment).toMatchObject({ confirmed: true, utr: 'HDFC1234567890', note: 'paid at desk' });
+    expect(ok.json.booking.payment.captured.amountMinor).toBe(booking.total.amountMinor);
+    expect(await openCases(booking.id)).toHaveLength(0);
+    const replay = await confirm(booking, { utr: ' hdfc1234567890 ', note: 'paid at desk' }, key);
+    expect(replay.status).toBe(200);
+    // same UTR again on a new key: idempotent, no second payment
+    const again = await confirm(booking, { utr: 'HDFC1234567890' });
+    expect(again.status).toBe(200);
+    expect(again.json.replayed).toBe(true);
+    const other = await confirm(booking, { utr: 'DIFFERENT99' });
+    expect(other.status).toBe(422);
+    const pays = await f.get('/payments');
+    expect(pays.json.items.filter((p: any) => p.bookingId === booking.id)).toHaveLength(1);
+  });
+
+  it('rejects a UTR already used in the venue with 409 DUPLICATE_UTR', async () => {
+    const a = (await upiBooking(f.stationIds[0]!, slot(60))).booking;
+    const b = (await upiBooking(f.stationIds[1]!, slot(62))).booking;
+    expect((await confirm(a, { utr: 'UTRDUP0001' })).status).toBe(200);
+    const dup = await confirm(b, { utr: 'utrdup0001' });
+    expect(dup.status).toBe(409);
+    expect(dup.json.code).toBe('DUPLICATE_UTR');
+    const still = await f.get(`/bookings/${b.id}`);
+    expect(still.json.state).toBe('pending_payment');
+    expect(await openCases(b.id)).toHaveLength(1);
+  });
+
+  it('resolves the case when the booking is cancelled or the hold is released', async () => {
+    const a = (await upiBooking(f.stationIds[2]!, slot(70))).booking;
+    const rel = await f.post(`/holds/${(await upiBooking(f.stationIds[2]!, slot(72))).hold.id}/release`, { expectedVersion: 1 }, f.admin, idem());
+    expect(rel.status, JSON.stringify(rel.json)).toBe(200);
+    const pv = await f.post(`/bookings/${a.id}/cancel-preview`, {});
+    const c = await f.post(`/bookings/${a.id}/cancel`, { expectedVersion: a.version, previewId: pv.json.previewId, reason: 'customer left' }, f.admin, idem());
+    expect(c.status, JSON.stringify(c.json)).toBe(200);
+    expect(await openCases(a.id)).toHaveLength(0);
+  });
+
+  it('resolves the case and frees the station when the unconfirmed hold expires at the booked start', async () => {
+    const t0 = slot(80);
+    const { booking } = await upiBooking(f.stationIds[0]!, t0);
+    expect(await openCases(booking.id)).toHaveLength(1);
+    clock.freeze(new Date(t0.getTime() + 60_000));
+    expect(await h.app.get(TxService).run((tx) => h.app.get(BookingsService).expireDueHolds(tx, f.v))).toBeGreaterThanOrEqual(1);
+    const list = await f.get('/bookings?state=expired');
+    expect(list.json.items.some((x: any) => x.id === booking.id)).toBe(true);
+    expect(await openCases(booking.id)).toHaveLength(0);
+    clock.freeze(null);
   });
 });

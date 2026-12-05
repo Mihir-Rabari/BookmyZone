@@ -47,6 +47,11 @@ export class BookingsController {
     return this.idempotent(req, res, body, 201, (tx) => this.bookings.create(tx, req.venue!, req.principal!.userId, body));
   }
 
+  @Post('bookings/:id/confirm-payment') @HttpCode(200) @Doc('confirmBookingPayment')
+  confirmPayment(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+    return this.idempotent(req, res, body, 200, (tx) => this.bookings.confirmPayment(tx, req.venue!, req.principal!.userId, id, body));
+  }
+
   @Get('bookings') @Doc('listBookings')
   list(@Req() req: AdminRequest, @Query() q: Record<string, string>) {
     return this.bookings.list(req.venue!, { from: q['from'], to: q['to'], state: q['state'], customerId: q['customerId'], stationId: q['stationId'], cursor: q['cursor'], limit: q['limit'] });
