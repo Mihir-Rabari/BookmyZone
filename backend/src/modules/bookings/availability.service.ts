@@ -1,0 +1,100 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { and, asc, eq, inArray, isNull, lt, gt } from 'drizzle-orm';
+import { z } from 'zod';
+import type { VenueScope } from '../../common/auth/principal';
+import { ClockService } from '../../common/clock';
+import { AppException } from '../../common/errors/app-exception';
+import { withinOpeningHours } from '../../common/time';
+import { parseInput } from '../../common/zod-body';
+import { DB, type Database } from '../../db/db.module';
+import { accessories, accessoryAllocations, accessoryStation, gameStation, games, stationAllocations, stations } from '../../db/schema';
+import { ConfigService } from '../config/config.service';
+import { durationDetails, isDurationAllowed } from '../config/policy-schemas';
+import { BookingContextService } from './booking-context.service';
+import { peakUsage } from './stock';
+
+const MAX_RANGE_MS = 7 * 86_400_000;
+const MAX_SLOTS = 500;
+
+export const availabilityBody = z.strictObject({
+  stationId: z.uuid().optional(),
+  stationTypeId: z.uuid().optional(),
+  players: z.number().int().min(1).optional(),
+  gameId: z.uuid().optional(),
+  accessoryId: z.uuid().optional(),
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  durationMinutes: z.number().int().min(1),
+});
+
+/** Display-only availability. Never an allocation: createBooking revalidates atomically. */
+@Injectable()
+export class AvailabilityService {
+  constructor(@Inject(DB) private readonly db: Database, private readonly config: ConfigService, private readonly clock: ClockService) {}
+
+  async search(venue: VenueScope, raw: unknown) {
+    const b = parseInput(availabilityBody, raw);
+    const from = new Date(b.from);
+    const to = new Date(b.to);
+    if (to <= from || to.getTime() - from.getTime() > MAX_RANGE_MS) throw new AppException('INVALID_INTERVAL', 'The search window must be positive and at most 7 days');
+    const now = this.clock.now();
+    const rules = await this.config.effectiveRules(venue.id, now);
+    const rb = rules.booking_rules;
+    if (!isDurationAllowed(rb, b.durationMinutes)) throw new AppException('INVALID_DURATION', rb.allowedDurationsMinutes ? `Duration must be one of ${rb.allowedDurationsMinutes.join(', ')} minutes` : `Duration must be a multiple of ${rb.slotIntervalMinutes} minutes`, { details: durationDetails(rb) });
+    const sched = await this.config.effectiveSchedule(venue.id, now);
+
+    const candidates = await this.db.select().from(stations).where(and(
+      eq(stations.venueId, venue.id), eq(stations.active, true), isNull(stations.deletedAt),
+      b.stationId ? eq(stations.id, b.stationId) : undefined, b.stationTypeId ? eq(stations.typeId, b.stationTypeId) : undefined,
+    )).orderBy(asc(stations.label));
+    if (b.stationId && candidates.length === 0) throw new AppException('NOT_FOUND', 'Station not found');
+
+    let gameStations: Set<string> | null = null;
+    if (b.gameId) {
+      const [g] = await this.db.select().from(games).where(and(eq(games.venueId, venue.id), eq(games.id, b.gameId), eq(games.active, true), isNull(games.deletedAt))).limit(1);
+      if (!g) throw new AppException('RESOURCE_INACTIVE', 'Game is inactive, archived or unknown');
+      gameStations = new Set((await this.db.select({ s: gameStation.stationId }).from(gameStation).where(eq(gameStation.gameId, b.gameId))).map((r) => r.s));
+    }
+    let accTotal = 0;
+    let accStations: Set<string> | null = null;
+    if (b.accessoryId) {
+      const [a] = await this.db.select().from(accessories).where(and(eq(accessories.venueId, venue.id), eq(accessories.id, b.accessoryId), eq(accessories.active, true), isNull(accessories.deletedAt))).limit(1);
+      if (!a) throw new AppException('RESOURCE_INACTIVE', 'Accessory is inactive, archived or unknown');
+      accTotal = a.totalQty;
+      accStations = new Set((await this.db.select({ s: accessoryStation.stationId }).from(accessoryStation).where(eq(accessoryStation.accessoryId, b.accessoryId))).map((r) => r.s));
+    }
+    const horizonEnd = new Date(to.getTime() + b.durationMinutes * 60_000);
+    const stock = b.accessoryId ? await this.accessoryAllocs(b.accessoryId, from, horizonEnd) : [];
+
+    const eligible = candidates.filter((s) => (!b.players || b.players <= s.maxPlayers) && (!gameStations || gameStations.has(s.id)) && (!accStations || accStations.has(s.id)));
+    const busyByStation = new Map<string, { startAt: Date; endAt: Date }[]>();
+    if (eligible.length) {
+      const rows = await this.db.select({ stationId: stationAllocations.stationId, startAt: stationAllocations.startAt, endAt: stationAllocations.endAt }).from(stationAllocations)
+        .where(and(inArray(stationAllocations.stationId, eligible.map((s) => s.id)), eq(stationAllocations.active, true), lt(stationAllocations.startAt, horizonEnd), gt(stationAllocations.endAt, from)));
+      for (const r of rows) (busyByStation.get(r.stationId) ?? busyByStation.set(r.stationId, []).get(r.stationId)!).push(r);
+    }
+
+    const step = rb.slotIntervalMinutes * 60_000;
+    const earliest = Math.max(from.getTime(), now.getTime() + rb.leadTimeMinutes * 60_000);
+    const slots: { startAt: string; endAt: string; stationId: string; status: 'full' | 'partial' | 'unavailable'; availableMinutes: number; reasons: string[] }[] = [];
+    outer: for (const st of eligible) {
+      for (let t = Math.ceil(earliest / step) * step; t <= to.getTime(); t += step) {
+        if (slots.length >= MAX_SLOTS) break outer;
+        const start = new Date(t);
+        const end = new Date(t + b.durationMinutes * 60_000);
+        const reasons: string[] = [];
+        let free = BookingContextService.freeMinutesFrom(busyByStation.get(st.id) ?? [], start, b.durationMinutes);
+        if (free < b.durationMinutes) reasons.push('station_busy');
+        if (sched && !withinOpeningHours(sched.schedule, venue.timezone, start, end)) { reasons.push('outside_hours'); free = 0; }
+        if (b.accessoryId && peakUsage(stock, start, end) + 1 > accTotal) { reasons.push('accessory_unavailable'); free = 0; }
+        slots.push({ startAt: start.toISOString(), endAt: end.toISOString(), stationId: st.id, status: free >= b.durationMinutes ? 'full' : free > 0 ? 'partial' : 'unavailable', availableMinutes: free, reasons });
+      }
+    }
+    return { slots };
+  }
+
+  private async accessoryAllocs(accessoryId: string, from: Date, to: Date) {
+    return this.db.select({ startAt: accessoryAllocations.startAt, endAt: accessoryAllocations.endAt, qty: accessoryAllocations.qty }).from(accessoryAllocations)
+      .where(and(eq(accessoryAllocations.accessoryId, accessoryId), eq(accessoryAllocations.active, true), lt(accessoryAllocations.startAt, to), gt(accessoryAllocations.endAt, from)));
+  }
+}
