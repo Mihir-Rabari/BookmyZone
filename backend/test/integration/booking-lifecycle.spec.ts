@@ -159,6 +159,26 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       clock.freeze(null);
     });
 
+    it('ending a session early frees the station at once for live floor, availability and a new booking (issue #4)', async () => {
+      const s = await f.createStation('C1b');
+      const t0 = slot(30);
+      const b = await book(s, t0, 120);
+      clock.freeze(plus(t0, 5));
+      const ci = await checkIn(b, plus(t0, 5));
+      expect(ci.status, JSON.stringify(ci.json)).toBe(200);
+      clock.freeze(plus(t0, 30));
+      const done = await f.post(`/sessions/${ci.json.session.id}/complete`, { actualEndAt: plus(t0, 30).toISOString(), expectedVersion: ci.json.session.version }, f.admin, idem());
+      expect(done.status, JSON.stringify(done.json)).toBe(200);
+      const active = await pool.query(`select count(*)::int n from station_allocations where booking_id = $1 and active`, [b.id]);
+      expect(active.rows[0].n).toBe(0);
+      const fl = await f.get(`/live-floor?at=${plus(t0, 31).toISOString()}`);
+      expect(fl.status).toBe(200);
+      expect(fl.json.stations.find((x: any) => x.stationId === s).allocation).toBeNull();
+      const again = await f.bookAt({ stationId: s, startAt: plus(t0, 60), minutes: 30 });
+      expect(again.status, JSON.stringify(again.json)).toBe(201);
+      clock.freeze(null);
+    });
+
     it('after the show-up deadline the booking is released to attention, its slot is free, and recovery is audited', async () => {
       const s = await f.createStation('C2');
       const t0 = slot(18);

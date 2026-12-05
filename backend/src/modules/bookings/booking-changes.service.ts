@@ -253,6 +253,8 @@ export class BookingChangesService {
     if (s.actualStartAt && end < s.actualStartAt) throw new AppException('INVALID_INTERVAL', 'actualEndAt cannot be before the session start');
     const [us] = await tx.update(sessions).set({ state: 'completed', actualEndAt: end, completionKey: idemKey, version: sql`${sessions.version} + 1`, updatedAt: now }).where(eq(sessions.id, s.id)).returning();
     const [ub] = await tx.update(bookings).set({ state: 'completed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
+    // Root cause of issue #4: ending a session must free the station and accessory immediately, not at the booked end.
+    await this.ctx.releaseAllocations(tx, b.id);
     await this.dues.syncAttention(tx, venue.id, b.id, actor); // opens an outstanding_dues case when the session ends unpaid (U-9)
     // Overrun is surfaced for staff; it never extends billing and never overwrites the next reservation.
     if (end > b.scheduledEndAt) {
