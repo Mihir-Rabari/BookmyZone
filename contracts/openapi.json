@@ -7965,7 +7965,7 @@
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/confirm-payment": {
       "post": {
-        "description": "Requires permission `payment:record`. Only for pending_payment bookings. Records a captured UPI payment for the quote total, confirms the booking, issues invoice and receipt, and resolves the payment_confirmation attention case. Missing or malformed utr answers 400 INVALID_INPUT; a UTR already used in the venue answers 409 DUPLICATE_UTR. Replaying the same UTR on an already confirmed booking returns the booking with replayed=true.",
+        "description": "Requires permission `payment:record`. Only for pending_payment bookings. Records a captured UPI payment for the quote total, confirms the booking, issues invoice and receipt, and resolves the payment_confirmation attention case. For method upi a missing or malformed utr answers 400 INVALID_INPUT; a UTR already used in the venue answers 409 DUPLICATE_UTR. Replaying the same UTR on an already confirmed booking returns the booking with replayed=true.",
         "operationId": "confirmBookingPayment",
         "parameters": [
           {
@@ -8002,10 +8002,23 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "amountPaidMinor": {
+                    "description": "Cash only: amount collected now (default 0, the rest stays due)",
+                    "pattern": "^d+$",
+                    "type": "string"
+                  },
                   "expectedVersion": {
                     "description": "Optimistic concurrency token from the last read",
                     "minimum": 1,
                     "type": "integer"
+                  },
+                  "method": {
+                    "description": "upi (default) needs the utr. cash approves a customer pay-at-venue booking; no utr.",
+                    "enum": [
+                      "upi",
+                      "cash"
+                    ],
+                    "type": "string"
                   },
                   "note": {
                     "maxLength": 500,
@@ -8020,8 +8033,7 @@
                   }
                 },
                 "required": [
-                  "expectedVersion",
-                  "utr"
+                  "expectedVersion"
                 ],
                 "type": "object"
               }
@@ -8049,7 +8061,10 @@
                     },
                     "paymentId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "replayed": {
                       "type": "boolean"

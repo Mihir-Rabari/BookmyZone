@@ -61,7 +61,7 @@ export interface ApiClient {
     cancelPreview(v: V, id: string, input: { reason: string }): Promise<z.infer<typeof S.cancelPreviewSchema>>;
     cancel(v: V, id: string, input: { previewId: string; reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
     noShow(v: V, id: string, input: { reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
-    confirmPayment(v: V, id: string, input: S.ConfirmPaymentInput, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
+    confirmPayment(v: V, id: string, input: S.ConfirmPaymentInput | { method: "cash"; note?: string; amountPaidMinor?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
   };
   stations: { freeSearch(v: V, input: S.FreeStationSearchInput, o?: ReadOptions): Promise<S.FreeStationSearchResult> };
   loyaltyPools: {

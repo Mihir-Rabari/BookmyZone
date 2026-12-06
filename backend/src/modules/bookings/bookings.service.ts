@@ -11,7 +11,7 @@ import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import {
-  attentionCases, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, payments, quoteLines, quotes, refunds, sessions,
+  attentionCases, auditEvents, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, payments, quoteLines, quotes, refunds, sessions,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
@@ -31,8 +31,11 @@ type BookingRow = typeof bookings.$inferSelect;
 export const confirmPaymentBody = z.strictObject({
   expectedVersion: z.number().int().min(1),
   /** Bank reference of the UPI transfer. Mandatory; stored upper case. */
-  utr: z.string().trim().regex(/^[A-Za-z0-9]{6,30}$/, 'UTR must be 6 to 30 letters or digits'),
+  utr: z.string().trim().regex(/^[A-Za-z0-9]{6,30}$/, 'UTR must be 6 to 30 letters or digits').optional(),
   note: z.string().trim().max(500).optional(),
+  /** upi (default): the UTR is mandatory. cash: staff approve a customer's pay-at-venue booking; amountPaidMinor is what was collected now (default 0, the rest is due). */
+  method: z.enum(['upi', 'cash']).default('upi'),
+  amountPaidMinor: z.string().regex(/^\d{1,15}$/).optional(),
 });
 
 export const createBookingBody = z.strictObject({
@@ -89,6 +92,17 @@ export class BookingsService {
     const includedMinutes = (await this.included.forBooking(r, venue.id, b.id)).includedMinutes;
     const money = await this.capturedAndRefunded(r, venue.id, b.id);
     const [upi] = await r.select({ utr: payments.utr, note: payments.note, method: payments.method }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.state, 'captured'), sql`${payments.utr} is not null`)).limit(1);
+    let claimedUtr: string | null = null;
+    let requestedMethod: string | null = null;
+    if (b.state === 'pending_payment' || PAYMENT_CONFIRMED_STATES.includes(b.state)) {
+      const evs = await r.select({ action: auditEvents.action, after: auditEvents.afterRedacted }).from(auditEvents)
+        .where(and(eq(auditEvents.venueId, venue.id), eq(auditEvents.entityType, 'booking'), eq(auditEvents.entityId, b.id), inArray(auditEvents.action, ['booking.created', 'booking.customer_utr_submitted']))).orderBy(desc(auditEvents.occurredAt));
+      for (const e of evs) {
+        const a = (e.after ?? {}) as { utr?: string; paymentMethod?: string };
+        if (e.action === 'booking.customer_utr_submitted' && claimedUtr === null && a.utr) claimedUtr = a.utr;
+        if (e.action === 'booking.created') requestedMethod = a.paymentMethod ?? null;
+      }
+    }
     const shifts = await r.select().from(bookingShifts).where(eq(bookingShifts.bookingId, b.id));
     const maxShifts = (await this.config.effectiveRules(venue.id, this.clock.now(), r)).shift.maxSuccessfulShifts;
     const adjustments = await r.select().from(bookingAdjustments).where(eq(bookingAdjustments.bookingId, b.id)).orderBy(asc(bookingAdjustments.createdAt));
@@ -99,7 +113,7 @@ export class BookingsService {
       current: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },
       reservedMinutes: b.reservedMinutes, quoteId: b.quoteId, total: q ? moneyOut(Number(q.totalMinor), q.currency.trim()) : null,
       shiftCount: b.shiftCount, rewardMinutes, includedMinutes,
-      payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: PAYMENT_CONFIRMED_STATES.includes(b.state), utr: upi?.utr ?? null, note: upi?.note ?? null },
+      payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: PAYMENT_CONFIRMED_STATES.includes(b.state), utr: upi?.utr ?? null, note: upi?.note ?? null, claimedUtr, method: requestedMethod },
       shifts: shifts.map((x) => ({ id: x.id, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null } : null,
@@ -187,7 +201,8 @@ export class BookingsService {
 
   // ------------------------------------------------------------ create
 
-  async create(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
+  /** `awaitStaff`: a customer-initiated booking. Cash and UPI both wait (pending_payment, held) until staff confirm them; desk bookings do not. */
+  async create(tx: Tx, venue: VenueScope, actor: string, raw: unknown, opts: { awaitStaff?: boolean } = {}) {
     const b = parseInput(createBookingBody, raw);
     assertPaymentMethodEnabled(this.appConfig, b.paymentMethod);
     const now = this.clock.now();
@@ -219,7 +234,8 @@ export class BookingsService {
     const rewardMinutes = snap.rewardMinutes ?? 0;
 
     const total = Number(quote.totalMinor);
-    const state = b.paymentMethod === 'cash' || total === 0 ? 'confirmed' : 'pending_payment';
+    const awaitCash = opts.awaitStaff === true && b.paymentMethod === 'cash' && total > 0;
+    const state = (b.paymentMethod === 'cash' && !awaitCash) || total === 0 ? 'confirmed' : 'pending_payment';
     const row = await this.insertBooking(tx, venue, actor, quote, state, v.endAt, b.walkIn ?? false, v.rules.versionIds['booking_rules'] ?? null);
     await this.ctx.allocate(tx, venue.id, row.id, quote.stationId, quote.accessoryId, quote.startAt, v.endAt);
     // Reserve rewards atomically with the booking (and with the pending checkout hold); released on cancel, expiry or hold release.
@@ -241,12 +257,13 @@ export class BookingsService {
     if (state === 'pending_payment') {
       // Manual UPI (U-15): the admin confirms the transfer at the desk or later, so the hold lasts until the booked start (never shorter than the
       // normal hold window, which keeps walk-ins starting now confirmable). Other pending payments keep the capped checkout hold.
-      const holdEnd = b.paymentMethod === 'upi'
+      const holdEnd = b.paymentMethod === 'upi' || awaitCash
         ? Math.max(quote.startAt.getTime(), now.getTime() + v.rules.hold.holdMinutes * 60_000)
         : Math.min(now.getTime() + v.rules.hold.holdMinutes * 60_000, quote.startAt.getTime());
       [hold = null] = await tx.insert(bookingHolds).values({ venueId: venue.id, bookingId: row.id, expiresAt: new Date(holdEnd) }).returning();
-      if (b.paymentMethod === 'upi') {
-        await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: row.id, kind: 'payment_confirmation', dedupeKey: `payment_confirmation:${row.id}`, reason: 'UPI payment is waiting for admin confirmation (enter the UTR)' }).onConflictDoNothing();
+      if (b.paymentMethod === 'upi' || awaitCash) {
+        const reason = awaitCash ? 'Cash booking is waiting for admin confirmation (the customer pays at the venue)' : 'UPI payment is waiting for admin confirmation (enter the UTR)';
+        await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: row.id, kind: 'payment_confirmation', dedupeKey: `payment_confirmation:${row.id}`, reason }).onConflictDoNothing();
       }
     }
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.created', entityType: 'booking', entityId: row.id, after: { reference: row.reference, state, stationId: row.stationId, startAt: row.scheduledStartAt, endAt: row.scheduledEndAt, paymentMethod: b.paymentMethod, rewardMinutes } }, tx);
@@ -292,6 +309,8 @@ export class BookingsService {
    */
   async confirmPayment(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
     const body = parseInput(confirmPaymentBody, raw);
+    if (body.method === 'cash') return this.confirmCash(tx, venue, actor, bookingId, body);
+    if (!body.utr) throw new AppException('INVALID_INPUT', 'The UTR is required to confirm a UPI payment', { fieldErrors: [{ path: 'utr', message: 'required', code: 'utr_required' }] });
     const utr = body.utr.toUpperCase();
     const b = await this.lockBooking(tx, venue.id, bookingId);
     const duplicateUtr = () => new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
@@ -355,6 +374,27 @@ export class BookingsService {
     await this.resolveCases(tx, b.id, actor, 'payment_confirmed', 'payment_confirmation');
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.payment_confirmed', entityType: 'booking', entityId: b.id, after: { utr, note: body.note ?? null, paymentId: payment.id, amountMinor: Number(q!.total) } }, tx);
     return { booking: await this.serialize(tx, venue, confirmed), paymentId: payment.id, replayed: false, outcome: 'confirmed' as const };
+  }
+
+  /** Staff approve a customer's cash booking: it becomes confirmed, billed, and whatever was not collected now stays due at the venue. */
+  private async confirmCash(tx: Tx, venue: VenueScope, actor: string, bookingId: string, body: z.infer<typeof confirmPaymentBody>) {
+    const b = await this.lockBooking(tx, venue.id, bookingId);
+    if (b.state !== 'pending_payment') {
+      if (b.state === 'confirmed') return { booking: await this.serialize(tx, venue, b), paymentId: null, replayed: true, outcome: 'confirmed' as const };
+      throw new AppException('INVALID_TRANSITION', `A ${b.state} booking has no cash booking to confirm`, { details: { state: b.state } });
+    }
+    assertVersion(Number(b.version), body.expectedVersion, 'booking');
+    const [q] = await tx.select({ total: quotes.totalMinor }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
+    const total = Number(q!.total);
+    const paid = body.amountPaidMinor === undefined ? 0 : Number(body.amountPaidMinor);
+    if (paid > total) throw new AppException('INVALID_INPUT', 'The amount collected cannot exceed the booking total', { fieldErrors: [{ path: 'amountPaidMinor', message: 'at most the total', code: 'invalid' }] });
+    const confirmed = await this.confirmPendingPayment(tx, venue, b.id);
+    let paymentId: string | null = null;
+    if (paid > 0) paymentId = (await this.paymentsCore.recordCash(tx, venue, actor, { bookingId: b.id }, paid)).id;
+    await this.invoices.ensureInvoice(tx, venue, actor, { bookingId: b.id });
+    await this.resolveCases(tx, b.id, actor, 'cash_booking_confirmed', 'payment_confirmation');
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.cash_confirmed', entityType: 'booking', entityId: b.id, after: { note: body.note ?? null, collectedMinor: paid, totalMinor: total } }, tx);
+    return { booking: await this.serialize(tx, venue, confirmed), paymentId, replayed: false, outcome: 'confirmed' as const };
   }
 
   // ------------------------------------------------------------ read

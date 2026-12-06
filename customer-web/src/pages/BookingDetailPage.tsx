@@ -44,7 +44,10 @@ export default function BookingDetailPage() {
               {(b.rewardMinutes > 0 || b.includedMinutes > 0) && <R k="Free time used" v={fmtDuration(b.rewardMinutes + b.includedMinutes)} />}
               <div className="mt-2 flex justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-lg font-bold">{inr(b.total)}</span></div>
             </Card>
-            {b.awaitingPayment && (
+            {b.awaitingPayment && b.awaitingMethod === 'cash' && (
+              <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">Waiting for the venue to confirm your booking. You pay {inr(b.total)} in cash at the venue. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
+            )}
+            {b.awaitingPayment && b.awaitingMethod !== 'cash' && (
               <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">
                 <p><IndianRupee className="mr-1 inline h-4 w-4" />Pay {inr(b.total)} by UPI and enter the UTR below. The venue confirms it and your booking is then confirmed. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
                 <div className="mt-2 flex gap-2">

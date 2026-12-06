@@ -461,7 +461,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       accessoryNames: [...(i.accessoryIds ?? []), ...(i.accessoryId && !i.accessoryIds?.includes(i.accessoryId) ? [i.accessoryId] : [])].map((aid) => db.collections.accessories.find((a) => a.id === aid)?.name ?? "Accessory"),
       players: i.players, originalStartAt: iso(start), originalEndAt: iso(end), currentStartAt: iso(start), currentEndAt: iso(end),
       durationMinutes: i.durationMinutes, total: quote.total, paymentMethod: method, shiftUid: null, permittedActions: [], quoteId: quote.quoteId,
-      payment: { confirmed: !upi, utr: null, note: null },
+      payment: { confirmed: !upi, utr: null, note: null, method: method === "cash" ? "cash" : method === "upi" ? "upi" : null, claimedUtr: null },
     };
     db.bookings.push(b);
     const paidNow = c.body.amountPaidMinor as string | undefined;

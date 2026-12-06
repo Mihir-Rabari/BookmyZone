@@ -100,7 +100,8 @@ export function BookingsListScreen() {
           return (
             <span>
               {p.confirmed ? "Confirmed" : "Awaiting confirmation"}
-              {p.utr ? <span className="block text-xs text-foreground-muted">UTR {p.utr}</span> : null}
+              {p.method === "cash" ? <span className="block text-xs text-foreground-muted">Cash at venue</span> : null}
+              {p.utr ? <span className="block text-xs text-foreground-muted">UTR {p.utr}</span> : p.claimedUtr ? <span className="block text-xs text-foreground-muted">Customer UTR {p.claimedUtr}</span> : null}
             </span>
           );
         },

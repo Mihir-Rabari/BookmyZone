@@ -146,6 +146,20 @@ export function useCalendarEvents(params: { from: string; to: string; types?: st
   });
 }
 
+/** Open attention cases, kept fresh so the sidebar count moves when a customer books. Shares its cache with the Overview card. */
+export function useOpenAttentionCount(enabled: boolean) {
+  const api = useApi();
+  const venueId = useVenueId();
+  const params = { state: "open", limit: 100 };
+  return useQuery({
+    queryKey: queryKeys.venue(venueId).attention.list(params),
+    queryFn: ({ signal }) => api.attention.list(venueId, params, { signal }),
+    enabled,
+    refetchInterval: 30_000,
+    select: (p) => p.items.length,
+  });
+}
+
 export function useAttentionCases(params?: Parameters<ApiClient["attention"]["list"]>[1]) {
   const api = useApi();
   const venueId = useVenueId();

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createFixture, slot, type Fixture } from '../helpers/fixture';
+import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
 import { startHarness, type TestHarness } from '../helpers/test-app';
 
 /** Customer app API (/api/v1/customer): OTP sign-up and login, booking flow, my bookings, loyalty and memberships. */
@@ -175,12 +175,28 @@ describe('customer app API (real PostgreSQL)', () => {
     expect(fix.status, JSON.stringify(fix.json)).toBe(200);
     const after = await f.get('/attention?state=open');
     expect(after.json.items.find((c: { bookingId: string }) => c.bookingId === up.json.id)?.reason).toContain('NEWUTR987654');
-    // cash: confirmed, nothing collected, amount due at the desk
+    // cash: not confirmed by the customer's own request; it waits for staff, like UPI
     const cash = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q2.quoteId, expectedQuoteTotal: q2.total, paymentMethod: 'cash' }, token);
     expect(cash.status, JSON.stringify(cash.json)).toBe(201);
-    expect(cash.json.state).toBe('confirmed');
-    expect(cash.json.paymentDueAtVenue).toBe(true);
-    expect((await call('POST', `/bookings/${cash.json.id}/utr`, { utr: 'NEWUTR000111' }, token)).status).toBe(422); // not waiting for a payment
+    expect(cash.json.state).toBe('pending_payment');
+    expect(cash.json.awaitingMethod).toBe('cash');
+    expect(up.json.awaitingMethod).toBe('upi');
+    expect((await call('POST', `/bookings/${cash.json.id}/utr`, { utr: 'NEWUTR000111' }, token)).status).toBe(200); // a UTR is harmless but cash needs none
+    // staff see both in Attention needed and the customer-submitted UTR on the booking
+    const open = await f.get('/attention?state=open');
+    const cashCase = open.json.items.find((c: { bookingId: string }) => c.bookingId === cash.json.id);
+    expect(cashCase?.kind).toBe('payment_confirmation');
+    const upiBooking = await f.get(`/bookings/${up.json.id}`);
+    expect(upiBooking.json.payment).toMatchObject({ confirmed: false, claimedUtr: 'NEWUTR987654', method: 'upi' });
+    // cash needs no UTR; staff approve it and the money stays due at the venue
+    const cashBooking = await f.get(`/bookings/${cash.json.id}`);
+    expect(cashBooking.json.payment.method).toBe('cash');
+    const approve = await f.post(`/bookings/${cash.json.id}/confirm-payment`, { method: 'cash', expectedVersion: cashBooking.json.version }, undefined, idem());
+    expect(approve.status, JSON.stringify(approve.json)).toBe(200);
+    expect(approve.json.booking.state).toBe('confirmed');
+    const after2 = await call('GET', `/bookings/${cash.json.id}`, undefined, token);
+    expect(after2.json.state).toBe('confirmed');
+    expect(after2.json.paymentDueAtVenue).toBe(true);
   });
 
   it('availability map shows free and busy stations per zone', async () => {

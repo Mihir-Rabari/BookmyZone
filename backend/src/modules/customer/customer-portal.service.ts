@@ -230,10 +230,10 @@ export class CustomerPortalService {
         throw new AppException('INVALID_INPUT', 'Enter the UPI transaction reference (UTR) of your payment', { fieldErrors: [{ path: 'utr', message: 'required for UPI', code: 'utr_required' }] });
       }
       if (b.paymentMethod === 'upi' && b.utr) await this.assertUtrFree(tx, venue.id, b.utr);
-      // Cash is paid at the desk: the booking is confirmed with nothing collected yet, so the full amount stays due at the venue.
+      // Cash and UPI both wait for staff: the booking is held and appears under Attention needed until an admin confirms it.
       const res = await this.bookings.create(tx, venue, p.userId, b.paymentMethod === 'cash'
-        ? { quoteId: b.quoteId, paymentMethod: 'cash', amountPaidMinor: '0', expectedQuoteTotal: b.expectedQuoteTotal }
-        : { quoteId: b.quoteId, paymentMethod: 'upi', expectedQuoteTotal: b.expectedQuoteTotal });
+        ? { quoteId: b.quoteId, paymentMethod: 'cash', expectedQuoteTotal: b.expectedQuoteTotal }
+        : { quoteId: b.quoteId, paymentMethod: 'upi', expectedQuoteTotal: b.expectedQuoteTotal }, { awaitStaff: true });
       if (b.paymentMethod === 'upi' && b.utr && total > 0) await this.attachUtr(tx, venue, p, res.booking.id, res.booking.reference, b.utr);
       return res;
     });
@@ -301,6 +301,13 @@ export class CustomerPortalService {
       ? await this.db.select({ bookingId: payments.bookingId }).from(payments).where(and(inArray(payments.bookingId, confirmedIds), eq(payments.state, 'captured')))
       : [];
     const paidSet = new Set(paid.map((x) => x.bookingId));
+    // How a still-waiting booking will be paid, so the app can say "show up and pay" for cash versus "we are checking your transfer" for UPI.
+    const methodBy = new Map<string, string>();
+    if (pendingIds.length) {
+      const created = await this.db.select({ id: auditEvents.entityId, after: auditEvents.afterRedacted }).from(auditEvents)
+        .where(and(eq(auditEvents.action, 'booking.created'), inArray(auditEvents.entityId, pendingIds)));
+      for (const e of created) if (e.id) methodBy.set(e.id, ((e.after ?? {}) as { paymentMethod?: string }).paymentMethod ?? 'upi');
+    }
     const holdBy = new Map(holds.map((h) => [h.bookingId, h.expiresAt]));
     const now = this.clock.now();
     return rows.map((r) => {
@@ -319,6 +326,7 @@ export class CustomerPortalService {
         total: { amountMinor: String(r.totalMinor), currency: r.currency.trim() },
         rewardMinutes: snap.rewardMinutes ?? 0, includedMinutes: snap.includedMinutes ?? 0,
         awaitingPayment: b.state === 'pending_payment',
+        awaitingMethod: b.state === 'pending_payment' ? (methodBy.get(b.id) === 'cash' ? 'cash' : 'upi') : null,
         paymentDueAtVenue: b.state === 'confirmed' && Number(r.totalMinor) > 0 && !paidSet.has(b.id),
         canCancel: (OPEN as readonly string[]).includes(b.state) && b.scheduledStartAt > now,
         payBy: holdBy.get(b.id)?.toISOString() ?? null,

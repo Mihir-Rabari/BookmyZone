@@ -58,6 +58,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
               {b.paymentMethod ? <Row label="Payment method">{b.paymentMethod}</Row> : null}
               {b.payment ? <Row label="Payment">{b.payment.confirmed ? "Confirmed" : "Awaiting payment confirmation"}</Row> : null}
               {b.payment?.utr ? <Row label="UTR">{b.payment.utr}</Row> : null}
+              {!b.payment?.utr && b.payment?.claimedUtr ? <Row label="UTR from customer">{b.payment.claimedUtr}</Row> : null}
               {b.payment?.note ? <Row label="Payment note">{b.payment.note}</Row> : null}
               {b.includedMinutes ? <Row label="Included membership minutes">{formatDuration(b.includedMinutes)}</Row> : null}
               {b.rewardMinutes ? <Row label="Reward minutes">{formatDuration(b.rewardMinutes)}</Row> : null}

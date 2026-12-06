@@ -181,7 +181,7 @@ describe("bookings", () => {
     expect(check(respSchema("post", "bookings/{id}/confirm-payment"), out)).toBeNull();
     const { wire, calls } = recorder(withLookups(() => out));
     const r = S.bookingActionResultSchema.parse(await wire.request({ method: "POST", path: ui(`bookings/${ID}/confirm-payment`), body: { utr: "UTR123456", note: "", expectedVersion: 3 }, idempotencyKey: "k" }));
-    expect(r.booking.payment).toEqual({ confirmed: true, utr: "UTR123456", note: null });
+    expect(r.booking.payment).toEqual({ confirmed: true, utr: "UTR123456", note: null, claimedUtr: null, method: null });
     const post = calls.find((c) => c.method === "POST")!;
     expect(post.path).toBe(wirePath(`bookings/${ID}/confirm-payment`));
     expect(post.body).toEqual({ utr: "UTR123456", expectedVersion: 3 });

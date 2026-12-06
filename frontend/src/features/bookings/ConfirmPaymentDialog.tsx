@@ -21,17 +21,19 @@ export function ConfirmPaymentDialog({ bookingId, open, onOpenChange, onDone }: 
   const booking = useBooking(bookingId);
   const b = booking.data?.booking;
   const form = useForm<ConfirmPaymentInput>({ resolver: zodResolver(confirmPaymentInputSchema), defaultValues: { utr: "", note: "" } });
+  const cash = b?.payment?.method === "cash";
+  const claimed = b?.payment?.claimedUtr ?? null;
   const { errors } = form.formState;
   const confirm = useVenueMutation({
     intent: "booking.confirm-payment",
-    mutationFn: (c, v: ConfirmPaymentInput & { expectedVersion: number; bookingId: string }) =>
-      c.api.bookings.confirmPayment(c.venueId, v.bookingId, { utr: v.utr, ...(v.note ? { note: v.note } : {}) }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),
+    mutationFn: (c, v: ConfirmPaymentInput & { expectedVersion: number; bookingId: string; cash: boolean }) =>
+      c.api.bookings.confirmPayment(c.venueId, v.bookingId, v.cash ? { method: "cash", ...(v.note ? { note: v.note } : {}) } : { utr: v.utr, ...(v.note ? { note: v.note } : {}) }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.expectedVersion }),
   });
 
-  const submit = form.handleSubmit((v) => {
+  const send = (v: ConfirmPaymentInput) => {
     if (!b) return;
     confirm.mutate(
-      { bookingId, expectedVersion: b.version, utr: v.utr, note: v.note?.trim() || undefined },
+      { bookingId, expectedVersion: b.version, utr: v.utr, note: v.note?.trim() || undefined, cash },
       {
         onSuccess: (res) => {
           if (res.outcome === "recorded_released") toast({ title: "Payment recorded, booking already released", description: `${b.customerName} on ${b.stationName}. The station was released before this payment, so it is waiting in Attention Needed.`, tone: "warning" });
@@ -41,18 +43,27 @@ export function ConfirmPaymentDialog({ bookingId, open, onOpenChange, onDone }: 
         },
       },
     );
-  });
+  };
+  const submit = cash ? (e: React.FormEvent) => { e.preventDefault(); send({ utr: "", note: form.getValues("note") }); } : form.handleSubmit(send);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title="Confirm payment"
-        description={b ? `Confirm the UPI payment of ${formatMoneyOrNone(b.total)} from ${b.customerName}. Check the bank app, then enter the UTR.` : "Loading the booking"}
+        title={cash ? "Confirm cash booking" : "Confirm payment"}
+        description={b ? (cash ? `Approve the booking from ${b.customerName}. They pay ${formatMoneyOrNone(b.total)} in cash at the venue.` : `Confirm the UPI payment of ${formatMoneyOrNone(b.total)} from ${b.customerName}. Check the bank app, then enter the UTR.`) : "Loading the booking"}
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-          <FormField label="UTR number" error={errors.utr?.message} help="6 to 30 letters or digits, as shown in the bank statement." required>
+          {!cash && claimed ? (
+            <p className="rounded-md border bg-surface-muted p-3 text-sm" data-testid="claimed-utr">
+              Customer says they paid with UTR <strong>{claimed}</strong>. Match it with the bank statement.{" "}
+              <button type="button" className="text-primary-text underline" onClick={() => form.setValue("utr", claimed, { shouldValidate: true })}>
+                Use this UTR
+              </button>
+            </p>
+          ) : null}
+          {cash ? null : <FormField label="UTR number" error={errors.utr?.message} help="6 to 30 letters or digits, as shown in the bank statement." required>
             <Input autoFocus autoComplete="off" spellCheck={false} {...form.register("utr")} />
-          </FormField>
+          </FormField>}
           <FormField label="Note (optional)" error={errors.note?.message}>
             <Textarea rows={2} {...form.register("note")} />
           </FormField>
@@ -62,7 +73,7 @@ export function ConfirmPaymentDialog({ bookingId, open, onOpenChange, onDone }: 
               Close
             </Button>
             <Button type="submit" loading={confirm.isPending} disabled={!b}>
-              Confirm payment
+              {cash ? "Confirm booking" : "Confirm payment"}
             </Button>
           </DialogFooter>
         </form>

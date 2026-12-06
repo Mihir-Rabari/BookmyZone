@@ -140,7 +140,12 @@ export default function WizardPage() {
         <Card className="mt-6 w-full text-left">
           <Row k="When" v={`${fmtDate(booking.startAt, tz)}, ${fmtTime(booking.startAt, tz)}`} /><Row k="Station" v={booking.station.label} /><Row k="Total" v={inr(booking.total)} />
         </Card>
-        {booking.awaitingPayment && (
+        {booking.awaitingPayment && booking.awaitingMethod === 'cash' && (
+          <p className="mt-4 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-800">
+            The venue will confirm your booking shortly. You pay <b>{inr(booking.total)}</b> in cash at the venue.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
+          </p>
+        )}
+        {booking.awaitingPayment && booking.awaitingMethod !== 'cash' && (
           <p className="mt-4 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-800">
             <IndianRupee className="mr-1 inline h-4 w-4" />We have your UTR. The venue will check the payment of <b>{inr(booking.total)}</b> and confirm your booking.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
           </p>

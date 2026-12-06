@@ -429,7 +429,13 @@ export const bookingSchema = z.object({
   paid: z.object({ captured: moneySchema, refunded: moneySchema }).optional(),
   reference: z.string().optional(),
   /** Manual UPI confirmation state. `confirmed` is false while the booking waits for an admin to confirm the payment. */
-  payment: z.object({ confirmed: z.boolean(), utr: z.string().nullable(), note: z.string().nullable() }).optional(),
+  payment: z.object({
+    confirmed: z.boolean(), utr: z.string().nullable(), note: z.string().nullable(),
+    /** The reference the customer typed when they booked (not yet checked by staff). */
+    claimedUtr: z.string().nullable().optional(),
+    /** How the customer chose to pay: cash at the venue or a UPI transfer. */
+    method: z.enum(["cash", "upi"]).nullable().optional(),
+  }).optional(),
   permittedActions: z.array(z.string()),
 });
 export type Booking = z.infer<typeof bookingSchema>;

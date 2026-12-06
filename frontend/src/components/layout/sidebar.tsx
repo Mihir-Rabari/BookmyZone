@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/design-system/icons";
 import { useSession } from "@/lib/auth/session";
+import { useOpenAttentionCount } from "@/lib/query/hooks";
 import { groupedRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { can } = useSession();
+  const open = useOpenAttentionCount(can("operations.manage"));
   return (
     <nav aria-label="Primary" className="flex flex-col gap-5 p-3">
       {groupedRoutes().map(({ group, label, routes }) => {
@@ -35,6 +37,11 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                     >
                       <Icon name={r.icon} className={cn("transition-transform duration-300 group-hover:scale-110", active && "text-primary-text")} />
                       {r.title}
+                      {r.path === "/attention" && open.data ? (
+                        <span aria-label={`${open.data} open`} className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full border border-tone-danger-border bg-tone-danger-bg px-1.5 text-xs font-medium text-tone-danger-fg">
+                          {open.data}
+                        </span>
+                      ) : null}
                     </Link>
                   </li>
                 );

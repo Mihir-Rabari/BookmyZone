@@ -11,6 +11,7 @@ let venues = [
 vi.mock("@/lib/auth/session", () => ({
   useSession: () => ({ session: { user: { name: "A" }, venues }, venueId: "v-1", setVenueId, logout: vi.fn(), can: () => true }),
 }));
+vi.mock("@/lib/query/hooks", () => ({ useOpenAttentionCount: () => ({ data: 3 }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/overview", useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
 // jsdom lacks these; Radix Select calls them when opened.
@@ -29,6 +30,11 @@ beforeEach(() => {
 });
 
 describe("AppShell venue selection", () => {
+  it("shows the open attention count next to Attention Needed", () => {
+    render(<AppShell>content</AppShell>);
+    expect(screen.getAllByLabelText("3 open").length).toBeGreaterThan(0);
+  });
+
   // Found while planning the real backend run: the session offered several venues but no way to choose one.
   it("lets a person with several venues switch between them", async () => {
     const user = userEvent.setup();
