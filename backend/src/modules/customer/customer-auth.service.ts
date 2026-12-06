@@ -8,6 +8,7 @@ import { parseInput } from '../../common/zod-body';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
 import { authUser, customerAccounts, customerOtps, customerSessions } from '../../db/schema';
+import { RedisService } from '../../integrations/redis/redis.module';
 import { OtpSender } from './otp-sender';
 
 export const OTP_TTL_SECONDS = 300;
@@ -15,6 +16,7 @@ export const OTP_RESEND_SECONDS = 30;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_MAX_PER_WINDOW = 5;
 const OTP_WINDOW_MS = 15 * 60_000;
+const OTP_MAX_PER_IP_HOUR = 20;
 
 export interface CustomerPrincipal {
   accountId: string;
@@ -24,18 +26,19 @@ export interface CustomerPrincipal {
   email: string | null;
 }
 
-/** Canonical E.164. A bare 10 digit number is taken as Indian (+91). Returns null when it cannot be a phone number. */
+/**
+ * Canonical E.164 for an Indian mobile number (+91, starting 6 to 9), or null. Only Indian numbers are accepted: the SMS provider only
+ * serves India, and accepting any country code would let anyone make us text international or premium-rate numbers.
+ */
 export function toE164(raw: string): string | null {
   const t = raw.trim();
-  const digits = t.replace(/\D/g, '');
-  if (!digits) return null;
-  if (!t.startsWith('+') && digits.length === 10) return /^[6-9]/.test(digits) ? `+91${digits}` : null;
-  if (!t.startsWith('+') && digits.length === 12 && digits.startsWith('91')) return `+${digits}`;
-  if (!t.startsWith('+') && digits.length === 11 && digits.startsWith('0')) return `+91${digits.slice(1)}`;
-  if (!t.startsWith('+')) return null;
-  if (digits.length < 8 || digits.length > 15) return null;
-  if (digits.startsWith('91') && !/^[6-9]\d{9}$/.test(digits.slice(2))) return null;
-  return `+${digits}`;
+  if (!/^[+\d\s().-]+$/.test(t)) return null;
+  let digits = t.replace(/\D/g, '');
+  if (t.startsWith('+') && !digits.startsWith('91')) return null;
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+  else if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  else if (digits.length === 13 && digits.startsWith('091')) digits = digits.slice(3);
+  return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : null;
 }
 
 /** The shapes a phone may have been stored in by venue staff (the customers table keeps whatever was typed, digits only). */
@@ -48,7 +51,7 @@ export function phoneVariants(e164: string): string[] {
 
 const phoneField = z.string().trim().min(5).max(20).transform((v, ctx) => {
   const p = toE164(v);
-  if (!p) ctx.addIssue({ code: 'custom', message: 'Enter a valid mobile number' });
+  if (!p) ctx.addIssue({ code: 'custom', message: 'Enter a valid Indian mobile number (+91)' });
   return p ?? v;
 });
 
@@ -73,14 +76,31 @@ export class CustomerAuthService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly clock: ClockService,
     private readonly sender: OtpSender,
+    private readonly redis: RedisService,
   ) {}
+
+  private readonly localIp = new Map<string, number>();
 
   private otpHash(phone: string, code: string): string {
     return sha(`${this.config.betterAuthSecret}:otp:${phone}:${code}`);
   }
 
-  async requestOtp(raw: unknown) {
+  /** Per client address: stops one source from making us text many different numbers, which a per-number limit cannot. */
+  private async ipBudget(ip: string): Promise<void> {
+    const hour = Math.floor(Date.now() / 3_600_000);
+    const key = `otp-ip:${ip}:${hour}`;
+    let n = await this.redis.incrWindow(key, 3700);
+    if (n === null) {
+      for (const [k] of this.localIp) if (!k.endsWith(`:${hour}`)) this.localIp.delete(k);
+      n = (this.localIp.get(key) ?? 0) + 1;
+      this.localIp.set(key, n);
+    }
+    if (n > OTP_MAX_PER_IP_HOUR) throw new AppException('RATE_LIMITED', 'Too many codes requested from this network. Try again later.');
+  }
+
+  async requestOtp(raw: unknown, ip = 'unknown') {
     const b = parseInput(requestBody, raw);
+    await this.ipBudget(ip);
     const [account] = await this.db.select({ id: customerAccounts.id }).from(customerAccounts).where(eq(customerAccounts.phone, b.phone)).limit(1);
     if (b.mode === 'login' && !account) {
       throw new AppException('INVALID_INPUT', 'No account found for this number. Sign up first.', { fieldErrors: [{ path: 'phone', message: 'no account for this number', code: 'account_not_found' }] });
@@ -106,7 +126,7 @@ export class CustomerAuthService {
     }
     return {
       sent: true, expiresInSeconds: OTP_TTL_SECONDS, resendAfterSeconds: OTP_RESEND_SECONDS,
-      ...(this.sender.kind === 'dev' ? { devCode: code } : {}),
+      ...(this.sender.echoesCode ? { devCode: code } : {}),
     };
   }
 

@@ -20,7 +20,7 @@ export const customerAccounts = pgTable(
   },
 );
 
-/** One-time passcodes (hashed). Sent through MSG91; short lived, attempt limited, single use. */
+/** One-time passcodes (hashed). Sent through ConnectOTP; short lived, attempt limited, single use. */
 export const customerOtps = pgTable(
   'customer_otps',
   {

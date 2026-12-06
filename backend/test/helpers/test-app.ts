@@ -47,6 +47,7 @@ export function testConfig(databaseUrl: string, overrides: Record<string, string
     DATABASE_URL: databaseUrl,
     ...(process.env.REDIS_URL ? { REDIS_URL: process.env.REDIS_URL } : {}),
     AUTH_RATE_LIMIT_ENABLED: 'false',
+    CUSTOMER_OTP_DEV_ECHO: 'true',
     LOG_LEVEL: 'silent',
     // Existing gateway specs exercise the razorpay code path; the disabled default has its own spec.
     RAZORPAY_ENABLED: 'true',
