@@ -44,6 +44,10 @@ export interface ResourceCrudConfig<K extends ResourceKind, L> {
   defaults?: Record<string, unknown>;
   /** Live content inside the form (for example a conflict preview). */
   formExtra?: (values: FormValues, lookups: L) => ReactNode;
+  /** Values for form-only (`local`) fields when editing, derived from other resources. */
+  entityValues?: (entity: ResourceOf<K>, lookups: L) => Record<string, unknown>;
+  /** Runs after a successful create or update, for changes to other resources that the form also edits. */
+  afterSave?: (args: { saved: ResourceOf<K>; values: FormValues; lookups: L }) => Promise<void>;
   /** Render inside another screen (a tab): no page frame and no permission gate. */
   embedded?: boolean;
   /** Accessible name suffix when several lists share a screen. */
@@ -87,14 +91,16 @@ function Inner<K extends ResourceKind, L>(cfg: ResourceCrudConfig<K, L>) {
 
   const submit = async (values: FormValues) => {
     const payload = toPayload(fields, values, Boolean(entity));
+    let saved: ResourceOf<K>;
     if (entity) {
       const e = entity as unknown as Row;
-      await m.update.mutateAsync({ id: e.id, patch: payload, expectedVersion: e.version });
+      saved = (await m.update.mutateAsync({ id: e.id, patch: payload, expectedVersion: e.version })) as ResourceOf<K>;
       toast.toast({ title: `${noun[0].toUpperCase()}${noun.slice(1)} updated`, tone: "success" });
     } else {
-      await m.create.mutateAsync({ ...cfg.defaults, ...payload });
+      saved = (await m.create.mutateAsync({ ...cfg.defaults, ...payload })) as ResourceOf<K>;
       toast.toast({ title: `${noun[0].toUpperCase()}${noun.slice(1)} created`, tone: "success" });
     }
+    if (cfg.afterSave) await cfg.afterSave({ saved, values, lookups: lookups.data });
     setEditing(null);
   };
 
@@ -223,7 +229,7 @@ function Inner<K extends ResourceKind, L>(cfg: ResourceCrudConfig<K, L>) {
             <ResourceForm
               key={entity ? (entity as unknown as Row).id : "new"}
               fields={fields}
-              entity={entity as unknown as Record<string, unknown> | undefined}
+              entity={entity ? { ...(entity as unknown as Record<string, unknown>), ...cfg.entityValues?.(entity, lookups.data) } : undefined}
               initial={cfg.defaults}
               submitLabel={entity ? "Save changes" : `Create ${noun}`}
               extraValidate={cfg.validate ? async (v) => cfg.validate!(v, await loadImpact(), entity) : undefined}

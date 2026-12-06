@@ -25,6 +25,8 @@ export interface FieldDef {
   options?: readonly FieldOption[];
   /** Fields hidden when editing (immutable after creation). */
   createOnly?: boolean;
+  /** Form-only field: shown and validated, never sent in the resource payload (the screen handles it after saving). */
+  local?: boolean;
   /** Select option value that means "no value" and is sent as null. */
   nullValue?: string;
 }
@@ -112,7 +114,7 @@ export function initialValues(fields: readonly FieldDef[], entity?: Record<strin
 export function toPayload(fields: readonly FieldDef[], values: FormValues, editing: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of fields) {
-    if (editing && f.createOnly) continue;
+    if ((editing && f.createOnly) || f.local) continue;
     const v = values[f.name];
     switch (f.kind) {
       case "checkbox":
