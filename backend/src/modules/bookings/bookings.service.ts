@@ -103,6 +103,9 @@ export class BookingsService {
         if (e.action === 'booking.created') requestedMethod = a.paymentMethod ?? null;
       }
     }
+    // What was actually taken wins over what was asked for; bookings made at the desk have no "requested" record at all.
+    const [taken] = await r.select({ method: payments.method }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.state, 'captured'))).orderBy(desc(payments.capturedAt)).limit(1);
+    if (taken) requestedMethod = taken.method;
     const shifts = await r.select().from(bookingShifts).where(eq(bookingShifts.bookingId, b.id));
     const maxShifts = (await this.config.effectiveRules(venue.id, this.clock.now(), r)).shift.maxSuccessfulShifts;
     const adjustments = await r.select().from(bookingAdjustments).where(eq(bookingAdjustments.bookingId, b.id)).orderBy(asc(bookingAdjustments.createdAt));

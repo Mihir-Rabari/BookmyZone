@@ -444,14 +444,41 @@ export class PaymentsService {
     return { customerId, collected: moneyOut(collected, venue.currency), remainingDue: moneyOut(totalDue - collected, venue.currency), allocations };
   }
 
-  async listPayments(venue: VenueScope, q: { cursor?: string; limit?: unknown }) {
+  /**
+   * The payments ledger: every payment with who paid, what it was for, the mode (UPI or cash), the UTR and the status. Filters: method, status
+   * and a date range on when the payment was taken (captured) or created.
+   */
+  async listPayments(venue: VenueScope, q: { cursor?: string; limit?: unknown; method?: string; status?: string; from?: string; to?: string }) {
     const limit = parseLimit(q.limit);
     const cursor = decodeCursor(q.cursor);
-    const rows = await this.db.select().from(payments).where(and(eq(payments.venueId, venue.id), cursor ? or(lt(payments.createdAt, new Date(cursor.t)), and(eq(payments.createdAt, new Date(cursor.t)), lt(payments.id, cursor.id))) : undefined))
+    const when = sql`coalesce(${payments.capturedAt}, ${payments.createdAt})`;
+    const from = q.from && !Number.isNaN(Date.parse(q.from)) ? new Date(q.from) : null;
+    const to = q.to && !Number.isNaN(Date.parse(q.to)) ? new Date(q.to) : null;
+    const rows = await this.db.select({ p: payments, reference: bookings.reference, bookingCustomer: bookings.customerId, memberCustomer: customerMemberships.customerId })
+      .from(payments)
+      .leftJoin(bookings, and(eq(bookings.venueId, payments.venueId), eq(bookings.id, payments.bookingId)))
+      .leftJoin(customerMemberships, and(eq(customerMemberships.venueId, payments.venueId), eq(customerMemberships.id, payments.membershipId)))
+      .where(and(
+        eq(payments.venueId, venue.id),
+        q.method === 'cash' || q.method === 'upi' || q.method === 'razorpay' ? eq(payments.method, q.method) : undefined,
+        q.status ? eq(payments.state, q.status as PaymentRow['state']) : undefined,
+        from ? sql`${when} >= ${from}` : undefined,
+        to ? sql`${when} < ${to}` : undefined,
+        cursor ? or(lt(payments.createdAt, new Date(cursor.t)), and(eq(payments.createdAt, new Date(cursor.t)), lt(payments.id, cursor.id))) : undefined,
+      ))
       .orderBy(desc(payments.createdAt), desc(payments.id)).limit(limit + 1);
     const items = rows.slice(0, limit);
+    const ids = [...new Set(items.map((r) => r.bookingCustomer ?? r.memberCustomer).filter((x): x is string => Boolean(x)))];
+    const people = ids.length ? await this.db.select({ id: customers.id, name: customers.displayName, phone: customers.phoneNormalized }).from(customers).where(and(eq(customers.venueId, venue.id), inArray(customers.id, ids))) : [];
+    const who = new Map(people.map((c) => [c.id, c]));
     const last = items[items.length - 1];
-    return { items: items.map(paymentOut), nextCursor: rows.length > limit && last ? encodeCursor({ t: last.createdAt.toISOString(), id: last.id }) : null };
+    return {
+      items: items.map((r) => {
+        const c = who.get(r.bookingCustomer ?? r.memberCustomer ?? '');
+        return { ...paymentOut(r.p), bookingReference: r.reference ?? null, customerName: c?.name ?? null, customerPhone: c?.phone ?? null, source: r.p.bookingId ? 'booking' : r.p.membershipId ? 'membership' : 'other' };
+      }),
+      nextCursor: rows.length > limit && last ? encodeCursor({ t: last.p.createdAt.toISOString(), id: last.p.id }) : null,
+    };
   }
 
   async listRefunds(venue: VenueScope, q: { cursor?: string; limit?: unknown }) {

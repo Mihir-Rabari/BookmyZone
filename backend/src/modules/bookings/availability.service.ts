@@ -107,7 +107,14 @@ export class AvailabilityService {
         const reasons: string[] = [];
         let free = BookingContextService.freeMinutesFrom(busyByStation.get(st.id) ?? [], start, b.durationMinutes);
         if (free < b.durationMinutes) reasons.push('station_busy');
-        if (sched && !withinOpeningHours(sched.schedule, venue.timezone, start, end)) { reasons.push('outside_hours'); free = 0; }
+        if (sched && !withinOpeningHours(sched.schedule, venue.timezone, start, end)) {
+          // The session would run past closing: offer the longest stretch that still fits before closing time (15 minute steps) instead of nothing.
+          let fits = 0;
+          for (let m = b.durationMinutes - 15; m >= 15; m -= 15) {
+            if (withinOpeningHours(sched.schedule, venue.timezone, start, new Date(t + m * 60_000))) { fits = m; break; }
+          }
+          if (fits > 0) { reasons.push('closing_soon'); free = Math.min(free, fits); } else { reasons.push('outside_hours'); free = 0; }
+        }
         if (b.accessoryId && peakUsage(stock, start, end) + 1 > accTotal) { reasons.push('accessory_unavailable'); free = 0; }
         slots.push({ startAt: start.toISOString(), endAt: end.toISOString(), stationId: st.id, status: free >= b.durationMinutes ? 'full' : free > 0 ? 'partial' : 'unavailable', availableMinutes: free, reasons });
       }

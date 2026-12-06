@@ -58,13 +58,22 @@ export default function WizardPage() {
 
   /** One entry per start time: the stations still free, or none if it is booked. Times outside opening hours are left out. */
   const times = useMemo(() => {
-    const m = new Map<string, { free: string[]; busy: boolean }>();
+    const m = new Map<string, { free: string[]; busy: boolean; part: number; closing: boolean; partStation: string }>();
     for (const s of slots) {
-      const e = m.get(s.startAt) ?? m.set(s.startAt, { free: [], busy: false }).get(s.startAt)!;
-      if (s.status === 'full') e.free.push(s.stationId); else if (s.reasons.includes('station_busy')) e.busy = true;
+      const e = m.get(s.startAt) ?? m.set(s.startAt, { free: [], busy: false, part: 0, closing: false, partStation: '' }).get(s.startAt)!;
+      if (s.status === 'full') e.free.push(s.stationId);
+      else {
+        if (s.reasons.includes('station_busy') || s.reasons.includes('closing_soon')) e.busy = true;
+        // Shorter than asked but still bookable: the longest stretch any station has from this start.
+        if (s.status === 'partial' && s.availableMinutes > e.part) { e.part = s.availableMinutes; e.closing = s.reasons.includes('closing_soon') && !s.reasons.includes('station_busy'); e.partStation = s.stationId; }
+      }
     }
-    return [...m.entries()].filter(([, e]) => e.free.length > 0 || e.busy).sort((x, y) => x[0].localeCompare(y[0])).map(([t, e], n) => ({ t, free: e.free, n }));
-  }, [slots]);
+    const shortest = Math.min(...durations);
+    return [...m.entries()].filter(([, e]) => e.free.length > 0 || e.busy).sort((x, y) => x[0].localeCompare(y[0])).map(([t, e], n) => {
+      const fit = e.free.length === 0 ? Math.max(0, ...durations.filter((d) => d <= e.part && d >= shortest)) : 0;
+      return { t, free: e.free, n, fit, closing: e.closing, partStation: e.partStation };
+    });
+  }, [slots, durations.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const hourOf = (iso: string) => Number(new Date(iso).toLocaleString('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: venue?.timezone })) % 24;
   const groups = useMemo(() => {
     const defs = [['Morning', 0, 12], ['Afternoon', 12, 17], ['Evening', 17, 21], ['Night', 21, 24]] as const;
@@ -94,7 +103,23 @@ export default function WizardPage() {
     return () => { live = false; };
   }, [step, venueId, typeId, type, date, duration, players, gameId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pickTime = (t: string) => { setStartAt(t); const f = times.find((e) => e.t === t)?.free ?? []; setStationId(f.length === 1 ? f[0]! : ''); };
+  const pendingStart = useRef<{ t: string; station: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const pickShorter = (e: { t: string; fit: number; closing: boolean; partStation: string }) => {
+    setNotice(`Only ${fmtDuration(e.fit)} is available from ${fmtTime(e.t, venue?.timezone)} ${e.closing ? 'because the venue closes then' : 'because the next session starts then'}, so we set your session to ${fmtDuration(e.fit)}.`);
+    pendingStart.current = { t: e.t, station: e.partStation };
+    setDuration(e.fit);
+  };
+  // After the slots reload for the shorter duration, select the start the customer tapped.
+  useEffect(() => {
+    const p = pendingStart.current;
+    if (!p || slotsLoading || lastKey.current !== [venueId, typeId, date, duration, players, gameId].join('|')) return;
+    const hit = times.find((x) => x.t === p.t && x.free.length > 0);
+    if (hit) { setStartAt(p.t); setStationId(hit.free.includes(p.station) ? p.station : hit.free.length === 1 ? hit.free[0]! : ''); }
+    pendingStart.current = null;
+  }, [times, slotsLoading]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickTime = (t: string) => {
+    setNotice(null); setStartAt(t); const f = times.find((e) => e.t === t)?.free ?? []; setStationId(f.length === 1 ? f[0]! : ''); };
   const accessories = (cat.data?.accessories ?? []).filter((a) => (a.stationIds.length === 0 || a.stationIds.includes(stationId)) && (!gameId || (cat.data?.games.find((g) => g.id === gameId)?.accessoryIds.includes(a.id) ?? true)));
   const maxAcc = info.data?.booking.maxAccessoriesPerBooking ?? 0;
 
@@ -200,6 +225,11 @@ export default function WizardPage() {
                 <Chip icon={Clock} label="Duration"><Select variant="bare" title="Duration" value={duration} onChange={setDuration} options={durations.map((d) => ({ value: d, label: fmtDuration(d) }))} /></Chip>
                 <Chip icon={Users} label="Players"><Select variant="bare" title="Players" value={Math.min(players, maxPlayers)} onChange={setPlayers} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i + 1, label: `${i + 1} ${i === 0 ? 'player' : 'players'}` }))} /></Chip>
               </div>
+              {games.length > 0 && (
+                <div className="rounded-2xl bg-white p-1 shadow-[var(--shadow-soft)] ring-1 ring-slate-200">
+                  <Chip icon={Gamepad2} label="Game"><Select variant="bare" title="Game" value={gameId} onChange={setGameId} options={[{ value: '', label: 'Any game / decide at the venue' }, ...games.map((g) => ({ value: g.id, label: g.name }))]} /></Chip>
+                </div>
+              )}
             </div>
 
             {!type ? (
@@ -214,13 +244,14 @@ export default function WizardPage() {
                       <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.08em] text-slate-400">{g.label}<span className="h-px flex-1 bg-slate-200" /></h3>
                       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                         {g.items.map((e) => {
-                          const booked = e.free.length === 0;
+                          const shorter = e.free.length === 0 && e.fit > 0;
+                          const booked = e.free.length === 0 && !shorter;
                           const sel = e.t === startAt;
                           return (
-                            <button key={e.t} type="button" disabled={booked} aria-pressed={sel} onClick={() => pickTime(e.t)} style={{ animationDelay: `${Math.min(e.n, 14) * 22}ms` }}
-                              className={`enter flex flex-col items-center rounded-xl border py-2 text-[13px] font-semibold tnum transition duration-200 ease-[var(--ease-spring)] ${booked ? 'cursor-not-allowed border-slate-200/70 bg-slate-100 text-slate-400' : sel ? 'scale-[1.04] border-brand bg-brand text-white shadow-[var(--shadow-brand)]' : 'press border-slate-200 bg-white hover:-translate-y-0.5 hover:border-brand/60'}`}>
+                            <button key={e.t} type="button" disabled={booked} aria-pressed={sel} onClick={() => (shorter ? pickShorter(e) : pickTime(e.t))} style={{ animationDelay: `${Math.min(e.n, 14) * 22}ms` }}
+                              className={`enter flex flex-col items-center rounded-xl border py-2 text-[13px] font-semibold tnum transition duration-200 ease-[var(--ease-spring)] ${booked ? 'cursor-not-allowed border-slate-200/70 bg-slate-100 text-slate-400' : shorter ? 'press border-amber-300 bg-amber-50 hover:border-amber-400' : sel ? 'scale-[1.04] border-brand bg-brand text-white shadow-[var(--shadow-brand)]' : 'press border-slate-200 bg-white hover:-translate-y-0.5 hover:border-brand/60'}`}>
                               <span className={booked ? 'line-through decoration-slate-300' : ''}>{fmtTime(e.t, tz)}</span>
-                              <span className={`text-[10px] font-medium ${booked ? 'text-slate-400' : sel ? 'text-white/85' : 'text-slate-400'}`}>{booked ? 'Booked' : `${e.free.length} free`}</span>
+                              <span className={`text-[10px] font-medium ${booked ? 'text-slate-400' : sel ? 'text-white/85' : 'text-slate-400'}`}>{booked ? 'Booked' : shorter ? `Book ${fmtDuration(e.fit)}` : `${e.free.length} free`}</span>
                             </button>
                           );
                         })}
@@ -231,6 +262,7 @@ export default function WizardPage() {
                 <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#f6f8fa] to-transparent" />
               </div>
             )}
+            {notice && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">{notice}</p>}
             <ErrorNote message={err} />
           </>
         )}
@@ -251,7 +283,7 @@ export default function WizardPage() {
             <Card>
               <Row k="Venue" v={venue?.name ?? ''} /><Row k="Experience" v={`${type?.name} (${station?.label})`} />
               <Row k="When" v={`${fmtDate(startAt, tz)}, ${fmtTime(startAt, tz)}`} /><Row k="Duration" v={fmtDuration(duration)} /><Row k="Players" v={String(players)} />
-              {gameId && <Row k="Game" v={games.find((g) => g.id === gameId)?.name ?? ''} />}
+              {games.length > 0 && <Row k="Game" v={games.find((g) => g.id === gameId)?.name ?? 'Decide at the venue'} />}
               {accIds.length > 0 && <Row k="Accessories" v={accIds.map((id) => cat.data?.accessories.find((a) => a.id === id)?.name).join(', ')} />}
               <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-xl font-bold">{inr(quote.total)}</span></div>
               {Number(quote.total.amountMinor) === 0 && <p className="mt-2 rounded-xl bg-brand-soft p-2 text-xs text-brand-dark">This session costs nothing: it is covered by your membership hours or free time.</p>}

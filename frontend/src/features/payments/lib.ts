@@ -25,6 +25,15 @@ export const minorToMajorInput = (m: Money): string => {
   return `${v / 100n}.${String(v % 100n).padStart(2, "0")}`;
 };
 
+/** The instant a calendar day starts in a time zone (YYYY-MM-DD in that zone), as an ISO string. */
+export function dayStartIso(date: string, timeZone: string): string {
+  const guess = Date.parse(`${date}T00:00:00Z`);
+  const p = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(guess));
+  const g = (t: string) => Number(p.find((x) => x.type === t)?.value);
+  const asLocal = Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second"));
+  return new Date(guess - (asLocal - guess)).toISOString();
+}
+
 /** Exact money subtraction on minor-unit strings. */
 export const subtractMoney = (a: Money, b: Money): Money => ({
   amountMinor: (BigInt(a.amountMinor) - BigInt(b.amountMinor)).toString(),

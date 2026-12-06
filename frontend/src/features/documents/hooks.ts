@@ -47,7 +47,7 @@ export function useCollectDues(customerId: string) {
   return useVenueMutation({
     intent: `dues.collect.${customerId}`,
     mutationFn: (c, v: { amountMinor: string }) => c.api.dues.collectCash(c.venueId, customerId, v, { idempotencyKey: c.idempotencyKey }),
-    invalidate: (venueId) => [queryKeys.venue(venueId).dues(), queryKeys.venue(venueId).payments.all, queryKeys.venue(venueId).documents.all, queryKeys.venue(venueId).audit()],
+    invalidate: (venueId) => [queryKeys.venue(venueId).duesAll, queryKeys.venue(venueId).bookings.all, queryKeys.venue(venueId).attention.all, queryKeys.venue(venueId).payments.all, queryKeys.venue(venueId).documents.all, queryKeys.venue(venueId).audit()],
   });
 }
 export function useInvoiceSettings() {

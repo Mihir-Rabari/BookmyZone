@@ -41,6 +41,7 @@ export function paymentToUi(w: Json, refunded: RefundedByPayment): Json {
     amount,
     refunded: { amountMinor: done.toString(), currency },
     createdAt: w.createdAt,
+    ...(w.source !== undefined ? { bookingReference: nullableStr(w.bookingReference), customerName: nullableStr(w.customerName), customerPhone: nullableStr(w.customerPhone), source: w.source, utr: nullableStr(w.utr), note: nullableStr(w.note), capturedAt: nullableStr(w.capturedAt) } : {}),
   };
 }
 

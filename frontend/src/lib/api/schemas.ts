@@ -454,6 +454,14 @@ export const paymentSchema = z.object({
   amount: moneySchema,
   refunded: moneySchema,
   createdAt: isoInstant,
+  /** Ledger details the server adds to the payments list. Absent on payments from other endpoints. */
+  bookingReference: z.string().nullable().optional(),
+  customerName: z.string().nullable().optional(),
+  customerPhone: z.string().nullable().optional(),
+  source: z.enum(["booking", "membership", "other"]).optional(),
+  utr: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+  capturedAt: isoInstant.nullable().optional(),
 });
 export type Payment = z.infer<typeof paymentSchema>;
 

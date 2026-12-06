@@ -33,7 +33,7 @@ export class PaymentsController {
   }
 
   @Get('payments') @Doc('listPayments')
-  list(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.svc.listPayments(req.venue!, { cursor: q['cursor'], limit: q['limit'] }); }
+  list(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.svc.listPayments(req.venue!, { cursor: q['cursor'], limit: q['limit'], method: q['method'], status: q['status'], from: q['from'], to: q['to'] }); }
 
   @Get('refunds') @Doc('listRefunds')
   refunds(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.svc.listRefunds(req.venue!, { cursor: q['cursor'], limit: q['limit'] }); }

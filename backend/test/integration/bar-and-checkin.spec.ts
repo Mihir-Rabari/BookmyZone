@@ -179,4 +179,27 @@ describe('check-in code and bar (real PostgreSQL)', () => {
   it('the customer cannot reach another customer\'s bar', async () => {
     expect((await call('GET', '/bookings/00000000-0000-4000-8000-000000000000/bar')).status).toBe(404);
   });
+  it('a start that cannot fit the asked duration is offered as a shorter, partial slot', async () => {
+    const { start } = await confirmedBooking(2, 60); // station 2 is taken from slot(60)
+    const from = new Date(start.getTime() - 120 * 60_000);
+    const r = await f.post('/availability/search', { stationId: f.stationIds[2], from: from.toISOString(), to: new Date(from.getTime() + 1_800_000).toISOString(), durationMinutes: 240 });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const first = r.json.slots.find((x: any) => x.startAt === from.toISOString());
+    expect(first.status).toBe('partial');
+    expect(first.availableMinutes).toBe(120);
+    expect(first.reasons).toContain('station_busy');
+  });
+
+  it('the payments ledger names the customer, the booking and the mode, and filters by mode', async () => {
+    const all = await f.get('/payments?limit=100');
+    expect(all.status).toBe(200);
+    const cash = all.json.items.filter((p: any) => p.method === 'cash');
+    expect(cash.length).toBeGreaterThan(0);
+    expect(cash[0], JSON.stringify(cash[0])).toMatchObject({ customerName: expect.stringMatching(/^Asha/), source: "booking" });
+    expect(cash[0].bookingReference).toMatch(/^BMZ-/);
+    const upi = await f.get('/payments?method=upi');
+    expect(upi.json.items.every((p: any) => p.method === 'upi')).toBe(true);
+    const onlyCash = await f.get('/payments?method=cash');
+    expect(onlyCash.json.items.length).toBe(cash.length);
+  });
 });

@@ -48,6 +48,8 @@ export const queryKeys = {
       receipt: (paymentId: string) => [...root(venueId), "documents", "receipt", paymentId] as const,
       settings: [...root(venueId), "documents", "settings"] as const,
     },
+    /** Prefix of every dues query (venue-wide and per customer). */
+    duesAll: [...root(venueId), "dues"] as const,
     dues: (params?: object) => [...root(venueId), "dues", params ?? {}] as const,
     customerDues: (customerId: string, params?: object) => [...root(venueId), "dues", "customer", customerId, params ?? {}] as const,
     reportRuns: { list: (params?: object) => [...root(venueId), "report-runs", "list", params ?? {}] as const, detail: (id: string) => [...root(venueId), "report-runs", "detail", id] as const },

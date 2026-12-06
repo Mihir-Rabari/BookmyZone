@@ -723,7 +723,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
 
   // ---- payments, refunds ----
-  r("GET", `${V}/payments`, (c) => page(db.payments.filter((p) => !c.query.status || p.status === c.query.status), c));
+  r("GET", `${V}/payments`, (c) => page(db.payments.filter((p) => (!c.query.status || p.status === c.query.status) && (!c.query.method || p.method === c.query.method)), c));
   r("POST", `${V}/payments/orders`, (c) => {
     const bookingId = typeof c.body.bookingId === "string" ? c.body.bookingId : null;
     const membershipId = typeof c.body.membershipId === "string" ? c.body.membershipId : null;

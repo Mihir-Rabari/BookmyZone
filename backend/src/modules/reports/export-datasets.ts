@@ -60,10 +60,35 @@ export async function loadDataset(db: Pick<Database, 'execute'>, type: ExportTyp
       return { columns: ['created_at', 'customer', 'kind', 'minutes_delta', 'reason', 'booking_reference'], rows: r.map((x) => [ts(x['created_at']), x['customer'] as string, x['kind'] as string, num(x['minutes_delta']), x['reason'] as string | null, x['reference'] as string | null]) };
     }
     case 'payments': {
-      const r = await q(sql`select p.captured_at, p.created_at, p.method::text as method, p.state::text as state, p.amount_minor::text as amount_minor, p.currency, b.reference
-        from payments p left join bookings b on b.venue_id = p.venue_id and b.id = p.booking_id
-        where p.venue_id = ${s.venueId} and coalesce(p.captured_at, p.created_at) >= ${s.from} and coalesce(p.captured_at, p.created_at) < ${s.to} order by coalesce(p.captured_at, p.created_at), p.id limit ${lim}`);
-      return { columns: ['captured_at', 'method', 'state', 'amount_minor', 'currency', 'booking_reference'], rows: r.map((x) => [ts(x['captured_at']), x['method'] as string, x['state'] as string, num(x['amount_minor']), (x['currency'] as string).trim(), x['reference'] as string | null]) };
+      // One ledger: booking and membership payments plus the bar tab payments staff recorded. Mode is always UPI, Cash or Razorpay.
+      const r = await q(sql`select * from (
+          select coalesce(p.captured_at, p.created_at) as at, case when p.booking_id is not null then 'Booking' when p.membership_id is not null then 'Membership' else 'Other' end as paid_for,
+            b.reference, c.display_name as customer, c.phone_normalized as phone, p.method::text as method, p.state::text as state, p.amount_minor as amount_minor,
+            coalesce((select sum(rf.amount_minor) from refunds rf where rf.venue_id = p.venue_id and rf.payment_id = p.id and rf.state <> 'failed'), 0) as refunded_minor,
+            p.utr, p.note, p.currency, p.id::text as id
+          from payments p
+          left join bookings b on b.venue_id = p.venue_id and b.id = p.booking_id
+          left join customer_memberships m on m.venue_id = p.venue_id and m.id = p.membership_id
+          left join customers c on c.venue_id = p.venue_id and c.id = coalesce(b.customer_id, m.customer_id)
+          where p.venue_id = ${s.venueId}
+          union all
+          select bs.created_at, 'Bar tab', b.reference, c.display_name, c.phone_normalized, bs.method, 'captured', bs.amount_minor, 0, bs.utr, bs.note, 'INR', bs.id::text
+          from bar_settlements bs
+          join bookings b on b.venue_id = bs.venue_id and b.id = bs.booking_id
+          left join customers c on c.venue_id = b.venue_id and c.id = b.customer_id
+          where bs.venue_id = ${s.venueId}
+        ) x where x.at >= ${s.from} and x.at < ${s.to} order by x.at, x.id limit ${lim}`);
+      const status = (st: string, refunded: number, amount: number) => (st === 'captured' ? (refunded >= amount && amount > 0 ? 'Refunded' : refunded > 0 ? 'Partly refunded' : 'Collected') : st === 'failed' ? 'Failed' : 'Pending');
+      return {
+        columns: ['date', 'booking_reference', 'customer', 'phone', 'paid_for', 'payment_mode', 'status', 'amount', 'refunded', 'net_received', 'currency', 'utr', 'note'],
+        rows: r.map((x) => {
+          const amount = Number(x['amount_minor']);
+          const refunded = Number(x['refunded_minor']);
+          const st = status(x['state'] as string, refunded, amount);
+          const mode = x['method'] === 'upi' ? 'UPI' : x['method'] === 'cash' ? 'Cash' : x['method'] === 'razorpay' ? 'Razorpay' : String(x['method']);
+          return [ts(x['at']), x['reference'] as string | null, x['customer'] as string | null, x['phone'] as string | null, x['paid_for'] as string, mode, st, amount / 100, refunded / 100, st === 'Collected' || st === 'Partly refunded' ? (amount - refunded) / 100 : 0, String(x['currency']).trim(), x['utr'] as string | null, x['note'] as string | null];
+        }),
+      };
     }
     case 'expenses': {
       const r = await q(sql`select business_date::text as business_date, category, amount_minor::text as amount_minor, method::text as method, receipt_ref from expenses

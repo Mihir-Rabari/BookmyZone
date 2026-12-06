@@ -28147,6 +28147,45 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "enum": [
+                "cash",
+                "upi",
+                "razorpay"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -28258,7 +28297,7 @@
             "cookie": []
           }
         ],
-        "summary": "List payments",
+        "summary": "Payments ledger: who paid, for what, mode (UPI or cash), UTR and status",
         "tags": [
           "Payments",
           "payments"

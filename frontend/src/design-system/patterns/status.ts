@@ -50,7 +50,7 @@ export const STATUS_MAP = {
   payment: {
     created: { label: "Created", tone: "neutral", icon: "clock" },
     pending: { label: "Pending", tone: "warning", icon: "clock" },
-    captured: { label: "Captured", tone: "success", icon: "success" },
+    captured: { label: "Collected", tone: "success", icon: "success" },
     failed: { label: "Failed", tone: "danger", icon: "error" },
     partial_refund: { label: "Partly refunded", tone: "info", icon: "refresh" },
     refunded: { label: "Refunded", tone: "neutral", icon: "refresh" },

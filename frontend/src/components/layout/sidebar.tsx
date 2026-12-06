@@ -56,11 +56,11 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
 export function SidebarBrand() {
   return (
-    <Link href="/overview" className="flex h-[var(--p-size-header)] items-center gap-2 border-b px-4 font-semibold">
+    <Link href="/overview" className="flex h-[var(--p-size-header)] items-center justify-center border-b px-4">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.svg" alt="BookMyZone" className="h-4 w-auto dark:hidden" />
+      <img src="/logo.svg" alt="BookMyZone" className="block h-5 w-auto dark:hidden" />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo-dark.svg" alt="BookMyZone" className="hidden h-4 w-auto dark:block" />
+      <img src="/logo-dark.svg" alt="BookMyZone" className="hidden h-5 w-auto dark:block" />
     </Link>
   );
 }

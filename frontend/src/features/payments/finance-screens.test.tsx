@@ -25,7 +25,7 @@ describe("PaymentsScreen", () => {
   it("lists payments with exact money and status text", async () => {
     renderWithMock(<PaymentsScreen />);
     expect(await screen.findByRole("table", { name: "Payments" })).toBeInTheDocument();
-    expect(screen.getAllByText("Captured").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Collected").length).toBeGreaterThan(0);
   });
 
   it("validates and submits a partial refund with an audited reason", async () => {
