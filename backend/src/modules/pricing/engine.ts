@@ -139,6 +139,32 @@ export interface TariffProblem {
   code: string;
 }
 
+/** How many people each target can seat; a price for more players than that can never apply. */
+export interface SeatCapacity {
+  /** maxPlayers per active station id. */
+  station: Map<string, number>;
+  /** Largest maxPlayers among the active stations of a station type. A type with no stations is absent (nothing to compare). */
+  stationType: Map<string, number>;
+  /** Largest maxPlayers anywhere in the venue, for game and accessory lines. 0 when the venue has no stations. */
+  venue: number;
+}
+
+/**
+ * A line with a player count must be usable: the count cannot exceed what the target seats, because a booking is refused
+ * above the station maxPlayers (INVALID_PLAYER_COUNT), so that price could never be charged.
+ */
+export function validateTariffCapacity(lines: TariffLine[], cap: SeatCapacity): TariffProblem[] {
+  const problems: TariffProblem[] = [];
+  lines.forEach((l, i) => {
+    if (l.playerCount === null) return;
+    const max = l.targetKind === 'station' ? cap.station.get(l.targetId) : l.targetKind === 'station_type' ? cap.stationType.get(l.targetId) : cap.venue > 0 ? cap.venue : undefined;
+    if (max !== undefined && l.playerCount > max) {
+      problems.push({ path: `lines.${i}.playerCount`, message: `a price for ${l.playerCount} players cannot apply: the most this ${l.targetKind.replace('_', ' ')} seats is ${max}`, code: 'players_exceed_capacity' });
+    }
+  });
+  return problems;
+}
+
 /** Validates a candidate tariff: integer non-negative paise, unique keys, and price never decreasing as duration grows. */
 export function validateTariff(lines: TariffLine[]): TariffProblem[] {
   const problems: TariffProblem[] = [];

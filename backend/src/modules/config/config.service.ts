@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { ClockService } from '../../common/clock';
 import { type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
@@ -7,9 +7,9 @@ import type { VenueScope } from '../../common/auth/principal';
 import { parseInput } from '../../common/zod-body';
 import { withinOpeningHours, type Schedule } from '../../common/time';
 import { DB, type Database } from '../../db/db.module';
-import { bookings, policyVersions, scheduleExceptions, tariffLines, tariffVersions, weeklyHours } from '../../db/schema';
+import { bookings, policyVersions, stations, scheduleExceptions, tariffLines, tariffVersions, weeklyHours } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
-import { validateTariff, type TariffLine } from '../pricing/engine';
+import { validateTariff, validateTariffCapacity, type SeatCapacity, type TariffLine } from '../pricing/engine';
 import {
   DEFAULT_RULES, POLICY_KINDS, policyPayload, publishBody, schedulePayload, tariffPayload,
   type EffectiveRules, type PolicyKind, type SchedulePayload, type TariffPayload,
@@ -130,6 +130,21 @@ export class ConfigService {
     return rules.allowedDurationsMinutes.flatMap((d, i) => (priced.has(d) ? [] : [{ path: `allowedDurationsMinutes.${i}`, message: `no tariff line covers ${d} minutes`, code: 'price_missing' }]));
   }
 
+  /** Player-count prices must fit the stations they price (see validateTariffCapacity). Only pricing has any. */
+  private async capacityProblems(venueId: string, area: ConfigArea, data: unknown, r: Reader): Promise<{ path: string; message: string; code?: string }[]> {
+    if (area !== 'pricing') return [];
+    const lines = toLines(data as TariffPayload);
+    if (!lines.some((l) => l.playerCount !== null)) return [];
+    const rows = await r.select({ id: stations.id, typeId: stations.typeId, maxPlayers: stations.maxPlayers }).from(stations).where(and(eq(stations.venueId, venueId), isNull(stations.deletedAt), eq(stations.active, true)));
+    const cap: SeatCapacity = { station: new Map(), stationType: new Map(), venue: 0 };
+    for (const s of rows) {
+      cap.station.set(s.id, s.maxPlayers);
+      cap.stationType.set(s.typeId, Math.max(cap.stationType.get(s.typeId) ?? 0, s.maxPlayers));
+      cap.venue = Math.max(cap.venue, s.maxPlayers);
+    }
+    return validateTariffCapacity(lines, cap);
+  }
+
   /** Future (not yet finished) bookings that would fall outside a candidate schedule. Pricing and policy changes never reprice or invalidate existing bookings. */
   private async affected(area: ConfigArea, venue: VenueScope, candidate: unknown, effectiveAt: Date, r: Reader): Promise<string[]> {
     if (area !== 'schedule') return [];
@@ -150,7 +165,7 @@ export class ConfigService {
     const candidate = 'payload' in wrapper ? wrapper['payload'] : body;
     const effectiveAt = typeof wrapper['effectiveAt'] === 'string' ? new Date(wrapper['effectiveAt']) : this.clock.now();
     const validationErrors = this.problems(area, candidate);
-    if (!validationErrors.length) validationErrors.push(...(await this.coverageProblems(venue.id, area, this.validate(area, candidate).data, effectiveAt, this.db)));
+    if (!validationErrors.length) validationErrors.push(...(await this.coverageProblems(venue.id, area, this.validate(area, candidate).data, effectiveAt, this.db)), ...(await this.capacityProblems(venue.id, area, this.validate(area, candidate).data, this.db)));
     if (Number.isNaN(effectiveAt.getTime())) validationErrors.push({ path: 'effectiveAt', message: 'must be an ISO instant' });
     else if (effectiveAt.getTime() < this.clock.now().getTime() - EFFECTIVE_AT_SKEW_MS) validationErrors.push({ path: 'effectiveAt', message: 'must not be in the past', code: 'effective_in_past' });
     const affectedBookingIds = validationErrors.length ? [] : await this.affected(area, venue, this.validate(area, candidate).data, effectiveAt, this.db);
@@ -162,7 +177,7 @@ export class ConfigService {
     const effectiveAt = b.effectiveAt ? new Date(b.effectiveAt) : this.clock.now();
     const problems = this.problems(area, b.payload);
     if (effectiveAt.getTime() < this.clock.now().getTime() - EFFECTIVE_AT_SKEW_MS) problems.push({ path: 'effectiveAt', message: 'must not be in the past', code: 'effective_in_past' });
-    if (!problems.length) problems.push(...(await this.coverageProblems(venue.id, area, this.validate(area, b.payload).data, effectiveAt, tx)));
+    if (!problems.length) problems.push(...(await this.coverageProblems(venue.id, area, this.validate(area, b.payload).data, effectiveAt, tx)), ...(await this.capacityProblems(venue.id, area, this.validate(area, b.payload).data, tx)));
     if (problems.length) throw new AppException('INVALID_CONFIG', 'Configuration is invalid', { fieldErrors: problems });
     const data = this.validate(area, b.payload).data!;
     const kind: string = area === 'policies' ? (data as { kind: string }).kind : area === 'schedule' ? 'schedule' : 'pricing';
