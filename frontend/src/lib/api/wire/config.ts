@@ -66,7 +66,8 @@ export function pricingToUi(raw: unknown, currency: string, activeTypeIds: Set<s
   }
   const signature = (m: Map<string, string>) => JSON.stringify([...m].sort((a, b) => a[0].localeCompare(b[0])));
   const sigs = new Set([...perType.values()].map(signature));
-  if (sigs.size > 1 || (perType.size > 0 && perType.size < activeTypeIds.size)) {
+  // A station type with no lines yet (just created) is not a difference: it takes the shared tariff on the next publish.
+  if (sigs.size > 1) {
     throw unsupportedError("Prices differ between station types. This screen sets one tariff for every station type, so it cannot show or edit them without losing data.");
   }
   const shared = [...(perType.values().next().value ?? new Map<string, string>())].map(([k, amount]) => {
