@@ -14,12 +14,13 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Icon } from "@/design-system/icons";
 import { CheckInDialog } from "@/features/bookings/BookingActions";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { useServerClock } from "@/features/bookings/use-server-clock";
 import { CompleteSessionDialog } from "@/features/sessions/CompleteSessionDialog";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney, formatTimer } from "@/lib/formatting";
-import type { LiveFloor, SessionRecord } from "@/lib/api/schemas";
-import { useLiveFloor, useSessions } from "@/lib/query/hooks";
+import type { Booking, LiveFloor, SessionRecord } from "@/lib/api/schemas";
+import { useBookings, useLiveFloor, useSessions } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
 
 type FloorStation = LiveFloor["stations"][number];
@@ -33,29 +34,64 @@ export function timerText(endsAt: string | null, nowMs: number): { text: string;
   return { text: `Reserved time ended ${formatTimer(-diff)} ago. No overtime is charged.`, overrun: true };
 }
 
-/** The two things staff do at a free or booked station: start a session now, or book one. A live station shows complete and open instead. */
+/** Booked sessions for one station; the admin picks one and starts it (checks the customer in). */
+function StartSessionDialog({ s, open, onOpenChange }: { s: FloorStation; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const venue = useVenue();
+  const list = useBookings({ stationId: s.stationId, state: "confirmed", limit: 20 });
+  const [starting, setStarting] = useState<Booking | null>(null);
+  const [openedAt] = useState(() => Date.now());
+  const items = (list.data?.items ?? []).filter((b) => new Date(b.currentEndAt).getTime() > openedAt).sort((x, y) => x.currentStartAt.localeCompare(y.currentStartAt));
+  return (
+    <>
+      <Dialog open={open && !starting} onOpenChange={onOpenChange}>
+        <DialogContent title={`Start a session on ${s.stationName}`} description="Pick a booked session to check the customer in and start it.">
+          {list.isPending ? <LoadingState label="Loading booked sessions" rows={2} /> : list.error ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : items.length === 0 ? (
+            <p className="text-sm text-foreground-muted">No booked sessions for this station. Use Book a session to add one.</p>
+          ) : (
+            <ul className="flex flex-col gap-2" aria-label="Booked sessions">
+              {items.map((b) => (
+                <li key={b.id} className="flex items-center justify-between gap-3 rounded-md border p-3">
+                  <div className="text-sm">
+                    <p className="font-medium">{b.customerName}</p>
+                    <p className="text-foreground-muted">
+                      {formatInstant(b.currentStartAt, venue.timezone, { timeStyle: "short" })} to {formatInstant(b.currentEndAt, venue.timezone, { timeStyle: "short" })}
+                      {b.gameName ? `, ${b.gameName}` : ""}
+                    </p>
+                  </div>
+                  <Button size="sm" disabled={!b.permittedActions.includes("check_in")} onClick={() => setStarting(b)}>
+                    <Icon name="play" /> Start
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => onOpenChange(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {starting ? <CheckInDialog booking={starting} open onOpenChange={(o) => { if (!o) { setStarting(null); onOpenChange(false); } }} /> : null}
+    </>
+  );
+}
+
+/** Two actions at a station: start a booked session (opens a picker) or book a new one (opens the booking page). A live station shows complete and open. */
 function StationActions({ s, sessionFor, onComplete }: { s: FloorStation; sessionFor?: SessionRecord; onComplete: (s: SessionRecord) => void }) {
-  const [checkingIn, setCheckingIn] = useState(false);
+  const [picking, setPicking] = useState(false);
   const cur = s.currentBooking;
-  const up = s.upcomingBooking;
   if (cur) {
     return (
       <div className="flex flex-wrap gap-2">
-        {cur.permittedActions.includes("complete_session") && sessionFor ? <Button size="sm" onClick={() => onComplete(sessionFor)}>Complete session</Button> : null}
-        <Link href={`/bookings/${cur.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Open booking</Link>
+        {cur.permittedActions.includes("complete_session") && sessionFor ? <Button size="sm" onClick={() => onComplete(sessionFor)}><Icon name="check" /> Complete session</Button> : null}
+        <Link href={`/bookings/${cur.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}><Icon name="bookings" /> Open booking</Link>
       </div>
     );
   }
-  const station = encodeURIComponent(s.stationId);
   return (
     <div className="flex flex-wrap gap-2">
-      {up && up.permittedActions.includes("check_in") ? (
-        <Button size="sm" onClick={() => setCheckingIn(true)}>Start session</Button>
-      ) : (
-        <Link href={`/bookings/new?station=${station}`} className={buttonVariants({ size: "sm" })}>Start session</Link>
-      )}
-      <Link href={`/bookings/new?station=${station}&later=1`} className={buttonVariants({ variant: "secondary", size: "sm" })}>Book a session</Link>
-      {checkingIn && up ? <CheckInDialog booking={up} open onOpenChange={(o) => !o && setCheckingIn(false)} /> : null}
+      <Button size="sm" onClick={() => setPicking(true)}><Icon name="play" /> Start session</Button>
+      <Link href={`/bookings/new?station=${encodeURIComponent(s.stationId)}`} className={buttonVariants({ variant: "secondary", size: "sm" })}><Icon name="calendar" /> Book a session</Link>
+      {picking ? <StartSessionDialog s={s} open onOpenChange={(o) => !o && setPicking(false)} /> : null}
     </div>
   );
 }

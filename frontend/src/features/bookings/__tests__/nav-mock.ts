@@ -5,6 +5,7 @@ let search = "";
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
+export const pushed: string[] = [];
 export const nav = {
   set(qs: string) {
     search = qs.replace(/^\?/, "");
@@ -26,7 +27,7 @@ export const navigationMock = {
   usePathname: () => "/test",
   useRouter: () => ({
     replace: (url: string) => nav.set(url.includes("?") ? url.slice(url.indexOf("?") + 1) : ""),
-    push: (url: string) => nav.set(url.includes("?") ? url.slice(url.indexOf("?") + 1) : ""),
+    push: (url: string) => { pushed.push(url); nav.set(url.includes("?") ? url.slice(url.indexOf("?") + 1) : ""); },
     back: () => {},
     refresh: () => {},
     prefetch: () => {},

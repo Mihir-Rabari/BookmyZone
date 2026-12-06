@@ -7,6 +7,7 @@ import { BookingsListScreen } from "../BookingsListScreen";
 import { BookingWizardScreen } from "../BookingWizardScreen";
 import { ConfirmPaymentDialog } from "../ConfirmPaymentDialog";
 import { renderScreen } from "./harness";
+import { pushed } from "./nav-mock";
 
 vi.mock("next/navigation", async () => (await import("./nav-mock")).navigationMock);
 
@@ -50,7 +51,7 @@ describe("walk-in wizard", () => {
     await pick(user, /^Game/, "Kart Racers");
     expect(await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 })).toHaveTextContent("Total");
     await user.click(screen.getByRole("button", { name: "Book" }));
-    expect(await screen.findByRole("heading", { name: "Booking created" })).toBeInTheDocument();
+    await waitFor(() => expect(pushed.some((u) => u.startsWith("/bookings/") && u !== "/bookings/new")).toBe(true));
     const list = await api.bookings.list("v-1", { stationId: "st-2" });
     expect(list.items.some((b) => b.state === "confirmed" && b.stationName === "Console 2" && b.id !== "bk-2")).toBe(true);
   });
@@ -160,5 +161,17 @@ describe("issue #4: a finished session frees the station without a reload", () =
     await waitFor(() => expect(screen.getByRole("group", { name: "Console 1" })).toHaveTextContent("Free now"));
     const free = await api.stations.freeSearch("v-1", { startAt: new Date().toISOString(), durationMinutes: 30 });
     expect(free.stations.map((s) => s.id)).toContain("st-1");
+  });
+});
+
+describe("live floor station actions", () => {
+  it("offers Start session (a picker of booked sessions) and Book a session on a free station", async () => {
+    const user = userEvent.setup();
+    await renderScreen(<LiveFloorScreen />);
+    const card = await screen.findByTestId("station-st-2");
+    expect(within(card).getByRole("link", { name: /Book a session/ })).toHaveAttribute("href", "/bookings/new?station=st-2");
+    await user.click(within(card).getByRole("button", { name: /Start session/ }));
+    const dialog = await screen.findByRole("dialog", { name: /Start a session on/ });
+    expect(dialog).toHaveTextContent(/No booked sessions|Start/);
   });
 });

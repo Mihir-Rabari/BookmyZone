@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -219,13 +220,17 @@ function Wizard({ onNew }: { onNew: () => void }) {
   });
   const v = useWatch({ control: form.control }) as Values;
   const { errors } = form.formState;
-  // Opened from a live-floor card: ?station=<id> preselects the station; &later=1 means a booking for later, not a walk-in starting now.
+  const router = useRouter();
+  // Opened from a live-floor card: ?station=<id> preselects the station.
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const st = q.get("station");
+    const st = new URLSearchParams(window.location.search).get("station");
     if (st) form.setValue("stationId", st);
-    if (q.get("later")) form.setValue("walkIn", false);
   }, [form]);
+  // A booking that starts now (or within a quarter of an hour) is a desk booking; there is no separate switch for it.
+  useEffect(() => {
+    const ms = v.start ? new Date(zonedLocalToIso(v.start, venue.timezone) ?? "").getTime() : NaN;
+    form.setValue("walkIn", Number.isFinite(ms) && ms <= Date.now() + 15 * 60_000);
+  }, [v.start, venue.timezone, form]);
 
   const rewards = useCustomerRewards(v.customerId || undefined);
   const startIso = zonedLocalToIso(v.start, venue.timezone);
@@ -369,7 +374,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
       return;
     }
     setBookedWith(values.paymentMethod);
-    create.mutate({ quote, paymentMethod: values.paymentMethod, walkIn: values.walkIn, paidNowMinor: paid.minor });
+    create.mutate({ quote, paymentMethod: values.paymentMethod, walkIn: values.walkIn, paidNowMinor: paid.minor }, { onSuccess: (r) => router.push(`/bookings/${r.booking.id}`) });
   });
 
   if (result) {
@@ -460,32 +465,13 @@ function Wizard({ onNew }: { onNew: () => void }) {
                 <FormField label="Start" error={errors.start?.message} help={`Venue time (${venue.timezone}).`} required>
                   <Input
                     type="datetime-local"
-                    {...form.register("start", {
-                      onChange: () => form.setValue("walkIn", false),
-                    })}
+                    {...form.register("start")}
                   />
                 </FormField>
                 <FormField label="Duration (minutes)" error={errors.duration?.message} required>
                   <Input type="number" inputMode="numeric" min={15} step={15} {...form.register("duration", { onChange: () => void form.trigger("duration") })} />
                 </FormField>
               </div>
-              <Controller
-                control={form.control}
-                name="walkIn"
-                render={({ field }) => (
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="f-walkIn"
-                      checked={Boolean(field.value)}
-                      onCheckedChange={(c) => {
-                        field.onChange(c === true);
-                        if (c === true) form.setValue("start", isoToZonedLocal(new Date().toISOString(), venue.timezone));
-                      }}
-                    />
-                    <Label htmlFor="f-walkIn">Walk-in, starts now</Label>
-                  </div>
-                )}
-              />
 
               <Controller
                 control={form.control}
