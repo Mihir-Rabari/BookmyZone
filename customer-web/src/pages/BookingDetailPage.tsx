@@ -1,7 +1,9 @@
 import { ArrowLeft, IndianRupee } from 'lucide-react';
+import { useState } from 'react';
+import { Sheet } from '../components/Picker';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Badge, Card, PageHeader, Spinner } from '../components/ui';
-import { api } from '../lib/api';
+import { Badge, Button, Card, ErrorNote, PageHeader, Spinner } from '../components/ui';
+import { api, errorMessage, type CancelPreview, type CancelResult } from '../lib/api';
 import { fmtDate, fmtDuration, fmtTime, inr, stateLabel } from '../lib/format';
 import { useAsync } from '../lib/venue';
 import { stateTone } from './BookingsPage';
@@ -9,7 +11,15 @@ import { stateTone } from './BookingsPage';
 export default function BookingDetailPage() {
   const { id = '' } = useParams();
   const nav = useNavigate();
-  const { data: b, loading, error } = useAsync(() => api.booking(id), [id]);
+  const [version, setVersion] = useState(0);
+  const { data: b, loading, error } = useAsync(() => api.booking(id), [id, version]);
+  const [preview, setPreview] = useState<CancelPreview | null>(null);
+  const [result, setResult] = useState<CancelResult | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const review = async () => { setErr(null); setBusy(true); try { setReason(''); setPreview(await api.cancelPreview(id)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
+  const confirm = async () => { if (!preview || reason.trim().length < 3) return; setErr(null); setBusy(true); try { setResult(await api.cancelBooking(id, preview.previewId, reason.trim())); setPreview(null); setVersion((v) => v + 1); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
   const tz = b?.venue.timezone;
   return (
     <div className="pb-8">
@@ -34,9 +44,34 @@ export default function BookingDetailPage() {
             {b.awaitingPayment && (
               <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800"><IndianRupee className="mr-1 inline h-4 w-4" />Pay {inr(b.total)} by UPI at the venue and quote <b>{b.reference}</b>. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
             )}
+            {result && (
+              <p className="rounded-2xl bg-brand-soft p-3 text-sm text-brand-dark">Booking cancelled.{result.refund && Number(result.refund.refunded.amountMinor) > 0 ? <> Your refund of <b>{inr(result.refund.refunded)}</b> has been passed to the venue, who will send it back to your UPI and may contact you.</> : ' No payment is due.'}</p>
+            )}
+            <ErrorNote message={err} />
+            {b.canCancel && <Button variant="danger" loading={busy && !preview} onClick={review}>Cancel booking</Button>}
           </>
         )}
       </div>
+      <Sheet open={!!preview} title="Cancel this booking?" onClose={() => setPreview(null)}>
+        {preview && (
+          <div className="space-y-3 px-5 pb-2 pt-2">
+            <div className="rounded-2xl bg-slate-50 p-3 text-sm">
+              <R k="You paid" v={inr(preview.paid)} />
+              <R k="Cancellation fee" v={inr(preview.fee)} />
+              <div className="mt-1 flex justify-between border-t border-slate-200 pt-2"><span className="font-bold">Refund</span><span className="text-lg font-bold text-brand-dark">{inr(preview.refund)}</span></div>
+            </div>
+            <p className="text-sm text-slate-500">{preview.note}</p>
+            {preview.freeHoursReturnedMinutes > 0 && <p className="text-sm text-slate-500">{fmtDuration(preview.freeHoursReturnedMinutes)} of free time goes back to your balance.</p>}
+            <label className="block">
+              <span className="mb-1 block text-sm font-semibold">Why are you cancelling? <span className="text-red-500">*</span></span>
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} placeholder="Tell the venue the reason so they can process your refund" className="w-full resize-none rounded-xl border border-slate-200 bg-white p-3 text-[15px] focus-visible:border-brand" />
+            </label>
+            <ErrorNote message={err} />
+            <Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={confirm}>Yes, cancel booking</Button>
+            <Button variant="ghost" onClick={() => setPreview(null)}>Keep booking</Button>
+          </div>
+        )}
+      </Sheet>
     </div>
   );
 }

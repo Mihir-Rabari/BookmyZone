@@ -19,7 +19,7 @@ export class CustomerController {
 
   // ---- auth
   @Post('auth/otp/request') @HttpCode(200)
-  requestOtp(@Body() body: unknown) { return this.auth.requestOtp(body); }
+  requestOtp(@Req() req: CustomerRequest, @Body() body: unknown) { return this.auth.requestOtp(body, req.ip); }
 
   @Post('auth/otp/verify') @HttpCode(200)
   verifyOtp(@Req() req: CustomerRequest, @Body() body: unknown) { return this.auth.verifyOtp(body, req.headers['user-agent']); }
@@ -61,6 +61,12 @@ export class CustomerController {
 
   @UseGuards(CustomerAuthGuard) @Get('bookings/:id')
   booking(@Req() req: CustomerRequest, @Param('id', new ParseUUIDPipe()) id: string) { return this.portal.bookingDetail(req.customer!, id); }
+
+  @UseGuards(CustomerAuthGuard) @Post('bookings/:id/cancel-preview') @HttpCode(200)
+  cancelPreview(@Req() req: CustomerRequest, @Param('id', new ParseUUIDPipe()) id: string) { return this.portal.cancelPreview(req.customer!, id); }
+
+  @UseGuards(CustomerAuthGuard) @Post('bookings/:id/cancel') @HttpCode(200)
+  cancel(@Req() req: CustomerRequest, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.cancelBooking(req.customer!, id, body); }
 
   // ---- loyalty / memberships
   @UseGuards(CustomerAuthGuard) @Get('loyalty')

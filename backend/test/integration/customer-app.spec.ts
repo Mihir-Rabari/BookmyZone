@@ -101,6 +101,55 @@ describe('customer app API (real PostgreSQL)', () => {
     expect((await call('GET', '/bookings?scope=upcoming', undefined, v.json.token)).json.items).toHaveLength(0);
   });
 
+  it('cancels with a preview first: unpaid booking is free, paid booking is refunded, and others cannot cancel it', async () => {
+    const book = async (hoursAhead: number) => {
+      const start = slot(hoursAhead);
+      const q = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[1], players: 2, startAt: start.toISOString(), durationMinutes: 60 }, token);
+      const b = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q.json.quoteId, expectedQuoteTotal: q.json.total }, token);
+      expect(b.status, JSON.stringify(b.json)).toBe(201);
+      return b.json;
+    };
+    // 1) unpaid
+    const unpaid = await book(60);
+    expect(unpaid.canCancel).toBe(true);
+    const p1 = await call('POST', `/bookings/${unpaid.id}/cancel-preview`, undefined, token);
+    expect(p1.status, JSON.stringify(p1.json)).toBe(200);
+    expect(p1.json.paid.amountMinor).toBe('0');
+    expect(p1.json.refund.amountMinor).toBe('0');
+    expect((await call('POST', `/bookings/${unpaid.id}/cancel`, { previewId: p1.json.previewId }, token)).status).toBe(400); // a reason is required
+    expect((await call('POST', `/bookings/${unpaid.id}/cancel`, { previewId: p1.json.previewId, reason: 'x' }, token)).status).toBe(400);
+    const c1 = await call('POST', `/bookings/${unpaid.id}/cancel`, { previewId: p1.json.previewId, reason: 'Changed my mind' }, token);
+    expect(c1.status, JSON.stringify(c1.json)).toBe(200);
+    expect(c1.json.booking.state).toBe('cancelled');
+    expect(c1.json.booking.canCancel).toBe(false);
+    expect((await call('POST', `/bookings/${unpaid.id}/cancel-preview`, undefined, token)).status).toBe(422); // already cancelled
+
+    // 2) paid: staff confirm the UPI transfer, then the customer cancels
+    const paid = await book(70);
+    const conf = await f.post(`/bookings/${paid.id}/confirm-payment`, { expectedVersion: 1, utr: 'UTR' + Date.now() }, f.admin, { 'idempotency-key': 'k-' + Math.random().toString(36).slice(2) + Date.now() });
+    expect(conf.status, JSON.stringify(conf.json)).toBe(200);
+    const p2 = await call('POST', `/bookings/${paid.id}/cancel-preview`, undefined, token);
+    expect(p2.status, JSON.stringify(p2.json)).toBe(200);
+    expect(Number(p2.json.paid.amountMinor)).toBeGreaterThan(0);
+    expect(Number(p2.json.refund.amountMinor) + Number(p2.json.fee.amountMinor)).toBe(Number(p2.json.paid.amountMinor));
+    // another customer can neither preview nor cancel it
+    const o = await call('POST', '/auth/otp/request', { phone: '9123456781', mode: 'signup' });
+    const other = (await call('POST', '/auth/otp/verify', { phone: '9123456781', code: o.json.devCode, name: 'Mina' })).json.token;
+    expect((await call('POST', `/bookings/${paid.id}/cancel-preview`, undefined, other)).status).toBe(404);
+    expect((await call('POST', `/bookings/${paid.id}/cancel`, { previewId: p2.json.previewId, reason: 'not mine' }, other)).status).toBe(404);
+    const c2 = await call('POST', `/bookings/${paid.id}/cancel`, { previewId: p2.json.previewId, reason: 'plans changed' }, token);
+    expect(c2.status, JSON.stringify(c2.json)).toBe(200);
+    expect(c2.json.booking.state).toBe('cancelled');
+    expect(c2.json.refund.refunded.amountMinor).toBe(p2.json.refund.amountMinor);
+    expect(['processed', 'processing', 'none']).toContain(c2.json.refund.state);
+    // staff see an open case with the customer's reason and the amount to hand back
+    const cases = await f.get('/attention?state=open');
+    const mine = cases.json.items.find((c: { bookingId: string }) => c.bookingId === paid.id);
+    expect(mine, JSON.stringify(cases.json)).toBeTruthy();
+    expect(mine.reason).toContain('plans changed');
+    expect(mine.reason).toContain('Refund due');
+  });
+
   it('loyalty and memberships respond for the signed-in customer', async () => {
     const l = await call('GET', '/loyalty', undefined, token);
     expect(l.status, JSON.stringify(l.json)).toBe(200);

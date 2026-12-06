@@ -8,10 +8,12 @@ import { AppException } from '../../common/errors/app-exception';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import {
-  accessories, accessoryStation, bookingHolds, bookings, customers, gameAccessory, gameStation, games, quotes, stationTypes, stations, venues,
+  accessories, accessoryStation, attentionCases, bookingHolds, bookings, cancellationPreviews, customers, gameAccessory, gameStation, games, quotes, stationTypes, stations, venues,
 } from '../../db/schema';
 import { AvailabilityService } from '../bookings/availability.service';
 import { BookingsService } from '../bookings/bookings.service';
+import { cancelRefundBlock } from '../payments/payments-core.service';
+import { PaymentIntentsService } from '../payments/payment-intents.service';
 import { QuotesService } from '../bookings/quotes.service';
 import { ConfigService } from '../config/config.service';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
@@ -64,6 +66,7 @@ export class CustomerPortalService {
     private readonly bookings: BookingsService,
     private readonly loyalty: LoyaltyLedgerService,
     private readonly memberships: MembershipsService,
+    private readonly intents: PaymentIntentsService,
   ) {}
 
   // ------------------------------------------------------------------ venues / catalog
@@ -222,6 +225,7 @@ export class CustomerPortalService {
         total: { amountMinor: String(r.totalMinor), currency: r.currency.trim() },
         rewardMinutes: snap.rewardMinutes ?? 0, includedMinutes: snap.includedMinutes ?? 0,
         awaitingPayment: b.state === 'pending_payment',
+        canCancel: (OPEN as readonly string[]).includes(b.state) && b.scheduledStartAt > now,
         payBy: holdBy.get(b.id)?.toISOString() ?? null,
         createdAt: b.createdAt.toISOString(),
       };
@@ -264,6 +268,63 @@ export class CustomerPortalService {
     const rows = await this.ownedBookingsQuery(p).$dynamic().where(and(inArray(customers.phoneNormalized, phoneVariants(p.phone)), eq(bookings.id, id))).limit(1);
     if (rows.length === 0) throw new AppException('NOT_FOUND', 'Booking not found');
     return (await this.decorate(rows))[0]!;
+  }
+
+  // ------------------------------------------------------------------ cancellation
+
+  /** Loads a booking the customer owns that can still be cancelled (open and not yet started). */
+  private async cancellable(p: CustomerPrincipal, id: string) {
+    const [row] = await this.ownedBookingsQuery(p).$dynamic().where(and(inArray(customers.phoneNormalized, phoneVariants(p.phone)), eq(bookings.id, id))).limit(1);
+    if (!row) throw new AppException('NOT_FOUND', 'Booking not found');
+    if (row.b.state === 'cancelled') return row.b;
+    if (!(OPEN as readonly string[]).includes(row.b.state)) throw new AppException('INVALID_TRANSITION', 'This booking can no longer be cancelled');
+    if (row.b.scheduledStartAt <= this.clock.now()) throw new AppException('INVALID_TRANSITION', 'This booking has already started. Please speak to the venue.');
+    return row.b;
+  }
+
+  /** Shows what a cancellation costs before it happens: the fee, the refund and the free hours that come back. Valid for 10 minutes. */
+  async cancelPreview(p: CustomerPrincipal, id: string) {
+    const b = await this.cancellable(p, id);
+    if (b.state === 'cancelled') throw new AppException('INVALID_TRANSITION', 'This booking is already cancelled');
+    const venue = await this.venueScope(b.venueId);
+    const out = await this.txs.run((tx) => this.bookings.previewCancellation(tx, venue, p.userId, id, {}));
+    return {
+      previewId: out.previewId, expiresAt: out.expiresAt,
+      paid: out.captured, fee: out.fee, refund: out.refund,
+      freeHoursReturnedMinutes: out.rewardImpact.releasableMinutes,
+      freeHoursExpiredMinutes: out.rewardImpact.expiredMinutes,
+      note: Number(out.refund.amountMinor) > 0 ? 'The venue will return your refund to your UPI after you cancel. They may contact you on your registered number.' : Number(out.captured.amountMinor) === 0 ? 'No payment was received for this booking, so nothing is charged.' : 'This cancellation is outside the free window, so no refund is due.',
+    };
+  }
+
+  /** Cancels using a preview the customer has seen. The refund is started at once and its status is returned. */
+  async cancelBooking(p: CustomerPrincipal, id: string, raw: unknown) {
+    const body = parseInput(z.strictObject({ previewId: z.uuid(), reason: z.string().trim().min(3, 'Tell us why you are cancelling').max(500) }), raw);
+    const b = await this.cancellable(p, id);
+    const venue = await this.venueScope(b.venueId);
+    if (b.state === 'cancelled') return { booking: await this.bookingDetail(p, id), refund: null };
+    const [prev] = await this.db.select({ bookingVersion: cancellationPreviews.bookingVersion }).from(cancellationPreviews)
+      .where(and(eq(cancellationPreviews.id, body.previewId), eq(cancellationPreviews.bookingId, id), eq(cancellationPreviews.venueId, venue.id))).limit(1);
+    if (!prev) throw new AppException('NOT_FOUND', 'Cancellation preview not found. Review the cancellation again.');
+    const out = await this.txs.run((tx) => this.bookings.cancel(tx, venue, p.userId, id, { expectedVersion: prev.bookingVersion, previewId: body.previewId, reason: `Customer: ${body.reason}` }));
+    let refund: ReturnType<typeof cancelRefundBlock> | null = null;
+    if (out.refund && out.refund.refunds.length > 0) {
+      // The cancellation committed with its refunds as requested; the payment provider is called now, outside any transaction.
+      const rows = await this.intents.settleRefunds(out.refund.refunds.map((r) => r.id));
+      refund = cancelRefundBlock(rows, out.refund.requiredMinor, out.refund.feeMinor, venue.currency);
+    } else refund = out.refund;
+    // Refunds for UPI payments are handed back by the venue, so staff get an open case with the customer's reason and the amount to return.
+    const due = refund ? Number(refund.refundedMinor) : 0;
+    if (due > 0) {
+      await this.db.insert(attentionCases).values({
+        venueId: venue.id, bookingId: id, kind: 'other', dedupeKey: `customer_refund:${id}`,
+        reason: `Customer cancelled ${b.reference}. Refund due: ${venue.currency} ${(due / 100).toFixed(2)} to ${p.name} (${p.phone}). Reason: ${body.reason}`,
+      }).onConflictDoNothing();
+    }
+    return {
+      booking: await this.bookingDetail(p, id),
+      refund: refund && { state: refund.state, refunded: { amountMinor: refund.refundedMinor, currency: venue.currency }, fee: { amountMinor: refund.feeMinor, currency: venue.currency } },
+    };
   }
 
   // ------------------------------------------------------------------ loyalty / memberships
