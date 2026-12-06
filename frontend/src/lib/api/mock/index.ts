@@ -8,7 +8,8 @@ import { stableStringify } from "../idempotency";
 import { ApiError } from "../errors";
 import type { Transport, TransportRequest } from "../transport";
 import { money } from "@/lib/formatting";
-import { gameAcceptsAccessory } from "@/lib/compat";
+import { fitsStation, gameAcceptsAccessory } from "@/lib/compat";
+import { emptyScope, scopeOverlap, type PoolScope } from "@/lib/loyalty-scope";
 import type * as S from "../schemas";
 import { RESOURCE_KINDS } from "../schemas";
 import { createSeed, type MockDb } from "./seed";
@@ -29,6 +30,17 @@ interface Route { method: string; re: RegExp; keys: string[]; handler: Handler }
 
 const iso = (d: Date) => d.toISOString();
 const addMin = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
+
+/** Undefined entries must not override the empty scope: a missing list means no restriction. */
+const withDefaults = (p: Partial<PoolScope>): PoolScope => {
+  const d = emptyScope();
+  return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, (p as Record<string, unknown>)[k] ?? v])) as unknown as PoolScope;
+};
+
+const pickScope = (p: Partial<S.LoyaltyPool>): Partial<PoolScope> => ({
+  includedStationTypeIds: p.includedStationTypeIds, excludedStationTypeIds: p.excludedStationTypeIds, includedGameIds: p.includedGameIds, excludedGameIds: p.excludedGameIds,
+  includedAccessoryIds: p.includedAccessoryIds, excludedAccessoryIds: p.excludedAccessoryIds, minPlayers: p.minPlayers, maxPlayers: p.maxPlayers,
+});
 
 function compile(method: string, pattern: string, handler: Handler): Route {
   const keys: string[] = [];
@@ -198,7 +210,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       case "customers": return { uid: `BMZ-C${String(db.seq).padStart(4, "0")}`, phone: str("phone", "") ?? "", email: str("email", null), defaultPlanName: "Standard (free)", totalSpend: money(0), bookingCount: 0 };
       case "station-types": return { capacity: num("capacity", 1), description: str("description", null) };
       case "stations": return { stationTypeId: str("stationTypeId", "") ?? "", capacity: num("capacity", 1), online: input.online !== false };
-      case "games": return { compatibleStationTypeIds: Array.isArray(input.compatibleStationTypeIds) ? input.compatibleStationTypeIds : [], compatibleAccessoryIds: Array.isArray(input.compatibleAccessoryIds) ? input.compatibleAccessoryIds : [] };
+      case "games": return { compatibleStationIds: Array.isArray(input.compatibleStationIds) ? input.compatibleStationIds : [], compatibleStationTypeIds: Array.isArray(input.compatibleStationTypeIds) ? input.compatibleStationTypeIds : [], compatibleAccessoryIds: Array.isArray(input.compatibleAccessoryIds) ? input.compatibleAccessoryIds : [] };
       case "accessories": return { stockTotal: num("stockTotal", 0), pricingMode: input.pricingMode === "free" || input.pricingMode === "own" ? input.pricingMode : "addon", ...(Array.isArray(input.compatibleStationTypeIds) ? { compatibleStationTypeIds: input.compatibleStationTypeIds } : {}) };
       case "assets": return { categoryId: str("categoryId", "") ?? "", serialNumber: str("serialNumber", null), condition: str("condition", "new"), warrantyUntil: str("warrantyUntil", null) };
       case "maintenance": return { stationId: str("stationId", null), assetId: str("assetId", null), startAt: str("startAt", iso(now())), endAt: str("endAt", iso(addMin(now(), 60))), note: str("note", null) };
@@ -209,10 +221,57 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       case "loyalty-programs": return { periodDays: num("periodDays", 90), expiryDays: num("expiryDays", 60), paidMinutesThreshold: num("paidMinutesThreshold", 600), rewardMinutes: num("rewardMinutes", 60), rewardGameIds: Array.isArray(input.rewardGameIds) ? input.rewardGameIds : [], rewardAccessoryIds: Array.isArray(input.rewardAccessoryIds) ? input.rewardAccessoryIds : [] };
       case "expenses": return { category: str("category", "general") ?? "general", amount: money(typeof input.amountMinor === "string" && /^\d+$/.test(input.amountMinor) ? input.amountMinor : num("amountMinor", 0)), incurredOn: str("incurredOn", iso(now()).slice(0, 10)), note: str("note", null), method: input.method === "upi" || input.method === "razorpay" ? input.method : "cash" };
       case "bundles": return { stationIds: Array.isArray(input.stationIds) ? input.stationIds : [], playerCount: num("playerCount", 2), ratePerHourMinor: num("ratePerHourMinor", 0), halfHourPriceMinor: typeof input.halfHourPriceMinor === "number" ? input.halfHourPriceMinor : null, allowAccessory: input.allowAccessory === true };
-      case "loyalty-pools": return { thresholdHours: num("thresholdHours", 10), rewardHours: num("rewardHours", 1), repeatsPerMonth: typeof input.repeatsPerMonth === "number" ? input.repeatsPerMonth : null, excludedStationTypeIds: Array.isArray(input.excludedStationTypeIds) ? input.excludedStationTypeIds : [], excludedAccessoryIds: Array.isArray(input.excludedAccessoryIds) ? input.excludedAccessoryIds : [] };
+      case "loyalty-pools": {
+        const ids = (k: string) => (Array.isArray(input[k]) ? (input[k] as string[]) : []);
+        return {
+          thresholdHours: num("thresholdHours", 10), rewardHours: num("rewardHours", 1), repeatsPerMonth: typeof input.repeatsPerMonth === "number" ? input.repeatsPerMonth : null, expiryDays: num("expiryDays", 90),
+          includedStationTypeIds: ids("includedStationTypeIds"), excludedStationTypeIds: ids("excludedStationTypeIds"), includedGameIds: ids("includedGameIds"), excludedGameIds: ids("excludedGameIds"),
+          includedAccessoryIds: ids("includedAccessoryIds"), excludedAccessoryIds: ids("excludedAccessoryIds"), minPlayers: num("minPlayers", 1), maxPlayers: typeof input.maxPlayers === "number" ? input.maxPlayers : null,
+          priority: num("priority", 100), active: input.active !== false,
+        };
+      }
       default: return {};
     }
   };
+  /** Two active loyalties at the same priority that can match one booking cannot be saved (the backend refuses them too). */
+  const assertNoPoolTie = (input: Record<string, unknown>, existing: S.LoyaltyPool | undefined) => {
+    const merged = { ...(existing ?? {}), ...input } as Partial<S.LoyaltyPool>;
+    if (merged.active === false) return;
+    const draft = withDefaults(pickScope(merged));
+    const priority = merged.priority ?? 100;
+    const clash = poolList().filter((p) => p.active && p.id !== existing?.id && p.priority === priority && scopeOverlap(draft, p, scopeUniverse()).overlaps);
+    if (clash.length) throw err(400, "INVALID_INPUT", `This loyalty overlaps ${clash.map((x) => x.name).join(", ")} at the same priority. Give one of them a higher priority or narrow what it covers.`, { priority: ["Overlaps another loyalty at the same priority"] });
+  };
+  // ---- loyalties: overlap preview and removal impact (the backend answers these from the real data) ----
+  const poolList = () => db.collections["loyalty-pools"] as unknown as S.LoyaltyPool[];
+  const scopeUniverse = () => ({
+    stationTypeIds: (db.collections["station-types"] as unknown as { id: string }[]).map((x) => x.id),
+    gameIds: (db.collections["games"] as unknown as { id: string }[]).map((x) => x.id),
+  });
+  r("POST", `${V}/loyalty-pools/preview`, (c) => {
+    const base = typeof c.body.id === "string" ? poolList().find((p) => p.id === c.body.id) : undefined;
+    const pick = <T,>(k: keyof S.LoyaltyPool, d: T): T => (k in c.body ? (c.body[k] as T) : base ? (base[k] as T) : d);
+    const draft = {
+      ...emptyScope(),
+      includedStationTypeIds: pick("includedStationTypeIds", [] as string[]), excludedStationTypeIds: pick("excludedStationTypeIds", [] as string[]),
+      includedGameIds: pick("includedGameIds", [] as string[]), excludedGameIds: pick("excludedGameIds", [] as string[]),
+      includedAccessoryIds: pick("includedAccessoryIds", [] as string[]), excludedAccessoryIds: pick("excludedAccessoryIds", [] as string[]),
+      minPlayers: pick("minPlayers", 1), maxPlayers: pick<number | null>("maxPlayers", null),
+    };
+    const priority = pick("priority", 100);
+    const overlaps = pick("active", true)
+      ? poolList().filter((p) => p.active && p.id !== base?.id).flatMap((p) => {
+          const x = scopeOverlap(draft, p, scopeUniverse());
+          return x.overlaps ? [{ poolId: p.id, name: p.name, priority: p.priority, resolution: priority > p.priority ? "wins" : (priority < p.priority ? "loses" : "tie"), sharedStationTypeIds: x.sharedStationTypeIds, sharedPlayers: x.sharedPlayers, sharedGames: x.sharedGames }] : [];
+        })
+      : [];
+    return { overlaps, blocking: overlaps.some((o) => o.resolution === "tie") };
+  });
+  r("GET", `${V}/loyalty-pools/:id/impact`, (c) => {
+    const p = find(poolList(), c.params.id);
+    return { poolId: p.id, name: p.name, month: iso(now()).slice(0, 7), customersWithProgress: 0, hoursCountedThisMonth: 0, customersWithFreeHours: 0, freeHoursAvailable: 0, bookingsHoldingFreeHours: 0, reservedFreeHours: 0 };
+  });
+
   for (const kind of RESOURCE_KINDS) {
     const list = () => db.collections[kind] as unknown as Array<{ id: string; version: number; name: string; status: string; updatedAt: string }>;
     r("GET", `${V}/${kind}`, (c) => {
@@ -223,6 +282,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     r("GET", `${V}/${kind}/:id`, (c) => find(list(), c.params.id));
     r("POST", `${V}/${kind}`, (c) => {
       const name = reqStr(c, kind === "expenses" ? "category" : "name");
+      if (kind === "loyalty-pools") assertNoPoolTie(c.body, undefined);
       if (kind === "membership-plans") { const fe = validatePlanInput(c.body); if (fe) throw err(422, "INVALID_INPUT", "Invalid input", fe); }
       const t = iso(now());
       const entity = { id: id(kind.slice(0, 3)), version: 1, name, status: "active", createdAt: t, updatedAt: t, ...defaultsFor(kind, c.body) };
@@ -236,6 +296,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       if (e.status === "archived") throw err(422, "RESOURCE_INACTIVE", "Archived records cannot be edited");
       const { expectedVersion: _ev, ...patch } = c.body;
       void _ev;
+      if (kind === "loyalty-pools") assertNoPoolTie(patch, e as unknown as S.LoyaltyPool);
       if ("name" in patch && (typeof patch.name !== "string" || !patch.name.trim())) throw err(400, "INVALID_INPUT", "Invalid input", { name: ["Name is required"] });
       if (kind === "membership-plans") {
         const fe = validatePlanInput(patch);
@@ -255,6 +316,14 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       r("POST", `${V}/${kind}/:id/${verb}`, (c) => {
         const e = find(list(), c.params.id);
         checkVersion(c, e);
+        // A removed loyalty leaves the list (the backend keeps free hours it already granted redeemable).
+        if (kind === "loyalty-pools") {
+          if (verb === "restore") throw err(422, "RESOURCE_INACTIVE", "A removed loyalty cannot be restored");
+          const at = poolList().findIndex((x) => x.id === e.id);
+          if (at >= 0) poolList().splice(at, 1);
+          audit(verb, kind, e.id);
+          return e;
+        }
         e.status = to;
         e.updatedAt = iso(now());
         bump(e);
@@ -275,8 +344,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const stations = db.collections.stations
       .filter((s) => s.status === "active" && s.online && s.capacity >= players && !overlaps(s.id, startAt, end))
       .filter((s) => !c.body.stationTypeId || s.stationTypeId === c.body.stationTypeId)
-      .filter((s) => !game || game.compatibleStationTypeIds.includes(s.stationTypeId))
-      .filter((s) => !acc || !acc.compatibleStationTypeIds || acc.compatibleStationTypeIds.includes(s.stationTypeId))
+      .filter((s) => fitsStation(game, s))
+      .filter((s) => fitsStation(acc, s))
       .filter(() => {
         if (!acc) return true;
         const used = db.bookings.filter((b) => b.accessoryId === acc.id && ["confirmed", "live", "pending_payment"].includes(b.state) && new Date(b.currentStartAt) < end && new Date(b.currentEndAt) > startAt).length;
@@ -315,7 +384,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const maxAcc = Number((db.config.policies.values as { maxAccessoriesPerBooking?: number }).maxAccessoriesPerBooking ?? 1);
     if ((input.accessoryIds?.length ?? 0) > maxAcc) throw err(422, "ACCESSORY_LIMIT", `At most ${maxAcc} accessories per booking`);
     const game = find(db.collections.games, input.gameId);
-    if (!game.compatibleStationTypeIds.includes(station.stationTypeId)) throw err(422, "INCOMPATIBLE_GAME", "Game not supported on this station");
+    if (!fitsStation(game, station)) throw err(422, "INCOMPATIBLE_GAME", "Game not supported on this station");
     for (const id of input.accessoryIds ?? []) if (!gameAcceptsAccessory(game, id)) throw err(422, "INCOMPATIBLE_ACCESSORY", "This accessory does not work with the selected game");
     if (!bundle && input.players > station.capacity) throw err(400, "INVALID_PLAYER_COUNT", "Too many players");
     const rate = bundle ? bundle.ratePerHourMinor : Number((db.config.pricing.values as { ratePerHourMinor: number }).ratePerHourMinor);
@@ -389,6 +458,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const b: S.Booking & { quoteId?: string } = {
       id: id("bk"), version: 1, state: upi ? "pending_payment" : "confirmed", customerId: cust.id, customerName: cust.name,
       stationId: station.id, stationName: station.name, gameId: game.id, gameName: game.name, accessoryId: i.accessoryId ?? i.accessoryIds?.[0] ?? null,
+      accessoryNames: [...(i.accessoryIds ?? []), ...(i.accessoryId && !i.accessoryIds?.includes(i.accessoryId) ? [i.accessoryId] : [])].map((aid) => db.collections.accessories.find((a) => a.id === aid)?.name ?? "Accessory"),
       players: i.players, originalStartAt: iso(start), originalEndAt: iso(end), currentStartAt: iso(start), currentEndAt: iso(end),
       durationMinutes: i.durationMinutes, total: quote.total, paymentMethod: method, shiftUid: null, permittedActions: [], quoteId: quote.quoteId,
       payment: { confirmed: !upi, utr: null, note: null },

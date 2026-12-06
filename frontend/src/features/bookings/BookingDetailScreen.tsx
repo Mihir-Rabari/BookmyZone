@@ -54,7 +54,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
               <Row label="Station">{b.stationName}</Row>
               <Row label="Game">{b.gameName ?? "No game"}</Row>
               <Row label="Players">{b.players}</Row>
-              <Row label="Accessory">{b.accessoryId ? "1 unit" : "None"}</Row>
+              <Row label="Accessory">{b.accessoryNames?.length ? b.accessoryNames.join(", ") : b.accessoryId ? "1 unit" : "None"}</Row>
               {b.paymentMethod ? <Row label="Payment method">{b.paymentMethod}</Row> : null}
               {b.payment ? <Row label="Payment">{b.payment.confirmed ? "Confirmed" : "Awaiting payment confirmation"}</Row> : null}
               {b.payment?.utr ? <Row label="UTR">{b.payment.utr}</Row> : null}

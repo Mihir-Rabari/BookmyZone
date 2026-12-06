@@ -58,6 +58,12 @@ const envSchema = z
     MAIL_PROVIDER_VERIFIED: bool.default(false),
     /** Email a summary to venue admins when a daily report run or revision is stored (needs SMTP_URL and MAIL_FROM). */
     DAILY_REPORT_EMAIL_ENABLED: bool.default(false),
+    /** Customer app: MSG91 sends the sign-in OTP. Without a key, OTPs are only issued outside production and are returned in the response (dev). */
+    MSG91_AUTH_KEY: z.string().min(1).optional(),
+    MSG91_TEMPLATE_ID: z.string().min(1).optional(),
+    /** Origins (comma separated) of the standalone customer web app, allowed to call /api/v1/customer cross-origin. */
+    CUSTOMER_APP_ORIGINS: z.string().optional(),
+    CUSTOMER_SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
@@ -144,6 +150,7 @@ export interface AppConfig {
   exportS3Bucket: string | undefined;
   exportS3Prefix: string;
   mail: { smtpUrl: string | undefined; from: string | undefined; passwordResetEnabled: boolean; providerVerified: boolean; dailyReportEmailEnabled: boolean };
+  customer: { msg91AuthKey: string | undefined; msg91TemplateId: string | undefined; appOrigins: string[]; sessionTtlDays: number };
 }
 
 export interface S3Config {
@@ -206,5 +213,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     exportS3Bucket: e.EXPORT_S3_BUCKET,
     exportS3Prefix: e.EXPORT_S3_PREFIX,
     mail: { smtpUrl: e.SMTP_URL, from: e.MAIL_FROM, passwordResetEnabled: e.PASSWORD_RESET_ENABLED, providerVerified: e.MAIL_PROVIDER_VERIFIED, dailyReportEmailEnabled: e.DAILY_REPORT_EMAIL_ENABLED },
+    customer: {
+      msg91AuthKey: e.MSG91_AUTH_KEY,
+      msg91TemplateId: e.MSG91_TEMPLATE_ID,
+      appOrigins: (e.CUSTOMER_APP_ORIGINS?.split(',') ?? []).map((o) => o.trim().replace(/\/$/, '')).filter(Boolean),
+      sessionTtlDays: e.CUSTOMER_SESSION_TTL_DAYS,
+    },
   };
 }

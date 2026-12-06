@@ -45,6 +45,15 @@ export class LoyaltyController {
   @Patch('loyalty/pools/:id') @Doc('updateLoyaltyPool')
   updatePool(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.txs.run((tx) => this.pools.update(tx, req.venue!, req.principal!.userId, id, body)); }
 
+  @Post('loyalty/pools/preview') @HttpCode(200) @Doc('previewLoyaltyPool')
+  previewPool(@Req() req: AdminRequest, @Body() body: unknown) { return this.pools.preview(req.venue!, body); }
+
+  @Get('loyalty/pools/:id/impact') @Doc('getLoyaltyPoolImpact')
+  poolImpact(@Req() req: AdminRequest, @Param('id', uuid()) id: string) { return this.pools.impact(req.venue!, id); }
+
+  @Post('loyalty/pools/:id/archive') @HttpCode(200) @Doc('archiveLoyaltyPool')
+  archivePool(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.txs.run((tx) => this.pools.archive(tx, req.venue!, req.principal!.userId, id, body)); }
+
   @Get('loyalty-programs') @Doc('listLoyaltyPrograms')
   list(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.programs.list(req.venue!, { q: q['q'], status: q['status'], cursor: q['cursor'], limit: q['limit'] }); }
 

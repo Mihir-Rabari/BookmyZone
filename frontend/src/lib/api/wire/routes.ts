@@ -54,14 +54,16 @@ export function createDomainRoutes(inner: Transport) {
         return null;
       }
     };
-    const [stations, types, games] = await Promise.all([
+    const [stations, types, games, accessories] = await Promise.all([
       safe(() => all(`/venues/${venue}/stations`, { status: "all" })),
       safe(() => all(`/venues/${venue}/station-types`, { status: "all" })),
       withGames ? safe(() => all(`/venues/${venue}/games`, { status: "all" })) : Promise.resolve(null),
+      safe(() => all(`/venues/${venue}/accessories`, { status: "all" })),
     ]);
     for (const s of stations ?? []) L.stations.set(str(s.id), { label: str(s.label), typeId: typeof s.typeId === "string" ? s.typeId : null });
     for (const t of types ?? []) L.stationTypes.set(str(t.id), str(t.name));
     for (const g of games ?? []) L.games.set(str(g.id), str(g.name));
+    for (const a of accessories ?? []) L.accessories?.set(str(a.id), str(a.name));
     await Promise.all(
       [...new Set(customerIds)].filter(Boolean).map(async (id) => {
         const c = await safe(() => get(`/venues/${venue}/customers/${id}`) as Promise<Json>);

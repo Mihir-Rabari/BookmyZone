@@ -97,12 +97,15 @@ describe('response bodies validate against the declared OpenAPI response schemas
     expect(consent.status, JSON.stringify(consent.json)).toBe(422);
   });
 
-  it('loyalty programs', async () => {
-    const created = ok(await f.post('/loyalty-programs', { name: '60 earns 30', thresholdMinutes: 60, rewardMinutes: 30, periodDays: 30, expiryDays: 30 }), 201);
-    expectContract('createLoyaltyPrograms', created);
-    expectContract('getLoyaltyPrograms', ok(await f.get(`/loyalty-programs/${created.id}`)));
+  it('loyalty pools and the retired programs', async () => {
+    const created = ok(await f.post('/loyalty/pools', { name: 'Contract pool', thresholdHours: 2, rewardHours: 1 }), 201);
+    expectContract('createLoyaltyPool', created);
+    expectContract('listLoyaltyPools', ok(await f.get('/loyalty/pools')));
+    expectContract('updateLoyaltyPool', ok(await f.patch(`/loyalty/pools/${created.id}`, { expectedVersion: created.version, priority: 150 })));
+    expectContract('getLoyaltyPoolImpact', ok(await f.get(`/loyalty/pools/${created.id}/impact`)));
+    expectContract('previewLoyaltyPool', ok(await f.post('/loyalty/pools/preview', { id: created.id, priority: 150 })));
     expectContract('listLoyaltyPrograms', ok(await f.get('/loyalty-programs')));
-    expectContract('updateLoyaltyPrograms', ok(await f.patch(`/loyalty-programs/${created.id}`, { expectedVersion: created.version, name: 'Renamed' })));
+    expectContract('archiveLoyaltyPool', ok(await f.post(`/loyalty/pools/${created.id}/archive`, { expectedVersion: 2 })));
   });
 
   it('catalog, inventory and customers', async () => {

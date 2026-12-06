@@ -13,8 +13,6 @@ import { useConfig } from "@/lib/query/hooks";
 import { AccessoriesScreen } from "@/features/accessories/AccessoriesScreen";
 import { GamesScreen } from "@/features/games/GamesScreen";
 import { BundlesScreen } from "@/features/bundles/BundlesScreen";
-import { LoyaltyPoolsScreen } from "@/features/loyalty/LoyaltyPoolsScreen";
-import { LoyaltyScreen } from "@/features/loyalty/LoyaltyScreen";
 import { StationsScreen } from "@/features/stations/StationsScreen";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -229,12 +227,15 @@ function EmbeddedSections() {
 }
 
 export function LoyaltyAndPlansSections() {
-  const { can } = useSession();
   return (
     <>
-      <Section id="loyalty" title="Loyalty rules" description="Loyalty pools: paid hours needed, reward hours, rewards per month and the station types and accessories that do not count. Assign a pool to each game in the Games section.">
-        {can("resources.manage") ? <LoyaltyPoolsScreen embedded /> : <p className="text-sm text-foreground-muted">You need the resources permission to edit this section.</p>}
-        {can("resources.manage") ? <details className="text-sm"><summary className="cursor-pointer text-foreground-muted">Older loyalty programs</summary><LoyaltyScreen embedded /></details> : null}
+      <Section id="loyalty" title="Loyalty rules">
+        <Card>
+          <CardContent className="flex flex-col gap-2 pt-4 text-sm">
+            <p className="text-foreground-muted">Loyalties are set up on their own page: what counts (station types, players, games, accessories), the free hours earned, priority between loyalties and an overlap check.</p>
+            <Link className="underline" href="/loyalty">Open loyalty rules</Link>
+          </CardContent>
+        </Card>
       </Section>
       <Section id="plans" title="Plans">
         <Card>

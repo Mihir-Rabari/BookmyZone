@@ -76,7 +76,7 @@ export function ResourceForm({
           {formError}
         </p>
       ) : null}
-      {visible.map((f) => {
+      {visible.filter((f) => !f.showWhen || f.showWhen(watched)).map((f) => {
         const error = errors[f.name]?.message as string | undefined;
         if (f.kind === "checkbox") {
           return (

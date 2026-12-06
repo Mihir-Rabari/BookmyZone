@@ -411,8 +411,8 @@ describe('simulator edge cases over HTTP: bundles, pricing, accessories (real Po
       expect((await f.patch(`/bundles/${c.json.id}`, { expectedVersion: 1, stationIds: [s2, s4] })).status).toBe(409);
       expect((await f.patch(`/bundles/${c.json.id}`, { expectedVersion: 1, ratePerHourMinor: '9500' })).status).toBe(200); // price change is fine
     });
-    it('games accept a loyalty pool of the venue only', async () => {
-      const bad = await f.patch(`/games/${gAdd}`, { expectedVersion: 1, loyaltyPoolId: '00000000-0000-4000-8000-000000000003' });
+    it('a loyalty pool accepts games of the venue only', async () => {
+      const bad = await f.post('/loyalty/pools', { name: "unknown-game", thresholdHours: 1, rewardHours: 1, includedGameIds: ['00000000-0000-4000-8000-000000000003'] });
       expect(bad.status).toBe(400);
     });
   });

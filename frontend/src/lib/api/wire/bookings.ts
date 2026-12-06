@@ -23,8 +23,9 @@ export interface Lookups {
   stations: Map<string, { label: string; typeId: string | null }>;
   stationTypes: Map<string, string>;
   games: Map<string, string>;
+  accessories?: Map<string, string>;
 }
-export const emptyLookups = (): Lookups => ({ customers: new Map(), stations: new Map(), stationTypes: new Map(), games: new Map() });
+export const emptyLookups = (): Lookups => ({ customers: new Map(), stations: new Map(), stationTypes: new Map(), games: new Map(), accessories: new Map() });
 
 /** Query keys the bookings list accepts; others (for example `q`) are not part of the contract and are dropped. */
 const BOOKING_QUERY = new Set(["from", "to", "state", "customerId", "stationId", "cursor", "limit"]);
@@ -56,6 +57,7 @@ export function bookingToUi(w: Json, L: Lookups): Json {
     gameId,
     gameName: gameId ? (L.games.get(gameId) ?? GAME_UNAVAILABLE) : null,
     accessoryId: nullableStr(w.accessoryId),
+    accessoryNames: (Array.isArray(w.accessoryIds) && w.accessoryIds.length ? (w.accessoryIds as unknown[]).map(String) : nullableStr(w.accessoryId) ? [str(w.accessoryId)] : []).map((id) => L.accessories?.get(id) ?? "Accessory unavailable"),
     players: w.players,
     originalStartAt: original.startAt,
     originalEndAt: original.endAt,

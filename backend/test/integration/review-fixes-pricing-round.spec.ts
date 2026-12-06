@@ -33,8 +33,8 @@ describe('pricing round review fixes (real PostgreSQL)', () => {
     const confirm = (b: any, utr: string) => f.post(`/bookings/${b.id}/confirm-payment`, { expectedVersion: b.version, utr }, f.admin, idem());
     /** A UPI booking whose quote reserves 30 reward minutes (pool grant seeded for the customer). */
     const benefitBooking = async (stationId: string, t0: Date) => {
-      const poolId = (await f.post('/loyalty/pools', { name: `lp-${seq++}`, thresholdHours: 5, rewardHours: 1 })).json.id as string;
-      const gameId = (await f.post('/games', { name: `lg-${seq++}`, pricingMode: 'free', compatibleStationIds: f.stationIds, loyaltyPoolId: poolId })).json.id as string;
+      const gameId = (await f.post('/games', { name: `lg-${seq++}`, pricingMode: 'free', compatibleStationIds: f.stationIds })).json.id as string;
+      const poolId = (await f.post('/loyalty/pools', { name: `lp-${seq++}`, thresholdHours: 5, rewardHours: 1, includedGameIds: [gameId] })).json.id as string;
       const customerId = await f.createCustomer(`Benefit ${seq++}`);
       const key = `rv-late:${Math.random()}`;
       const g = await pool.query('insert into reward_grants (venue_id, customer_id, loyalty_pool_id, earned_minutes, expires_at, source_event_key) values ($1,$2,$3,60,$4,$5) returning id', [f.v, customerId, poolId, plus(t0, 60 * 24 * 30), key]);
@@ -157,12 +157,12 @@ describe('pricing round review fixes (real PostgreSQL)', () => {
       const nonAnchorType = nonAnchor === sx ? typeX : f.typeId;
       const bundle = await f.post('/bundles', { name: `Pair-${seq++}`, stationIds: [sA, sx], playerCount: 2, ratePerHourMinor: '20000', halfHourPriceMinor: '11000', allowAccessory: false, active: true });
       expect(bundle.status, JSON.stringify(bundle.json)).toBe(201);
-      const mkPool = async (excl: string[]) => (await f.post('/loyalty/pools', { name: `p-${seq++}`, thresholdHours: 1, rewardHours: 1, excludedStationTypeIds: excl })).json.id as string;
-      const excluding = await mkPool([nonAnchorType]);
-      const open = await mkPool([]);
-      const mkGame = async (poolId: string) => (await f.post('/games', { name: `g-${seq++}`, pricingMode: 'free', compatibleStationIds: [sA, sx], loyaltyPoolId: poolId })).json.id as string;
-      const gEx = await mkGame(excluding);
-      const gOpen = await mkGame(open);
+      const mkGame = async () => (await f.post('/games', { name: `g-${seq++}`, pricingMode: 'free', compatibleStationIds: [sA, sx] })).json.id as string;
+      const gEx = await mkGame();
+      const gOpen = await mkGame();
+      const mkPool = async (excl: string[], gameId: string) => (await f.post('/loyalty/pools', { name: `p-${seq++}`, thresholdHours: 1, rewardHours: 1, excludedStationTypeIds: excl, includedGameIds: [gameId] })).json.id as string;
+      const excluding = await mkPool([nonAnchorType], gEx);
+      const open = await mkPool([], gOpen);
       const customer = await f.createCustomer('Bundle Pool');
       const play = async (gameId: string, startAt: Date) => {
         const q = await f.post('/quotes', { customerId: customer, bundleId: bundle.json.id, players: 2, gameId, startAt: startAt.toISOString(), durationMinutes: 60 });

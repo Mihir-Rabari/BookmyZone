@@ -149,7 +149,7 @@ function suite(title: string, harnessOverrides: Record<string, string | undefine
     });
 
     it(`${N} concurrent completions of one session: reward earned exactly once`, async () => {
-      const prog = await f.post('/loyalty-programs', { name: `earn-${tag}`, thresholdMinutes: 60, rewardMinutes: 30, periodDays: 30, expiryDays: 30 });
+      const prog = await f.post('/loyalty/pools', { name: `earn-${tag}`, thresholdHours: 1, rewardHours: 0.5, expiryDays: 30 });
       expect(prog.status, JSON.stringify(prog.json)).toBe(201);
       const c = await f.createCustomer('CompleteRace');
       const t0 = slot(hours++);
@@ -161,7 +161,7 @@ function suite(title: string, harnessOverrides: Record<string, string | undefine
       const { out, ms } = await fire(N, () => f.post(`/sessions/${ci.json.session.id}/complete`, { actualEndAt: plus(t0, 61).toISOString(), expectedVersion: ci.json.session.version }, f.admin, idem()));
       clock.freeze(null);
       const grants = await pool.query(`select count(*)::int n, coalesce(sum(earned_minutes),0)::int m from reward_grants where customer_id = $1`, [c]);
-      const prog2 = await pool.query(`select paid_minutes from benefit_progress where customer_id = $1`, [c]);
+      const prog2 = await pool.query(`select paid_minutes from loyalty_pool_progress where customer_id = $1`, [c]);
       const markers = await pool.query(`select count(*)::int n from benefit_ledger where customer_id = $1 and kind = 'earn' and minutes_delta = 0`, [c]);
       record(`concurrent-completion-${N}-${tag}`, { requests: N, outcomes: tally(out), elapsedMs: ms, grants: grants.rows[0].n, earnedMinutes: grants.rows[0].m, progressRows: prog2.rows.length, progressPaidMinutes: prog2.rows[0]?.paid_minutes, creditMarkers: markers.rows[0].n });
       expect(out.filter((r) => r.status === 200)).toHaveLength(N);

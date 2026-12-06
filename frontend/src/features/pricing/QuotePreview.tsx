@@ -7,7 +7,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { useLookup } from "@/features/resource-kit/lookups";
 import { formatMoney } from "@/lib/formatting";
-import { gameAcceptsAccessory } from "@/lib/compat";
+import { fitsStation, gameAcceptsAccessory } from "@/lib/compat";
 import { estimateSelection, type PricingValues } from "./model";
 
 const NONE = "__none";
@@ -38,11 +38,10 @@ export function QuotePreview({ values, currency, minuteChoices }: { values: Pric
 
   const playerCount = Math.min(Math.max(1, players), station?.capacity ?? 1);
 
-  const compatible = (list?: string[]) => !typeId || !list || list.includes(typeId);
   // Station type narrows both lists. A game only offers the accessories it works with, and an accessory already ticked only
   // leaves the games that work with it.
-  const typeGames = games.items.filter((g) => compatible(g.compatibleStationTypeIds));
-  const typeAccessories = accessories.items.filter((a) => compatible(a.compatibleStationTypeIds));
+  const typeGames = games.items.filter((g) => !station || fitsStation(g, station));
+  const typeAccessories = accessories.items.filter((a) => !station || fitsStation(a, station));
   const gameList = typeGames.filter((g) => picked.every((id) => gameAcceptsAccessory(g, id)));
   const game = gameList.find((g) => g.id === gameId);
   const accessoryList = typeAccessories.filter((a) => gameAcceptsAccessory(game, a.id));

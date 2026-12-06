@@ -57,6 +57,16 @@ export const loyaltyPools = pgTable(
     expiryDays: integer('expiry_days').notNull().default(90),
     excludedStationTypeIds: jsonb('excluded_station_type_ids').notNull().default(sql`'[]'::jsonb`),
     excludedAccessoryIds: jsonb('excluded_accessory_ids').notNull().default(sql`'[]'::jsonb`),
+    /** Include lists: empty = no restriction. Games and station types are matched by id; see loyalty/pool-scope.ts. */
+    includedStationTypeIds: jsonb('included_station_type_ids').notNull().default(sql`'[]'::jsonb`),
+    includedGameIds: jsonb('included_game_ids').notNull().default(sql`'[]'::jsonb`),
+    excludedGameIds: jsonb('excluded_game_ids').notNull().default(sql`'[]'::jsonb`),
+    includedAccessoryIds: jsonb('included_accessory_ids').notNull().default(sql`'[]'::jsonb`),
+    /** Player-count range this pool covers (maxPlayers null = no upper limit). */
+    minPlayers: integer('min_players').notNull().default(1),
+    maxPlayers: integer('max_players'),
+    /** When several pools match one booking, the highest priority earns. Equal priorities may not overlap. */
+    priority: integer('priority').notNull().default(100),
     active: boolean('active').notNull().default(true),
     version: versionCol(),
     ...timestamps(),
@@ -67,6 +77,7 @@ export const loyaltyPools = pgTable(
     tenantFk('loyalty_pools_venue_fk', [t.orgId, t.venueId], [venues.orgId, venues.id]),
     uniqueIndex('loyalty_pools_name_uq').on(t.venueId, t.name).where(sql`${t.deletedAt} is null`),
     check('loyalty_pools_positive_chk', sql`${t.thresholdMinutes} > 0 and ${t.rewardMinutes} > 0 and ${t.expiryDays} > 0 and (${t.repeatsPerMonth} is null or ${t.repeatsPerMonth} > 0)`),
+    check('loyalty_pools_players_chk', sql`${t.minPlayers} >= 1 and (${t.maxPlayers} is null or ${t.maxPlayers} >= ${t.minPlayers}) and ${t.priority} between 1 and 1000`),
   ],
 );
 

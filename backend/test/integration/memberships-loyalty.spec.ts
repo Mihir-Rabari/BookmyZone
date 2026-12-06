@@ -288,11 +288,10 @@ describe('memberships, rule engine and loyalty over HTTP (real PostgreSQL)', () 
     };
 
     it('earns once after completion on paid reserved minutes, idempotently, with the append-only ledger', async () => {
-      const p = await f.post('/loyalty-programs', { name: '60 earns 30', thresholdMinutes: 60, rewardMinutes: 30, periodDays: 30, expiryDays: 30 });
+      const p = await f.post('/loyalty/pools', { name: '60 earns 30', thresholdHours: 1, rewardHours: 0.5, expiryDays: 30 });
       expect(p.status, JSON.stringify(p.json)).toBe(201);
       programId = p.json.id;
-      expect((await f.post('/loyalty-programs', { name: 'bad', thresholdMinutes: 0, rewardMinutes: 1, periodDays: 1, expiryDays: 1 })).status).toBe(400);
-      expect((await f.post('/loyalty-programs', { name: 'bad2', thresholdMinutes: 60, rewardMinutes: 1, periodDays: 1, expiryDays: 1, predicate: { all: [{ eq: { field: 'players', value: 'x' } }] } })).status).toBe(400);
+      expect((await f.post('/loyalty/pools', { name: 'bad', thresholdHours: 0, rewardHours: 1 })).status).toBe(400);
       c = await customer('Earner');
       const t0 = slot(40);
       const { b } = await bookWithReward(c, t0, 60, 0);
@@ -355,7 +354,7 @@ describe('memberships, rule engine and loyalty over HTTP (real PostgreSQL)', () 
       expect(kinds).toEqual(expect.arrayContaining(['reserve', 'release']));
       // a cancelled booking never earns playing-time rewards
       expect((await pool.query(`select count(*)::int n from benefit_ledger where booking_id = $1 and kind = 'earn'`, [b.json.booking.id])).rows[0].n).toBe(0);
-      expect((await pool.query(`select paid_minutes from benefit_progress where customer_id = $1`, [c])).rows).toEqual([{ paid_minutes: 60 }]);
+      expect((await pool.query(`select paid_minutes from loyalty_pool_progress where customer_id = $1`, [c])).rows).toEqual([{ paid_minutes: 60 }]);
     });
 
     it('completion CONSUMES the reservation (not a new redemption) and only paid minutes credit progress', async () => {
@@ -371,9 +370,8 @@ describe('memberships, rule engine and loyalty over HTTP (real PostgreSQL)', () 
       // 30 reward minutes consumed; the other 30 are PAID minutes and credit the program (window already issued once)
       expect(done.json.ledger).toMatchObject({ consumedRewardMinutes: 30, creditedPaidMinutes: 30, earnedGrants: [] });
       expect(await rewards(c)).toMatchObject({ balances: { availableMinutes: 0, reservedMinutes: 0 } });
-      const prog = await pool.query(`select paid_minutes from benefit_progress where customer_id = $1`, [c]);
-      expect(prog.rows).toHaveLength(1);
-      expect(prog.rows[0].paid_minutes).toBe(90); // 60 + 30 in ONE non-overlapping window
+      const prog = await pool.query(`select coalesce(sum(paid_minutes), 0)::int as paid from loyalty_pool_progress where customer_id = $1`, [c]);
+      expect(prog.rows[0].paid).toBe(90); // 60 earlier + 30 paid now (the 30 reward minutes never count)
       const res = await pool.query(`select state from reward_reservations where booking_id = $1`, [b.json.booking.id]);
       expect(res.rows.map((x) => x.state)).toEqual(['consumed']);
     });
@@ -438,9 +436,10 @@ describe('memberships, rule engine and loyalty over HTTP (real PostgreSQL)', () 
     });
 
     it('coverage per game restricts which rewards apply to a booking', async () => {
-      const cov = await f.post('/loyalty-programs', { name: 'FIFA only', thresholdMinutes: 60, rewardMinutes: 30, periodDays: 30, expiryDays: 30, coverage: { games: [fifa] } });
-      expect(cov.status, JSON.stringify(cov.json)).toBe(201);
-      expect((await f.post('/loyalty-programs', { name: 'badcov', thresholdMinutes: 60, rewardMinutes: 30, periodDays: 30, expiryDays: 30, coverage: { games: ['nope'] } })).status).toBe(400);
+      // Window programs are retired, so a legacy program and version are inserted directly: rewards it already granted keep their coverage.
+      const prog = (await pool.query(`insert into loyalty_programs (org_id, venue_id, name) values ($1,$2,'FIFA only') returning id`, [f.tenant.org.id, f.v])).rows[0].id as string;
+      const ver = (await pool.query(`insert into loyalty_versions (venue_id, program_id, version_no, threshold_minutes, reward_minutes, period_days, expiry_days, predicate, coverage, effective_at) values ($1,$2,1,60,30,30,30,'{"all":[]}', $3, now()) returning id`, [f.v, prog, JSON.stringify({ games: [fifa] })])).rows[0].id as string;
+      const cov = { json: { programVersionId: ver } };
       const cc = await customer('Coverage');
       const g = await seedGrant(pool, f.v, cc, 30, days(40));
       await pool.query(`update reward_grants set loyalty_version_id = $1 where id = $2`, [cov.json.programVersionId, g]);
@@ -454,10 +453,17 @@ describe('memberships, rule engine and loyalty over HTTP (real PostgreSQL)', () 
       expect(right.json.total.amountMinor).toBe('7500');
     });
 
-    it('independent programs accumulate and earn independently', async () => {
-      const long = await f.post('/loyalty-programs', { name: 'Long haul', thresholdMinutes: 180, rewardMinutes: 90, periodDays: 30, expiryDays: 60 });
-      expect(long.status, JSON.stringify(long.json)).toBe(201);
-      const ci = await customer('Indep');
+    it('accumulation-window programs are retired: they cannot be created, edited or restored and nothing earns from them', async () => {
+      const body = { name: 'Long haul', thresholdMinutes: 180, rewardMinutes: 90, periodDays: 30, expiryDays: 60 };
+      const created = await f.post('/loyalty-programs', body);
+      expect(created.status, JSON.stringify(created.json)).toBe(422);
+      expect(created.json.code).toBe('RESOURCE_INACTIVE');
+      const prog = (await pool.query(`insert into loyalty_programs (org_id, venue_id, name) values ($1,$2,'Legacy') returning id, version`, [f.tenant.org.id, f.v])).rows[0];
+      await pool.query(`insert into loyalty_versions (venue_id, program_id, version_no, threshold_minutes, reward_minutes, period_days, expiry_days, predicate, coverage, effective_at) values ($1,$2,1,60,30,30,30,'{"all":[]}','{}', now())`, [f.v, prog.id]);
+      expect((await f.patch(`/loyalty-programs/${prog.id}`, { expectedVersion: Number(prog.version), name: 'Renamed' })).status).toBe(422);
+      expect((await f.post(`/loyalty-programs/${prog.id}/restore`, { expectedVersion: Number(prog.version) })).status).toBe(422);
+      expect((await f.get(`/loyalty-programs/${prog.id}`)).status).toBe(200); // still readable
+      const ci = await customer('Retired');
       const t0 = slot(180);
       const { b } = await bookWithReward(ci, t0, 120, 0, 'cash', f.stationIds[2]);
       expect(b.status, JSON.stringify(b.json)).toBe(201);
@@ -467,14 +473,7 @@ describe('memberships, rule engine and loyalty over HTTP (real PostgreSQL)', () 
       const done = await f.post(`/sessions/${chk.json.session.id}/complete`, { actualEndAt: plus(t0, 121).toISOString(), expectedVersion: chk.json.session.version }, f.admin, idem());
       clock.freeze(null);
       expect(done.status, JSON.stringify(done.json)).toBe(200);
-      const progress = (await pool.query(`select loyalty_version_id, paid_minutes from benefit_progress where customer_id = $1 order by loyalty_version_id`, [ci])).rows;
-      expect(progress.length).toBeGreaterThanOrEqual(3); // every active program keeps its own window
-      expect(progress.every((p) => p.paid_minutes === 120)).toBe(true);
-      const grants = (await rewards(ci)).grants;
-      expect(grants.length).toBe(progress.length - 1); // the 180-minute program has not reached its threshold yet
-      expect(grants.every((g: any) => g.earnedMinutes === 30)).toBe(true);
-      expect(new Set(grants.map((g: any) => g.loyaltyVersionId)).size).toBe(grants.length); // separate balances per program
-      expect(grants.some((g: any) => g.loyaltyVersionId === long.json.programVersionId)).toBe(false);
+      expect((await pool.query(`select count(*)::int n from benefit_progress where customer_id = $1`, [ci])).rows[0].n).toBe(0); // no program window opened
     });
 
     it('manual adjustments are idempotent, audited and can never drive a grant below zero', async () => {

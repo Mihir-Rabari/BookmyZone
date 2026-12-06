@@ -1,4 +1,6 @@
+import { RequestMethod } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { CUSTOMER_API_PATH } from './modules/customer/customer.controller';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { toNodeHandler } from 'better-auth/node';
 import cookieParser from 'cookie-parser';
@@ -41,7 +43,33 @@ export async function createApp(config: AppConfig, opts: { logger?: boolean } = 
   app.use(express.json({ limit: '256kb', verify: (req, _res, buf) => ((req as { rawBody?: Buffer }).rawBody = buf) }));
   app.use(cookieParser());
 
-  app.setGlobalPrefix(API_PREFIX, { exclude: ['health/live', 'health/ready', RAZORPAY_WEBHOOK_PATH] });
+  // The customer app API lives beside the admin API (api/v1/customer/*), authenticated with its own bearer sessions.
+  // Cross-origin access is limited to the configured customer app origins and never carries cookies.
+  const customerOrigins = new Set(config.customer.appOrigins);
+  app.use(`/${CUSTOMER_API_PATH}`, (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const origin = req.headers.origin;
+    if (origin && customerOrigins.has(origin.replace(/\/$/, ''))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      if (req.method === 'OPTIONS') {
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type');
+        res.setHeader('Access-Control-Max-Age', '600');
+        res.status(204).end();
+        return;
+      }
+    }
+    next();
+  });
+
+  app.setGlobalPrefix(API_PREFIX, {
+    exclude: [
+      'health/live', 'health/ready', RAZORPAY_WEBHOOK_PATH,
+      { path: CUSTOMER_API_PATH, method: RequestMethod.ALL },
+      { path: `${CUSTOMER_API_PATH}/{*path}`, method: RequestMethod.ALL },
+    ],
+  });
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalPipes(createValidationPipe());
   app.enableShutdownHooks();

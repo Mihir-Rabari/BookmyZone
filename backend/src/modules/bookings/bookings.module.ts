@@ -11,6 +11,6 @@ import { QuotesService } from './quotes.service';
 @Module({
   controllers: [BookingsController],
   providers: [BookingContextService, QuotesService, BookingsService, BookingChangesService, AvailabilityService, OperationsService, MembershipReminderService],
-  exports: [MembershipReminderService, BookingContextService, BookingsService, BookingChangesService, QuotesService],
+  exports: [AvailabilityService, MembershipReminderService, BookingContextService, BookingsService, BookingChangesService, QuotesService],
 })
 export class BookingsModule {}

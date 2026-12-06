@@ -66,7 +66,7 @@ const RESOURCES: Resource[] = [
   { slug: 'stations', tag: 'stations', noun: 'station', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
     fields: { typeId: uuid, label: { type: 'string', minLength: 1 }, maxPlayers: { type: 'integer', minimum: 1 }, active: { type: 'boolean' }, assetId: uuid }, required: ['typeId', 'label', 'maxPlayers'] },
   { slug: 'games', tag: 'catalog', noun: 'game', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
-    fields: { name: { type: 'string', minLength: 1 }, active: { type: 'boolean' }, pricingMode: { type: 'string', enum: ['free', 'addon', 'own'] }, loyaltyPoolId: nullable(uuid), compatibleStationIds: arr(uuid), compatibleAccessoryIds: arr(uuid) }, required: ['name'] },
+    fields: { name: { type: 'string', minLength: 1 }, active: { type: 'boolean' }, pricingMode: { type: 'string', enum: ['free', 'addon', 'own'] }, compatibleStationIds: arr(uuid), compatibleAccessoryIds: arr(uuid) }, required: ['name'] },
   { slug: 'accessories', tag: 'catalog', noun: 'accessory', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
     fields: { name: { type: 'string', minLength: 1 }, active: { type: 'boolean' }, pricingMode: { type: 'string', enum: ['free', 'addon', 'own'] }, totalQty: { type: 'integer', minimum: 0 }, compatibleStationIds: arr(uuid) }, required: ['name', 'totalQty'] },
   { slug: 'bundles', tag: 'catalog', noun: 'bundle', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
@@ -125,14 +125,19 @@ const bookingRef: Schema = { $ref: '#/components/schemas/BookingDto' };
 const lineItem = obj({ kind: { type: 'string' }, description: { type: 'string' }, paidMinutes: { type: 'integer' }, rewardMinutes: { type: 'integer' }, includedMinutes: { type: 'integer', description: 'Minutes covered by the included membership allowance' }, amount: money, discount: money });
 const quote = obj({ quoteId: uuid, expiresAt: isoInstant, lines: arr(lineItem), total: money, eligibleBenefits: arr(anyObject('Benefit preview')), policyVersions: anyObject('Policy version ids used') });
 
-const poolFields = { name: { type: 'string', minLength: 1 }, thresholdHours: { type: 'number', exclusiveMinimum: 0 }, rewardHours: { type: 'number', exclusiveMinimum: 0 }, repeatsPerMonth: nullable({ type: 'integer', minimum: 1 }), expiryDays: { type: 'integer', minimum: 1 }, excludedStationTypeIds: arr(uuid), excludedAccessoryIds: arr(uuid), active: { type: 'boolean' } } as Record<string, Schema>;
-const poolItem = entity(poolFields, ['name', 'thresholdHours', 'rewardHours', 'repeatsPerMonth', 'expiryDays', 'excludedStationTypeIds', 'excludedAccessoryIds', 'active'], false);
+const poolFields = { name: { type: 'string', minLength: 1 }, thresholdHours: { type: 'number', exclusiveMinimum: 0 }, rewardHours: { type: 'number', exclusiveMinimum: 0 }, repeatsPerMonth: nullable({ type: 'integer', minimum: 1 }), expiryDays: { type: 'integer', minimum: 1 }, excludedStationTypeIds: arr(uuid), excludedAccessoryIds: arr(uuid), includedStationTypeIds: arr(uuid), includedGameIds: arr(uuid), excludedGameIds: arr(uuid), includedAccessoryIds: arr(uuid), minPlayers: { type: 'integer', minimum: 1 }, maxPlayers: nullable({ type: 'integer', minimum: 1 }), priority: { type: 'integer', minimum: 1, maximum: 1000, description: 'Where several pools match one booking the highest priority earns; equal priorities may not overlap' }, active: { type: 'boolean' } } as Record<string, Schema>;
+const poolItem = entity(poolFields, ['name', 'thresholdHours', 'rewardHours', 'repeatsPerMonth', 'expiryDays', 'excludedStationTypeIds', 'excludedAccessoryIds', 'includedStationTypeIds', 'includedGameIds', 'excludedGameIds', 'includedAccessoryIds', 'minPlayers', 'maxPlayers', 'priority', 'active'], false);
 const poolRoutes: PlannedRoute[] = [
   { method: 'GET', path: `${V}/loyalty/pools`, operationId: 'listLoyaltyPools', summary: 'List loyalty pools', tag: 'loyalty', permission: 'loyalty:read', plannedIn: 'FEAT-002', response: obj({ items: arr(poolItem) }) },
   { method: 'POST', path: `${V}/loyalty/pools`, operationId: 'createLoyaltyPool', summary: 'Create a loyalty pool (hours count only in the pool; free hours are usable only in it)', tag: 'loyalty', permission: 'loyalty:write', plannedIn: 'FEAT-002', successStatus: 201,
     request: obj(poolFields, ['name', 'thresholdHours', 'rewardHours']), response: poolItem },
   { method: 'PATCH', path: `${V}/loyalty/pools/:id`, operationId: 'updateLoyaltyPool', summary: 'Update a loyalty pool (optimistic concurrency)', tag: 'loyalty', permission: 'loyalty:write', plannedIn: 'FEAT-002',
     request: obj({ expectedVersion, ...poolFields }, ['expectedVersion']), response: poolItem },
+  { method: 'POST', path: `${V}/loyalty/pools/preview`, operationId: 'previewLoyaltyPool', summary: 'Preview a loyalty draft: which other loyalties it overlaps and who earns where they meet (writes nothing)', tag: 'loyalty', permission: 'loyalty:read', plannedIn: 'FEAT-002', successStatus: 200,
+    request: obj({ id: uuid, ...poolFields }), response: anyObject('Overlaps with the resolution of each and whether saving is blocked') },
+  { method: 'GET', path: `${V}/loyalty/pools/:id/impact`, operationId: 'getLoyaltyPoolImpact', summary: 'What archiving or changing a loyalty touches: progress this month and free hours already earned', tag: 'loyalty', permission: 'loyalty:read', plannedIn: 'FEAT-002', response: anyObject('Customers with progress, free hours held and bookings holding them') },
+  { method: 'POST', path: `${V}/loyalty/pools/:id/archive`, operationId: 'archiveLoyaltyPool', summary: 'Archive a loyalty pool (stops earning; free hours already earned stay redeemable until they expire)', tag: 'loyalty', permission: 'loyalty:write', plannedIn: 'FEAT-002', successStatus: 200,
+    request: obj({ expectedVersion, reason: { type: 'string' } }, ['expectedVersion']), response: poolItem },
 ];
 
 const bookingRoutes: PlannedRoute[] = [

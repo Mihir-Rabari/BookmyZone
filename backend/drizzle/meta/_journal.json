@@ -134,6 +134,13 @@
       "when": 1796546282423,
       "tag": "0018_game_accessory",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796551394343,
+      "tag": "0019_loyalty_pool_scope",
+      "breakpoints": true
     }
   ]
 }

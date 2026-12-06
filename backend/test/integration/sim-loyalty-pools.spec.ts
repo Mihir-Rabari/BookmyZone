@@ -18,7 +18,8 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
   let wheel: string;
   let seq = 0;
   /** Distinct, non-overlapping start per call (stations are shared, so spread the hours out). */
-  const start = () => slot(30 + 5 * seq++);
+  let slots = 0;
+  const start = () => slot(30 + 5 * slots++);
 
   beforeAll(async () => {
     h = await startHarness();
@@ -43,15 +44,26 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
     await h?.close();
   });
 
+  const newGame = async (name = `game-${seq++}`) => {
+    const r = await f.post('/games', { name, pricingMode: 'free', compatibleStationIds: [...f.stationIds, arcadeStation] });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    return r.json.id as string;
+  };
+  /** A pool covers specific games unless the body says otherwise, so the pools of one test never overlap. */
   const mkPool = async (body: Record<string, unknown>) => {
-    const r = await f.post('/loyalty/pools', { name: `pool-${seq++}`, thresholdHours: 2, rewardHours: 1, ...body });
+    const r = await f.post('/loyalty/pools', { name: `pool-${seq++}`, thresholdHours: 2, rewardHours: 1, ...(body['includedGameIds'] ? {} : { includedGameIds: [await newGame()] }), ...body });
     expect(r.status, JSON.stringify(r.json)).toBe(201);
     return r.json as { id: string; version: number };
   };
+  /** A new game, added to the pool's game list when a pool is given. */
   const mkGame = async (poolId: string | null, name = `game-${seq++}`) => {
-    const r = await f.post('/games', { name, pricingMode: 'free', compatibleStationIds: [...f.stationIds, arcadeStation], ...(poolId ? { loyaltyPoolId: poolId } : {}) });
-    expect(r.status, JSON.stringify(r.json)).toBe(201);
-    return r.json.id as string;
+    const id = await newGame(name);
+    if (poolId) {
+      const cur = (await f.get('/loyalty/pools')).json.items.find((x: { id: string }) => x.id === poolId);
+      const r = await f.patch(`/loyalty/pools/${poolId}`, { expectedVersion: cur.version, includedGameIds: [...cur.includedGameIds, id] });
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+    }
+    return id;
   };
   const rewards = async (c: string) => (await f.get(`/customers/${c}/rewards`)).json;
   const poolSummary = async (c: string, poolId: string) => (await rewards(c)).pools.find((p: any) => p.poolId === poolId);
@@ -104,13 +116,14 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
       }
       expect((await f.post('/loyalty/pools', { name: 'Half', thresholdHours: 2, rewardHours: 1 })).status).toBe(400); // duplicate name
     });
-    it('a game can join a pool and leave it again', async () => {
-      const p = await mkPool({});
-      const g = await mkGame(p.id);
-      expect((await f.get(`/games/${g}`)).json.loyaltyPoolId).toBe(p.id);
-      const out = await f.patch(`/games/${g}`, { expectedVersion: 1, loyaltyPoolId: null });
+    it('a game can join a pool and leave it again, and can sit in several pools', async () => {
+      const g = await newGame();
+      const a = await mkPool({ includedGameIds: [g] });
+      const b = await mkPool({ includedGameIds: [g], minPlayers: 3, maxPlayers: 4, priority: 200 });
+      expect(a.id).not.toBe(b.id);
+      const out = await f.patch(`/loyalty/pools/${a.id}`, { expectedVersion: a.version, includedGameIds: [] , active: false });
       expect(out.status, JSON.stringify(out.json)).toBe(200);
-      expect(out.json.loyaltyPoolId).toBeNull();
+      expect(out.json.includedGameIds).toEqual([]);
     });
   });
 

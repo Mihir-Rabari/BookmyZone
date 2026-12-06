@@ -70,6 +70,7 @@ export function BookingsListScreen() {
       },
       { id: "station", header: "Station", accessorFn: (b) => b.stationName },
       { id: "game", header: "Game", accessorFn: (b) => `${b.gameName} (${b.players} players)` },
+      { id: "accessories", header: "Accessories", enableSorting: false, accessorFn: (b) => b.accessoryNames?.join(", ") || "None" },
       {
         id: "start",
         header: "Time",

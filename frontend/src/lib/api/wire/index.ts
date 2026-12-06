@@ -51,10 +51,13 @@ type RoutedKind = WireKind | (typeof SIM_KINDS)[number];
 const REQUEST_KEYS: Record<RoutedKind, Record<string, string>> = {
   "station-types": { name: "name", description: "description" },
   stations: { name: "label", stationTypeId: "typeId", capacity: "maxPlayers", online: "active" },
-  games: { name: "name", pricingMode: "pricingMode", loyaltyPoolId: "loyaltyPoolId", compatibleStationIds: "compatibleStationIds", compatibleAccessoryIds: "compatibleAccessoryIds" },
+  games: { name: "name", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds", compatibleAccessoryIds: "compatibleAccessoryIds" },
   accessories: { name: "name", stockTotal: "totalQty", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds" },
   bundles: { name: "name", stationIds: "stationIds", playerCount: "playerCount", ratePerHourMinor: "ratePerHourMinor", halfHourPriceMinor: "halfHourPriceMinor", allowAccessory: "allowAccessory" },
-  "loyalty-pools": { name: "name", thresholdHours: "thresholdHours", rewardHours: "rewardHours", repeatsPerMonth: "repeatsPerMonth", excludedStationTypeIds: "excludedStationTypeIds", excludedAccessoryIds: "excludedAccessoryIds" },
+  "loyalty-pools": {
+    name: "name", thresholdHours: "thresholdHours", rewardHours: "rewardHours", repeatsPerMonth: "repeatsPerMonth", expiryDays: "expiryDays", active: "active", priority: "priority", minPlayers: "minPlayers", maxPlayers: "maxPlayers",
+    includedStationTypeIds: "includedStationTypeIds", excludedStationTypeIds: "excludedStationTypeIds", includedGameIds: "includedGameIds", excludedGameIds: "excludedGameIds", includedAccessoryIds: "includedAccessoryIds", excludedAccessoryIds: "excludedAccessoryIds",
+  },
   assets: {
     name: "name",
     categoryId: "categoryId",
@@ -68,7 +71,9 @@ const REQUEST_KEYS: Record<RoutedKind, Record<string, string>> = {
 };
 
 /** Keys where null means "clear the value" and must reach the backend. */
-const NULLABLE_KEYS: Partial<Record<RoutedKind, string[]>> = { games: ["loyaltyPoolId"], bundles: ["halfHourPriceMinor"], "loyalty-pools": ["repeatsPerMonth"] };
+const idList = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : []);
+
+const NULLABLE_KEYS: Partial<Record<RoutedKind, string[]>> = { bundles: ["halfHourPriceMinor"], "loyalty-pools": ["repeatsPerMonth", "maxPlayers"] };
 
 export function toWireBody(kind: RoutedKind, input: Json): Json {
   const map = REQUEST_KEYS[kind];
@@ -91,6 +96,13 @@ function base(w: Json, status: Status) {
   return { id: w.id, version: w.version, status, createdAt: w.createdAt, updatedAt: w.updatedAt };
 }
 
+/** The stations a game or accessory is limited to, or [] when it covers every station of its types. */
+function narrowedStations(ids: string[], types: string[], typeOfStation?: Map<string, string>): string[] {
+  if (!typeOfStation) return [];
+  const all = [...typeOfStation].filter(([, t]) => types.includes(t)).map(([s]) => s);
+  return all.length === ids.length && all.every((s) => ids.includes(s)) ? [] : ids;
+}
+
 /** Wire item to UI item. `typeOfStation` is needed for games and accessories. */
 export function toUiItem(kind: RoutedKind, w: Json, status: Status, typeOfStation?: Map<string, string>): Json {
   switch (kind) {
@@ -101,24 +113,34 @@ export function toUiItem(kind: RoutedKind, w: Json, status: Status, typeOfStatio
     case "games": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
       const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
-      return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, compatibleAccessoryIds: Array.isArray(w.compatibleAccessoryIds) ? (w.compatibleAccessoryIds as string[]) : [], pricingMode: w.pricingMode, loyaltyPoolId: w.loyaltyPoolId ?? null };
+      return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, compatibleStationIds: narrowedStations(ids, types, typeOfStation), compatibleAccessoryIds: Array.isArray(w.compatibleAccessoryIds) ? (w.compatibleAccessoryIds as string[]) : [], pricingMode: w.pricingMode };
     }
     case "accessories": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
       const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
-      return { ...base(w, status), name: w.name, stockTotal: w.totalQty, pricingMode: w.pricingMode, ...(typeOfStation ? { compatibleStationTypeIds: types } : {}) };
+      return { ...base(w, status), name: w.name, stockTotal: w.totalQty, pricingMode: w.pricingMode, ...(typeOfStation ? { compatibleStationTypeIds: types, compatibleStationIds: narrowedStations(ids, types, typeOfStation) } : {}) };
     }
     case "bundles":
       return { ...base(w, status), name: w.name, stationIds: Array.isArray(w.stationIds) ? w.stationIds : [], playerCount: Number(w.playerCount), ratePerHourMinor: Number(w.ratePerHourMinor), halfHourPriceMinor: w.halfHourPriceMinor === null || w.halfHourPriceMinor === undefined ? null : Number(w.halfHourPriceMinor), allowAccessory: w.allowAccessory === true };
     case "loyalty-pools":
       return {
-        ...base(w, w.active === false ? "archived" : "active"),
+        // The list only holds loyalties that were not removed; switched-off ones are `active: false`.
+        ...base(w, "active"),
         name: w.name,
         thresholdHours: Number(w.thresholdHours),
         rewardHours: Number(w.rewardHours),
         repeatsPerMonth: w.repeatsPerMonth === null || w.repeatsPerMonth === undefined ? null : Number(w.repeatsPerMonth),
-        excludedStationTypeIds: Array.isArray(w.excludedStationTypeIds) ? w.excludedStationTypeIds : [],
-        excludedAccessoryIds: Array.isArray(w.excludedAccessoryIds) ? w.excludedAccessoryIds : [],
+        expiryDays: Number(w.expiryDays ?? 90),
+        includedStationTypeIds: idList(w.includedStationTypeIds),
+        excludedStationTypeIds: idList(w.excludedStationTypeIds),
+        includedGameIds: idList(w.includedGameIds),
+        excludedGameIds: idList(w.excludedGameIds),
+        includedAccessoryIds: idList(w.includedAccessoryIds),
+        excludedAccessoryIds: idList(w.excludedAccessoryIds),
+        minPlayers: Number(w.minPlayers ?? 1),
+        maxPlayers: w.maxPlayers === null || w.maxPlayers === undefined ? null : Number(w.maxPlayers),
+        priority: Number(w.priority ?? 100),
+        active: w.active !== false,
       };
     case "assets":
       return {
@@ -258,7 +280,10 @@ export function createWireTransport(inner: Transport): Transport {
     const types = input.compatibleStationTypeIds;
     if (!Array.isArray(types)) return body;
     const map = await stationTypes(venue);
-    return { ...body, compatibleStationIds: [...map].filter(([, t]) => types.includes(t)).map(([s]) => s) };
+    // A type with some of its stations picked is limited to those; a type with none picked covers all its stations.
+    const picked = new Set(Array.isArray(input.compatibleStationIds) ? (input.compatibleStationIds as string[]) : []);
+    const typesWithPicks = new Set([...picked].map((s) => map.get(s)).filter((t): t is string => !!t && types.includes(t)));
+    return { ...body, compatibleStationIds: [...map].filter(([s, t]) => types.includes(t) && (!typesWithPicks.has(t) || picked.has(s))).map(([s]) => s) };
   }
 
   const get = (path: string, query?: TransportRequest["query"]) => inner.request({ method: "GET", path: `${WIRE_PREFIX}${path}`, query });
@@ -573,14 +598,26 @@ export function createWireTransport(inner: Transport): Transport {
             if (!hit) throw new ApiError({ status: 404, code: "NOT_FOUND", message: "Loyalty pool not found" });
             return toUi(hit);
           }
-          if (req.method === "POST" && rid && (action === "archive" || action === "restore")) {
-            // Pools have no archive endpoint: switching `active` off is the equivalent.
+          if (req.method === "POST" && rid === "preview" && isObj(req.body)) {
+            // A draft: the same fields as a save, plus the id of the loyalty being edited. Nothing is stored.
+            const draft: Json = { ...toWireBody(kind, req.body), ...(typeof req.body.id === "string" ? { id: req.body.id } : {}) };
+            try {
+              return await inner.request({ ...out, body: draft });
+            } catch (e) {
+              throw renameFieldErrors(kind, e);
+            }
+          }
+          if (req.method === "POST" && rid && action === "archive") {
+            // Removes the loyalty from the list. Free hours it already granted stay redeemable until they expire.
             const exp = isObj(req.body) ? req.body.expectedVersion : undefined;
-            return toUi(await inner.request({ ...out, method: "PATCH", path: out.path.replace(/\/(archive|restore)$/, ""), body: { active: action === "restore", ...(typeof exp === "number" ? { expectedVersion: exp } : {}) } }));
+            return toUi(await inner.request({ ...out, body: typeof exp === "number" ? { expectedVersion: exp } : {} }));
+          }
+          if (req.method === "POST" && rid && action === "restore") {
+            throw new ApiError({ status: 422, code: "RESOURCE_INACTIVE", message: "A removed loyalty cannot be restored. Create it again, or switch a loyalty off instead of removing it." });
           }
           if ((req.method === "POST" || req.method === "PATCH") && isObj(req.body)) {
             let body = toWireBody(kind, req.body);
-            if (req.method === "POST") body = { ...body, active: true };
+            if (req.method === "POST" && !("active" in body)) body = { ...body, active: true };
             try {
               return toUi(await inner.request({ ...out, body }));
             } catch (e) {

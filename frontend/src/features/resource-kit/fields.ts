@@ -27,6 +27,8 @@ export interface FieldDef {
   createOnly?: boolean;
   /** Form-only field: shown and validated, never sent in the resource payload (the screen handles it after saving). */
   local?: boolean;
+  /** Shown only while this returns true for the values typed so far. */
+  showWhen?: (values: FormValues) => boolean;
   /** Select option value that means "no value" and is sent as null. */
   nullValue?: string;
 }

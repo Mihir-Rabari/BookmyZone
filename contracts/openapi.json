@@ -16634,13 +16634,6 @@
                             "format": "uuid",
                             "type": "string"
                           },
-                          "loyaltyPoolId": {
-                            "format": "uuid",
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
                           "name": {
                             "minLength": 1,
                             "type": "string"
@@ -16814,13 +16807,6 @@
                     },
                     "type": "array"
                   },
-                  "loyaltyPoolId": {
-                    "format": "uuid",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
                   "name": {
                     "minLength": 1,
                     "type": "string"
@@ -16889,13 +16875,6 @@
                     "id": {
                       "format": "uuid",
                       "type": "string"
-                    },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     },
                     "name": {
                       "minLength": 1,
@@ -17089,13 +17068,6 @@
                       "format": "uuid",
                       "type": "string"
                     },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
                     "name": {
                       "minLength": 1,
                       "type": "string"
@@ -17267,13 +17239,6 @@
                     "minimum": 1,
                     "type": "integer"
                   },
-                  "loyaltyPoolId": {
-                    "format": "uuid",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
                   "name": {
                     "minLength": 1,
                     "type": "string"
@@ -17342,13 +17307,6 @@
                     "id": {
                       "format": "uuid",
                       "type": "string"
-                    },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     },
                     "name": {
                       "minLength": 1,
@@ -17566,13 +17524,6 @@
                       "format": "uuid",
                       "type": "string"
                     },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
                     "name": {
                       "minLength": 1,
                       "type": "string"
@@ -17785,13 +17736,6 @@
                     "id": {
                       "format": "uuid",
                       "type": "string"
-                    },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     },
                     "name": {
                       "minLength": 1,
@@ -21251,6 +21195,13 @@
                             },
                             "type": "array"
                           },
+                          "excludedGameIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "excludedStationTypeIds": {
                             "items": {
                               "format": "uuid",
@@ -21266,9 +21217,47 @@
                             "format": "uuid",
                             "type": "string"
                           },
+                          "includedAccessoryIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "includedGameIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "includedStationTypeIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "maxPlayers": {
+                            "minimum": 1,
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "minPlayers": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
                           "name": {
                             "minLength": 1,
                             "type": "string"
+                          },
+                          "priority": {
+                            "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                            "maximum": 1000,
+                            "minimum": 1,
+                            "type": "integer"
                           },
                           "repeatsPerMonth": {
                             "minimum": 1,
@@ -21306,6 +21295,13 @@
                           "expiryDays",
                           "excludedStationTypeIds",
                           "excludedAccessoryIds",
+                          "includedStationTypeIds",
+                          "includedGameIds",
+                          "excludedGameIds",
+                          "includedAccessoryIds",
+                          "minPlayers",
+                          "maxPlayers",
+                          "priority",
                           "active"
                         ],
                         "type": "object"
@@ -21431,6 +21427,13 @@
                     },
                     "type": "array"
                   },
+                  "excludedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "excludedStationTypeIds": {
                     "items": {
                       "format": "uuid",
@@ -21442,9 +21445,47 @@
                     "minimum": 1,
                     "type": "integer"
                   },
+                  "includedAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedStationTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "maxPlayers": {
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "minPlayers": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
                   "name": {
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "priority": {
+                    "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
                   },
                   "repeatsPerMonth": {
                     "minimum": 1,
@@ -21495,6 +21536,13 @@
                       },
                       "type": "array"
                     },
+                    "excludedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "excludedStationTypeIds": {
                       "items": {
                         "format": "uuid",
@@ -21510,9 +21558,47 @@
                       "format": "uuid",
                       "type": "string"
                     },
+                    "includedAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedStationTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "maxPlayers": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "minPlayers": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
                     "name": {
                       "minLength": 1,
                       "type": "string"
+                    },
+                    "priority": {
+                      "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer"
                     },
                     "repeatsPerMonth": {
                       "minimum": 1,
@@ -21550,6 +21636,13 @@
                     "expiryDays",
                     "excludedStationTypeIds",
                     "excludedAccessoryIds",
+                    "includedStationTypeIds",
+                    "includedGameIds",
+                    "excludedGameIds",
+                    "includedAccessoryIds",
+                    "minPlayers",
+                    "maxPlayers",
+                    "priority",
                     "active"
                   ],
                   "type": "object"
@@ -21681,6 +21774,13 @@
                     },
                     "type": "array"
                   },
+                  "excludedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "excludedStationTypeIds": {
                     "items": {
                       "format": "uuid",
@@ -21697,9 +21797,47 @@
                     "minimum": 1,
                     "type": "integer"
                   },
+                  "includedAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedStationTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "maxPlayers": {
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "minPlayers": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
                   "name": {
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "priority": {
+                    "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
                   },
                   "repeatsPerMonth": {
                     "minimum": 1,
@@ -21748,6 +21886,13 @@
                       },
                       "type": "array"
                     },
+                    "excludedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "excludedStationTypeIds": {
                       "items": {
                         "format": "uuid",
@@ -21763,9 +21908,47 @@
                       "format": "uuid",
                       "type": "string"
                     },
+                    "includedAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedStationTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "maxPlayers": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "minPlayers": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
                     "name": {
                       "minLength": 1,
                       "type": "string"
+                    },
+                    "priority": {
+                      "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer"
                     },
                     "repeatsPerMonth": {
                       "minimum": 1,
@@ -21803,6 +21986,13 @@
                     "expiryDays",
                     "excludedStationTypeIds",
                     "excludedAccessoryIds",
+                    "includedStationTypeIds",
+                    "includedGameIds",
+                    "excludedGameIds",
+                    "includedAccessoryIds",
+                    "minPlayers",
+                    "maxPlayers",
+                    "priority",
                     "active"
                   ],
                   "type": "object"
@@ -21888,6 +22078,607 @@
           }
         ],
         "summary": "Update a loyalty pool (optimistic concurrency)",
+        "tags": [
+          "Loyalty",
+          "loyalty"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/loyalty/pools/{id}/archive": {
+      "post": {
+        "description": "Requires permission `loyalty:write`.",
+        "operationId": "archiveLoyaltyPool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "description": "Optimistic concurrency token from the last read",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "expectedVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "excludedAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "excludedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "excludedStationTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "expiryDays": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "includedAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedStationTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "maxPlayers": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "minPlayers": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "name": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "priority": {
+                      "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "repeatsPerMonth": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "rewardHours": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "thresholdHours": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "updatedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "name",
+                    "thresholdHours",
+                    "rewardHours",
+                    "repeatsPerMonth",
+                    "expiryDays",
+                    "excludedStationTypeIds",
+                    "excludedAccessoryIds",
+                    "includedStationTypeIds",
+                    "includedGameIds",
+                    "excludedGameIds",
+                    "includedAccessoryIds",
+                    "minPlayers",
+                    "maxPlayers",
+                    "priority",
+                    "active"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Archive a loyalty pool (stops earning; free hours already earned stay redeemable until they expire)",
+        "tags": [
+          "Loyalty",
+          "loyalty"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/loyalty/pools/{id}/impact": {
+      "get": {
+        "description": "Requires permission `loyalty:read`.",
+        "operationId": "getLoyaltyPoolImpact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Customers with progress, free hours held and bookings holding them",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What archiving or changing a loyalty touches: progress this month and free hours already earned",
+        "tags": [
+          "Loyalty",
+          "loyalty"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/loyalty/pools/preview": {
+      "post": {
+        "description": "Requires permission `loyalty:read`.",
+        "operationId": "previewLoyaltyPool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "excludedAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "excludedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "excludedStationTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "expiryDays": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "includedAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedStationTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "maxPlayers": {
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "minPlayers": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "priority": {
+                    "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "repeatsPerMonth": {
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "rewardHours": {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  "thresholdHours": {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Overlaps with the resolution of each and whether saving is blocked",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Preview a loyalty draft: which other loyalties it overlaps and who earns where they meet (writes nothing)",
         "tags": [
           "Loyalty",
           "loyalty"

@@ -12,7 +12,6 @@ vi.mock("next/navigation", () => ({
 
 import { BundlesScreen } from "../bundles/BundlesScreen";
 import { GamesScreen } from "../games/GamesScreen";
-import { LoyaltyPoolsScreen } from "../loyalty/LoyaltyPoolsScreen";
 import { PricingScreen } from "./PricingScreen";
 
 describe("station price grid", () => {
@@ -73,30 +72,13 @@ describe("bundles", () => {
   });
 });
 
-describe("loyalty pools and games", () => {
-  it("creates a pool with exclusions chosen from lists", async () => {
-    const user = userEvent.setup();
-    const { real } = renderWithMock(<LoyaltyPoolsScreen />);
-    await user.click(await screen.findByRole("button", { name: "New loyalty pool" }));
-    const dialog = await screen.findByRole("dialog");
-    await user.type(within(dialog).getByLabelText(/^Name/), "Console hours");
-    await user.type(within(dialog).getByLabelText(/Paid hours needed/), "10");
-    await user.type(within(dialog).getByLabelText(/Reward hours/), "1");
-    await user.type(within(dialog).getByLabelText(/Rewards per month/), "2");
-    await user.click(within(dialog).getByRole("checkbox", { name: "Racing wheel" }));
-    await user.click(within(dialog).getByRole("button", { name: /Create|Save/ }));
-    await waitFor(async () => expect((await real.resources.list("v-1", "loyalty-pools", {})).items).toHaveLength(1));
-    const [p] = (await real.resources.list("v-1", "loyalty-pools", {})).items;
-    expect(p).toMatchObject({ thresholdHours: 10, rewardHours: 1, repeatsPerMonth: 2 });
-    expect(p.excludedAccessoryIds).toEqual(["acc-2"]);
-  });
-
-  it("offers a pricing mode and a loyalty pool dropdown on games", async () => {
+describe("games", () => {
+  it("offers a pricing mode on games and no loyalty pool (that now belongs to the loyalty)", async () => {
     const user = userEvent.setup();
     renderWithMock(<GamesScreen />);
     await user.click(await screen.findByRole("button", { name: "New game" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("combobox", { name: /Pricing mode/ })).toBeInTheDocument();
-    expect(within(dialog).getByRole("combobox", { name: /Loyalty pool/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("combobox", { name: /Loyalty pool/ })).not.toBeInTheDocument();
   });
 });

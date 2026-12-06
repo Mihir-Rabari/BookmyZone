@@ -110,12 +110,13 @@ export const gameSchema = resourceBase.extend({
   compatibleStationTypeIds: z.array(z.string()),
   /** addon: priced on top of the station rate. own: has its own price. "free" only appears on records saved before the owner's pricing round. */
   pricingMode: z.enum(["free", "addon", "own"]).optional(),
-  /** Loyalty pool the game's paid hours count towards. */
-  loyaltyPoolId: z.string().nullable().optional(),
   /** Accessories the game works with. Empty or absent: any accessory that fits the station. */
   compatibleAccessoryIds: z.array(z.string()).optional(),
+  /** Specific stations, when the game is limited to some stations of its types. Empty or absent: every station of the types. */
+  compatibleStationIds: z.array(z.string()).optional(),
 });
 export const accessorySchema = resourceBase.extend({
+  compatibleStationIds: z.array(z.string()).optional(),
   stockTotal: z.number().int(),
   /**
    * Station types the accessory can be booked with (the contract stores station ids, `compatibleStationIds`). The backend offers no slot
@@ -132,14 +133,53 @@ export const bundleSchema = resourceBase.extend({
   halfHourPriceMinor: z.number().int().nullable(),
   allowAccessory: z.boolean(),
 });
-/** A loyalty pool: paid hours towards a reward, per game pool, with exclusions. */
+/**
+ * A loyalty: paid hours towards a reward. What it covers is a scope: station types, games and accessories (include and exclude lists,
+ * an empty include list means no restriction) and a player range. When several loyalties match one booking the highest priority earns.
+ */
 export const loyaltyPoolSchema = resourceBase.extend({
   thresholdHours: z.number(),
   rewardHours: z.number(),
   repeatsPerMonth: z.number().int().nullable(),
+  expiryDays: z.number().int(),
+  includedStationTypeIds: z.array(z.string()),
   excludedStationTypeIds: z.array(z.string()),
+  includedGameIds: z.array(z.string()),
+  excludedGameIds: z.array(z.string()),
+  includedAccessoryIds: z.array(z.string()),
   excludedAccessoryIds: z.array(z.string()),
+  minPlayers: z.number().int(),
+  maxPlayers: z.number().int().nullable(),
+  priority: z.number().int(),
+  /** Off: stops earning but keeps its settings. */
+  active: z.boolean(),
 });
+/** Another loyalty that can match the same booking as a draft, and which of the two earns where they meet. */
+export const poolOverlapSchema = z.object({
+  poolId: z.string(),
+  name: z.string(),
+  priority: z.number().int(),
+  resolution: z.enum(["wins", "loses", "tie"]),
+  sharedStationTypeIds: z.array(z.string()),
+  sharedPlayers: z.object({ min: z.number().int(), max: z.number().int().nullable() }).nullable(),
+  sharedGames: z.union([z.literal("any"), z.array(z.string())]),
+});
+export const poolPreviewSchema = z.object({ overlaps: z.array(poolOverlapSchema), blocking: z.boolean() });
+/** What archiving or changing a loyalty touches. */
+export const poolImpactSchema = z.object({
+  poolId: z.string(),
+  name: z.string(),
+  month: z.string(),
+  customersWithProgress: z.number().int(),
+  hoursCountedThisMonth: z.number(),
+  customersWithFreeHours: z.number().int(),
+  freeHoursAvailable: z.number(),
+  bookingsHoldingFreeHours: z.number().int(),
+  reservedFreeHours: z.number(),
+});
+export type PoolOverlap = z.infer<typeof poolOverlapSchema>;
+export type PoolPreview = z.infer<typeof poolPreviewSchema>;
+export type PoolImpact = z.infer<typeof poolImpactSchema>;
 export const assetCategorySchema = resourceBase;
 export const assetSchema = resourceBase.extend({
   categoryId: z.string(),
@@ -367,6 +407,8 @@ export const bookingSchema = z.object({
   gameId: z.string().nullable(),
   gameName: z.string().nullable(),
   accessoryId: z.string().nullable(),
+  /** Names of every accessory on the booking, in order. */
+  accessoryNames: z.array(z.string()).optional(),
   players: z.number().int(),
   originalStartAt: isoInstant,
   originalEndAt: isoInstant,

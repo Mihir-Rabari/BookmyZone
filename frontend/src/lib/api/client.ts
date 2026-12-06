@@ -64,6 +64,12 @@ export interface ApiClient {
     confirmPayment(v: V, id: string, input: S.ConfirmPaymentInput, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
   };
   stations: { freeSearch(v: V, input: S.FreeStationSearchInput, o?: ReadOptions): Promise<S.FreeStationSearchResult> };
+  loyaltyPools: {
+    /** Which other loyalties a draft overlaps and who earns where they meet. Saves nothing. `id` is the loyalty being edited. */
+    preview(v: V, draft: Record<string, unknown> & { id?: string }, o?: ReadOptions): Promise<S.PoolPreview>;
+    /** What archiving or changing a loyalty touches: progress this month and free hours already earned. */
+    impact(v: V, id: string, o?: ReadOptions): Promise<S.PoolImpact>;
+  };
   /** Payment methods the venue currently accepts (razorpay is absent while the backend flag is off). */
   venuePayments: { methods(v: V, o?: ReadOptions): Promise<S.PaymentMethod[]> };
   sessions: {
@@ -225,6 +231,10 @@ export function createApiClient(t: Transport): ApiClient {
     },
     stations: {
       freeSearch: (venue, input, o) => call(S.freeStationSearchResultSchema, { method: "POST", path: `${v(venue)}/stations/free-search`, body: input, signal: o?.signal }),
+    },
+    loyaltyPools: {
+      preview: (venue, draft, o) => call(S.poolPreviewSchema, { method: "POST", path: `${v(venue)}/loyalty-pools/preview`, body: draft, signal: o?.signal }),
+      impact: (venue, pid, o) => get(S.poolImpactSchema, `${v(venue)}/loyalty-pools/${id(pid)}/impact`, undefined, o),
     },
     venuePayments: {
       methods: async (venue, o) => (await get(S.venuePaymentMethodsSchema, v(venue), undefined, o)).paymentMethods,
