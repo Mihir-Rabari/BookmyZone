@@ -242,7 +242,7 @@ Inject at run time (SSM Parameter Store or Secrets Manager), never bake into ima
 | `LOG_LEVEL` | `info` |
 | `SMTP_URL`, `MAIL_FROM`, `PASSWORD_RESET_ENABLED`, `MAIL_PROVIDER_VERIFIED` | leave unset unless a provider is verified |
 
-Authoritative list: `backend/src/config/validation.ts`. The app refuses to start on an invalid combination, which is a useful first check.
+**`backend/.env.example` and `frontend/.env.example` are the complete reference** for every variable, grouped by section, with a comment on each. Go-live values: `RAZORPAY_ENABLED=false`, `AUTOPAY_ENABLED=false`, `MEMBERSHIP_EXPIRY_REMINDER_DAYS=0`, `TEMP_PASSWORD_TTL_HOURS=24`, `BACKUP_RETENTION_DAYS=30`, `PASSWORD_RESET_ENABLED=false`, `MAIL_PROVIDER_VERIFIED=false`. Authoritative validation: `backend/src/config/validation.ts`. The app refuses to start on an invalid combination, which is a useful first check.
 
 ### E. Deploy
 
@@ -287,7 +287,7 @@ Authoritative list: `backend/src/config/validation.ts`. The app refuses to start
 2. Apply migration `0015_upi_manual_confirmation` (adds `payments.utr`, `payments.note`, a unique index on `(venue_id, utr)` and the attention kind `payment_confirmation`). It is additive, so section F rollback rules still hold.
 3. A UPI booking is created `pending_payment` and opens an Attention Needed case. The customer pays to the venue UPI ID at the desk or later.
 4. Confirm payment procedure: open Attention Needed, the booking, or the bookings list row action and choose Confirm payment. Enter the UTR from the bank or UPI app (mandatory, 6 to 30 letters or digits, stored upper case) and an optional note. The permission is `payment:record`. A UTR already used in the venue is refused ("UTR already used", 409 `DUPLICATE_UTR`). Never type a UTR you have not seen in the bank statement or UPI app. Confirming records the payment, issues the invoice and receipt and resolves the case.
-5. Hold behaviour: an unconfirmed UPI booking holds its station until the booked start, and never less than the normal hold window after creation (`min` of nothing shorter than `now + holdMinutes`). It is not confirmed automatically. Staff must confirm, cancel or release it, or it expires at the hold end. The task brief mentioned a 24 hour hold; the code does not implement that, see DECISIONS ADR-017.
+5. Hold behaviour: an unconfirmed UPI booking holds its station until the booked start, and never less than the normal hold window after creation (`min` of nothing shorter than `now + holdMinutes`). It is not confirmed automatically. Staff must confirm, cancel or release it, or it expires at the hold end. The hold is not 24 hours; see DECISIONS ADR-017. A UTR entered after the hold expired is handled by section J step 7.
 6. Issue #4 fix: ending a session early now releases the station (and accessory) allocation at once, so the live floor and booking dropdowns show the station as free. Migration is not needed for this.
 
 ### J. Pricing, late UPI, membership UPI and reminders (task sim-pricing-round)
@@ -308,7 +308,10 @@ Steps:
 4. Set each accessory and game to `addon` (price is added) or `own` (price replaces the base). Own game beats own accessory beats station price.
 5. Set max accessories per booking in Settings (default 1).
 6. Create loyalty pools, assign games to a pool, and exclude station types or accessories that should not earn. Free hours can only be used in the same pool.
-7. Late UPI payment: if a customer pays after the hold ended, still use Confirm payment with the UTR. If the station is free the booking is confirmed. If not, the payment is recorded and an Attention case "Payment received for released booking, rebook or refund" appears. Rebook the customer or refund them, then resolve the case.
+7. Late UPI payment (default behaviour, the owner can override it): a customer pays by UPI but you enter the UTR only after the hold expired. The hold lasts until the booked start, or the normal hold window if that is later. Use Confirm payment with the UTR as usual.
+   - If the station is still free for that time, the booking is confirmed normally (`outcome: confirmed`).
+   - If another booking has taken the station, or the booking used loyalty or included minutes that were already released, the UPI payment and UTR are still recorded, the booking stays released, and an Attention Needed case opens: "Payment received for released booking, rebook or refund" (`outcome: recorded_released`). Rebook the customer or refund them, then resolve the case.
+   - A UTR can be used only once per venue across bookings and memberships (409 `DUPLICATE_UTR`).
 8. UPI memberships: sell the membership with UPI. It stays pending and unusable and shows in Attention. Confirm it with the UTR (mandatory) and optional notes. A UTR already used on any booking or membership in the venue is refused.
 9. Renewals are off. Do not set `AUTOPAY_ENABLED`. Staff renew by selling a new term. Use the "Expiring today" filter on Memberships and the Attention reminders to call customers.
 10. Browser testing of these screens is done by the owner. It was not run this round.
