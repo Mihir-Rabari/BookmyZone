@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftFromValues, estimateQuote, removeTargetPlayerCount, setTargetPrice, targetPlayerCounts, validatePricing } from "./model";
+import { draftFromValues, estimateQuote, estimateSelection, removeTargetPlayerCount, setTargetPrice, targetPlayerCounts, validatePricing } from "./model";
 
 const base = { ratePerHourMinor: 20000, currency: "INR" };
 
@@ -82,5 +82,30 @@ describe("per station and extra prices", () => {
     const r = validatePricing(d);
     expect(r.errors["targets.0.price"]).toBeDefined();
     expect(r.errors["targets.2.price"]).toMatch(/twice/);
+  });
+});
+
+describe("estimateSelection", () => {
+  const v = {
+    ratePerHourMinor: 20000, currency: "INR", durationTariffs: [], playerPrices: [],
+    targetLines: [
+      { targetKind: "station" as const, targetId: "s1", mode: "base" as const, players: 0, minutes: 60, priceMinor: 30000 },
+      { targetKind: "game" as const, targetId: "g1", mode: "addon" as const, players: 0, minutes: 60, priceMinor: 5000 },
+      { targetKind: "accessory" as const, targetId: "a1", mode: "own" as const, players: 0, minutes: 60, priceMinor: 2000 },
+    ],
+  };
+  it("adds add-ons to the station price, falling back to the default grid", () => {
+    const r = estimateSelection(v, { stationId: "s1", players: 1, minutes: 60, game: { id: "g1", name: "G", mode: "addon" }, accessories: [] }, "S");
+    expect(r.ok && r.estimate.totalMinor).toBe(35000);
+    const fallback = estimateSelection(v, { stationId: "s2", players: 1, minutes: 60, accessories: [] });
+    expect(fallback.ok && fallback.estimate.totalMinor).toBe(20000);
+  });
+  it("an accessory priced on its own is the whole price, not added to the station", () => {
+    const r = estimateSelection(v, { stationId: "s1", players: 1, minutes: 60, accessories: [{ id: "a1", name: "Wheel", mode: "own" }] }, "S");
+    expect(r).toEqual({ ok: true, estimate: { lines: [{ label: "Wheel (own price)", amountMinor: 2000 }], totalMinor: 2000 } });
+  });
+  it("says why a duration cannot be priced instead of guessing", () => {
+    const r = estimateSelection(v, { stationId: "s1", players: 1, minutes: 30, accessories: [] }, "S");
+    expect(r).toEqual({ ok: false, reason: "No price is set for 30 minutes on S." });
   });
 });

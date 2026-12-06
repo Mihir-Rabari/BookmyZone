@@ -333,7 +333,7 @@ const GAME = "cccccccc-1111-4222-8333-444455556666";
 const ROW = (n: number, extra: Record<string, unknown> = {}) => ({ id: `0000000${n}-1111-4222-8333-444455556666`, orgId: ID, venueId: VENUE, versionNo: n, effectiveAt: T, actorUserId: ID, createdAt: `2026-01-0${n}T00:00:00.000Z`, ...extra });
 const line = (targetKind: string, targetId: string, durationMinutes: number, amountMinor: string, mode = "base", playerCount: number | null = null) => ({ targetKind, targetId, playerCount, durationMinutes, amountMinor, mode });
 
-interface Fixtures { pricing: unknown; policies: unknown; schedule: unknown; types: string[] }
+interface Fixtures { pricing: unknown; policies: unknown; schedule: unknown; types: string[]; /** Seats of the one station of each type; default 12. */ seats?: Record<string, number> }
 function backend(fx: Fixtures) {
   const posts: TransportRequest[] = [];
   const { calls, wire } = recorder((r) => {
@@ -344,6 +344,7 @@ function backend(fx: Fixtures) {
     }
     if (r.path.endsWith("/venues")) return { items: [{ id: VENUE, orgId: ID, name: "Zone", timezone: "Asia/Kolkata", currency: "INR" }], nextCursor: null };
     if (r.path.endsWith("/station-types")) return { items: fx.types.map((id) => ({ id, version: 1, name: id, active: true, createdAt: T, updatedAt: T })), nextCursor: null };
+    if (r.path.endsWith("/stations")) return { items: fx.types.map((id) => ({ id: `st-${id}`, typeId: id, label: id, maxPlayers: fx.seats?.[id] ?? 12, active: true })), nextCursor: null };
     if (r.path.endsWith("/pricing")) return fx.pricing;
     if (r.path.endsWith("/policies")) return fx.policies;
     if (r.path.endsWith("/schedule")) return fx.schedule;
@@ -434,6 +435,21 @@ describe("config mapper against the published config endpoints", () => {
       expect(check(TARIFF_SCHEMA, body.payload)).toBeNull();
       expect(check(bodySchema("post", "pricing/versions"), posts[0].body)).toBeNull();
       expect(body.payload.lines.filter((l) => l.targetId === TYPE_A && l.playerCount !== null).map((l) => [l.playerCount, l.durationMinutes, l.amountMinor])).toEqual([[4, 60, "28000"], [6, 30, "18000"]]);
+    });
+
+    it("only prices a station type for the party sizes it seats, and still reads that as one shared tariff", async () => {
+      const seats = { [TYPE_A]: 4, [TYPE_B]: 1 };
+      const { wire, posts } = backend({ pricing: PRICING_FX, policies: null, schedule: null, types: [TYPE_A, TYPE_B], seats });
+      const values = { currency: "INR", ratePerHourMinor: 20000, durationTariffs: [], playerPrices: [{ players: 2, minutes: 60, priceMinor: 30000 }, { players: 4, minutes: 60, priceMinor: 50000 }], targetLines: [], preservedLines: [] };
+      await wire.request({ method: "POST", path: ui("pricing", "/versions"), body: { values, expectedVersion: 2 }, idempotencyKey: "k" });
+      const lines = (posts[0].body as { payload: { lines: ReturnType<typeof line>[] } }).payload.lines;
+      expect(lines.filter((l) => l.targetId === TYPE_A && l.playerCount !== null).map((l) => l.playerCount)).toEqual([2, 4]);
+      expect(lines.filter((l) => l.targetId === TYPE_B && l.playerCount !== null)).toEqual([]);
+      // and what we wrote reads back without being flagged as "prices differ between station types"
+      const back = { ...PRICING_FX, currentLines: lines };
+      const again = backend({ pricing: back, policies: null, schedule: null, types: [TYPE_A, TYPE_B], seats });
+      const doc = (await again.wire.request({ method: "GET", path: ui("pricing") })) as { values: Record<string, unknown> };
+      expect(doc.values.playerPrices).toMatchObject([{ players: 2 }, { players: 4 }]);
     });
 
     it("player prices that differ per station type are refused, not merged", async () => {
