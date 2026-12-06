@@ -72,3 +72,47 @@ export function ExperienceCard({ t, index, onClick }: { t: StationType; index: n
     </button>
   );
 }
+
+/** Flat, bold colourways for the bento tiles (no photos, no textures). */
+const FLAT: Record<Kind, string> = {
+  console: 'from-blue-500 to-indigo-700',
+  pc: 'from-emerald-500 to-teal-700',
+  vr: 'from-violet-500 to-fuchsia-700',
+  racing: 'from-orange-500 to-red-600',
+  arcade: 'from-pink-500 to-rose-700',
+  other: 'from-slate-600 to-slate-800',
+};
+
+/** A type with no stations yet cannot be booked. */
+export const isBookable = (t: StationType) => t.stations.length > 0;
+
+/** Station types as a bento grid: one large tile, the rest small. Types without stations show as "Coming soon". */
+export function BentoGrid({ types, onPick }: { types: StationType[]; onPick: (t: StationType) => void }) {
+  const rest = types.length - 1;
+  return (
+    <div className="grid auto-rows-[7.25rem] grid-cols-2 gap-3 lg:auto-rows-[8.5rem] lg:grid-cols-4">
+      {types.map((t, i) => {
+        const kind = kindOf(t.name);
+        const Icon = ICONS[kind];
+        const big = i === 0 && types.length > 2;
+        const ok = isBookable(t);
+        const lonely = !big && i === types.length - 1 && rest % 2 === 1 && types.length > 2; // keep the phone grid free of holes
+        const cls = `enter group relative overflow-hidden rounded-3xl bg-gradient-to-br p-4 text-left text-white ${FLAT[kind]} ${big ? 'col-span-2 row-span-2' : lonely ? 'col-span-2 lg:col-span-1' : ''} ${ok ? 'press lift cursor-pointer shadow-[var(--shadow-soft)]' : 'cursor-default saturate-[.55]'}`;
+        const body = (
+          <>
+            <Icon aria-hidden strokeWidth={1.25} className={`pointer-events-none absolute -bottom-3 -right-3 text-white/20 transition-transform duration-500 ease-[var(--ease-spring)] ${ok ? 'group-hover:-rotate-6 group-hover:scale-110' : ''} ${big ? 'h-44 w-44' : 'h-24 w-24'}`} />
+            {!ok && <span className="absolute right-3 top-3 rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/90">Coming soon</span>}
+            <div className="relative flex h-full flex-col justify-end">
+              <p className={`font-semibold leading-tight tracking-[-0.02em] ${big ? 'text-2xl' : 'text-[15px]'}`}>{t.name}</p>
+              <p className="mt-0.5 text-xs text-white/75">{ok ? `${t.stations.length} ${t.stations.length === 1 ? 'seat' : 'seats'}` : 'Opening soon'}</p>
+              {ok && t.startingRatePerHourMinor && <p className="mt-1.5 text-xs text-white/80">From <b className={`tnum text-white ${big ? 'text-lg' : 'text-[15px]'}`}>{inr(t.startingRatePerHourMinor)}</b>/hr</p>}
+            </div>
+          </>
+        );
+        return ok
+          ? <button key={t.id} type="button" onClick={() => onPick(t)} style={{ ['--i' as string]: i }} className={cls}>{body}</button>
+          : <div key={t.id} aria-disabled="true" style={{ ['--i' as string]: i }} className={cls}>{body}</div>;
+      })}
+    </div>
+  );
+}

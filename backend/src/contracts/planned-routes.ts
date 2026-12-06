@@ -64,7 +64,7 @@ const RESOURCES: Resource[] = [
   { slug: 'station-types', tag: 'stations', noun: 'station type', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
     fields: { name: { type: 'string', minLength: 1 }, description: { type: 'string' }, active: { type: 'boolean' } }, required: ['name'] },
   { slug: 'stations', tag: 'stations', noun: 'station', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
-    fields: { typeId: uuid, label: { type: 'string', minLength: 1 }, maxPlayers: { type: 'integer', minimum: 1 }, active: { type: 'boolean' }, assetId: uuid }, required: ['typeId', 'label', 'maxPlayers'] },
+    fields: { typeId: uuid, extraTypeIds: arr(uuid), label: { type: 'string', minLength: 1 }, maxPlayers: { type: 'integer', minimum: 1 }, active: { type: 'boolean' }, assetId: uuid }, required: ['typeId', 'label', 'maxPlayers'] },
   { slug: 'games', tag: 'catalog', noun: 'game', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',
     fields: { name: { type: 'string', minLength: 1 }, active: { type: 'boolean' }, pricingMode: { type: 'string', enum: ['free', 'addon', 'own'] }, compatibleStationIds: arr(uuid), compatibleAccessoryIds: arr(uuid) }, required: ['name'] },
   { slug: 'accessories', tag: 'catalog', noun: 'accessory', read: 'catalog:read', write: 'catalog:write', plannedIn: 'FEAT-002',

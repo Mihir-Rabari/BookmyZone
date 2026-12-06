@@ -58,7 +58,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
   stations: {
     slug: 'stations', entity: 'station', table: stations, searchProp: 'label', required: ['typeId', 'label', 'maxPlayers'],
     fields: {
-      typeId: { prop: 'typeId', schema: z.uuid() }, label: { prop: 'label', schema: str() },
+      typeId: { prop: 'typeId', schema: z.uuid() }, extraTypeIds: { prop: 'extraTypeIds', schema: z.array(z.uuid()).max(20) }, label: { prop: 'label', schema: str() },
       maxPlayers: { prop: 'maxPlayers', schema: z.number().int().min(1).max(100) }, active: { prop: 'active', schema: bool },
       assetId: { prop: 'assetId', schema: z.uuid().nullable() },
     },

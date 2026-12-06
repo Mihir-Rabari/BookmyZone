@@ -109,8 +109,8 @@ export class LoyaltyLedgerService {
   private async scopeFacts(r: Reader, venueId: string, b: Pick<BookingFacts, 'stationId' | 'bundleId' | 'gameId' | 'accessoryId' | 'accessoryIds' | 'players'>): Promise<ScopeFacts> {
     const memberIds = b.bundleId ? (await r.select({ s: bundleStations.stationId }).from(bundleStations).where(and(eq(bundleStations.venueId, venueId), eq(bundleStations.bundleId, b.bundleId)))).map((x) => x.s) : [];
     const stationIds = [...new Set([b.stationId, ...memberIds])];
-    const types = await r.select({ typeId: stations.typeId }).from(stations).where(and(eq(stations.venueId, venueId), inArray(stations.id, stationIds)));
-    return { stationTypeIds: [...new Set(types.map((t) => t.typeId))], gameId: b.gameId, accessoryIds: b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []), players: b.players };
+    const types = await r.select({ typeId: stations.typeId, extra: stations.extraTypeIds }).from(stations).where(and(eq(stations.venueId, venueId), inArray(stations.id, stationIds)));
+    return { stationTypeIds: [...new Set(types.flatMap((t) => [t.typeId, ...(t.extra ?? [])]))], gameId: b.gameId, accessoryIds: b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []), players: b.players };
   }
 
   /**

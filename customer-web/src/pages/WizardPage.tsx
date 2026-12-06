@@ -1,5 +1,6 @@
-import { ArrowLeft, CheckCircle2, Clock, IndianRupee, Loader2 } from 'lucide-react';
-import { DatePicker, Select } from '../components/Picker';
+import { ArrowLeft, CalendarDays, Check, ChevronDown, Clock, Gamepad2, IndianRupee, Loader2, Users } from 'lucide-react';
+import { DatePicker, Select, Sheet } from '../components/Picker';
+import { iconFor, isBookable, kindOf, KIND_STYLE } from '../components/category';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, ErrorNote, Field, inputCls, PageHeader, Spinner } from '../components/ui';
@@ -37,20 +38,38 @@ export default function WizardPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const types = cat.data?.stationTypes ?? [];
-  useEffect(() => { if (types.length && !types.some((t) => t.id === typeId)) setTypeId(types[0]!.id); }, [types, typeId]);
-  const type = types.find((t) => t.id === typeId);
+  const allTypes = cat.data?.stationTypes ?? [];
+  const types = allTypes; // the sheet also lists types that are coming soon, but they cannot be chosen
+  const bookable = allTypes.filter(isBookable);
+  const [typeOpen, setTypeOpen] = useState(false);
+  useEffect(() => {
+    if (!bookable.length || bookable.some((t) => t.id === typeId)) return;
+    if (skipSetup && !typeId) return; // nothing chosen yet: the type sheet opens instead
+    setTypeId(bookable[0]!.id);
+  }, [bookable.map((t) => t.id).join(','), typeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step === 'slots' && cat.data && !bookable.some((t) => t.id === typeId)) setTypeOpen(true); }, [step, cat.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chooseType = (id: string) => { const t = bookable.find((x) => x.id === id); if (!t) return; setTypeId(id); setGameId(''); setPlayers((p) => Math.min(p, t.maxPlayers)); setTypeOpen(false); };
+  const type = bookable.find((t) => t.id === typeId);
   const durations = info.data?.booking.allowedDurationsMinutes ?? [60, 90, 120, 180, 240];
   useEffect(() => { if (!durations.includes(duration)) setDuration(durations.includes(60) ? 60 : durations[0]!); }, [durations.join(','), duration]); // eslint-disable-line react-hooks/exhaustive-deps
   const games = (cat.data?.games ?? []).filter((g) => !type || g.stationIds.length === 0 || g.stationIds.some((s) => type.stations.some((x) => x.id === s)));
   const maxPlayers = type?.maxPlayers ?? 8;
 
+  /** One entry per start time: the stations still free, or none if it is booked. Times outside opening hours are left out. */
   const times = useMemo(() => {
-    const m = new Map<string, string[]>();
-    for (const s of slots) if (s.status === 'full') (m.get(s.startAt) ?? m.set(s.startAt, []).get(s.startAt)!).push(s.stationId);
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    const m = new Map<string, { free: string[]; busy: boolean }>();
+    for (const s of slots) {
+      const e = m.get(s.startAt) ?? m.set(s.startAt, { free: [], busy: false }).get(s.startAt)!;
+      if (s.status === 'full') e.free.push(s.stationId); else if (s.reasons.includes('station_busy')) e.busy = true;
+    }
+    return [...m.entries()].filter(([, e]) => e.free.length > 0 || e.busy).sort((x, y) => x[0].localeCompare(y[0])).map(([t, e], n) => ({ t, free: e.free, n }));
   }, [slots]);
-  const freeStations = times.find(([t]) => t === startAt)?.[1] ?? [];
+  const hourOf = (iso: string) => Number(new Date(iso).toLocaleString('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: venue?.timezone })) % 24;
+  const groups = useMemo(() => {
+    const defs = [['Morning', 0, 12], ['Afternoon', 12, 17], ['Evening', 17, 21], ['Night', 21, 24]] as const;
+    return defs.map(([label, from, to]) => ({ label, items: times.filter((e) => { const h = hourOf(e.t); return h >= from && h < to; }) })).filter((g) => g.items.length > 0);
+  }, [times, venue?.timezone]); // eslint-disable-line react-hooks/exhaustive-deps
+  const freeStations = times.find((e) => e.t === startAt)?.free ?? [];
   const station = type?.stations.find((s) => s.id === stationId);
 
   const fail = (x: unknown) => setErr(x instanceof ApiError ? x.message : 'Something went wrong');
@@ -74,7 +93,7 @@ export default function WizardPage() {
     return () => { live = false; };
   }, [step, venueId, typeId, type, date, duration, players, gameId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pickTime = (t: string) => { setStartAt(t); setStationId(''); };
+  const pickTime = (t: string) => { setStartAt(t); const f = times.find((e) => e.t === t)?.free ?? []; setStationId(f.length === 1 ? f[0]! : ''); };
   const accessories = (cat.data?.accessories ?? []).filter((a) => (a.stationIds.length === 0 || a.stationIds.includes(stationId)) && (!gameId || (cat.data?.games.find((g) => g.id === gameId)?.accessoryIds.includes(a.id) ?? true)));
   const maxAcc = info.data?.booking.maxAccessoriesPerBooking ?? 0;
 
@@ -133,9 +152,9 @@ export default function WizardPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col pb-8">
+    <div className="flex flex-1 flex-col">
       <PageHeader title="Book a session" back={<button aria-label="Back" onClick={back} className="press flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-[var(--shadow-soft)]"><ArrowLeft className="h-4 w-4" /></button>} />
-      <div className="flex-1 space-y-4 px-5">
+      <div className="flex-1 space-y-4 px-5 pb-6">
         {/* progress */}
         <div className="flex items-center gap-1.5" aria-label="Progress">
           {(['setup', 'slots', 'options', 'review'] as const).map((k, i, a) => (
@@ -148,7 +167,7 @@ export default function WizardPage() {
           <>
             {venues.length > 1 && <Field label="Venue"><Select title="Venue" value={venueId} onChange={setVenueId} options={venues.map((v) => ({ value: v.id, label: v.name }))} /></Field>}
             <Field label="Experience">
-              <div className="flex flex-wrap gap-2">{types.map((t) => <button key={t.id} onClick={() => { setTypeId(t.id); setGameId(''); setPlayers((p) => Math.min(p, t.maxPlayers)); }} className={`rounded-full border px-4 py-2 text-sm font-bold ${t.id === typeId ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white'}`}>{t.name}</button>)}</div>
+              <div className="flex flex-wrap gap-2">{bookable.map((t) => <button key={t.id} onClick={() => { setTypeId(t.id); setGameId(''); setPlayers((p) => Math.min(p, t.maxPlayers)); }} className={`rounded-full border px-4 py-2 text-sm font-bold ${t.id === typeId ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white'}`}>{t.name}</button>)}</div>
             </Field>
             <Field label="Date"><DatePicker min={localDateInput()} value={date} onChange={setDate} /></Field>
             <div className="grid grid-cols-2 gap-3">
@@ -163,28 +182,49 @@ export default function WizardPage() {
 
         {step === 'slots' && (
           <>
-            <div className="space-y-2">
-              {types.length > 1 && <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">{types.map((t) => <button key={t.id} onClick={() => { setTypeId(t.id); setGameId(''); setPlayers((p) => Math.min(p, t.maxPlayers)); }} className={`press shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium ${t.id === typeId ? 'border-brand bg-brand text-white shadow-[var(--shadow-brand)]' : 'border-slate-200 bg-white'}`}>{t.name}</button>)}</div>}
-              <div className="grid grid-cols-3 gap-2">
-                <Chip label="Date"><DatePicker variant="bare" min={localDateInput()} value={date} onChange={setDate} /></Chip>
-                <Chip label="Duration"><Select variant="bare" title="Duration" value={duration} onChange={setDuration} options={durations.map((d) => ({ value: d, label: fmtDuration(d) }))} /></Chip>
-                <Chip label="Players"><Select variant="bare" title="Players" value={Math.min(players, maxPlayers)} onChange={setPlayers} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i + 1, label: `${i + 1} ${i === 0 ? 'player' : 'players'}` }))} /></Chip>
+            <div className="sticky top-0 z-10 -mx-5 space-y-2.5 bg-[#f6f8fa]/90 px-5 pb-3 pt-1 backdrop-blur-md">
+              <button type="button" onClick={() => setTypeOpen(true)} aria-haspopup="dialog" className="press flex h-12 w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white pl-2 pr-3 text-left shadow-[var(--shadow-soft)]">
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${type ? KIND_STYLE[kindOf(type.name)].chip : 'bg-slate-100 text-slate-400'}`}>{(() => { const I = type ? iconFor(type.name) : Gamepad2; return <I className="h-4 w-4" />; })()}</span>
+                <span className="min-w-0 flex-1"><span className="eyebrow block !text-[10px] leading-none">Experience</span><span className="mt-0.5 block truncate text-[14px] font-semibold leading-tight">{type?.name ?? 'Choose an experience'}</span></span>
+                <span className="text-xs font-semibold text-brand-dark">Change</span><ChevronDown className="h-4 w-4 text-slate-400" />
+              </button>
+              <div className="grid grid-cols-3 divide-x divide-brand/15 rounded-2xl bg-gradient-to-br from-brand-soft to-white p-1 shadow-[var(--shadow-lift)] ring-1 ring-brand/20">
+                <Chip icon={CalendarDays} label="Date"><DatePicker variant="bare" min={localDateInput()} value={date} onChange={setDate} /></Chip>
+                <Chip icon={Clock} label="Duration"><Select variant="bare" title="Duration" value={duration} onChange={setDuration} options={durations.map((d) => ({ value: d, label: fmtDuration(d) }))} /></Chip>
+                <Chip icon={Users} label="Players"><Select variant="bare" title="Players" value={Math.min(players, maxPlayers)} onChange={setPlayers} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i + 1, label: `${i + 1} ${i === 0 ? 'player' : 'players'}` }))} /></Chip>
               </div>
             </div>
-            {slotsLoading ? <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton h-14" />)}</div> : times.length === 0 ? (
-              <Card className="text-center text-sm text-slate-500"><Clock className="mx-auto mb-2 h-6 w-6 text-slate-300" />No free slots that day. Try another date or a shorter duration.</Card>
+
+            {!type ? (
+              <Card className="text-center text-sm text-slate-500"><Gamepad2 className="mx-auto mb-2 h-6 w-6 text-slate-300" />Choose an experience to see its slots.</Card>
+            ) : slotsLoading ? <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{Array.from({ length: 12 }, (_, i) => <div key={i} className="skeleton h-14" />)}</div> : times.length === 0 ? (
+              <Card className="text-center text-sm text-slate-500"><Clock className="mx-auto mb-2 h-6 w-6 text-slate-300" />No slots that day. Try another date or a shorter duration.</Card>
             ) : (
-              <div className="grid grid-cols-3 gap-2">{times.map(([t, st]) => (
-                <button key={t} onClick={() => pickTime(t)} className={`rounded-xl border py-2.5 text-sm font-bold ${t === startAt ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white'}`}>{fmtTime(t, tz)}<span className={`block text-[10px] font-semibold ${t === startAt ? 'text-white/80' : 'text-slate-400'}`}>{st.length} free</span></button>
-              ))}</div>
-            )}
-            {startAt && (
-              <Field label="Choose a station">
-                <div className="flex flex-wrap gap-2">{freeStations.map((id) => { const s = type?.stations.find((x) => x.id === id); return <button key={id} onClick={() => setStationId(id)} className={`rounded-full border px-4 py-2 text-sm font-bold ${id === stationId ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white'}`}>{s?.label ?? 'Station'}</button>; })}</div>
-              </Field>
+              <div className="relative">
+                <div className="max-h-[calc(100dvh-24.5rem)] min-h-56 space-y-4 overflow-y-auto overscroll-contain pb-6 pr-0.5 [scrollbar-width:thin]">
+                  {groups.map((g) => (
+                    <section key={g.label}>
+                      <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.08em] text-slate-400">{g.label}<span className="h-px flex-1 bg-slate-200" /></h3>
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                        {g.items.map((e) => {
+                          const booked = e.free.length === 0;
+                          const sel = e.t === startAt;
+                          return (
+                            <button key={e.t} type="button" disabled={booked} aria-pressed={sel} onClick={() => pickTime(e.t)} style={{ animationDelay: `${Math.min(e.n, 14) * 22}ms` }}
+                              className={`enter flex flex-col items-center rounded-xl border py-2 text-[13px] font-semibold tnum transition duration-200 ease-[var(--ease-spring)] ${booked ? 'cursor-not-allowed border-slate-200/70 bg-slate-100 text-slate-400' : sel ? 'scale-[1.04] border-brand bg-brand text-white shadow-[var(--shadow-brand)]' : 'press border-slate-200 bg-white hover:-translate-y-0.5 hover:border-brand/60'}`}>
+                              <span className={booked ? 'line-through decoration-slate-300' : ''}>{fmtTime(e.t, tz)}</span>
+                              <span className={`text-[10px] font-medium ${booked ? 'text-slate-400' : sel ? 'text-white/85' : 'text-slate-400'}`}>{booked ? 'Booked' : `${e.free.length} free`}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+                <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#f6f8fa] to-transparent" />
+              </div>
             )}
             <ErrorNote message={err} />
-            <Button disabled={!startAt || !stationId} loading={busy} onClick={() => (maxAcc > 0 && accessories.length > 0 ? setStep('options') : getQuote(false))}>Continue</Button>
           </>
         )}
 
@@ -196,7 +236,6 @@ export default function WizardPage() {
               ); })}</div>
             </Field>
             <ErrorNote message={err} />
-            <Button loading={busy} onClick={() => getQuote(false)}>See price</Button>
           </>
         )}
 
@@ -226,7 +265,7 @@ export default function WizardPage() {
                   <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
                     <p><IndianRupee className="mr-1 inline h-4 w-4" />Pay <b>{inr(quote.total)}</b> to the venue by UPI (ask at the desk for their UPI ID or QR), then enter the transaction reference below.</p>
                     <label className="mt-2 block"><span className="mb-1 block text-xs font-semibold">UTR / UPI transaction reference</span>
-                      <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/s/g, ''))} maxLength={30} placeholder="e.g. 412345678901" inputMode="text" autoCapitalize="characters" className="h-11 w-full rounded-xl border border-amber-200 bg-white px-3 text-[15px] tracking-wide" />
+                      <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/\s/g, ''))} maxLength={30} placeholder="e.g. 412345678901" inputMode="text" autoCapitalize="characters" className="h-11 w-full rounded-xl border border-amber-200 bg-white px-3 text-[15px] tracking-wide" />
                     </label>
                     <p className="mt-2 text-xs">The venue checks the UTR against their bank and confirms your booking. Your slot is held until then.</p>
                   </div>
@@ -236,16 +275,57 @@ export default function WizardPage() {
               </div>
             )}
             <ErrorNote message={err} />
-            <Button loading={busy} onClick={confirm}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Confirm booking</Button>
           </>
         )}
       </div>
+      {(step === 'slots' || step === 'options' || step === 'review') && (step !== 'review' || quote) && (
+        <div className="sticky bottom-0 z-20 mt-auto border-t border-slate-200/80 bg-white/90 px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-18px_rgb(15_23_42/.25)] backdrop-blur-md">
+          {step === 'slots' && (
+            <>
+              {startAt && freeStations.length > 1 && (
+                <div className="-mx-5 mb-2.5 flex gap-2 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none]" aria-label="Stations">
+                  {freeStations.map((id) => { const s = type?.stations.find((x) => x.id === id); return <button key={id} type="button" onClick={() => setStationId(id)} aria-pressed={id === stationId} className={`press shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${id === stationId ? 'border-brand bg-brand text-white shadow-[var(--shadow-brand)]' : 'border-slate-200 bg-white'}`}>{s?.label ?? 'Station'}</button>; })}
+                </div>
+              )}
+              <div className="mb-2.5 flex items-center justify-between gap-3 text-[13px]">
+                <span className="min-w-0 truncate font-semibold tnum">{startAt ? `${fmtDate(startAt, tz)} · ${fmtTime(startAt, tz)} · ${fmtDuration(duration)}` : <span className="font-medium text-slate-400">Pick a time to continue</span>}</span>
+                {station && <span className="shrink-0 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-dark">{station.label}</span>}
+              </div>
+              <Button disabled={!startAt || !stationId} loading={busy} onClick={() => (maxAcc > 0 && accessories.length > 0 ? setStep('options') : getQuote(false))}>{stationId ? 'Continue' : startAt ? 'Choose a station' : 'Choose a station'}</Button>
+            </>
+          )}
+          {step === 'options' && <Button loading={busy} onClick={() => getQuote(false)}>See price</Button>}
+          {step === 'review' && quote && (
+            <>
+              <div className="mb-2.5 flex items-center justify-between text-sm"><span className="text-slate-500">Total</span><span className="tnum text-lg font-semibold">{inr(quote.total)}</span></div>
+              <Button loading={busy} onClick={confirm}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Confirm booking</Button>
+            </>
+          )}
+        </div>
+      )}
+      <Sheet open={typeOpen} title="Choose an experience" onClose={() => setTypeOpen(false)}>
+        <ul className="max-h-[60dvh] space-y-2 overflow-y-auto px-4 pb-2 pt-2">
+          {types.map((t) => {
+            const k = kindOf(t.name); const I = iconFor(t.name); const ok = isBookable(t); const on = t.id === typeId;
+            return (
+              <li key={t.id}>
+                <button type="button" disabled={!ok} onClick={() => chooseType(t.id)} className={`press flex w-full items-center gap-3 rounded-2xl border p-3 text-left ${on ? 'border-brand bg-brand-soft' : 'border-slate-200 bg-white'} ${ok ? 'hover:border-brand/60' : 'cursor-not-allowed opacity-55'}`}>
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${KIND_STYLE[k].chip}`}><I className="h-5 w-5" /></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{t.name}</span><span className="block text-xs text-slate-400">{ok ? `${t.stations.length} ${t.stations.length === 1 ? 'seat' : 'seats'}` : 'Coming soon'}</span></span>
+                  {ok && t.startingRatePerHourMinor && <span className="shrink-0 text-right text-xs text-slate-400">From<b className="tnum block text-[15px] text-ink">{inr(t.startingRatePerHourMinor)}<span className="text-xs font-normal text-slate-400">/hr</span></b></span>}
+                  {on && <Check className="h-4 w-4 shrink-0 text-brand-dark" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Sheet>
     </div>
   );
 }
 
 const Row = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-4 py-1 text-sm"><span className="text-slate-500">{k}</span><span className="text-right font-bold">{v}</span></div>;
 
-const Chip = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div className="rounded-2xl border border-slate-200 bg-white p-2.5"><div className="eyebrow mb-1 !text-[10px]">{label}</div>{children}</div>
+const Chip = ({ label, icon: Icon, children }: { label: string; icon: React.ComponentType<{ className?: string }>; children: React.ReactNode }) => (
+  <div className="min-w-0 px-3 py-2"><div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[.08em] text-brand-dark/80"><Icon className="h-3 w-3" />{label}</div>{children}</div>
 );

@@ -58,7 +58,7 @@ export function StationMap() {
         {data?.closed && <p className="rounded-2xl bg-slate-50 p-4 text-center text-sm text-slate-500">The venue is closed at this time. Try another time.</p>}
         {data && !data.closed && (
           <div className={`space-y-4 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
-            {data.zones.map((z, zi) => {
+            <div className="relative"><div className="max-h-[19rem] space-y-4 overflow-y-auto overscroll-contain pb-6 pr-1 [scrollbar-width:thin] lg:max-h-[24rem]">{data.zones.map((z, zi) => {
               const Icon = iconFor(z.name);
               return (
                 <div key={z.typeId} className="animate-[rise_.3s_ease-out_both]" style={{ animationDelay: `${zi * 60}ms` }}>
@@ -80,6 +80,7 @@ export function StationMap() {
                 </div>
               );
             })}
+            </div><div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white to-transparent" /></div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
               {(['free', 'busy', 'unsuitable'] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i className={`h-2 w-2 rounded-full ${STATUS[k].dot}`} />{STATUS[k].label}</span>)}
             </div>

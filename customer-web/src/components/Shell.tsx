@@ -17,7 +17,7 @@ const tabs = [
  */
 export function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-[#f6f8fa] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:overflow-hidden sm:rounded-[32px] sm:shadow-[0_30px_80px_-30px_rgb(15_23_42/.35),0_0_0_1px_rgb(15_23_42/.04)] lg:my-8 lg:max-w-[560px] lg:min-h-[calc(100dvh-4rem)]">
+    <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-[#f6f8fa] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:overflow-clip sm:rounded-[32px] sm:shadow-[0_30px_80px_-30px_rgb(15_23_42/.35),0_0_0_1px_rgb(15_23_42/.04)] lg:my-8 lg:max-w-[560px] lg:min-h-[calc(100dvh-4rem)]">
       <div key={useLocation().pathname} className="page-enter flex flex-1 flex-col">{children}</div>
     </div>
   );
@@ -50,7 +50,7 @@ export function TabLayout() {
           ))}
         </nav>
         <div className="mt-auto flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-2.5 shadow-[var(--shadow-soft)]">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#12d675] to-brand-dark text-xs font-semibold text-white">{(profile?.name ?? '?').split(/s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase()}</span>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#12d675] to-brand-dark text-xs font-semibold text-white">{(profile?.name ?? '?').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase()}</span>
           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold leading-tight">{profile?.name ?? 'Guest'}</span><span className="block truncate text-xs text-slate-400">{profile?.phone}</span></span>
           <button type="button" aria-label="Log out" title="Log out" onClick={async () => { await signOut(); nav('/login', { replace: true }); }} className="press flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-500"><LogOut className="h-4 w-4" /></button>
         </div>

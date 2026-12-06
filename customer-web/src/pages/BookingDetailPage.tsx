@@ -48,7 +48,7 @@ export default function BookingDetailPage() {
               <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">
                 <p><IndianRupee className="mr-1 inline h-4 w-4" />Pay {inr(b.total)} by UPI and enter the UTR below. The venue confirms it and your booking is then confirmed. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
                 <div className="mt-2 flex gap-2">
-                  <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/s/g, ''))} maxLength={30} placeholder="UTR / transaction reference" className="h-11 min-w-0 flex-1 rounded-xl border border-amber-200 bg-white px-3 text-[15px]" />
+                  <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/\s/g, ''))} maxLength={30} placeholder="UTR / transaction reference" className="h-11 min-w-0 flex-1 rounded-xl border border-amber-200 bg-white px-3 text-[15px]" />
                   <button type="button" disabled={busy || !/^[A-Za-z0-9]{6,30}$/.test(utr)} onClick={sendUtr} className="rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{utrSent ? 'Update' : 'Submit'}</button>
                 </div>
                 {utrSent && <p className="mt-1 text-xs">UTR sent to the venue.</p>}

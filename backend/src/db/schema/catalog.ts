@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, boolean, check, date, index, integer, pgEnum, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, boolean, check, date, index, integer, jsonb, pgEnum, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { archive, minor, pk, scopeCols, tenantFk, timestamps, tz, versionCol } from './_helpers';
 import { venues } from './core';
 
@@ -79,6 +79,8 @@ export const stations = pgTable(
     id: pk(),
     ...scopeCols(),
     typeId: uuid('type_id').notNull(),
+    /** Further station types this station also counts as (typeId stays the primary type: its tariff prices the station). */
+    extraTypeIds: jsonb('extra_type_ids').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     label: text('label').notNull(),
     maxPlayers: integer('max_players').notNull(),
     active: boolean('active').notNull().default(true),

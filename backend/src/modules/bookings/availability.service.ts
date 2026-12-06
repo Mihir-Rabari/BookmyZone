@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, lt, gt } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, gt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
@@ -129,7 +129,7 @@ export class AvailabilityService {
     if (sched && !withinOpeningHours(sched.schedule, venue.timezone, start, end)) return { startAt: start.toISOString(), endAt: end.toISOString(), stations: [], bundles: [], reason: 'outside_hours' };
 
     const candidates = await this.db.select().from(stations).where(and(
-      eq(stations.venueId, venue.id), eq(stations.active, true), isNull(stations.deletedAt), b.stationTypeId ? eq(stations.typeId, b.stationTypeId) : undefined,
+      eq(stations.venueId, venue.id), eq(stations.active, true), isNull(stations.deletedAt), b.stationTypeId ? or(eq(stations.typeId, b.stationTypeId), sql`${stations.extraTypeIds} @> ${JSON.stringify([b.stationTypeId])}::jsonb`) : undefined,
     )).orderBy(asc(stations.label));
     let gameStations: Set<string> | null = null;
     if (b.gameId) {

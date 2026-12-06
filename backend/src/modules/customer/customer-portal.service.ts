@@ -144,7 +144,7 @@ export class CustomerPortalService {
     return {
       venue: { id: venue.id, name: venue.name, currency: venue.currency },
       stationTypes: types.map((t) => {
-        const mine = stationRows.filter((s) => s.typeId === t.id);
+        const mine = stationRows.filter((s) => s.typeId === t.id || s.extraTypeIds.includes(t.id));
         const rates = lines.filter((l) => (l.targetKind === 'station_type' && l.targetId === t.id) || (l.targetKind === 'station' && mine.some((s) => s.id === l.targetId))).map(perHour);
         return {
           id: t.id, name: t.name, description: t.description,
@@ -152,7 +152,7 @@ export class CustomerPortalService {
           maxPlayers: mine.reduce((m, s) => Math.max(m, s.maxPlayers), 0),
           startingRatePerHourMinor: rates.length ? String(Math.min(...rates)) : null,
         };
-      }).filter((t) => t.stations.length > 0),
+      }),
       games: gameRows.map((g) => ({ id: g.id, name: g.name, pricingMode: g.pricingMode, stationIds: gameStations.get(g.id) ?? [], accessoryIds: gameAccs.get(g.id) ?? [] })),
       accessories: accRows.map((a) => ({ id: a.id, name: a.name, pricingMode: a.pricingMode, stationIds: accStations.get(a.id) ?? [] })),
     };
@@ -177,7 +177,7 @@ export class CustomerPortalService {
     ]);
     const zones = types.map((t) => ({
       typeId: t.id, name: t.name,
-      stations: rows.filter((s) => s.typeId === t.id).map((s) => ({
+      stations: rows.filter((s) => s.typeId === t.id || s.extraTypeIds.includes(t.id)).map((s) => ({
         id: s.id, label: s.label, maxPlayers: s.maxPlayers,
         status: closed ? 'closed' as const : !freeIds.has(s.id) ? 'busy' as const : fitIds.has(s.id) ? 'free' as const : 'unsuitable' as const,
       })),

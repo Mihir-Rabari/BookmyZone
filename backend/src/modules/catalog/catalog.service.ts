@@ -147,6 +147,12 @@ export class CatalogService {
       if (r.del || !r.active) throw new AppException('RESOURCE_INACTIVE', `Referenced ${field} is archived or inactive`);
     };
     if (d.slug === 'stations') await need(stationTypes, vals['typeId'], 'typeId');
+    if (d.slug === 'stations' && Array.isArray(vals['extraTypeIds'])) {
+      const extra = [...new Set(vals['extraTypeIds'] as string[])];
+      if (extra.includes(vals['typeId'] as string)) throw new AppException('INVALID_INPUT', 'The primary type cannot also be listed as an extra type', { fieldErrors: [{ path: 'extraTypeIds', message: 'same as the primary type', code: 'duplicate' }] });
+      for (const id of extra) await need(stationTypes, id, 'extraTypeIds');
+      vals['extraTypeIds'] = extra;
+    }
     if (d.slug === 'assets') await need(assetCategories, vals['categoryId'], 'categoryId');
     if (d.slug === 'stations' && typeof vals['assetId'] === 'string') {
       const [a] = await tx.select({ id: assets.id }).from(assets).where(and(eq(assets.venueId, venueId), eq(assets.id, vals['assetId']), isNull(assets.deletedAt))).limit(1);
@@ -256,7 +262,7 @@ export class CatalogService {
       case 'accessories': return { bookingIds: (await future(bookings.accessoryId)).map((r) => r.id), other: null };
       case 'customers': return { bookingIds: (await future(bookings.customerId)).map((r) => r.id), other: null };
       case 'station-types': {
-        const n = await tx.select({ id: stations.id }).from(stations).where(and(eq(stations.venueId, venueId), eq(stations.typeId, id), isNull(stations.deletedAt)));
+        const n = await tx.select({ id: stations.id }).from(stations).where(and(eq(stations.venueId, venueId), or(eq(stations.typeId, id), sql`${stations.extraTypeIds} @> ${JSON.stringify([id])}::jsonb`), isNull(stations.deletedAt)));
         return { bookingIds: [], other: n.length ? `${n.length} active station(s) use this type` : null };
       }
       case 'asset-categories': {

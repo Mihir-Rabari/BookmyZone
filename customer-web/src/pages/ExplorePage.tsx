@@ -1,6 +1,6 @@
 import { Gamepad2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { ExperienceCard } from '../components/category';
+import { BentoGrid } from '../components/category';
 import { Card, Empty, PageHeader, Spinner } from '../components/ui';
 import { StationMap } from '../components/StationMap';
 import { VenuePicker } from '../components/VenuePicker';
@@ -24,7 +24,7 @@ export default function ExplorePage() {
           <>
             <section>
               <h2 className="mb-3 text-lg font-semibold tracking-[-0.025em]">Stations</h2>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">{data.stationTypes.map((t, i) => <ExperienceCard key={t.id} t={t} index={i} onClick={() => book(t.id)} />)}</div>
+              <BentoGrid types={data.stationTypes} onPick={(t) => book(t.id)} />
             </section>
             <section>
               <h2 className="mb-3 text-lg font-semibold tracking-[-0.025em]">Games</h2>

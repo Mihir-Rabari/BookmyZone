@@ -2,7 +2,7 @@ import { CalendarDays, Clock, Gamepad2, Search, SlidersHorizontal, Users } from 
 import { DatePicker, Select } from '../components/Picker';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExperienceCard, iconFor } from '../components/category';
+import { BentoGrid } from '../components/category';
 import { Empty, Logo, Skeleton } from '../components/ui';
 import { VenuePicker } from '../components/VenuePicker';
 import { api } from '../lib/api';
@@ -56,17 +56,9 @@ export default function HomePage() {
         <button onClick={() => go()} className="press relative mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#12d675] to-brand text-[15px] font-semibold text-white shadow-[var(--shadow-brand)] hover:brightness-105"><Search className="h-4 w-4" />Find available slots</button>
       </section>
 
-      {data && data.stationTypes.length > 0 && (
-        <div className="mt-4 grid grid-cols-4 gap-2">
-          {data.stationTypes.slice(0, 4).map((t) => { const Icon = iconFor(t.name); return (
-            <button key={t.id} onClick={() => go(t.id)} style={{ ['--i' as string]: 2 }} className="press lift flex flex-col items-center gap-2 rounded-2xl border border-slate-200/70 bg-white py-3.5 text-[12px] font-medium shadow-[var(--shadow-soft)]"><Icon className="h-5 w-5 text-slate-500" strokeWidth={1.75} /><span className="max-w-full truncate px-1">{t.name}</span></button>
-          ); })}
-        </div>
-      )}
-
       <div className={`mb-3 mt-6 flex items-center justify-between ${!loading && types.length === 0 && games.length > 0 ? "hidden" : ""}`}><h2 className="text-lg font-semibold tracking-[-0.025em]">Available experiences</h2><button onClick={() => nav('/explore')} className="press text-sm font-medium text-brand-dark">View all &rarr;</button></div>
       {loading ? <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-52 !rounded-2xl" />)}</div> : types.length === 0 ? (games.length === 0 ? <Empty icon={<Search />} title="Nothing found" hint="Try another search or venue." /> : null) : (
-        <div className="grid grid-cols-2 gap-3 pb-4 lg:grid-cols-3">{types.map((t, i) => <ExperienceCard key={t.id} t={t} index={i} onClick={() => go(t.id)} />)}</div>
+        <div className="pb-4"><BentoGrid types={types} onPick={(t) => go(t.id)} /></div>
       )}
 
       {!loading && games.length > 0 && (

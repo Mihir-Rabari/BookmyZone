@@ -31167,6 +31167,16 @@
                             "format": "date-time",
                             "type": "string"
                           },
+                          "extraTypeIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
                           "id": {
                             "format": "uuid",
                             "type": "string"
@@ -31333,6 +31343,13 @@
                     "format": "uuid",
                     "type": "string"
                   },
+                  "extraTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "label": {
                     "minLength": 1,
                     "type": "string"
@@ -31386,6 +31403,16 @@
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -31565,6 +31592,16 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "id": {
                       "format": "uuid",
                       "type": "string"
@@ -31729,6 +31766,13 @@
                     "minimum": 1,
                     "type": "integer"
                   },
+                  "extraTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "label": {
                     "minLength": 1,
                     "type": "string"
@@ -31780,6 +31824,16 @@
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -31983,6 +32037,16 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "id": {
                       "format": "uuid",
                       "type": "string"
@@ -32181,6 +32245,16 @@
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
