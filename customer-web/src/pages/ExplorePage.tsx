@@ -22,7 +22,7 @@ export default function ExplorePage() {
           <>
             <section>
               <h2 className="mb-3 font-extrabold">Stations</h2>
-              <div className="grid grid-cols-2 gap-3">{data.stationTypes.map((t, i) => <ExperienceCard key={t.id} t={t} index={i} onClick={() => book(t.id)} />)}</div>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">{data.stationTypes.map((t, i) => <ExperienceCard key={t.id} t={t} index={i} onClick={() => book(t.id)} />)}</div>
             </section>
             <section>
               <h2 className="mb-3 font-extrabold">Games</h2>

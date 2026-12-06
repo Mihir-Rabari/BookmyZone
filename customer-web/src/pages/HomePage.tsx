@@ -61,7 +61,7 @@ export default function HomePage() {
 
       <div className="mb-3 mt-6 flex items-center justify-between"><h2 className="text-lg font-extrabold">Available experiences</h2><button onClick={() => nav('/explore')} className="text-sm font-bold text-brand-dark">View all &rarr;</button></div>
       {loading ? <Spinner /> : types.length === 0 ? <Empty icon={<Search />} title="Nothing found" hint="Try another search or venue." /> : (
-        <div className="grid grid-cols-2 gap-3 pb-4">{types.map((t, i) => <ExperienceCard key={t.id} t={t} index={i} onClick={() => go(t.id)} />)}</div>
+        <div className="grid grid-cols-2 gap-3 pb-4 lg:grid-cols-3">{types.map((t, i) => <ExperienceCard key={t.id} t={t} index={i} onClick={() => go(t.id)} />)}</div>
       )}
     </div>
   );
