@@ -20,12 +20,12 @@ export default function ProfilePage() {
     <div>
       <div className="bg-gradient-to-br from-[#052e1a] to-[#0a5a34] px-5 pb-8 pt-8 text-white">
         <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-brand text-xl font-extrabold">{initials}</div>
-          <div className="min-w-0"><p className="truncate text-xl font-extrabold">{profile.name}</p><p className="text-sm text-white/70">{profile.phone}</p></div>
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-brand text-xl font-bold">{initials}</div>
+          <div className="min-w-0"><p className="truncate text-xl font-bold">{profile.name}</p><p className="text-sm text-white/70">{profile.phone}</p></div>
         </div>
         <div className="mt-5 grid grid-cols-3 gap-2 text-center">
           {(['upcoming', 'current', 'past'] as const).map((k) => (
-            <Link key={k} to={`/bookings?tab=${k}`} className="rounded-2xl bg-white/10 py-3"><p className="text-xl font-extrabold">{counts.data?.[k] ?? '–'}</p><p className="text-[11px] capitalize text-white/70">{k}</p></Link>
+            <Link key={k} to={`/bookings?tab=${k}`} className="rounded-2xl bg-white/10 py-3"><p className="text-xl font-bold">{counts.data?.[k] ?? '–'}</p><p className="text-[11px] capitalize text-white/70">{k}</p></Link>
           ))}
         </div>
       </div>
@@ -77,12 +77,12 @@ function Loyalty() {
     <>
       <Card className="flex items-center gap-4 !bg-gradient-to-br !from-brand !to-brand-dark text-white">
         <Award className="h-10 w-10" />
-        <div><p className="text-xs font-semibold text-white/80">Free play available</p><p className="text-3xl font-extrabold">{hours(data.totalAvailableMinutes)}</p></div>
+        <div><p className="text-xs font-semibold text-white/80">Free play available</p><p className="text-3xl font-bold">{hours(data.totalAvailableMinutes)}</p></div>
       </Card>
       {data.venues.length === 0 && <Empty icon={<Award className="h-10 w-10" />} title="No rewards yet" hint="Book and complete sessions to start earning free hours." />}
       {data.venues.map((v) => (
         <Card key={v.venue.id} className="space-y-3">
-          <div className="flex items-center justify-between"><p className="font-extrabold">{v.venue.name}</p><Badge>{hours(v.availableMinutes)} free</Badge></div>
+          <div className="flex items-center justify-between"><p className="font-bold">{v.venue.name}</p><Badge>{hours(v.availableMinutes)} free</Badge></div>
           {v.reservedMinutes > 0 && <p className="text-xs text-slate-500">{hours(v.reservedMinutes)} reserved for upcoming bookings</p>}
           {v.pools.map((p) => (
             <div key={p.poolId} className="rounded-xl bg-slate-50 p-3">
@@ -112,16 +112,16 @@ function Plans() {
     <>
       {data.venues.map((v) => (
         <div key={v.venue.id} className="space-y-3">
-          {(v.memberships.length > 0 || v.plans.length > 0) && <h3 className="font-extrabold">{v.venue.name}</h3>}
+          {(v.memberships.length > 0 || v.plans.length > 0) && <h3 className="font-bold">{v.venue.name}</h3>}
           {v.memberships.map((m) => (
             <Card key={m.id} className="border-brand/30">
-              <div className="flex items-center justify-between"><p className="flex items-center gap-2 font-extrabold"><Crown className="h-4 w-4 text-brand" />{m.planName}</p><Badge tone={m.state === 'active' ? 'green' : m.state === 'expired' ? 'red' : 'amber'}>{m.state.replace('_', ' ')}</Badge></div>
+              <div className="flex items-center justify-between"><p className="flex items-center gap-2 font-bold"><Crown className="h-4 w-4 text-brand" />{m.planName}</p><Badge tone={m.state === 'active' ? 'green' : m.state === 'expired' ? 'red' : 'amber'}>{m.state.replace('_', ' ')}</Badge></div>
               <p className="mt-1 text-xs text-slate-500">{fmtDate(m.startsAt)}{m.endsAt ? ` to ${fmtDate(m.endsAt)}` : ''}{m.expiringToday ? ' · expires today' : ''}</p>
             </Card>
           ))}
           {v.plans.map((p) => (
             <Card key={p.id}>
-              <div className="flex items-center justify-between"><p className="font-extrabold">{p.name}</p><b>{inr(p.priceMinor, p.currency)}</b></div>
+              <div className="flex items-center justify-between"><p className="font-bold">{p.name}</p><b>{inr(p.priceMinor, p.currency)}</b></div>
               <p className="text-xs text-slate-400">{p.validityDays ? `${p.validityDays} days` : 'No expiry'}{p.renewable ? ' · renewable' : ''}</p>
               {p.benefits.length > 0 && <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-slate-600">{p.benefits.map((b, i) => <li key={i}>{b.name}</li>)}</ul>}
               <p className="mt-2 text-xs font-semibold text-brand-dark">Ask at the venue to join</p>

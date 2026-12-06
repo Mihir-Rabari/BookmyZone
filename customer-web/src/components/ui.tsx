@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 export const Logo = ({ size = 'text-2xl' }: { size?: string }) => (
-  <span className={`${size} font-extrabold tracking-tight`}>
+  <span className={`${size} font-bold tracking-tight`}>
     <span className="text-ink">BookMy</span><span className="text-brand">Zone</span>
   </span>
 );
@@ -40,5 +40,5 @@ export const Badge = ({ tone = 'green', children }: { tone?: 'green' | 'amber' |
 };
 
 export const PageHeader = ({ title, back, right }: { title: string; back?: ReactNode; right?: ReactNode }) => (
-  <div className="flex items-center gap-3 px-5 pb-3 pt-5">{back}<h1 className="flex-1 text-xl font-extrabold">{title}</h1>{right}</div>
+  <div className="flex items-center gap-3 px-5 pb-3 pt-5">{back}<h1 className="flex-1 text-xl font-bold">{title}</h1>{right}</div>
 );

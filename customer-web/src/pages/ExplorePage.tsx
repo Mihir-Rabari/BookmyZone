@@ -21,11 +21,11 @@ export default function ExplorePage() {
         {data && (
           <>
             <section>
-              <h2 className="mb-3 font-extrabold">Stations</h2>
+              <h2 className="mb-3 font-bold">Stations</h2>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">{data.stationTypes.map((t, i) => <ExperienceCard key={t.id} t={t} index={i} onClick={() => book(t.id)} />)}</div>
             </section>
             <section>
-              <h2 className="mb-3 font-extrabold">Games</h2>
+              <h2 className="mb-3 font-bold">Games</h2>
               {data.games.length === 0 ? <Empty icon={<Gamepad2 />} title="No games listed" /> : (
                 <div className="space-y-2">
                   {data.games.map((g) => {

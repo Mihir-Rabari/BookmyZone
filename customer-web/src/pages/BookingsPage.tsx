@@ -12,7 +12,7 @@ export function BookingCard({ b }: { b: Booking }) {
   return (
     <Link to={`/bookings/${b.id}`} className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2"><p className="truncate font-extrabold">{b.station.type}{b.game ? ` · ${b.game}` : ''}</p><Badge tone={stateTone(b.state)}>{stateLabel[b.state] ?? b.state}</Badge></div>
+        <div className="flex items-center justify-between gap-2"><p className="truncate font-bold">{b.station.type}{b.game ? ` · ${b.game}` : ''}</p><Badge tone={stateTone(b.state)}>{stateLabel[b.state] ?? b.state}</Badge></div>
         <p className="mt-1 text-sm text-slate-500">{fmtDate(b.startAt, b.venue.timezone)}, {fmtTime(b.startAt, b.venue.timezone)} &middot; {fmtDuration(b.durationMinutes)}</p>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-400"><Clock className="h-3 w-3" />{b.venue.name} &middot; {b.reference} &middot; {inr(b.total)}</p>
       </div>

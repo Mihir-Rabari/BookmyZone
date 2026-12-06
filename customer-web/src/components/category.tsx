@@ -29,7 +29,7 @@ export function ExperienceCard({ t, index, onClick }: { t: StationType; index: n
         <span className="absolute bottom-2 right-2 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur">{t.stations.length} {t.stations.length === 1 ? 'seat' : 'seats'}</span>
       </div>
       <div className="p-3">
-        <p className="truncate text-[15px] font-extrabold">{t.name}</p>
+        <p className="truncate text-[15px] font-bold">{t.name}</p>
         <p className="mt-0.5 line-clamp-1 text-xs text-slate-400">{t.description || `Up to ${t.maxPlayers} players`}</p>
         <div className="mt-3 flex items-center justify-between">
           <span className="text-xs text-slate-500">{t.startingRatePerHourMinor ? <>From <b className="text-sm text-ink">{inr(t.startingRatePerHourMinor)}</b>/hr</> : 'Ask for price'}</span>

@@ -1,4 +1,5 @@
 import { ArrowLeft, CheckCircle2, Clock, IndianRupee, Loader2 } from 'lucide-react';
+import { DatePicker, Select } from '../components/Picker';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, ErrorNote, Field, inputCls, PageHeader, Spinner } from '../components/ui';
@@ -93,7 +94,7 @@ export default function WizardPage() {
     return (
       <div className="flex flex-1 flex-col items-center px-6 pt-16 text-center">
         <CheckCircle2 className="h-16 w-16 text-brand" />
-        <h1 className="mt-4 text-2xl font-extrabold">{booking.awaitingPayment ? 'Slot held!' : 'Booking confirmed!'}</h1>
+        <h1 className="mt-4 text-2xl font-bold">{booking.awaitingPayment ? 'Slot held!' : 'Booking confirmed!'}</h1>
         <p className="mt-1 text-sm text-slate-500">Reference <b className="text-ink">{booking.reference}</b></p>
         <Card className="mt-6 w-full text-left">
           <Row k="When" v={`${fmtDate(booking.startAt, tz)}, ${fmtTime(booking.startAt, tz)}`} /><Row k="Station" v={booking.station.label} /><Row k="Total" v={inr(booking.total)} />
@@ -116,16 +117,16 @@ export default function WizardPage() {
 
         {step === 'setup' && type && (
           <>
-            {venues.length > 1 && <Field label="Venue"><select className={inputCls} value={venueId} onChange={(e) => setVenueId(e.target.value)}>{venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>}
+            {venues.length > 1 && <Field label="Venue"><Select title="Venue" value={venueId} onChange={setVenueId} options={venues.map((v) => ({ value: v.id, label: v.name }))} /></Field>}
             <Field label="Experience">
               <div className="flex flex-wrap gap-2">{types.map((t) => <button key={t.id} onClick={() => { setTypeId(t.id); setGameId(''); setPlayers((p) => Math.min(p, t.maxPlayers)); }} className={`rounded-full border px-4 py-2 text-sm font-bold ${t.id === typeId ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white'}`}>{t.name}</button>)}</div>
             </Field>
-            <Field label="Date"><input type="date" className={inputCls} min={localDateInput()} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="Date"><DatePicker min={localDateInput()} value={date} onChange={setDate} /></Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Duration"><select className={inputCls} value={duration} onChange={(e) => setDuration(Number(e.target.value))}>{durations.map((d) => <option key={d} value={d}>{fmtDuration(d)}</option>)}</select></Field>
-              <Field label="Players"><select className={inputCls} value={Math.min(players, maxPlayers)} onChange={(e) => setPlayers(Number(e.target.value))}>{Array.from({ length: maxPlayers }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}</select></Field>
+              <Field label="Duration"><Select title="Duration" value={duration} onChange={setDuration} options={durations.map((d) => ({ value: d, label: fmtDuration(d) }))} /></Field>
+              <Field label="Players"><Select title="Players" value={Math.min(players, maxPlayers)} onChange={setPlayers} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i + 1, label: String(i + 1) }))} /></Field>
             </div>
-            {games.length > 0 && <Field label="Game (optional)"><select className={inputCls} value={gameId} onChange={(e) => setGameId(e.target.value)}><option value="">Any / decide later</option>{games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></Field>}
+            {games.length > 0 && <Field label="Game (optional)"><Select title="Game" value={gameId} onChange={setGameId} options={[{ value: '', label: 'Any / decide later' }, ...games.map((g) => ({ value: g.id, label: g.name }))]} /></Field>}
             <ErrorNote message={err} />
             <Button loading={busy} onClick={findSlots}>Find available slots</Button>
           </>
@@ -170,7 +171,7 @@ export default function WizardPage() {
               <Row k="When" v={`${fmtDate(startAt, tz)}, ${fmtTime(startAt, tz)}`} /><Row k="Duration" v={fmtDuration(duration)} /><Row k="Players" v={String(players)} />
               {gameId && <Row k="Game" v={games.find((g) => g.id === gameId)?.name ?? ''} />}
               {accIds.length > 0 && <Row k="Accessories" v={accIds.map((id) => cat.data?.accessories.find((a) => a.id === id)?.name).join(', ')} />}
-              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-xl font-extrabold">{inr(quote.total)}</span></div>
+              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-xl font-bold">{inr(quote.total)}</span></div>
             </Card>
             <label className="flex items-center gap-2 rounded-2xl bg-white p-3 text-sm font-semibold shadow-sm">
               <input type="checkbox" checked={useReward} onChange={(e) => { setUseReward(e.target.checked); void getQuote(e.target.checked); }} className="h-4 w-4 accent-[#00d26a]" />Use my free loyalty hours if available

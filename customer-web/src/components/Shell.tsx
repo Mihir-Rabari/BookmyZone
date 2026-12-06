@@ -24,7 +24,7 @@ export function TabLayout() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-[#f6f8fa] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:overflow-hidden sm:rounded-[28px] sm:shadow-2xl lg:my-0 lg:min-h-dvh lg:max-w-none lg:overflow-visible lg:rounded-none lg:shadow-none">
       <header className="sticky top-0 z-20 hidden items-center justify-between border-b border-slate-200 bg-white/90 px-8 py-3 backdrop-blur lg:flex">
-        <span className="text-xl font-extrabold tracking-tight">Book<span className="text-brand">My</span>Zone</span>
+        <span className="text-xl font-bold tracking-tight">Book<span className="text-brand">My</span>Zone</span>
         <nav className="flex gap-1">
           {tabs.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => link(isActive)}><Icon className="h-4 w-4" />{label}</NavLink>

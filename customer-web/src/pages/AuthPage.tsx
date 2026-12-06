@@ -59,13 +59,13 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       <div className="relative overflow-hidden bg-gradient-to-br from-[#052e1a] via-[#063f24] to-[#0a5a34] px-6 pb-10 pt-12 text-white">
         <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-brand/30 blur-2xl" />
         <Gamepad2 className="mb-4 h-9 w-9 text-brand" />
-        <div className="text-3xl font-extrabold tracking-tight">BookMy<span className="text-brand">Zone</span></div>
+        <div className="text-3xl font-bold tracking-tight">BookMy<span className="text-brand">Zone</span></div>
         <p className="mt-1 text-sm text-white/70">Reserve your gaming session in seconds.</p>
       </div>
       <div className="-mt-5 flex-1 rounded-t-3xl bg-[#f6f8fa] px-6 pt-7">
         {step === 'phone' ? (
           <form onSubmit={send} className="space-y-4">
-            <h1 className="text-2xl font-extrabold">{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
+            <h1 className="text-2xl font-bold">{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
             <p className="text-sm text-slate-500">{mode === 'login' ? 'Log in with your mobile number. We will text you a code.' : 'Sign up with your mobile number. No password needed.'}</p>
             {mode === 'signup' && <Field label="Full name"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" /></Field>}
             <Field label="Mobile number">
@@ -84,9 +84,9 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         ) : (
           <form onSubmit={verify} className="space-y-4">
             <button type="button" onClick={() => { setStep('phone'); setErr(null); }} className="flex items-center gap-1 text-sm font-semibold text-slate-500"><ArrowLeft className="h-4 w-4" />Change number</button>
-            <h1 className="text-2xl font-extrabold">Enter the code</h1>
+            <h1 className="text-2xl font-bold">Enter the code</h1>
             <p className="text-sm text-slate-500">We sent a 6 digit code to <b className="text-ink">+91 {digits}</b>.</p>
-            <input className={`${inputCls} text-center text-2xl font-extrabold tracking-[0.5em]`} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="••••••" />
+            <input className={`${inputCls} text-center text-2xl font-bold tracking-[0.5em]`} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="••••••" />
             {devCode && <p className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700"><ShieldCheck className="h-4 w-4" />Dev mode: SMS is not sent. Your code is {devCode}.</p>}
             <ErrorNote message={err} />
             <Button type="submit" loading={busy}>Verify and continue</Button>
