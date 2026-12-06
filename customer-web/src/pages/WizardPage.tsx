@@ -238,7 +238,7 @@ export default function WizardPage() {
               <Card className="text-center text-sm text-slate-500"><Clock className="mx-auto mb-2 h-6 w-6 text-slate-300" />No slots that day. Try another date or a shorter duration.</Card>
             ) : (
               <div className="relative">
-                <div className="max-h-[calc(100dvh-24.5rem)] min-h-56 space-y-4 overflow-y-auto overscroll-contain pb-6 pr-0.5 [scrollbar-width:thin]">
+                <div className="space-y-4 pb-40">
                   {groups.map((g) => (
                     <section key={g.label}>
                       <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.08em] text-slate-400">{g.label}<span className="h-px flex-1 bg-slate-200" /></h3>
@@ -259,7 +259,6 @@ export default function WizardPage() {
                     </section>
                   ))}
                 </div>
-                <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#f6f8fa] to-transparent" />
               </div>
             )}
             {notice && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">{notice}</p>}
