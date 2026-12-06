@@ -13,7 +13,7 @@ import { EmptyState, ErrorState, ForbiddenState, LoadingState } from "@/componen
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Icon } from "@/design-system/icons";
-import { BookingActions } from "@/features/bookings/BookingActions";
+import { CheckInDialog } from "@/features/bookings/BookingActions";
 import { useServerClock } from "@/features/bookings/use-server-clock";
 import { CompleteSessionDialog } from "@/features/sessions/CompleteSessionDialog";
 import { useSession, useVenue } from "@/lib/auth/session";
@@ -31,6 +31,33 @@ export function timerText(endsAt: string | null, nowMs: number): { text: string;
   const diff = Math.round((new Date(endsAt).getTime() - nowMs) / 1000);
   if (diff >= 0) return { text: `${formatTimer(diff)} left of reserved time`, overrun: false };
   return { text: `Reserved time ended ${formatTimer(-diff)} ago. No overtime is charged.`, overrun: true };
+}
+
+/** The two things staff do at a free or booked station: start a session now, or book one. A live station shows complete and open instead. */
+function StationActions({ s, sessionFor, onComplete }: { s: FloorStation; sessionFor?: SessionRecord; onComplete: (s: SessionRecord) => void }) {
+  const [checkingIn, setCheckingIn] = useState(false);
+  const cur = s.currentBooking;
+  const up = s.upcomingBooking;
+  if (cur) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        {cur.permittedActions.includes("complete_session") && sessionFor ? <Button size="sm" onClick={() => onComplete(sessionFor)}>Complete session</Button> : null}
+        <Link href={`/bookings/${cur.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Open booking</Link>
+      </div>
+    );
+  }
+  const station = encodeURIComponent(s.stationId);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {up && up.permittedActions.includes("check_in") ? (
+        <Button size="sm" onClick={() => setCheckingIn(true)}>Start session</Button>
+      ) : (
+        <Link href={`/bookings/new?station=${station}`} className={buttonVariants({ size: "sm" })}>Start session</Link>
+      )}
+      <Link href={`/bookings/new?station=${station}&later=1`} className={buttonVariants({ variant: "secondary", size: "sm" })}>Book a session</Link>
+      {checkingIn && up ? <CheckInDialog booking={up} open onOpenChange={(o) => !o && setCheckingIn(false)} /> : null}
+    </div>
+  );
 }
 
 function StationCard({ s, nowMs, sessionFor, onComplete }: { s: FloorStation; nowMs: number | null; sessionFor?: SessionRecord; onComplete: (s: SessionRecord) => void }) {
@@ -72,23 +99,8 @@ function StationCard({ s, nowMs, sessionFor, onComplete }: { s: FloorStation; no
         </p>
       ) : null}
       {!cur && !up && s.floorStatus === "available" ? <p className="text-sm text-foreground-muted">Free now.</p> : null}
-      <div className="mt-auto flex flex-wrap gap-2">
-        {cur && cur.permittedActions.includes("complete_session") && sessionFor ? (
-          <Button size="sm" onClick={() => onComplete(sessionFor)}>
-            Complete session
-          </Button>
-        ) : null}
-        {up ? <BookingActions booking={up} /> : null}
-        {cur ? (
-          <Link href={`/bookings/${cur.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
-            Open booking
-          </Link>
-        ) : null}
-        {s.floorStatus === "available" ? (
-          <Link href="/bookings/new" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-            New booking
-          </Link>
-        ) : null}
+      <div className="mt-auto">
+        <StationActions s={s} sessionFor={sessionFor} onComplete={onComplete} />
       </div>
     </Card>
   );
@@ -142,14 +154,7 @@ export function LiveFloorScreen() {
                 <TableCell className="tabular-nums">{t?.text ?? "None"}</TableCell>
                 <TableCell>{s.upcomingBooking ? `${s.upcomingBooking.customerName} at ${formatInstant(s.upcomingBooking.currentStartAt, venue.timezone, { timeStyle: "short" })}` : "None"}</TableCell>
                 <TableCell>
-                  <div className="flex flex-wrap gap-2">
-                    {s.currentBooking?.permittedActions.includes("complete_session") && sess ? (
-                      <Button size="sm" onClick={() => setCompleting(sess)}>
-                        Complete session
-                      </Button>
-                    ) : null}
-                    {s.upcomingBooking ? <BookingActions booking={s.upcomingBooking} /> : null}
-                  </div>
+                  <StationActions s={s} sessionFor={sess} onComplete={setCompleting} />
                 </TableCell>
               </TableRow>
             );

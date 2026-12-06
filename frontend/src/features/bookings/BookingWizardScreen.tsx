@@ -219,6 +219,13 @@ function Wizard({ onNew }: { onNew: () => void }) {
   });
   const v = useWatch({ control: form.control }) as Values;
   const { errors } = form.formState;
+  // Opened from a live-floor card: ?station=<id> preselects the station; &later=1 means a booking for later, not a walk-in starting now.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const st = q.get("station");
+    if (st) form.setValue("stationId", st);
+    if (q.get("later")) form.setValue("walkIn", false);
+  }, [form]);
 
   const rewards = useCustomerRewards(v.customerId || undefined);
   const startIso = zonedLocalToIso(v.start, venue.timezone);
