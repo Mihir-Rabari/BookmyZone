@@ -12,8 +12,9 @@ export function AuthCard({ title, description, children }: { title: string; desc
         <div className="flex flex-col gap-1">
           <span className="flex items-center gap-2 text-sm font-semibold">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.svg" alt="BookMyZone" className="h-5 w-auto dark:invert" />
-            Admin
+            <img src="/logo.svg" alt="BookMyZone" className="h-5 w-auto dark:hidden" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-dark.svg" alt="BookMyZone" className="hidden h-5 w-auto dark:block" />
           </span>
           <h1 className="text-xl font-semibold">{title}</h1>
           {description ? <p className="text-sm text-foreground-muted">{description}</p> : null}

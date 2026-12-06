@@ -58,8 +58,9 @@ export function SidebarBrand() {
   return (
     <Link href="/overview" className="flex h-[var(--p-size-header)] items-center gap-2 border-b px-4 font-semibold">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.svg" alt="BookMyZone" className="h-4 w-auto dark:invert" />
-      <span className="text-xs font-normal text-foreground-subtle">Admin</span>
+      <img src="/logo.svg" alt="BookMyZone" className="h-4 w-auto dark:hidden" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo-dark.svg" alt="BookMyZone" className="hidden h-4 w-auto dark:block" />
     </Link>
   );
 }
