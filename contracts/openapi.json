@@ -32507,6 +32507,13 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "extraTypeIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "label": {
                             "type": "string"
                           },

@@ -193,7 +193,7 @@ describe("bookings", () => {
     const { wire, calls } = recorder(withLookups(() => out));
     const body = { startAt: T, durationMinutes: 60 };
     const r = S.freeStationSearchResultSchema.parse(await wire.request({ method: "POST", path: ui("stations/free-search"), body }));
-    expect(r.stations).toEqual([{ id: ID, name: "Console 1", capacity: 4, stationTypeId: ID2 }]);
+    expect(r.stations).toEqual([{ id: ID, name: "Console 1", capacity: 4, stationTypeId: ID2, extraStationTypeIds: [] }]);
     expect(check(reqSchema("post", "stations/free-search"), body)).toBeNull();
     expect(calls.find((c) => c.method === "POST")!.path).toBe(wirePath("stations/free-search"));
   });

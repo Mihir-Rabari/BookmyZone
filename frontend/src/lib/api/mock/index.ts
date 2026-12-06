@@ -209,7 +209,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     switch (kind) {
       case "customers": return { uid: `BMZ-C${String(db.seq).padStart(4, "0")}`, phone: str("phone", "") ?? "", email: str("email", null), defaultPlanName: "Standard (free)", totalSpend: money(0), bookingCount: 0 };
       case "station-types": return { capacity: num("capacity", 1), description: str("description", null) };
-      case "stations": return { stationTypeId: str("stationTypeId", "") ?? "", capacity: num("capacity", 1), online: input.online !== false };
+      case "stations": return { stationTypeId: str("stationTypeId", "") ?? "", extraStationTypeIds: Array.isArray(input.extraStationTypeIds) ? input.extraStationTypeIds : [], capacity: num("capacity", 1), online: input.online !== false };
       case "games": return { compatibleStationIds: Array.isArray(input.compatibleStationIds) ? input.compatibleStationIds : [], compatibleStationTypeIds: Array.isArray(input.compatibleStationTypeIds) ? input.compatibleStationTypeIds : [], compatibleAccessoryIds: Array.isArray(input.compatibleAccessoryIds) ? input.compatibleAccessoryIds : [] };
       case "accessories": return { stockTotal: num("stockTotal", 0), pricingMode: input.pricingMode === "free" || input.pricingMode === "own" ? input.pricingMode : "addon", ...(Array.isArray(input.compatibleStationTypeIds) ? { compatibleStationTypeIds: input.compatibleStationTypeIds } : {}), ...(Array.isArray(input.compatibleStationIds) ? { compatibleStationIds: input.compatibleStationIds } : {}) };
       case "assets": return { categoryId: str("categoryId", "") ?? "", serialNumber: str("serialNumber", null), condition: str("condition", "new"), warrantyUntil: str("warrantyUntil", null) };
@@ -343,7 +343,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const acc = typeof c.body.accessoryId === "string" ? db.collections.accessories.find((a) => a.id === c.body.accessoryId) : undefined;
     const stations = db.collections.stations
       .filter((s) => s.status === "active" && s.online && s.capacity >= players && !overlaps(s.id, startAt, end))
-      .filter((s) => !c.body.stationTypeId || s.stationTypeId === c.body.stationTypeId)
+      .filter((s) => !c.body.stationTypeId || s.stationTypeId === c.body.stationTypeId || s.extraStationTypeIds?.includes(String(c.body.stationTypeId)))
       .filter((s) => fitsStation(game, s))
       .filter((s) => fitsStation(acc, s))
       .filter(() => {
@@ -351,7 +351,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
         const used = db.bookings.filter((b) => b.accessoryId === acc.id && ["confirmed", "live", "pending_payment"].includes(b.state) && new Date(b.currentStartAt) < end && new Date(b.currentEndAt) > startAt).length;
         return used < acc.stockTotal;
       })
-      .map((s) => ({ id: s.id, name: s.name, capacity: s.capacity, stationTypeId: s.stationTypeId }));
+      .map((s) => ({ id: s.id, name: s.name, capacity: s.capacity, stationTypeId: s.stationTypeId, extraStationTypeIds: s.extraStationTypeIds ?? [] }));
     const freeIds = new Set(stations.map((s) => s.id));
     const bundles = db.collections.bundles
       .filter((b) => b.status === "active" && b.playerCount >= players && b.stationIds.length > 0 && b.stationIds.every((id) => freeIds.has(id) || (db.collections.stations.some((s) => s.id === id && s.status === "active" && s.online) && !overlaps(id, startAt, end))))

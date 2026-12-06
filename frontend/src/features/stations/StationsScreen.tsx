@@ -21,17 +21,18 @@ export function StationsScreen({ embedded }: { embedded?: boolean } = {}) {
       useLookups={useStationLookups}
       fields={(types) => [
         { name: "stationTypeId", label: "Station type", kind: "select", required: true, options: types.map((t) => ({ value: t.id, label: t.name })), help: "Defines which games can run here." },
+        { name: "extraStationTypeIds", label: "Also counts as (optional)", kind: "multiselect", options: types.map((t) => ({ value: t.id, label: t.name })), help: "Other station types this station also is, for example a VR rig that also has a wheel. Games and accessories set for those types work here too. Pricing follows the main type above." },
         { name: "capacity", label: "Player capacity", kind: "integer", required: true, min: 1, max: 100 },
         { name: "online", label: "Online and bookable", kind: "checkbox" },
         ...price.fields,
       ]}
       columns={(types) => [
-        { id: "type", header: "Type", accessorFn: (r: Station) => types.find((t) => t.id === r.stationTypeId)?.name ?? "Unknown type" },
+        { id: "type", header: "Type", accessorFn: (r: Station) => [r.stationTypeId, ...(r.extraStationTypeIds ?? [])].map((id) => types.find((t) => t.id === id)?.name ?? "Unknown type").join(" + ") },
         { id: "capacity", header: "Capacity", accessorFn: (r: Station) => r.capacity },
         { id: "online", header: "Availability", accessorFn: (r: Station) => (r.online ? "Online" : "Offline") },
       ]}
       defaults={{ online: true }}
-      validate={(values, _ctx, entity) => price.validate(values, Boolean(entity))}
+      validate={(values, _ctx, entity) => ({ ...(Array.isArray(values.extraStationTypeIds) && values.extraStationTypeIds.includes(String(values.stationTypeId)) ? { extraStationTypeIds: "The main type is already counted; pick other types" } : {}), ...price.validate(values, Boolean(entity)) })}
       entityValues={(st) => price.entityValues(st)}
       afterSave={price.afterSave}
       archiveImpact={async (station, ctx) => {

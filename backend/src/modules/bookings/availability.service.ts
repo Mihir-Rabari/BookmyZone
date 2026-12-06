@@ -151,7 +151,7 @@ export class AvailabilityService {
       : new Set<string>();
     return {
       startAt: start.toISOString(), endAt: end.toISOString(), reason: null,
-      stations: eligible.filter((s) => !busy.has(s.id)).map((s) => ({ stationId: s.id, label: s.label, typeId: s.typeId, maxPlayers: s.maxPlayers })),
+      stations: eligible.filter((s) => !busy.has(s.id)).map((s) => ({ stationId: s.id, label: s.label, typeId: s.typeId, extraTypeIds: s.extraTypeIds, maxPlayers: s.maxPlayers })),
       bundles: await this.freeBundles(venue.id, start, end, { players: b.players, gameStations, accStations, wantsAccessory: Boolean(b.accessoryId), typeFilter: b.stationTypeId }),
     };
   }

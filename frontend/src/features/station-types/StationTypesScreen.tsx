@@ -21,7 +21,7 @@ export function StationTypesScreen() {
           ctx.api.resources.list(ctx.venueId, "stations", { status: "active", limit: 100 }),
           ctx.api.resources.list(ctx.venueId, "games", { status: "active", limit: 100 }),
         ]);
-        const using = stations.items.filter((s) => s.stationTypeId === type.id);
+        const using = stations.items.filter((s) => s.stationTypeId === type.id || s.extraStationTypeIds?.includes(type.id));
         const onlyHere = games.items.filter((g) => g.compatibleStationTypeIds.length === 1 && g.compatibleStationTypeIds[0] === type.id);
         return {
           blocking: using.length ? [`${using.length} active station${using.length === 1 ? "" : "s"} use this type: ${using.map((s) => s.name).join(", ")}. Archive or reassign them first.`] : [],

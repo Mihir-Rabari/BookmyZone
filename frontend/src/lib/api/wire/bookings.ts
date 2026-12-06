@@ -278,7 +278,7 @@ export function calendarToUi(w: Json, L: Lookups): Json {
 export function freeStationsToUi(w: Json): Json {
   const stations = arr(w.stations)
     .filter((s) => typeof s.stationId === "string" && s.kind !== "bundle")
-    .map((s) => ({ id: s.stationId, name: str(s.label), capacity: num(s.maxPlayers, 1), stationTypeId: str(s.typeId) }));
+    .map((s) => ({ id: s.stationId, name: str(s.label), capacity: num(s.maxPlayers, 1), stationTypeId: str(s.typeId), extraStationTypeIds: arr(s.extraTypeIds).map(String) }));
   const bundleEntries = [...arr(w.bundles), ...arr(w.stations).filter((s) => s.kind === "bundle")];
   const bundles = bundleEntries
     .map((b) => ({ id: str(b.bundleId ?? b.id), name: str(b.name ?? b.label), stationIds: Array.isArray(b.stationIds) ? b.stationIds : [], playerCount: num(b.playerCount, 1), allowAccessory: b.allowAccessory !== false }))

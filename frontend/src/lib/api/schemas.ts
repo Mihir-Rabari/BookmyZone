@@ -103,6 +103,8 @@ export const stationTypeSchema = resourceBase.extend({
 });
 export const stationSchema = resourceBase.extend({
   stationTypeId: z.string(),
+  /** Other station types this station also counts as. The type above stays the primary one and prices the station. */
+  extraStationTypeIds: z.array(z.string()).optional(),
   capacity: z.number().int(),
   online: z.boolean(),
 });
@@ -548,7 +550,7 @@ export const freeStationSearchInputSchema = z.object({
 });
 export type FreeStationSearchInput = z.infer<typeof freeStationSearchInputSchema>;
 export const freeStationSearchResultSchema = z.object({
-  stations: z.array(z.object({ id: z.string(), name: z.string(), capacity: z.number().int(), stationTypeId: z.string() })),
+  stations: z.array(z.object({ id: z.string(), name: z.string(), capacity: z.number().int(), stationTypeId: z.string(), extraStationTypeIds: z.array(z.string()).optional() })),
   /** Bundles whose stations are all free for the window. Listed next to the stations in the wizard. */
   bundles: z.array(z.object({ id: z.string(), name: z.string(), stationIds: z.array(z.string()), playerCount: z.number().int(), allowAccessory: z.boolean().optional() })).optional(),
   reason: z.string().nullable(),

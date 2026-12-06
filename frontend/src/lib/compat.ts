@@ -10,16 +10,16 @@ export function gameAcceptsAccessory(game: Pick<Game, "compatibleAccessoryIds"> 
 }
 
 /**
- * Whether a game or accessory can be used on a station: the station is picked on its own, or its whole station type is. Bookings are made
+ * Whether a game or accessory can be used on a station: the station is picked on its own, or any of its station types is picked whole (a station can count as several types). Bookings are made
  * on stations, so this is the one rule everything uses. An item with no lists at all (an old record) has no restriction.
  */
 export function fitsStation(
   item: { compatibleStationTypeIds?: string[]; compatibleStationIds?: string[] } | null | undefined,
-  station: { id: string; stationTypeId: string },
+  station: { id: string; stationTypeId: string; extraStationTypeIds?: string[] },
 ): boolean {
   if (!item) return true;
   if (item.compatibleStationTypeIds === undefined && item.compatibleStationIds === undefined) return true;
-  return Boolean(item.compatibleStationIds?.includes(station.id) || item.compatibleStationTypeIds?.includes(station.stationTypeId));
+  return Boolean(item.compatibleStationIds?.includes(station.id) || [station.stationTypeId, ...(station.extraStationTypeIds ?? [])].some((t) => item.compatibleStationTypeIds?.includes(t)));
 }
 
 /** "Console lounge (all stations), PC 2": the whole station types and the single stations an item works on. */

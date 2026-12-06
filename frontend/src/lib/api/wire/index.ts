@@ -50,7 +50,7 @@ type RoutedKind = WireKind | (typeof SIM_KINDS)[number];
 /** UI key -> wire key, per kind. Keys not listed are not sent (contract bodies are strict). */
 const REQUEST_KEYS: Record<RoutedKind, Record<string, string>> = {
   "station-types": { name: "name", description: "description" },
-  stations: { name: "label", stationTypeId: "typeId", capacity: "maxPlayers", online: "active" },
+  stations: { name: "label", stationTypeId: "typeId", extraStationTypeIds: "extraTypeIds", capacity: "maxPlayers", online: "active" },
   games: { name: "name", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds", compatibleAccessoryIds: "compatibleAccessoryIds" },
   accessories: { name: "name", stockTotal: "totalQty", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds" },
   bundles: { name: "name", stationIds: "stationIds", playerCount: "playerCount", ratePerHourMinor: "ratePerHourMinor", halfHourPriceMinor: "halfHourPriceMinor", allowAccessory: "allowAccessory" },
@@ -100,21 +100,22 @@ function base(w: Json, status: Status) {
  * Reads a station list back as "whole station types" (every station of the type is in it) and the stations that are in it on their own.
  * The backend only stores stations; the type is a shortcut for all of its stations.
  */
-function coverageOf(ids: string[], typeOfStation?: Map<string, string>): { types: string[]; stations: string[] } {
+function coverageOf(ids: string[], typeOfStation?: Map<string, string[]>): { types: string[]; stations: string[] } {
   if (!typeOfStation) return { types: [], stations: ids };
   const have = new Set(ids);
-  const present = [...new Set(ids.map((id) => typeOfStation.get(id)).filter((t): t is string => !!t))];
-  const whole = present.filter((t) => [...typeOfStation].every(([id, ty]) => ty !== t || have.has(id)));
-  return { types: whole, stations: ids.filter((id) => !whole.includes(typeOfStation.get(id) ?? "")) };
+  const present = [...new Set(ids.flatMap((id) => typeOfStation.get(id) ?? []))];
+  // A type is "whole" when every station that counts as it is in the list; a station with several types is covered by any whole one.
+  const whole = present.filter((t) => [...typeOfStation].every(([id, tys]) => !tys.includes(t) || have.has(id)));
+  return { types: whole, stations: ids.filter((id) => !(typeOfStation.get(id) ?? []).some((t) => whole.includes(t))) };
 }
 
 /** Wire item to UI item. `typeOfStation` is needed for games and accessories. */
-export function toUiItem(kind: RoutedKind, w: Json, status: Status, typeOfStation?: Map<string, string>): Json {
+export function toUiItem(kind: RoutedKind, w: Json, status: Status, typeOfStation?: Map<string, string[]>): Json {
   switch (kind) {
     case "station-types":
       return { ...base(w, status), name: w.name, description: w.description ?? null };
     case "stations":
-      return { ...base(w, status), name: w.label, stationTypeId: w.typeId, capacity: w.maxPlayers, online: w.active !== false };
+      return { ...base(w, status), name: w.label, stationTypeId: w.typeId, extraStationTypeIds: Array.isArray(w.extraTypeIds) ? w.extraTypeIds : [], capacity: w.maxPlayers, online: w.active !== false };
     case "games": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
       const cover = coverageOf(ids, typeOfStation);
@@ -255,8 +256,9 @@ export function createWireTransport(inner: Transport): Transport {
     return composeSession(auth, me, venues);
   }
 
-  async function stationTypes(venue: string): Promise<Map<string, string>> {
-    const map = new Map<string, string>();
+  /** Every station with all the types it counts as: the primary type first, then the extra ones. */
+  async function stationTypes(venue: string): Promise<Map<string, string[]>> {
+    const map = new Map<string, string[]>();
     let cursor: string | undefined;
     for (let i = 0; i < 20; i++) {
       const page = (await inner.request({
@@ -264,7 +266,7 @@ export function createWireTransport(inner: Transport): Transport {
         path: `${WIRE_PREFIX}/venues/${venue}/stations`,
         query: { status: "all", limit: 100, cursor },
       })) as { items?: Json[]; nextCursor?: string | null };
-      for (const s of page.items ?? []) map.set(String(s.id), String(s.typeId));
+      for (const s of page.items ?? []) map.set(String(s.id), [String(s.typeId), ...(Array.isArray(s.extraTypeIds) ? (s.extraTypeIds as unknown[]).map(String) : [])]);
       if (!page.nextCursor) break;
       cursor = page.nextCursor;
     }
@@ -287,7 +289,7 @@ export function createWireTransport(inner: Transport): Transport {
     if (!types && !picked) return body;
     const map = await stationTypes(venue);
     // Bookings are made on stations, so the contract stores stations: every station of a whole type, plus the stations picked one by one.
-    return { ...body, compatibleStationIds: [...map].filter(([s, t]) => types?.includes(t) || picked?.has(s)).map(([s]) => s) };
+    return { ...body, compatibleStationIds: [...map].filter(([s, tys]) => tys.some((t) => types?.includes(t)) || picked?.has(s)).map(([s]) => s) };
   }
 
   const get = (path: string, query?: TransportRequest["query"]) => inner.request({ method: "GET", path: `${WIRE_PREFIX}${path}`, query });

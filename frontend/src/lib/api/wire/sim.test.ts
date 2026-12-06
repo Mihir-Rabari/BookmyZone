@@ -93,3 +93,30 @@ describe("booking accessories", () => {
     expect(bookingToUi({ id: "b", accessoryId: null, accessoryIds: [] }, L).accessoryNames).toEqual([]);
   });
 });
+
+describe("stations that count as several types", () => {
+  const ST = (id: string, t: string, extra: string[] = []) => ({ id, version: 1, label: id, typeId: t, extraTypeIds: extra, maxPlayers: 1, active: true, archivedAt: null, createdAt: T, updatedAt: T });
+  const stations = [ST("rig1", "VR", ["WHEEL"]), ST("rig2", "VR"), ST("seat1", "WHEEL")];
+  const respond = (ids: string[]) => (r: TransportRequest) =>
+    r.path.endsWith("/stations") ? { items: stations, nextCursor: null } : { id: "a1", version: 1, name: "Wheel", pricingMode: "addon", totalQty: 3, compatibleStationIds: ids, active: true, archivedAt: null, createdAt: T, updatedAt: T };
+
+  it("maps a station's extra types both ways", async () => {
+    const { wire, calls } = recorder((r) => (r.method === "GET" ? { items: [stations[0]], nextCursor: null } : stations[0]));
+    const page = (await wire.request({ method: "GET", path: `/api/v1/venues/${VENUE}/stations` })) as { items: Record<string, unknown>[] };
+    expect(page.items[0]).toMatchObject({ stationTypeId: "VR", extraStationTypeIds: ["WHEEL"] });
+    await wire.request({ method: "POST", path: `/api/v1/venues/${VENUE}/stations`, body: { name: "Rig", stationTypeId: "VR", extraStationTypeIds: ["WHEEL"], capacity: 1 }, idempotencyKey: "k" });
+    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ typeId: "VR", extraTypeIds: ["WHEEL"] });
+  });
+
+  it("a whole type covers every station that counts as it, including a VR rig that is also a wheel station", async () => {
+    const { wire, calls } = recorder(respond([]));
+    await wire.request({ method: "POST", path: `/api/v1/venues/${VENUE}/accessories`, body: { name: "Wheel", pricingMode: "addon", stockTotal: 3, compatibleStationTypeIds: ["WHEEL"] }, idempotencyKey: "k" });
+    expect(((calls.find((c) => c.method === "POST")!.body as { compatibleStationIds: string[] }).compatibleStationIds).sort()).toEqual(["rig1", "seat1"]);
+  });
+
+  it("reads the stations back as the whole types they add up to", async () => {
+    const read = async (ids: string[]) => (await recorder(respond(ids)).wire.request({ method: "GET", path: `/api/v1/venues/${VENUE}/accessories/a1` })) as Record<string, unknown>;
+    expect(await read(["rig1", "seat1"])).toMatchObject({ compatibleStationTypeIds: ["WHEEL"], compatibleStationIds: [] });
+    expect(await read(["rig1"])).toMatchObject({ compatibleStationTypeIds: [], compatibleStationIds: ["rig1"] });
+  });
+});
