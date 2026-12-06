@@ -51,7 +51,7 @@ type RoutedKind = WireKind | (typeof SIM_KINDS)[number];
 const REQUEST_KEYS: Record<RoutedKind, Record<string, string>> = {
   "station-types": { name: "name", description: "description" },
   stations: { name: "label", stationTypeId: "typeId", capacity: "maxPlayers", online: "active" },
-  games: { name: "name", pricingMode: "pricingMode", loyaltyPoolId: "loyaltyPoolId", compatibleStationIds: "compatibleStationIds" },
+  games: { name: "name", pricingMode: "pricingMode", loyaltyPoolId: "loyaltyPoolId", compatibleStationIds: "compatibleStationIds", compatibleAccessoryIds: "compatibleAccessoryIds" },
   accessories: { name: "name", stockTotal: "totalQty", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds" },
   bundles: { name: "name", stationIds: "stationIds", playerCount: "playerCount", ratePerHourMinor: "ratePerHourMinor", halfHourPriceMinor: "halfHourPriceMinor", allowAccessory: "allowAccessory" },
   "loyalty-pools": { name: "name", thresholdHours: "thresholdHours", rewardHours: "rewardHours", repeatsPerMonth: "repeatsPerMonth", excludedStationTypeIds: "excludedStationTypeIds", excludedAccessoryIds: "excludedAccessoryIds" },
@@ -101,7 +101,7 @@ export function toUiItem(kind: RoutedKind, w: Json, status: Status, typeOfStatio
     case "games": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
       const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
-      return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, pricingMode: w.pricingMode, loyaltyPoolId: w.loyaltyPoolId ?? null };
+      return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, compatibleAccessoryIds: Array.isArray(w.compatibleAccessoryIds) ? (w.compatibleAccessoryIds as string[]) : [], pricingMode: w.pricingMode, loyaltyPoolId: w.loyaltyPoolId ?? null };
     }
     case "accessories": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];

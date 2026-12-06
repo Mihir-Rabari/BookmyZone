@@ -54,7 +54,7 @@ export function createSeed(now: () => Date): MockDb {
   ];
   const games: S.Game[] = [
     { ...base("Football Arena", "g-1"), compatibleStationTypeIds: ["stype-1"] },
-    { ...base("Kart Racers", "g-2"), compatibleStationTypeIds: ["stype-1", "stype-2"] },
+    { ...base("Kart Racers", "g-2"), compatibleStationTypeIds: ["stype-1", "stype-2"], compatibleAccessoryIds: ["acc-2"] },
     { ...base("Tactical Squad", "g-3"), compatibleStationTypeIds: ["stype-2"] },
   ];
   const accessories: S.Accessory[] = [
