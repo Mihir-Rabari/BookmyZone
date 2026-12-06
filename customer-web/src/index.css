@@ -1,0 +1,11 @@
+@import "tailwindcss";
+@theme {
+  --color-brand: #00d26a;
+  --color-brand-dark: #00a854;
+  --color-brand-soft: #e6faf0;
+  --color-ink: #111827;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+html, body { background: #e9edf1; color: var(--color-ink); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+input, select, button { outline: none; }
+input:focus, select:focus { box-shadow: 0 0 0 2px rgb(0 210 106 / .35); }

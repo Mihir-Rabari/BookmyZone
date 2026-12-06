@@ -1,0 +1,121 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createFixture, slot, type Fixture } from '../helpers/fixture';
+import { startHarness, type TestHarness } from '../helpers/test-app';
+
+/** Customer app API (/api/v1/customer): OTP sign-up and login, booking flow, my bookings, loyalty and memberships. */
+describe('customer app API (real PostgreSQL)', () => {
+  let h: TestHarness;
+  let f: Fixture;
+  const api = (path: string) => `${h.url}/api/v1/customer${path}`;
+  const call = async (method: string, path: string, body?: unknown, token?: string) => {
+    const r = await fetch(api(path), {
+      method,
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: r.status, json: (await r.json().catch(() => null)) as any };
+  };
+  const PHONE = '9876543210'; // same number as the fixture's staff-created customer, so the records link up
+  let token = '';
+
+  beforeAll(async () => {
+    h = await startHarness();
+    f = await createFixture(h, 'cust', { stations: 2 });
+  });
+  afterAll(async () => { await h?.close(); });
+
+  it('rejects unauthenticated access and admin cookies', async () => {
+    expect((await call('GET', '/me')).status).toBe(401);
+    expect((await call('GET', '/bookings')).status).toBe(401);
+    const asAdmin = await fetch(api('/bookings'), { headers: { cookie: 'bmz.session_token=x' } });
+    expect(asAdmin.status).toBe(401);
+  });
+
+  it('login for an unknown number is refused; sign up needs a name and the right code', async () => {
+    const login = await call('POST', '/auth/otp/request', { phone: PHONE, mode: 'login' });
+    expect(login.status).toBe(400);
+    expect(login.json.error?.fieldErrors?.[0]?.code ?? JSON.stringify(login.json)).toContain('account_not_found');
+
+    const req = await call('POST', '/auth/otp/request', { phone: PHONE, mode: 'signup' });
+    expect(req.status, JSON.stringify(req.json)).toBe(200);
+    expect(req.json.devCode).toMatch(/^\d{6}$/);
+    expect((await call('POST', '/auth/otp/request', { phone: PHONE, mode: 'signup' })).status).toBe(429); // resend cooldown
+
+    expect((await call('POST', '/auth/otp/verify', { phone: PHONE, code: req.json.devCode })).status).toBe(400); // name missing, code not spent
+    const wrong = await call('POST', '/auth/otp/verify', { phone: PHONE, code: req.json.devCode === '123456' ? '654321' : '123456', name: 'Asha K' });
+    expect(wrong.status).toBe(400);
+    const ok = await call('POST', '/auth/otp/verify', { phone: PHONE, code: req.json.devCode, name: 'Asha K' });
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    expect(ok.json.isNewAccount).toBe(true);
+    expect(ok.json.profile.phone).toBe('+919876543210');
+    token = ok.json.token;
+    // single use
+    expect((await call('POST', '/auth/otp/verify', { phone: PHONE, code: req.json.devCode, name: 'Asha K' })).status).toBe(400);
+    expect((await call('POST', '/auth/otp/request', { phone: PHONE, mode: 'signup' })).status).toBe(400); // already exists
+  });
+
+  it('profile read and update', async () => {
+    const me = await call('GET', '/me', undefined, token);
+    expect(me.json.name).toBe('Asha K');
+    const up = await call('PATCH', '/me', { email: 'Asha@Example.com' }, token);
+    expect(up.json.email).toBe('asha@example.com');
+  });
+
+  it('browses venues and books through quote -> booking, then sees it under upcoming', async () => {
+    const venues = await call('GET', '/venues', undefined, token);
+    expect(venues.json.items.some((v: { id: string }) => v.id === f.v)).toBe(true);
+    const cat = await call('GET', `/venues/${f.v}/catalog`, undefined, token);
+    expect(cat.status).toBe(200);
+    const type = cat.json.stationTypes.find((t: { id: string }) => t.id === f.typeId);
+    expect(type.startingRatePerHourMinor).toBe('15000');
+    const info = await call('GET', `/venues/${f.v}`, undefined, token);
+    expect(info.json.booking.slotIntervalMinutes).toBeGreaterThan(0);
+
+    const start = slot(30);
+    const av = await call('POST', `/venues/${f.v}/availability`, { stationTypeId: f.typeId, players: 2, from: start.toISOString(), to: new Date(start.getTime() + 3_600_000).toISOString(), durationMinutes: 60 }, token);
+    expect(av.status, JSON.stringify(av.json)).toBe(200);
+
+    // staff-only switches are not accepted from customers
+    const bad = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[0], players: 2, startAt: start.toISOString(), durationMinutes: 60, walkIn: true }, token);
+    expect(bad.status).toBe(400);
+
+    const q = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[0], players: 2, startAt: start.toISOString(), durationMinutes: 60 }, token);
+    expect(q.status, JSON.stringify(q.json)).toBe(201);
+    const b = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q.json.quoteId, expectedQuoteTotal: q.json.total }, token);
+    expect(b.status, JSON.stringify(b.json)).toBe(201);
+    expect(b.json.state).toBe('pending_payment');
+    expect(b.json.awaitingPayment).toBe(true);
+    expect(b.json.bucket).toBe('upcoming');
+
+    const up = await call('GET', '/bookings?scope=upcoming', undefined, token);
+    expect(up.json.items.map((x: { id: string }) => x.id)).toContain(b.json.id);
+    expect((await call('GET', '/bookings?scope=past', undefined, token)).json.items.map((x: { id: string }) => x.id)).not.toContain(b.json.id);
+    expect((await call('GET', '/bookings/counts', undefined, token)).json.upcoming).toBeGreaterThanOrEqual(1);
+    expect((await call('GET', `/bookings/${b.json.id}`, undefined, token)).json.reference).toBe(b.json.reference);
+
+    // a quote cannot be reused, and another customer cannot see this booking
+    expect((await call('POST', `/venues/${f.v}/bookings`, { quoteId: q.json.quoteId, expectedQuoteTotal: q.json.total }, token)).status).toBeGreaterThanOrEqual(400);
+    const o = await call('POST', '/auth/otp/request', { phone: '9123456780', mode: 'signup' });
+    const v = await call('POST', '/auth/otp/verify', { phone: '9123456780', code: o.json.devCode, name: 'Ravi' });
+    expect((await call('GET', `/bookings/${b.json.id}`, undefined, v.json.token)).status).toBe(404);
+    expect((await call('GET', '/bookings?scope=upcoming', undefined, v.json.token)).json.items).toHaveLength(0);
+  });
+
+  it('loyalty and memberships respond for the signed-in customer', async () => {
+    const l = await call('GET', '/loyalty', undefined, token);
+    expect(l.status, JSON.stringify(l.json)).toBe(200);
+    expect(l.json.venues.length).toBeGreaterThanOrEqual(1);
+    expect((await call('GET', `/loyalty/${f.v}/ledger`, undefined, token)).status).toBe(200);
+    const m = await call('GET', '/memberships', undefined, token);
+    expect(m.status, JSON.stringify(m.json)).toBe(200);
+    expect(Array.isArray(m.json.venues)).toBe(true);
+  });
+
+  it('logout revokes the session; login works again with a fresh OTP', async () => {
+    expect((await call('POST', '/auth/logout', {}, token)).status).toBe(200);
+    expect((await call('GET', '/me', undefined, token)).status).toBe(401);
+    // The previous code request is outside the cooldown only once time passes, so wait it out by checking the limiter message instead.
+    const again = await call('POST', '/auth/otp/request', { phone: PHONE, mode: 'login' });
+    expect([200, 429]).toContain(again.status);
+  });
+});

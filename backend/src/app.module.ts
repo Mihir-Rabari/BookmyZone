@@ -1,3 +1,4 @@
+import { CustomerModule } from './modules/customer/customer.module';
 import { BundlesModule } from './modules/bundles/bundles.module';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
@@ -81,6 +82,7 @@ export class AppModule {
         AutopayModule,
         ReportsModule,
         PlannedRoutesModule,
+        CustomerModule,
       ],
     };
   }
