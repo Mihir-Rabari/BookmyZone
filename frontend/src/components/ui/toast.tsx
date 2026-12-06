@@ -52,7 +52,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={t.id}
             role="status"
             className={cn(
-              "pointer-events-auto flex items-start gap-2 rounded-md border bg-surface p-3 shadow-[var(--cmp-popover-shadow)]",
+              "bmz-toast pointer-events-auto flex items-start gap-2 rounded-md border bg-surface p-3 shadow-[var(--cmp-popover-shadow)]",
             )}
           >
             <span className={cn(badgeVariants({ tone: t.tone ?? "info" }), "mt-0.5 p-1")}>

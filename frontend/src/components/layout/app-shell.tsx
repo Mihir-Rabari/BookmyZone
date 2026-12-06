@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         Skip to main content
       </a>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--p-size-sidebar)] flex-col border-r bg-surface lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--p-size-sidebar)] bmz-sidebar flex-col border-r lg:flex">
         <SidebarBrand />
         <div className="flex-1 overflow-y-auto">
           <SidebarNav />
@@ -41,7 +41,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </Dialog>
 
       <div className="lg:pl-[var(--p-size-sidebar)]">
-        <header className="sticky top-0 z-20 flex h-[var(--p-size-header)] items-center gap-3 border-b bg-surface px-4">
+        <header className="sticky top-0 z-20 flex h-[var(--p-size-header)] bmz-header items-center gap-3 border-b px-4">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" onClick={() => setNavOpen(true)}>
             <Icon name="menu" />
           </Button>

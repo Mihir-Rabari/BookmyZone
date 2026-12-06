@@ -5,11 +5,11 @@ import { cn } from "@/lib/utils";
 
 /** Central Button variants. Every button in the app derives from this definition. */
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--cmp-button-radius)] font-[var(--cmp-button-weight)] transition-colors duration-[var(--p-motion-duration-fast)] disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--cmp-button-radius)] font-[var(--cmp-button-weight)] disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress",
   {
     variants: {
       variant: {
-        primary: "bg-primary text-primary-foreground hover:bg-primary-hover",
+        primary: "bmz-btn-primary bg-primary text-primary-foreground hover:bg-primary-hover",
         secondary: "border bg-surface text-foreground hover:bg-surface-muted",
         ghost: "text-foreground hover:bg-surface-muted",
         destructive: "bg-danger text-danger-foreground hover:opacity-90",

@@ -16,9 +16,9 @@ const contentVariants = cva(
     variants: {
       side: {
         center:
-          "left-1/2 top-1/2 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[var(--cmp-dialog-radius)]",
-        right: "inset-y-0 right-0 h-full w-full max-w-md overflow-y-auto border-y-0 border-r-0",
-        left: "inset-y-0 left-0 h-full w-72 max-w-[85vw] overflow-y-auto border-y-0 border-l-0 p-0",
+          "bmz-dialog-center left-1/2 top-1/2 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[var(--cmp-dialog-radius)]",
+        right: "bmz-dialog-right inset-y-0 right-0 h-full w-full max-w-md overflow-y-auto border-y-0 border-r-0",
+        left: "bmz-dialog-left inset-y-0 left-0 h-full w-72 max-w-[85vw] overflow-y-auto border-y-0 border-l-0 p-0",
       },
     },
     defaultVariants: { side: "center" },
@@ -51,7 +51,7 @@ export function DialogContent({
   const opener = useRef<Element | null>(null);
   return (
     <RDialog.Portal>
-      <RDialog.Overlay className="fixed inset-0 z-50 bg-overlay/60" />
+      <RDialog.Overlay className="bmz-overlay fixed inset-0 z-50 bg-overlay/60" />
       <RDialog.Content
         className={cn(contentVariants({ side }), className)}
         {...(description ? {} : { "aria-describedby": undefined })}
@@ -81,7 +81,7 @@ export function DialogContent({
         {side !== "left" ? (
           <RDialog.Close
             aria-label="Close"
-            className="absolute right-3 top-3 rounded-sm p-1 text-foreground-muted hover:text-foreground"
+            className="absolute right-3 top-3 rounded-sm p-1 text-foreground-muted hover:rotate-90 hover:text-foreground"
           >
             <Icon name="close" />
           </RDialog.Close>

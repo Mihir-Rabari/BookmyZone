@@ -18,7 +18,7 @@ export function TabsTrigger({ className, ...props }: ComponentProps<typeof RTabs
   return (
     <RTabs.Trigger
       className={cn(
-        "-mb-px h-10 border-b-2 border-transparent px-3 text-sm font-medium text-foreground-muted hover:text-foreground",
+        "-mb-px h-10 transition-all duration-300 border-b-2 border-transparent px-3 text-sm font-medium text-foreground-muted hover:text-foreground",
         "data-[state=active]:border-primary data-[state=active]:text-foreground",
         className,
       )}

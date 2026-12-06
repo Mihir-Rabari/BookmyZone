@@ -44,7 +44,7 @@ export function Select({
         id={id}
         aria-invalid={invalid || undefined}
         className={cn(
-          "inline-flex h-[var(--cmp-input-height)] w-full items-center justify-between gap-2 rounded-[var(--cmp-input-radius)] border bg-surface px-3 text-sm",
+          "bmz-field inline-flex h-[var(--cmp-input-height)] w-full items-center justify-between gap-2 rounded-[var(--cmp-input-radius)] border bg-surface px-3 text-sm",
           "data-[placeholder]:text-foreground-subtle disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-danger",
           className,
         )}
@@ -61,7 +61,7 @@ export function Select({
         <RSelect.Content
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-md border bg-surface text-foreground shadow-[var(--cmp-popover-shadow)]"
+          className="bmz-pop z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-md border bg-surface text-foreground shadow-[var(--cmp-popover-shadow)]"
         >
           <RSelect.Viewport className="p-1">
             {options.map((o) => (

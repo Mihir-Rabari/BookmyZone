@@ -13,7 +13,7 @@ export function Tooltip({ content, children }: { content: string; children: Reac
       <RTooltip.Portal>
         <RTooltip.Content
           sideOffset={6}
-          className="z-50 rounded-md bg-foreground px-2 py-1 text-xs text-background"
+          className="bmz-pop z-50 rounded-md bg-foreground px-2 py-1 text-xs text-background"
         >
           {content}
         </RTooltip.Content>

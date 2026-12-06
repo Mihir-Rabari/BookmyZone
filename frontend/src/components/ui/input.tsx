@@ -2,7 +2,7 @@ import { forwardRef, type InputHTMLAttributes, type TextareaHTMLAttributes } fro
 import { cn } from "@/lib/utils";
 
 const field =
-  "w-full border bg-surface px-3 text-sm text-foreground placeholder:text-foreground-subtle disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-danger";
+  "bmz-field w-full border bg-surface px-3 text-sm text-foreground placeholder:text-foreground-subtle disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-danger";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className, type = "text", ...props }, ref) {

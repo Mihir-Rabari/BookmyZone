@@ -5,7 +5,7 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-[var(--cmp-card-radius)] border bg-surface text-foreground shadow-[var(--cmp-card-shadow)]",
+        "bmz-card rounded-[var(--cmp-card-radius)] border bg-surface text-foreground shadow-[var(--cmp-card-shadow)]",
         className,
       )}
       {...props}

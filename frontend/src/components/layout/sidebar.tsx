@@ -29,11 +29,11 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex h-9 items-center gap-2 rounded-md px-2 text-sm text-foreground-muted transition-colors hover:bg-surface-muted hover:text-foreground",
-                        active && "bg-primary-subtle font-medium text-foreground",
+                        "group relative flex h-9 items-center gap-2 rounded-md px-2 text-sm text-foreground-muted hover:translate-x-0.5 hover:bg-surface-muted hover:text-foreground",
+                        active && "bmz-nav-active bg-primary-subtle font-medium text-foreground",
                       )}
                     >
-                      <Icon name={r.icon} className={cn(active && "text-primary-text")} />
+                      <Icon name={r.icon} className={cn("transition-transform duration-300 group-hover:scale-110", active && "text-primary-text")} />
                       {r.title}
                     </Link>
                   </li>
@@ -50,7 +50,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 export function SidebarBrand() {
   return (
     <Link href="/overview" className="flex h-[var(--p-size-header)] items-center gap-2 border-b px-4 font-semibold">
-      <span aria-hidden="true" className="inline-block h-3 w-3 rounded-sm bg-primary" />
+      <span aria-hidden="true" className="bmz-logo inline-block h-3 w-3 rounded-sm" />
       BookMyZone
       <span className="text-xs font-normal text-foreground-subtle">Admin</span>
     </Link>

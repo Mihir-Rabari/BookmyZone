@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "@/design-system/icons";
 import { Card } from "./card";
+import { CountUp } from "./count-up";
 import { Skeleton } from "./skeleton";
 
 export function StatCard({
@@ -25,7 +26,7 @@ export function StatCard({
       {loading ? (
         <Skeleton className="h-8 w-24" />
       ) : (
-        <div className="text-2xl font-semibold tabular-nums">{value}</div>
+        <div className="text-2xl font-semibold tabular-nums"><CountUp value={value} /></div>
       )}
       {hint ? <span className="text-xs text-foreground-subtle">{hint}</span> : null}
     </Card>
