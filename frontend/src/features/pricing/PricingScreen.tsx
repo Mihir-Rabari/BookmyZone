@@ -7,7 +7,6 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ConfigPublishPanel } from "@/features/config-kit/ConfigPublishPanel";
 import { ConfigScreenShell } from "@/features/config-kit/ConfigScreenShell";
-import { Select } from "@/components/ui/select";
 import { Icon } from "@/design-system/icons";
 import { useSession } from "@/lib/auth/session";
 import { useConfig } from "@/lib/query/hooks";
@@ -21,8 +20,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ConfigDoc } from "@/lib/api/schemas";
 import { formatMoney } from "@/lib/formatting";
-import { ExtraPriceCards, StationPriceGrid } from "./TargetPrices";
-import { draftFromValues, estimateQuote, GRID_MINUTES, validatePricing, type PricingDraft } from "./model";
+import { PriceGrid } from "./PriceGrid";
+import { ExtraPriceCards } from "./TargetPrices";
+import { draftFromValues, estimateQuote, validatePricing, type PricingDraft } from "./model";
 
 export function PricingScreen() {
   return (
@@ -56,39 +56,20 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
     setDraft((d) => ({ ...d, players: d.players.map((r, k) => (k === i ? { ...r, ...patch } : r)) }));
   };
 
-  const [gridCounts, setGridCounts] = useState<number[]>(() =>
-    [...new Set(initial.players.filter((r) => (GRID_MINUTES as readonly string[]).includes(r.minutes)).map((r) => Number(r.players)))].filter((n) => n >= 1).sort((a, b) => a - b),
-  );
-  const cellIndex = (n: number, mins: number) => draft.players.findIndex((r) => r.players === String(n) && r.minutes === String(mins));
-  const cell = (n: number, mins: number) => draft.players[cellIndex(n, mins)]?.price ?? "";
-  const setCell = (n: number, mins: number, price: string) => {
-    setTouched(true);
-    setDraft((d) => {
-      const i = d.players.findIndex((r) => r.players === String(n) && r.minutes === String(mins));
-      if (price.trim() === "") return i < 0 ? d : { ...d, players: d.players.filter((_, k) => k !== i) };
-      if (i < 0) return { ...d, players: [...d.players, { players: String(n), minutes: String(mins), price }] };
-      return { ...d, players: d.players.map((r, k) => (k === i ? { ...r, price } : r)) };
-    });
-  };
-  const removeCount = (n: number) => {
-    setTouched(true);
-    setGridCounts((c) => c.filter((x) => x !== n));
-    setDraft((d) => ({ ...d, players: d.players.filter((r) => !(r.players === String(n) && (GRID_MINUTES as readonly string[]).includes(r.minutes))) }));
-  };
-  const otherPlayers = draft.players.map((r, i) => ({ r, i })).filter(({ r }) => !(gridCounts.includes(Number(r.players)) && (GRID_MINUTES as readonly string[]).includes(r.minutes)));
+  const editDraft = (fn: (d: PricingDraft) => PricingDraft) => { setTouched(true); setDraft(fn); };
+  const isGridMinutes = (m: string) => m === "30" || m === "60";
+  const otherPlayers = draft.players.map((r, i) => ({ r, i })).filter(({ r }) => !isGridMinutes(r.minutes));
+  const otherDurations = draft.durations.map((r, i) => ({ r, i })).filter(({ r }) => r.minutes !== "30");
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-6">
         <SectionNav />
-        <Section id="time-billing" title="Time & billing" description="The base hourly rate is the 60 minute price. Slot step and booking limits are venue policies that are published separately.">
+        <Section id="time-billing" title="Time & billing" description="Prices are set per station, accessory and game below. Slot step and booking limits are venue policies that are published separately.">
         <BookingRulesSummary />
         <Card>
-          <CardHeader><CardTitle>Base rate</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Currency</CardTitle></CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
-            <FormField label={`Hourly rate (${draft.currency})`} error={show("rate")} required help="The price of a 60 minute booking.">
-              <Input inputMode="decimal" value={draft.rate} onChange={(e) => { setTouched(true); setDraft((d) => ({ ...d, rate: e.target.value })); }} />
-            </FormField>
             <FormField label="Currency" error={show("currency")} required>
               <Input value={draft.currency} maxLength={3} onChange={(e) => { setTouched(true); setDraft((d) => ({ ...d, currency: e.target.value.toUpperCase() })); }} />
             </FormField>
@@ -98,94 +79,66 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
 
         <EmbeddedSections />
 
-        <Section id="prices" title="Prices by player count" description="Left box: price for one hour. Right box: price for a 30 minute booking. Leave the 30 minute box blank and 30 minute bookings for that party size use the duration tariffs, or are not bookable when none is set.">
-        <Card>
-          <CardHeader><CardTitle>Price grid</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {gridCounts.length === 0 ? <p className="text-sm text-foreground-muted">No party sizes have a price. The duration tariffs apply to every party size.</p> : null}
-            {gridCounts.map((n) => (
-              <div key={n} className="grid grid-cols-[5rem_1fr_1fr_auto] items-start gap-2">
-                <p className="mt-8 text-sm font-medium">{n} {n === 1 ? "player" : "players"}</p>
-                <FormField label={`Hour price for ${n}`} error={show(`players.${cellIndex(n, 60)}.price`)}>
-                  <Input inputMode="decimal" value={cell(n, 60)} onChange={(e) => setCell(n, 60, e.target.value)} />
-                </FormField>
-                <FormField label={`30 minute price for ${n}`} error={show(`players.${cellIndex(n, 30)}.price`)}>
-                  <Input inputMode="decimal" placeholder="Not bookable" value={cell(n, 30)} onChange={(e) => setCell(n, 30, e.target.value)} />
-                </FormField>
-                <Button type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove ${n} player prices`} onClick={() => removeCount(n)}>Remove</Button>
-              </div>
-            ))}
-            <div className="max-w-xs">
-              <FormField label="Add a party size">
-                <Select
-                  options={Array.from({ length: 12 }, (_, i) => i + 1).filter((n) => !gridCounts.includes(n)).map((n) => ({ value: String(n), label: `${n} ${n === 1 ? "player" : "players"}` }))}
-                  value=""
-                  placeholder="Choose players"
-                  onValueChange={(v) => setGridCounts((c) => [...c, Number(v)].sort((a, b) => a - b))}
-                />
-              </FormField>
+        <Section id="prices" title="Prices" description="Pick Default to price every station at once, or pick a station to give it its own prices. Accessory and game prices follow.">
+          <PriceGrid draft={draft} edit={editDraft} errors={touched ? errors : undefined} />
+          <ExtraPriceCards rows={draft.targets} update={(fn) => editDraft((d) => ({ ...d, targets: fn(d.targets) }))} errors={touched ? errors : undefined} />
+          <details className="text-sm">
+            <summary className="cursor-pointer text-foreground-muted">Advanced: other durations and party sizes</summary>
+            <div className="mt-3 flex flex-col gap-4">
+              <Card>
+                <CardHeader><CardTitle>Other durations</CardTitle></CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  <p className="text-sm text-foreground-muted">Total price for a booking of exactly this length, for any party size. A longer duration cannot cost less than a shorter one.</p>
+                  {otherDurations.length === 0 ? <p className="text-sm text-foreground-muted">No other durations are priced. Only durations with a price can be booked.</p> : null}
+                  {otherDurations.map(({ r, i }) => (
+                    <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
+                      <FormField label={`Duration ${i + 1} (minutes)`} error={show(`durations.${i}.minutes`)}>
+                        <Input inputMode="numeric" value={r.minutes} onChange={(e) => setDur(i, { minutes: e.target.value })} />
+                      </FormField>
+                      <FormField label={`Total price ${i + 1}`} error={show(`durations.${i}.price`)}>
+                        <Input inputMode="decimal" value={r.price} onChange={(e) => setDur(i, { price: e.target.value })} />
+                      </FormField>
+                      <Button type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove duration tariff ${i + 1}`} onClick={() => editDraft((d) => ({ ...d, durations: d.durations.filter((_, k) => k !== i) }))}>Remove</Button>
+                    </div>
+                  ))}
+                  <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => editDraft((d) => ({ ...d, durations: [...d.durations, { minutes: "", price: "" }] }))}>
+                    <Icon name="add" /> Add duration tariff
+                  </Button>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader><CardTitle>Other player prices</CardTitle></CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  <p className="text-sm text-foreground-muted">Total price for a booking of this length when exactly this many people play. More players cannot cost less for the same duration.</p>
+                  {otherPlayers.length === 0 ? <p className="text-sm text-foreground-muted">No other player prices. The grid above covers 30 and 60 minutes.</p> : null}
+                  {otherPlayers.map(({ r, i }, pos) => (
+                    <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-start gap-2">
+                      <FormField label={`Players ${pos + 1}`} error={show(`players.${i}.players`)}>
+                        <Input inputMode="numeric" value={r.players} onChange={(e) => setPl(i, { players: e.target.value })} />
+                      </FormField>
+                      <FormField label={`Player price duration ${pos + 1} (minutes)`} error={show(`players.${i}.minutes`)}>
+                        <Input inputMode="numeric" value={r.minutes} onChange={(e) => setPl(i, { minutes: e.target.value })} />
+                      </FormField>
+                      <FormField label={`Player price total ${pos + 1}`} error={show(`players.${i}.price`)}>
+                        <Input inputMode="decimal" value={r.price} onChange={(e) => setPl(i, { price: e.target.value })} />
+                      </FormField>
+                      <Button type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove player price ${pos + 1}`} onClick={() => editDraft((d) => ({ ...d, players: d.players.filter((_, k) => k !== i) }))}>Remove</Button>
+                    </div>
+                  ))}
+                  <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => editDraft((d) => ({ ...d, players: [...d.players, { players: "", minutes: "", price: "" }] }))}>
+                    <Icon name="add" /> Add player price
+                  </Button>
+                </CardContent>
+              </Card>
             </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle>Duration tariffs</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <p className="text-sm text-foreground-muted">Total price for a booking of exactly this length. A longer duration cannot cost less than a shorter one.</p>
-            {draft.durations.length === 0 ? <p className="text-sm text-foreground-muted">No other durations are priced. Only durations with a price can be booked.</p> : null}
-            {draft.durations.map((r, i) => (
-              <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
-                <FormField label={`Duration ${i + 1} (minutes)`} error={show(`durations.${i}.minutes`)}>
-                  <Input inputMode="numeric" value={r.minutes} onChange={(e) => setDur(i, { minutes: e.target.value })} />
-                </FormField>
-                <FormField label={`Total price ${i + 1}`} error={show(`durations.${i}.price`)}>
-                  <Input inputMode="decimal" value={r.price} onChange={(e) => setDur(i, { price: e.target.value })} />
-                </FormField>
-                <Button type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove duration tariff ${i + 1}`} onClick={() => setDraft((d) => ({ ...d, durations: d.durations.filter((_, k) => k !== i) }))}>Remove</Button>
-              </div>
-            ))}
-            <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => { setTouched(true); setDraft((d) => ({ ...d, durations: [...d.durations, { minutes: "", price: "" }] })); }}>
-              <Icon name="add" /> Add duration tariff
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle>Other player prices</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <p className="text-sm text-foreground-muted">Total price for a booking of this length when exactly this many people play. It replaces the duration tariff for that party size. More players cannot cost less for the same duration.</p>
-            {otherPlayers.length === 0 ? <p className="text-sm text-foreground-muted">No other player prices. The grid above covers 30 and 60 minutes.</p> : null}
-            {otherPlayers.map(({ r, i }, pos) => (
-              <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-start gap-2">
-                <FormField label={`Players ${pos + 1}`} error={show(`players.${i}.players`)}>
-                  <Input inputMode="numeric" value={r.players} onChange={(e) => setPl(i, { players: e.target.value })} />
-                </FormField>
-                <FormField label={`Player price duration ${pos + 1} (minutes)`} error={show(`players.${i}.minutes`)}>
-                  <Input inputMode="numeric" value={r.minutes} onChange={(e) => setPl(i, { minutes: e.target.value })} />
-                </FormField>
-                <FormField label={`Player price total ${pos + 1}`} error={show(`players.${i}.price`)}>
-                  <Input inputMode="decimal" value={r.price} onChange={(e) => setPl(i, { price: e.target.value })} />
-                </FormField>
-                <Button type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove player price ${pos + 1}`} onClick={() => setDraft((d) => ({ ...d, players: d.players.filter((_, k) => k !== i) }))}>Remove</Button>
-              </div>
-            ))}
-            <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => { setTouched(true); setDraft((d) => ({ ...d, players: [...d.players, { players: "", minutes: "", price: "" }] })); }}>
-              <Icon name="add" /> Add player price
-            </Button>
-          </CardContent>
-        </Card>
-        </Section>
-
-        <Section id="station-prices" title="Prices per station" description="Hour and 30 minute price per station and party size. Accessory and game prices follow.">
-          <StationPriceGrid rows={draft.targets} update={(fn) => { setTouched(true); setDraft((d) => ({ ...d, targets: fn(d.targets) })); }} errors={touched ? errors : undefined} />
-          <ExtraPriceCards rows={draft.targets} update={(fn) => { setTouched(true); setDraft((d) => ({ ...d, targets: fn(d.targets) })); }} errors={touched ? errors : undefined} />
+          </details>
         </Section>
 
         <LoyaltyAndPlansSections />
       </div>
 
       <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
-        <p className="text-xs text-foreground-muted">Publishing here applies to the base rate, duration tariffs and player prices. Stations, accessories, games and loyalty programs save as soon as you save them.</p>
+        <p className="text-xs text-foreground-muted">Publishing here applies to the duration tariffs and player prices. Stations, accessories, games and loyalty programs save as soon as you save them.</p>
         <Card>
           <CardHeader><CardTitle>Quote preview</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3">
@@ -233,7 +186,6 @@ const SECTIONS = [
   ["games", "Games"],
   ["bundles", "Bundles"],
   ["prices", "Prices"],
-  ["station-prices", "Station prices"],
   ["loyalty", "Loyalty"],
   ["plans", "Plans"],
 ] as const;

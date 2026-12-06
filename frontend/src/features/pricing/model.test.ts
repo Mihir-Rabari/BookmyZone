@@ -34,6 +34,12 @@ describe("pricing model", () => {
     expect(validatePricing(d).values?.durationTariffs.map((t) => t.minutes)).toEqual([60, 120]);
     d.rate = "abc";
     expect(validatePricing(d).errors.rate).toBeDefined();
+    d.rate = "";
+    expect(validatePricing(d).errors.rate).toBeUndefined();
+    expect(validatePricing(d).values).not.toHaveProperty("ratePerHourMinor");
+    d.rate = "";
+    expect(validatePricing(d).errors.rate).toBeUndefined();
+    expect(validatePricing(d).values).not.toHaveProperty("ratePerHourMinor");
   });
   it("estimates like the backend: a party price wins, the hourly rate is the 60 minute price, nothing is prorated", () => {
     const v = { ratePerHourMinor: 20000, currency: "INR", durationTariffs: [{ minutes: 30, priceMinor: 12000 }], playerPrices: [{ players: 4, minutes: 60, priceMinor: 28000 }] };

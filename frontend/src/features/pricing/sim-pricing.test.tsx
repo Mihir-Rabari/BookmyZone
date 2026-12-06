@@ -16,10 +16,12 @@ import { LoyaltyPoolsScreen } from "../loyalty/LoyaltyPoolsScreen";
 import { PricingScreen } from "./PricingScreen";
 
 describe("station price grid", () => {
-  it("adds a party size and shows an hour and a 30 minute box per station", async () => {
+  it("adds a party size and shows an hour and a 30 minute box for the chosen station", async () => {
     const user = userEvent.setup();
     renderWithMock(<PricingScreen />);
-    await user.click(await screen.findByRole("combobox", { name: "Add a party size to the station grid" }));
+    await user.click(await screen.findByRole("combobox", { name: "Prices for" }));
+    await user.click(await screen.findByRole("option", { name: "Console 1" }));
+    await user.click(await screen.findByRole("combobox", { name: "Add a party size" }));
     await user.click(await screen.findByRole("option", { name: "2 players" }));
     const hour = await screen.findByLabelText("Console 1 2 players hour price");
     const half = screen.getByLabelText("Console 1 2 players 30 minute price");

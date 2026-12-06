@@ -19,7 +19,7 @@ describe("Pricing page sections", () => {
     for (const label of ["Time & billing", "Stations", "Accessories", "Games", "Bundles", "Prices", "Loyalty", "Plans"]) {
       expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
     }
-    for (const title of ["Time & billing", "1. Stations", "2. Accessories", "Games", "3. Bundles", "Prices by player count", "Loyalty rules", "Plans"]) {
+    for (const title of ["Time & billing", "1. Stations", "2. Accessories", "Games", "3. Bundles", "Prices", "Loyalty rules", "Plans"]) {
       expect(await screen.findByRole("heading", { level: 2, name: title })).toBeInTheDocument();
     }
   });
@@ -29,11 +29,11 @@ describe("Pricing page sections", () => {
     renderWithMock(<PricingScreen />);
     await user.click(await screen.findByRole("combobox", { name: "Add a party size" }));
     await user.click(await screen.findByRole("option", { name: "2 players" }));
-    await user.type(screen.getByLabelText("Hour price for 2"), "300");
-    expect(screen.getByLabelText("30 minute price for 2")).toHaveValue("");
-    await user.type(screen.getByLabelText("30 minute price for 2"), "180");
+    await user.type(screen.getByLabelText("Default 2 players hour price"), "300");
+    expect(screen.getByLabelText("Default 2 players 30 minute price")).toHaveValue("");
+    await user.type(screen.getByLabelText("Default 2 players 30 minute price"), "180");
     await waitFor(() => expect(screen.getByRole("button", { name: "Preview impact" })).toBeEnabled());
-    await user.clear(screen.getByLabelText("30 minute price for 2"));
+    await user.clear(screen.getByLabelText("Default 2 players 30 minute price"));
     await waitFor(() => expect(screen.getByRole("button", { name: "Preview impact" })).toBeEnabled());
   });
 

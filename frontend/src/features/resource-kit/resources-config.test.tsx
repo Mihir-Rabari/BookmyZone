@@ -134,9 +134,9 @@ describe("Pricing", () => {
     const user = userEvent.setup();
     const { real } = renderWithMock(<PricingScreen />);
     const publish = vi.spyOn(real.config, "publish");
-    const rate = await screen.findByLabelText(/Hourly rate/);
-    await user.clear(rate);
-    await user.type(rate, "250");
+    await user.click(await screen.findByRole("button", { name: /Add duration tariff/ }));
+    await user.type(screen.getByLabelText("Duration 1 (minutes)"), "120");
+    await user.type(screen.getByLabelText("Total price 1"), "100");
     const publishBtn = screen.getByRole("button", { name: /Publish version 2/ });
     expect(publishBtn).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Preview impact" }));
@@ -148,7 +148,7 @@ describe("Pricing", () => {
     await user.click(publishBtn);
     await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
     expect(publish.mock.calls[0][3].expectedVersion).toBe(1);
-    expect(publish.mock.calls[0][2].values).toMatchObject({ ratePerHourMinor: 25000 });
+    expect(publish.mock.calls[0][2].values).toMatchObject({ durationTariffs: [{ minutes: 120, priceMinor: 10000 }] });
     expect(publish.mock.calls[0][2].resolution).toBe("keep-existing");
   });
 
@@ -171,9 +171,9 @@ describe("Pricing", () => {
       ...api,
       config: { ...api.config, publish: vi.fn().mockRejectedValue(new ApiError({ status: 409, code: "VERSION_CONFLICT", message: "changed" })) },
     }));
-    const rate = await screen.findByLabelText(/Hourly rate/);
-    await user.clear(rate);
-    await user.type(rate, "300");
+    await user.click(await screen.findByRole("button", { name: /Add duration tariff/ }));
+    await user.type(screen.getByLabelText("Duration 1 (minutes)"), "120");
+    await user.type(screen.getByLabelText("Total price 1"), "100");
     await user.click(screen.getByRole("button", { name: "Preview impact" }));
     await screen.findByTestId("impact-preview");
     await user.click(await screen.findByRole("combobox", { name: /How should affected bookings/ }));

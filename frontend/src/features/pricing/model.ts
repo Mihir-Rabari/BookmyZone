@@ -27,7 +27,8 @@ export interface TargetRow {
 export interface TargetLine { targetKind: TargetKind; targetId: string; mode: TargetRow["mode"]; players: number; minutes: number; priceMinor: number }
 
 export interface PricingValues {
-  ratePerHourMinor: number;
+  /** Optional: a venue prices per station, accessory and game. Kept when an old tariff has one. */
+  ratePerHourMinor?: number;
   currency: string;
   durationTariffs: { minutes: number; priceMinor: number }[];
   playerPrices: { players: number; minutes: number; priceMinor: number }[];
@@ -57,7 +58,7 @@ export type PricingErrors = Record<string, string>;
 export function validatePricing(d: PricingDraft): { errors: PricingErrors; values: PricingValues | null } {
   const errors: PricingErrors = {};
   const rate = majorToMinor(d.rate);
-  if (rate === null) errors.rate = "Enter an amount such as 200.00";
+  if (d.rate.trim() !== "" && rate === null) errors.rate = "Enter an amount such as 200.00";
   if (!/^[A-Z]{3}$/.test(d.currency)) errors.currency = "Use a 3 letter currency code";
 
   const dur = d.durations.map((r, i) => {
@@ -124,7 +125,7 @@ export function validatePricing(d: PricingDraft): { errors: PricingErrors; value
   return {
     errors,
     values: {
-      ratePerHourMinor: rate!,
+      ...(rate !== null ? { ratePerHourMinor: rate } : {}),
       currency: d.currency,
       durationTariffs: sortedDur.map((r) => ({ minutes: r.minutes, priceMinor: r.priceMinor! })),
       playerPrices: sortedPl.map((r) => ({ players: r.players, minutes: r.minutes, priceMinor: r.priceMinor! })),
