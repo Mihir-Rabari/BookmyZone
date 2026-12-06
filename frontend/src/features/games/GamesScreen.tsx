@@ -3,12 +3,19 @@
 import { ResourceCrudScreen } from "@/features/resource-kit/ResourceCrudScreen";
 import { useLookup } from "@/features/resource-kit/lookups";
 import type { Game } from "@/lib/api/schemas";
+import { describeCompat } from "@/lib/compat";
 import { useExtraPriceForm } from "@/features/pricing/extra-price-form";
 
 const PRICING = [
   { value: "addon", label: "Add-on: price is added on top of the station rate" },
   { value: "own", label: "Own price: charged at its own price" },
 ];
+
+/** A game must be on at least one station, picked as a whole type or one by one. */
+function needStation(values: Record<string, unknown>, editing: boolean): Record<string, string> | null {
+  const has = (k: string) => Array.isArray(values[k]) && (values[k] as unknown[]).length > 0;
+  return editing || has("compatibleStationTypeIds") || has("compatibleStationIds") ? null : { compatibleStationTypeIds: "Pick at least one station type or station" };
+}
 
 function useGameLookups() {
   const t = useLookup("station-types");
@@ -27,12 +34,12 @@ export function GamesScreen({ embedded }: { embedded?: boolean } = {}) {
       noun="game"
       useLookups={useGameLookups}
       defaults={{ pricingMode: "addon" }}
-      validate={(values, _ctx, entity) => price.validate(values, Boolean(entity))}
+      validate={(values, _ctx, entity) => ({ ...needStation(values, Boolean(entity)), ...price.validate(values, Boolean(entity)) })}
       entityValues={(g) => price.entityValues(g)}
       afterSave={price.afterSave}
       fields={({ types, accessories, stations }) => [
-        { name: "compatibleStationTypeIds", label: "Compatible station types", kind: "multiselect", required: true, options: types.map((t) => ({ value: t.id, label: t.name })), help: "The game can only be booked on stations of these types." },
-        { name: "compatibleStationIds", label: "Only these stations (optional)", kind: "multiselect", options: stations.map((s) => ({ value: s.id, label: `${s.name} (${types.find((t) => t.id === s.stationTypeId)?.name ?? "Unknown type"})` })), help: "Leave empty to allow every station of the chosen types. Pick some and the game is limited to those stations, within the chosen types." },
+        { name: "compatibleStationTypeIds", label: "Station types (all their stations)", kind: "multiselect", options: types.map((t) => ({ value: t.id, label: t.name })), help: "Every station of a type ticked here can use the game. Bookings are made on stations, so this is a shortcut for ticking all of them." },
+        { name: "compatibleStationIds", label: "Individual stations", kind: "multiselect", options: stations.map((s) => ({ value: s.id, label: `${s.name} (${types.find((t) => t.id === s.stationTypeId)?.name ?? "Unknown type"})` })), help: "Tick single stations to limit the game to them, with or without whole types above. Pick at least one type or station." },
         { name: "compatibleAccessoryIds", label: "Works with accessories", kind: "multiselect", options: accessories.map((a) => ({ value: a.id, label: a.name })), help: "Leave empty to allow any accessory that fits the station. Pick some and only those can be booked with this game." },
         { name: "pricingMode", label: "Pricing mode", kind: "select", required: true, options: PRICING, help: "Add-on or own price: set the hour and 30 minute price below." },
         ...price.fields,
@@ -41,12 +48,7 @@ export function GamesScreen({ embedded }: { embedded?: boolean } = {}) {
         {
           id: "compat",
           header: "Compatible with",
-          accessorFn: (r: Game) => r.compatibleStationTypeIds.map((id) => types.find((t) => t.id === id)?.name ?? "Unknown type").join(", ") || "No station types",
-        },
-        {
-          id: "onlyStations",
-          header: "Only stations",
-          accessorFn: (r: Game) => (r.compatibleStationIds?.length ? r.compatibleStationIds.map((id) => stations.find((s) => s.id === id)?.name ?? "Unknown station").join(", ") : "All of those types"),
+          accessorFn: (r: Game) => describeCompat(r, (id) => types.find((t) => t.id === id)?.name ?? "Unknown type", (id) => stations.find((x) => x.id === id)?.name ?? "Unknown station"),
         },
         {
           id: "accessories",

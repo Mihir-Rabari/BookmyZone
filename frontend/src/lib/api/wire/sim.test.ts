@@ -36,33 +36,30 @@ describe("bundles and loyalty pools on the wire", () => {
   });
 });
 
-describe("games limited to stations under a type", () => {
+describe("games and accessories on whole station types and single stations", () => {
   const ST = (id: string, t: string) => ({ id, version: 1, name: id, typeId: t, active: true, archivedAt: null, createdAt: T, updatedAt: T });
   const stations = [ST("a1", "A"), ST("a2", "A"), ST("b1", "B")];
   const respond = (extra: string[]) => (r: TransportRequest) =>
     r.path.endsWith("/stations") ? { items: stations, nextCursor: null } : { id: "g1", version: 1, name: "Kart", pricingMode: "addon", compatibleStationIds: extra, active: true, archivedAt: null, createdAt: T, updatedAt: T };
+  const post = async (body: Record<string, unknown>) => {
+    const { wire, calls } = recorder(respond([]));
+    await wire.request({ method: "POST", path: `/api/v1/venues/${VENUE}/games`, body: { name: "Kart", pricingMode: "addon", ...body }, idempotencyKey: "k" });
+    return ((calls.find((c) => c.method === "POST")!.body as { compatibleStationIds: string[] }).compatibleStationIds).sort();
+  };
 
-  it("sends only the picked stations of a type, and every station of a type with no pick", async () => {
-    const { wire, calls } = recorder(respond(["a1", "b1"]));
-    await wire.request({ method: "POST", path: `/api/v1/venues/${VENUE}/games`, body: { name: "Kart", pricingMode: "addon", compatibleStationTypeIds: ["A", "B"], compatibleStationIds: ["a1"] }, idempotencyKey: "k" });
-    const post = calls.find((c) => c.method === "POST")!;
-    expect((post.body as { compatibleStationIds: string[] }).compatibleStationIds.sort()).toEqual(["a1", "b1"]);
+  it("sends every station of a whole type plus the single stations picked", async () => {
+    expect(await post({ compatibleStationTypeIds: ["A"], compatibleStationIds: ["b1"] })).toEqual(["a1", "a2", "b1"]);
   });
 
-  it("ignores a picked station whose type is not chosen", async () => {
-    const { wire, calls } = recorder(respond(["a1", "a2"]));
-    await wire.request({ method: "POST", path: `/api/v1/venues/${VENUE}/games`, body: { name: "Kart", pricingMode: "addon", compatibleStationTypeIds: ["A"], compatibleStationIds: ["b1"] }, idempotencyKey: "k" });
-    const post = calls.find((c) => c.method === "POST")!;
-    expect((post.body as { compatibleStationIds: string[] }).compatibleStationIds.sort()).toEqual(["a1", "a2"]);
+  it("books on single stations alone, without any whole type", async () => {
+    expect(await post({ compatibleStationTypeIds: [], compatibleStationIds: ["a1"] })).toEqual(["a1"]);
   });
 
-  it("reports the narrowed stations on read, and none when a whole type is covered", async () => {
-    const narrow = recorder(respond(["a1", "b1"]));
-    const one = (await narrow.wire.request({ method: "GET", path: `/api/v1/venues/${VENUE}/games/g1` })) as Record<string, unknown>;
-    expect(one).toMatchObject({ compatibleStationTypeIds: ["A", "B"], compatibleStationIds: ["a1", "b1"] });
-    const whole = recorder(respond(["a1", "a2"]));
-    const all = (await whole.wire.request({ method: "GET", path: `/api/v1/venues/${VENUE}/games/g1` })) as Record<string, unknown>;
-    expect(all).toMatchObject({ compatibleStationTypeIds: ["A"], compatibleStationIds: [] });
+  it("reads a station list back as whole types plus the stations left over", async () => {
+    const read = async (ids: string[]) => (await recorder(respond(ids)).wire.request({ method: "GET", path: `/api/v1/venues/${VENUE}/games/g1` })) as Record<string, unknown>;
+    expect(await read(["a1", "a2", "b1"])).toMatchObject({ compatibleStationTypeIds: ["A", "B"], compatibleStationIds: [] });
+    expect(await read(["a1", "b1"])).toMatchObject({ compatibleStationTypeIds: ["B"], compatibleStationIds: ["a1"] });
+    expect(await read(["a1"])).toMatchObject({ compatibleStationTypeIds: [], compatibleStationIds: ["a1"] });
   });
 });
 

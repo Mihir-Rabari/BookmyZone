@@ -72,6 +72,7 @@ describe("Stations", () => {
     await user.type(screen.getByLabelText(/Player capacity/), "2");
     await user.click(screen.getByRole("combobox", { name: /Station type/ }));
     await user.click((await screen.findAllByRole("option"))[0]);
+    await user.type(screen.getByLabelText(/Price per hour/), "100");
     await user.click(screen.getByRole("button", { name: "Create station" }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0][2]).toMatchObject({ name: "PC 9", online: true });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import type { ConfigDoc } from "@/lib/api/schemas";
 import { majorToMinor } from "@/features/config-kit/minor";
 import { useToast } from "@/components/ui/toast";
@@ -12,15 +12,17 @@ import { useApi, useVenueMutation } from "@/lib/query/hooks";
 import { queryKeys } from "@/lib/query/keys";
 import { draftFromValues, setTargetPrice, targetIndex, validatePricing, type TargetKind } from "./model";
 
-type Kind = Exclude<TargetKind, "station">;
+type Mode = "base" | "addon" | "own";
 const priced = (mode: unknown): mode is "addon" | "own" => mode === "addon" || mode === "own";
-const isPriced = (v: FormValues) => priced(v.pricingMode);
 
 /**
  * The hour and 30 minute price, asked in the accessory and game dialog next to the pricing mode. They live in the pricing tariff,
  * so after the item is saved the new prices are published there; the Pricing page keeps showing and editing the same numbers.
  */
-export function useExtraPriceForm(kind: Kind) {
+export function useExtraPriceForm(kind: TargetKind) {
+  /** A station always has a price (its base rate for any party size); an accessory or game only when it is an add-on or own-priced. */
+  const modeOf = (v: { pricingMode?: unknown }): Mode | null => (kind === "station" ? "base" : priced(v.pricingMode) ? v.pricingMode : null);
+  const isPriced = (v: FormValues) => modeOf(v) !== null;
   const api = useApi();
   const venueId = useVenueId();
   const toast = useToast();
@@ -36,21 +38,19 @@ export function useExtraPriceForm(kind: Kind) {
   });
 
   const fields: FieldDef[] = [
-    { name: "hourPrice", label: "Price per hour", kind: "money", local: true, showWhen: isPriced, help: "What it adds (add-on) or costs (own price) for one hour." },
-    { name: "halfHourPrice", label: "30 minute price", kind: "money", local: true, showWhen: isPriced, help: "Leave blank and a 30 minute booking with it is not allowed." },
+    { name: "hourPrice", label: "Price per hour", kind: "money", local: true, showWhen: isPriced, help: kind === "station" ? "The price of one hour on this station for any number of players. Per player-count prices are set on the Pricing page." : "What it adds (add-on) or costs (own price) for one hour." },
+    { name: "halfHourPrice", label: "30 minute price", kind: "money", local: true, showWhen: isPriced, help: kind === "station" ? "Leave blank and a 30 minute booking on this station is not allowed." : "Leave blank and a 30 minute booking with it is not allowed." },
   ];
 
-  const entityValues = useCallback(
+  const entityValues =
     (entity: { id: string; pricingMode?: string }) => {
-      const mode = entity.pricingMode;
+      const mode = modeOf(entity);
       const doc = qc.getQueryData<ConfigDoc>(queryKeys.venue(venueId).config("pricing"));
-      if (!priced(mode) || !doc) return {};
+      if (!mode || !doc) return {};
       const rows = draftFromValues(doc.values).targets;
       const cell = (m: number) => rows[targetIndex(rows, kind, entity.id, 0, m, mode)]?.price ?? "";
       return { hourPrice: majorToMinor(cell(60)) ?? "", halfHourPrice: majorToMinor(cell(30)) ?? "" };
-    },
-    [qc, venueId, kind],
-  );
+    };
 
   /** A new add-on or own-priced item needs its hour price. An existing one may keep its older, unpriced state. */
   const validate = (values: FormValues, editing: boolean): Record<string, string> | null => {
@@ -61,7 +61,7 @@ export function useExtraPriceForm(kind: Kind) {
 
   const afterSave = async ({ saved, values }: { saved: { id: string; name: string }; values: FormValues }) => {
     if (!isPriced(values)) return;
-    const mode = values.pricingMode as "addon" | "own";
+    const mode = modeOf(values)!;
     try {
       const doc = await api.config.get(venueId, "pricing");
       const draft = draftFromValues(doc.values);

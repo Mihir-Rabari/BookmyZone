@@ -3,6 +3,7 @@
 import { ResourceCrudScreen } from "@/features/resource-kit/ResourceCrudScreen";
 import { useLookup } from "@/features/resource-kit/lookups";
 import type { Station } from "@/lib/api/schemas";
+import { useExtraPriceForm } from "@/features/pricing/extra-price-form";
 
 function useStationLookups() {
   const t = useLookup("station-types");
@@ -10,6 +11,7 @@ function useStationLookups() {
 }
 
 export function StationsScreen({ embedded }: { embedded?: boolean } = {}) {
+  const price = useExtraPriceForm("station");
   return (
     <ResourceCrudScreen
       embedded={embedded}
@@ -21,6 +23,7 @@ export function StationsScreen({ embedded }: { embedded?: boolean } = {}) {
         { name: "stationTypeId", label: "Station type", kind: "select", required: true, options: types.map((t) => ({ value: t.id, label: t.name })), help: "Defines which games can run here." },
         { name: "capacity", label: "Player capacity", kind: "integer", required: true, min: 1, max: 100 },
         { name: "online", label: "Online and bookable", kind: "checkbox" },
+        ...price.fields,
       ]}
       columns={(types) => [
         { id: "type", header: "Type", accessorFn: (r: Station) => types.find((t) => t.id === r.stationTypeId)?.name ?? "Unknown type" },
@@ -28,6 +31,9 @@ export function StationsScreen({ embedded }: { embedded?: boolean } = {}) {
         { id: "online", header: "Availability", accessorFn: (r: Station) => (r.online ? "Online" : "Offline") },
       ]}
       defaults={{ online: true }}
+      validate={(values, _ctx, entity) => price.validate(values, Boolean(entity))}
+      entityValues={(st) => price.entityValues(st)}
+      afterSave={price.afterSave}
       archiveImpact={async (station, ctx) => {
         const upcoming = ctx.bookings.filter((b) => b.stationId === station.id);
         return {

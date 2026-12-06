@@ -228,7 +228,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
   const slot = startIso && durationOk ? { startAt: startIso, durationMinutes: Number(v.duration) } : null;
   const free = useFreeStations(slot);
   const accessoryEntries = useMemo(
-    () => (accessories.data?.items ?? []).filter((a) => a.status === "active" && a.stockTotal > 0 && a.pricingMode === "own" && a.compatibleStationTypeIds && a.compatibleStationTypeIds.length > 0),
+    () => (accessories.data?.items ?? []).filter((a) => a.status === "active" && a.stockTotal > 0 && a.pricingMode === "own" && ((a.compatibleStationTypeIds?.length ?? 0) > 0 || (a.compatibleStationIds?.length ?? 0) > 0)),
     [accessories.data],
   );
   const accessoryFree = useFreeStationsForAccessories(slot, accessoryEntries.map((a) => a.id));

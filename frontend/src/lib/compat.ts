@@ -10,14 +10,25 @@ export function gameAcceptsAccessory(game: Pick<Game, "compatibleAccessoryIds"> 
 }
 
 /**
- * Whether a game or accessory can be used on a station: its station type is covered, and when it is limited to specific stations,
- * that station is one of them. Mirrors the backend (game_station / accessory_station links).
+ * Whether a game or accessory can be used on a station: the station is picked on its own, or its whole station type is. Bookings are made
+ * on stations, so this is the one rule everything uses. An item with no lists at all (an old record) has no restriction.
  */
 export function fitsStation(
   item: { compatibleStationTypeIds?: string[]; compatibleStationIds?: string[] } | null | undefined,
   station: { id: string; stationTypeId: string },
 ): boolean {
   if (!item) return true;
-  if (item.compatibleStationIds && item.compatibleStationIds.length > 0) return item.compatibleStationIds.includes(station.id);
-  return !item.compatibleStationTypeIds || item.compatibleStationTypeIds.includes(station.stationTypeId);
+  if (item.compatibleStationTypeIds === undefined && item.compatibleStationIds === undefined) return true;
+  return Boolean(item.compatibleStationIds?.includes(station.id) || item.compatibleStationTypeIds?.includes(station.stationTypeId));
+}
+
+/** "Console lounge (all stations), PC 2": the whole station types and the single stations an item works on. */
+export function describeCompat(
+  item: { compatibleStationTypeIds?: string[]; compatibleStationIds?: string[] },
+  typeName: (id: string) => string,
+  stationName: (id: string) => string,
+): string {
+  if (item.compatibleStationTypeIds === undefined && item.compatibleStationIds === undefined) return "Any station";
+  const parts = [...(item.compatibleStationTypeIds ?? []).map((id) => `${typeName(id)} (all stations)`), ...(item.compatibleStationIds ?? []).map(stationName)];
+  return parts.join(", ") || "No stations";
 }

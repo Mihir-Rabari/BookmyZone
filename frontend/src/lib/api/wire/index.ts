@@ -96,11 +96,16 @@ function base(w: Json, status: Status) {
   return { id: w.id, version: w.version, status, createdAt: w.createdAt, updatedAt: w.updatedAt };
 }
 
-/** The stations a game or accessory is limited to, or [] when it covers every station of its types. */
-function narrowedStations(ids: string[], types: string[], typeOfStation?: Map<string, string>): string[] {
-  if (!typeOfStation) return [];
-  const all = [...typeOfStation].filter(([, t]) => types.includes(t)).map(([s]) => s);
-  return all.length === ids.length && all.every((s) => ids.includes(s)) ? [] : ids;
+/**
+ * Reads a station list back as "whole station types" (every station of the type is in it) and the stations that are in it on their own.
+ * The backend only stores stations; the type is a shortcut for all of its stations.
+ */
+function coverageOf(ids: string[], typeOfStation?: Map<string, string>): { types: string[]; stations: string[] } {
+  if (!typeOfStation) return { types: [], stations: ids };
+  const have = new Set(ids);
+  const present = [...new Set(ids.map((id) => typeOfStation.get(id)).filter((t): t is string => !!t))];
+  const whole = present.filter((t) => [...typeOfStation].every(([id, ty]) => ty !== t || have.has(id)));
+  return { types: whole, stations: ids.filter((id) => !whole.includes(typeOfStation.get(id) ?? "")) };
 }
 
 /** Wire item to UI item. `typeOfStation` is needed for games and accessories. */
@@ -112,13 +117,13 @@ export function toUiItem(kind: RoutedKind, w: Json, status: Status, typeOfStatio
       return { ...base(w, status), name: w.label, stationTypeId: w.typeId, capacity: w.maxPlayers, online: w.active !== false };
     case "games": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
-      const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
-      return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, compatibleStationIds: narrowedStations(ids, types, typeOfStation), compatibleAccessoryIds: Array.isArray(w.compatibleAccessoryIds) ? (w.compatibleAccessoryIds as string[]) : [], pricingMode: w.pricingMode };
+      const cover = coverageOf(ids, typeOfStation);
+      return { ...base(w, status), name: w.name, compatibleStationTypeIds: cover.types, compatibleStationIds: cover.stations, compatibleAccessoryIds: Array.isArray(w.compatibleAccessoryIds) ? (w.compatibleAccessoryIds as string[]) : [], pricingMode: w.pricingMode };
     }
     case "accessories": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
-      const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
-      return { ...base(w, status), name: w.name, stockTotal: w.totalQty, pricingMode: w.pricingMode, ...(typeOfStation ? { compatibleStationTypeIds: types, compatibleStationIds: narrowedStations(ids, types, typeOfStation) } : {}) };
+      const cover = coverageOf(ids, typeOfStation);
+      return { ...base(w, status), name: w.name, stockTotal: w.totalQty, pricingMode: w.pricingMode, ...(typeOfStation ? { compatibleStationTypeIds: cover.types, compatibleStationIds: cover.stations } : {}) };
     }
     case "bundles":
       return { ...base(w, status), name: w.name, stationIds: Array.isArray(w.stationIds) ? w.stationIds : [], playerCount: Number(w.playerCount), ratePerHourMinor: Number(w.ratePerHourMinor), halfHourPriceMinor: w.halfHourPriceMinor === null || w.halfHourPriceMinor === undefined ? null : Number(w.halfHourPriceMinor), allowAccessory: w.allowAccessory === true };
@@ -277,13 +282,12 @@ export function createWireTransport(inner: Transport): Transport {
 
   /** UI game and accessory input carries station type ids; the contract wants station ids. */
   async function expandGameBody(venue: string, input: Json, body: Json): Promise<Json> {
-    const types = input.compatibleStationTypeIds;
-    if (!Array.isArray(types)) return body;
+    const types = Array.isArray(input.compatibleStationTypeIds) ? (input.compatibleStationTypeIds as string[]) : null;
+    const picked = Array.isArray(input.compatibleStationIds) ? new Set(input.compatibleStationIds as string[]) : null;
+    if (!types && !picked) return body;
     const map = await stationTypes(venue);
-    // A type with some of its stations picked is limited to those; a type with none picked covers all its stations.
-    const picked = new Set(Array.isArray(input.compatibleStationIds) ? (input.compatibleStationIds as string[]) : []);
-    const typesWithPicks = new Set([...picked].map((s) => map.get(s)).filter((t): t is string => !!t && types.includes(t)));
-    return { ...body, compatibleStationIds: [...map].filter(([s, t]) => types.includes(t) && (!typesWithPicks.has(t) || picked.has(s))).map(([s]) => s) };
+    // Bookings are made on stations, so the contract stores stations: every station of a whole type, plus the stations picked one by one.
+    return { ...body, compatibleStationIds: [...map].filter(([s, t]) => types?.includes(t) || picked?.has(s)).map(([s]) => s) };
   }
 
   const get = (path: string, query?: TransportRequest["query"]) => inner.request({ method: "GET", path: `${WIRE_PREFIX}${path}`, query });
