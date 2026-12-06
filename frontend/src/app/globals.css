@@ -31,6 +31,12 @@
     outline: var(--cmp-focus-width) solid var(--c-ring);
     outline-offset: var(--cmp-focus-offset);
   }
+  /* Form fields and dropdowns show focus with the soft green border and glow (.bmz-field) instead of the outline ring. */
+  :where(input, textarea, select, [role="combobox"], [role="listbox"], [role="option"]):focus-visible,
+  [role="listbox"]:focus,
+  [role="option"]:focus {
+    outline: none;
+  }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
     cursor: pointer;
