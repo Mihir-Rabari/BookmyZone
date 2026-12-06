@@ -112,6 +112,8 @@ export const gameSchema = resourceBase.extend({
   pricingMode: z.enum(["free", "addon", "own"]).optional(),
   /** Loyalty pool the game's paid hours count towards. */
   loyaltyPoolId: z.string().nullable().optional(),
+  /** Accessories the game works with. Empty or absent: any accessory that fits the station. */
+  compatibleAccessoryIds: z.array(z.string()).optional(),
 });
 export const accessorySchema = resourceBase.extend({
   stockTotal: z.number().int(),

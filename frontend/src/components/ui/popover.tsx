@@ -12,7 +12,7 @@ export function PopoverContent({ className, ...props }: ComponentProps<typeof RP
       <RPopover.Content
         sideOffset={4}
         className={cn(
-          "z-50 rounded-md border bg-surface p-2 text-foreground shadow-[var(--cmp-popover-shadow)]",
+          "bmz-pop z-50 rounded-md border bg-surface p-2 text-foreground shadow-[var(--cmp-popover-shadow)]",
           className,
         )}
         {...props}

@@ -16,21 +16,33 @@ import { LoyaltyPoolsScreen } from "../loyalty/LoyaltyPoolsScreen";
 import { PricingScreen } from "./PricingScreen";
 
 describe("station price grid", () => {
-  it("adds a party size and shows an hour and a 30 minute box for the chosen station", async () => {
+  it("limits the rows to the players the chosen station seats and keeps 1 player as the normal price", async () => {
     const user = userEvent.setup();
     renderWithMock(<PricingScreen />);
     await user.click(await screen.findByRole("combobox", { name: "Prices for" }));
     await user.click(await screen.findByRole("option", { name: "Console 1" }));
-    await user.click(await screen.findByRole("combobox", { name: "Add a party size" }));
-    await user.click(await screen.findByRole("option", { name: "2 players" }));
-    const hour = await screen.findByLabelText("Console 1 2 players hour price");
+    expect(screen.queryByRole("combobox", { name: "Add a party size" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Any players")).not.toBeInTheDocument();
+    expect(await screen.findByLabelText("Console 1 1 player hour price")).toBeInTheDocument();
+    expect(screen.getByLabelText("Console 1 4 players hour price")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Console 1 5 players hour price")).not.toBeInTheDocument();
+    const hour = screen.getByLabelText("Console 1 2 players hour price");
     const half = screen.getByLabelText("Console 1 2 players 30 minute price");
-    expect(half).toHaveAttribute("placeholder", "Not bookable");
+    expect(half).toHaveAttribute("placeholder", "Same as 1 player");
     await user.type(hour, "300");
     expect(hour).toHaveValue("300");
     await user.type(half, "180");
     await user.clear(half);
     expect(half).toHaveValue("");
+  });
+
+  it("asks only for 1 player on a station that seats one", async () => {
+    const user = userEvent.setup();
+    renderWithMock(<PricingScreen />);
+    await user.click(await screen.findByRole("combobox", { name: "Prices for" }));
+    await user.click(await screen.findByRole("option", { name: "PC 1" }));
+    expect(await screen.findByLabelText("PC 1 1 player hour price")).toBeInTheDocument();
+    expect(screen.queryByLabelText("PC 1 2 players hour price")).not.toBeInTheDocument();
   });
 
   it("shows add-on and own prices for accessories", async () => {

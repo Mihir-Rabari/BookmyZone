@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="relative w-full overflow-x-auto rounded-lg border bg-surface">
+    <div className="bmz-rows relative w-full overflow-x-auto rounded-lg border bg-surface shadow-[var(--cmp-card-shadow)]">
       <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
     </div>
   );

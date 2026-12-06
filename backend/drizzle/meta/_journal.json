@@ -127,6 +127,13 @@
       "when": 1796466724040,
       "tag": "0017_membership_upi_expiry_cases",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796546282423,
+      "tag": "0018_game_accessory",
+      "breakpoints": true
     }
   ]
 }

@@ -16605,6 +16605,16 @@
                               "null"
                             ]
                           },
+                          "compatibleAccessoryIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
                           "compatibleStationIds": {
                             "items": {
                               "format": "uuid",
@@ -16790,6 +16800,13 @@
                   "active": {
                     "type": "boolean"
                   },
+                  "compatibleAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "compatibleStationIds": {
                     "items": {
                       "format": "uuid",
@@ -16841,6 +16858,16 @@
                       "format": "date-time",
                       "type": [
                         "string",
+                        "null"
+                      ]
+                    },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
                         "null"
                       ]
                     },
@@ -17033,6 +17060,16 @@
                         "null"
                       ]
                     },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
@@ -17211,6 +17248,13 @@
                   "active": {
                     "type": "boolean"
                   },
+                  "compatibleAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "compatibleStationIds": {
                     "items": {
                       "format": "uuid",
@@ -17267,6 +17311,16 @@
                       "format": "date-time",
                       "type": [
                         "string",
+                        "null"
+                      ]
+                    },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
                         "null"
                       ]
                     },
@@ -17483,6 +17537,16 @@
                         "null"
                       ]
                     },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
@@ -17690,6 +17754,16 @@
                       "format": "date-time",
                       "type": [
                         "string",
+                        "null"
+                      ]
+                    },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
                         "null"
                       ]
                     },

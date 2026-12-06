@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { priceBooking, validateTariff, type TariffLine } from '../../src/modules/pricing/engine';
+import { priceBooking, validateTariff, validateTariffCapacity, type TariffLine } from '../../src/modules/pricing/engine';
 import { AppException } from '../../src/common/errors/app-exception';
 
 const S = '11111111-1111-4111-8111-111111111111';
@@ -75,5 +75,18 @@ describe('tariff validation', () => {
     expect(validateTariff([line('station_type', T, 60, 1), line('station_type', T, 60, 2)]).map((p) => p.code)).toContain('duplicate');
     expect(validateTariff([line('station', S, 60, 1, 'addon')]).length).toBeGreaterThan(0);
     expect(validateTariff([line('game', G, 60, 1, 'base')]).length).toBeGreaterThan(0);
+  });
+});
+
+describe('tariff seat capacity', () => {
+  const cap = { station: new Map([[S, 1]]), stationType: new Map([[T, 4]]), venue: 4 };
+  it('rejects a player price above what the station or type seats, and keeps generic lines', () => {
+    const lines = [line('station', S, 60, 100), line('station', S, 60, 200, 'base', 4), line('station_type', T, 60, 300, 'base', 4), line('station_type', T, 60, 400, 'base', 5)];
+    const p = validateTariffCapacity(lines, cap);
+    expect(p.map((x) => x.path)).toEqual(['lines.1.playerCount', 'lines.3.playerCount']);
+    expect(p[0]?.code).toBe('players_exceed_capacity');
+  });
+  it('does not guess for a type with no stations', () => {
+    expect(validateTariffCapacity([line('station_type', G, 60, 1, 'base', 9)], cap)).toEqual([]);
   });
 });

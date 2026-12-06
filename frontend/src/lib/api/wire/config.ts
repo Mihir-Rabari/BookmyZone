@@ -55,7 +55,7 @@ const isEditable = (l: WireLine, types: Set<string>) => l.targetKind === "statio
  * Tariff lines of the contract: one total price per (target, mode, player count, duration). A line with a player count
  * overrides the line without one for that party size (backend pricing/engine.ts). The UI shows these as "player prices".
  */
-export function pricingToUi(raw: unknown, currency: string, activeTypeIds: Set<string>): { values: Json; unsupported: string[] } {
+export function pricingToUi(raw: unknown, currency: string, activeTypeIds: Set<string>, typeMax?: Map<string, number>): { values: Json; unsupported: string[] } {
   const lines = arr(isObj(raw) ? raw.currentLines : undefined) as unknown as WireLine[];
   const editable = lines.filter((l) => isEditable(l, activeTypeIds));
   const perType = new Map<string, Map<string, string>>();
@@ -65,12 +65,16 @@ export function pricingToUi(raw: unknown, currency: string, activeTypeIds: Set<s
     perType.set(l.targetId, m);
   }
   const signature = (m: Map<string, string>) => JSON.stringify([...m].sort((a, b) => a[0].localeCompare(b[0])));
-  const sigs = new Set([...perType.values()].map(signature));
+  // The shared tariff is what the type that seats the most carries. A type that seats fewer carries the same lines minus the
+  // party sizes it cannot seat (the backend refuses those), so compare each type with the shared tariff cut to its own size.
+  const seats = (id: string) => typeMax?.get(id) ?? Infinity;
+  const cut = (m: Map<string, string>, max: number) => new Map([...m].filter(([k]) => Number(k.split("|")[0]) <= max));
+  const reference = [...perType].sort((a, b) => seats(b[0]) - seats(a[0]))[0];
   // A station type with no lines yet (just created) is not a difference: it takes the shared tariff on the next publish.
-  if (sigs.size > 1) {
+  if (reference && [...perType].some(([id, m]) => signature(m) !== signature(cut(reference[1], seats(id))))) {
     throw unsupportedError("Prices differ between station types. This screen sets one tariff for every station type, so it cannot show or edit them without losing data.");
   }
-  const shared = [...(perType.values().next().value ?? new Map<string, string>())].map(([k, amount]) => {
+  const shared = [...(reference?.[1] ?? new Map<string, string>())].map(([k, amount]) => {
     const [players, minutes] = k.split("|").map(Number);
     return { players, minutes, priceMinor: Number(amount) };
   });
@@ -86,7 +90,7 @@ export function pricingToUi(raw: unknown, currency: string, activeTypeIds: Set<s
   return { values, unsupported: [] };
 }
 
-export function pricingToWire(values: Json, currency: string, activeTypeIds: string[]): { payload?: Json; problems: ConfigProblem[] } {
+export function pricingToWire(values: Json, currency: string, activeTypeIds: string[], typeMax?: Map<string, number>): { payload?: Json; problems: ConfigProblem[] } {
   const problems: ConfigProblem[] = [];
   if (typeof values.currency === "string" && values.currency !== currency) problems.push({ path: "currency", message: `The currency is set on the venue (${currency}) and cannot be changed here` });
   if (activeTypeIds.length === 0) problems.push({ path: "lines", message: "Create a station type before setting prices" });
@@ -97,7 +101,10 @@ export function pricingToWire(values: Json, currency: string, activeTypeIds: str
   for (const t of arr(values.playerPrices)) prices.push([Number(t.players), Number(t.minutes), Number(t.priceMinor)]);
   const lines = [
     ...activeTypeIds.flatMap((targetId) =>
-      prices.map(([playerCount, durationMinutes, amount]) => ({ targetKind: "station_type", targetId, playerCount, durationMinutes, amountMinor: String(amount), mode: "base" })),
+      // A type is only priced for party sizes its stations can seat: the backend refuses a price above that.
+      prices
+        .filter(([playerCount]) => playerCount === null || playerCount <= (typeMax?.get(targetId) ?? Infinity))
+        .map(([playerCount, durationMinutes, amount]) => ({ targetKind: "station_type", targetId, playerCount, durationMinutes, amountMinor: String(amount), mode: "base" })),
     ),
     ...arr(values.targetLines).map((t) => ({ targetKind: t.targetKind, targetId: t.targetId, playerCount: Number(t.players) > 0 ? Number(t.players) : null, durationMinutes: Number(t.minutes), amountMinor: String(t.priceMinor), mode: t.mode })),
     ...arr(values.preservedLines),

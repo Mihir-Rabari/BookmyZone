@@ -19,10 +19,10 @@ import { StationsScreen } from "@/features/stations/StationsScreen";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ConfigDoc } from "@/lib/api/schemas";
-import { formatMoney } from "@/lib/formatting";
+import { QuotePreview } from "./QuotePreview";
 import { PriceGrid } from "./PriceGrid";
 import { ExtraPriceCards } from "./TargetPrices";
-import { draftFromValues, estimateQuote, validatePricing, type PricingDraft } from "./model";
+import { draftFromValues, validatePricing, type PricingDraft } from "./model";
 
 export function PricingScreen() {
   return (
@@ -35,16 +35,12 @@ export function PricingScreen() {
 function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<unknown> }) {
   const initial = useMemo(() => draftFromValues(doc.values), [doc]);
   const [draft, setDraft] = useState<PricingDraft>(initial);
-  const [qPlayers, setQPlayers] = useState("2");
-  const [qMinutes, setQMinutes] = useState("60");
   const { errors, values } = useMemo(() => validatePricing(draft), [draft]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const [touched, setTouched] = useState(false);
   const show = (k: string) => (touched ? errors[k] : undefined);
 
-  const players = /^\d+$/.test(qPlayers) ? Number(qPlayers) : NaN;
-  const minutes = /^\d+$/.test(qMinutes) ? Number(qMinutes) : NaN;
-  const estimate = !values || !(minutes >= 1) || !(players >= 1) ? null : estimateQuote(values, players, minutes);
+  const minuteChoices = [...new Set([30, 60, ...draft.durations.map((r) => Number(r.minutes)).filter((n) => n >= 1)])].sort((x, y) => x - y);
   const merged = values ? { ...doc.values, ...values } : null;
 
   const setDur = (i: number, patch: Partial<PricingDraft["durations"][number]>) => {
@@ -79,7 +75,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
 
         <EmbeddedSections />
 
-        <Section id="prices" title="Prices" description="Pick Default to price every station at once, or pick a station to give it its own prices. Accessory and game prices follow.">
+        <Section id="prices" title="Prices" description="Pick a station and set its price for each number of players it seats. Accessory and game prices follow.">
           <PriceGrid draft={draft} edit={editDraft} errors={touched ? errors : undefined} />
           <ExtraPriceCards rows={draft.targets} update={(fn) => editDraft((d) => ({ ...d, targets: fn(d.targets) }))} errors={touched ? errors : undefined} />
           <details className="text-sm">
@@ -139,32 +135,7 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
 
       <div className="flex flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
         <p className="text-xs text-foreground-muted">Publishing here applies to the duration tariffs and player prices. Stations, accessories, games and loyalty programs save as soon as you save them.</p>
-        <Card>
-          <CardHeader><CardTitle>Quote preview</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-2">
-              <FormField label="Players"><Input inputMode="numeric" value={qPlayers} onChange={(e) => setQPlayers(e.target.value)} /></FormField>
-              <FormField label="Minutes"><Input inputMode="numeric" value={qMinutes} onChange={(e) => setQMinutes(e.target.value)} /></FormField>
-            </div>
-            {estimate ? (
-              <dl data-testid="quote-preview" className="flex flex-col gap-1 text-sm">
-                {estimate.lines.map((l) => (
-                  <div key={l.label} className="flex justify-between gap-2">
-                    <dt>{l.label}</dt>
-                    <dd>{formatMoney({ amountMinor: String(l.amountMinor), currency: draft.currency })}</dd>
-                  </div>
-                ))}
-                <div className="flex justify-between gap-2 border-t pt-1 font-medium">
-                  <dt>Estimated total</dt>
-                  <dd>{formatMoney({ amountMinor: String(estimate.totalMinor), currency: draft.currency })}</dd>
-                </div>
-              </dl>
-            ) : (
-              <p className="text-sm text-foreground-muted">Enter players and minutes that have a price to see an estimate.</p>
-            )}
-            <p className="text-xs text-foreground-muted">Estimated from the tariffs on this page. Real quotes come from the server and also apply memberships and rewards. Existing bookings keep their original quote.</p>
-          </CardContent>
-        </Card>
+        <QuotePreview values={values} currency={draft.currency} minuteChoices={minuteChoices} />
         <ConfigPublishPanel
           kind="pricing"
           doc={doc}

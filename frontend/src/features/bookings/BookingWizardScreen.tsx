@@ -34,6 +34,7 @@ import { HoldCountdown } from "./HoldCountdown";
 import { useFreeStations, useFreeStationsForAccessories, usePaymentMethods } from "./hooks";
 import { useExpired } from "./use-expired";
 import { isoToZonedLocal, zonedLocalToIso } from "./time";
+import { gameAcceptsAccessory } from "@/lib/compat";
 
 /** Two pages: pick the customer, then everything else on one page. */
 export const WIZARD_STEPS = ["Customer", "Station, game and payment"] as const;
@@ -268,9 +269,16 @@ function Wizard({ onNew }: { onNew: () => void }) {
   const compatibleGames = (games.data?.items ?? []).filter((g) => g.status === "active" && typeIds.every((t) => g.compatibleStationTypeIds.includes(t)));
   const bundleAllowsAccessory = bundle ? (bundleDefs.data?.items.find((b) => b.id === bundle.id)?.allowAccessory ?? bundle.allowAccessory !== false) : true;
   const accessoriesAllowed = maxAccessories > 0 && bundleAllowsAccessory;
+  const chosenGame = compatibleGames.find((g) => g.id === v.gameId);
   const compatibleAccessories = accessoriesAllowed
-    ? (accessories.data?.items ?? []).filter((a) => a.status === "active" && a.stockTotal > 0 && typeIds.every((t) => !a.compatibleStationTypeIds || a.compatibleStationTypeIds.includes(t)))
+    ? (accessories.data?.items ?? []).filter((a) => a.status === "active" && a.stockTotal > 0 && typeIds.every((t) => !a.compatibleStationTypeIds || a.compatibleStationTypeIds.includes(t)) && gameAcceptsAccessory(chosenGame, a.id))
     : [];
+  // Changing the game drops any chosen accessory it does not work with.
+  useEffect(() => {
+    const chosen = v.accessoryIds ?? [];
+    const keep = chosen.filter((id) => gameAcceptsAccessory(chosenGame, id));
+    if (keep.length !== chosen.length) form.setValue("accessoryIds", keep);
+  }, [chosenGame, v.accessoryIds, form]);
   // Fewest clicks: a single compatible game is chosen for the operator.
   useEffect(() => {
     if (step === 1 && (v.stationId || v.bundleId) && !v.gameId && compatibleGames.length === 1) form.setValue("gameId", compatibleGames[0].id);

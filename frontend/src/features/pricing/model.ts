@@ -102,6 +102,10 @@ export function validatePricing(d: PricingDraft): { errors: PricingErrors; value
     const fewer = okPl.filter((o) => o.minutes === r.minutes && o.players < r.players).sort((a, b) => b.players - a.players)[0];
     if (fewer && r.priceMinor! < fewer.priceMinor!) errors[`players.${r.i}.price`] = `${r.players} players cannot cost less for ${r.minutes} minutes than ${fewer.players} players`;
   }
+  for (const r of okPl) {
+    const normal = r.minutes === 60 ? rate : sortedDur.find((o) => o.minutes === r.minutes)?.priceMinor ?? null;
+    if (normal !== null && !errors[`players.${r.i}.price`] && r.priceMinor! < normal) errors[`players.${r.i}.price`] = `${r.players} players cannot cost less than 1 player (the normal price) for ${r.minutes} minutes`;
+  }
   const sortedPl = okPl.sort((a, b) => a.players - b.players || a.minutes - b.minutes);
 
   const seenTargets = new Set<string>();
@@ -173,4 +177,57 @@ export function targetPlayerCounts(rows: TargetRow[]): number[] {
 /** Drops the station lines of a party size. */
 export function removeTargetPlayerCount(rows: TargetRow[], n: number): TargetRow[] {
   return rows.filter((r) => !(r.kind === "station" && r.players === String(n)));
+}
+
+export interface QuoteSelection {
+  stationId?: string;
+  players: number;
+  minutes: number;
+  game?: { id: string; name: string; mode: "addon" | "own" | "free" };
+  accessories: { id: string; name: string; mode: "addon" | "own" | "free" }[];
+}
+export type QuoteResult = { ok: true; estimate: QuoteEstimate } | { ok: false; reason: string };
+
+/**
+ * Estimate for a concrete station, game and accessories from DRAFT tariffs, following backend pricing/engine.ts. The base
+ * charge is, in order: a game priced "own", else the first accessory priced "own" (the item's own price IS the price, the
+ * station is not added), else the station's own price for the party size, else the default grid. Add-on games and accessories
+ * are added on top, and any further own-priced accessories are extra charges. A priced item with no price for the duration cannot
+ * be booked for it, so the result says so instead of guessing.
+ */
+export function estimateSelection(v: PricingValues, sel: QuoteSelection, stationName?: string): QuoteResult {
+  const lines: QuoteEstimate["lines"] = [];
+  const m = sel.minutes;
+  const find = (kind: TargetKind, id: string, mode: TargetRow["mode"], players: number) =>
+    v.targetLines?.find((t) => t.targetKind === kind && t.targetId === id && t.mode === mode && t.players === players && t.minutes === m)?.priceMinor;
+  const line = (kind: TargetKind, id: string, mode: TargetRow["mode"]) => find(kind, id, mode, 0);
+  const missing = (name: string, what = "price") => ({ ok: false, reason: `${name} has no ${what} for ${m} minutes.` }) as const;
+
+  const ownAccessory = sel.accessories.find((a) => a.mode === "own");
+  if (sel.game?.mode === "own") {
+    const p = line("game", sel.game.id, "own");
+    if (p === undefined) return missing(sel.game.name);
+    lines.push({ label: `${sel.game.name} (own price)`, amountMinor: p });
+  } else if (ownAccessory) {
+    const p = line("accessory", ownAccessory.id, "own");
+    if (p === undefined) return missing(ownAccessory.name);
+    lines.push({ label: `${ownAccessory.name} (own price)`, amountMinor: p });
+  } else {
+    const own = sel.stationId ? find("station", sel.stationId, "base", sel.players) ?? line("station", sel.stationId, "base") : undefined;
+    const base = own !== undefined ? { label: `${stationName ?? "Station"} (${m} min)`, amountMinor: own } : estimateQuote(v, sel.players, m)?.lines[0];
+    if (!base) return { ok: false, reason: `No price is set for ${m} minutes${stationName ? ` on ${stationName}` : ""}.` };
+    lines.push(base);
+  }
+  if (sel.game?.mode === "addon") {
+    const p = line("game", sel.game.id, "addon");
+    if (p === undefined) return missing(sel.game.name, "add-on price");
+    lines.push({ label: sel.game.name, amountMinor: p });
+  }
+  for (const a of sel.accessories) {
+    if (a.mode === "free" || a.id === ownAccessory?.id && sel.game?.mode !== "own") continue;
+    const p = line("accessory", a.id, a.mode);
+    if (p === undefined) return missing(a.name);
+    lines.push({ label: a.name, amountMinor: p });
+  }
+  return { ok: true, estimate: { lines, totalMinor: lines.reduce((t, l) => t + l.amountMinor, 0) } };
 }

@@ -8,6 +8,7 @@ import { stableStringify } from "../idempotency";
 import { ApiError } from "../errors";
 import type { Transport, TransportRequest } from "../transport";
 import { money } from "@/lib/formatting";
+import { gameAcceptsAccessory } from "@/lib/compat";
 import type * as S from "../schemas";
 import { RESOURCE_KINDS } from "../schemas";
 import { createSeed, type MockDb } from "./seed";
@@ -197,7 +198,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       case "customers": return { uid: `BMZ-C${String(db.seq).padStart(4, "0")}`, phone: str("phone", "") ?? "", email: str("email", null), defaultPlanName: "Standard (free)", totalSpend: money(0), bookingCount: 0 };
       case "station-types": return { capacity: num("capacity", 1), description: str("description", null) };
       case "stations": return { stationTypeId: str("stationTypeId", "") ?? "", capacity: num("capacity", 1), online: input.online !== false };
-      case "games": return { compatibleStationTypeIds: Array.isArray(input.compatibleStationTypeIds) ? input.compatibleStationTypeIds : [] };
+      case "games": return { compatibleStationTypeIds: Array.isArray(input.compatibleStationTypeIds) ? input.compatibleStationTypeIds : [], compatibleAccessoryIds: Array.isArray(input.compatibleAccessoryIds) ? input.compatibleAccessoryIds : [] };
       case "accessories": return { stockTotal: num("stockTotal", 0), pricingMode: input.pricingMode === "free" || input.pricingMode === "own" ? input.pricingMode : "addon", ...(Array.isArray(input.compatibleStationTypeIds) ? { compatibleStationTypeIds: input.compatibleStationTypeIds } : {}) };
       case "assets": return { categoryId: str("categoryId", "") ?? "", serialNumber: str("serialNumber", null), condition: str("condition", "new"), warrantyUntil: str("warrantyUntil", null) };
       case "maintenance": return { stationId: str("stationId", null), assetId: str("assetId", null), startAt: str("startAt", iso(now())), endAt: str("endAt", iso(addMin(now(), 60))), note: str("note", null) };
@@ -315,6 +316,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if ((input.accessoryIds?.length ?? 0) > maxAcc) throw err(422, "ACCESSORY_LIMIT", `At most ${maxAcc} accessories per booking`);
     const game = find(db.collections.games, input.gameId);
     if (!game.compatibleStationTypeIds.includes(station.stationTypeId)) throw err(422, "INCOMPATIBLE_GAME", "Game not supported on this station");
+    for (const id of input.accessoryIds ?? []) if (!gameAcceptsAccessory(game, id)) throw err(422, "INCOMPATIBLE_ACCESSORY", "This accessory does not work with the selected game");
     if (!bundle && input.players > station.capacity) throw err(400, "INVALID_PLAYER_COUNT", "Too many players");
     const rate = bundle ? bundle.ratePerHourMinor : Number((db.config.pricing.values as { ratePerHourMinor: number }).ratePerHourMinor);
     if (bundle && input.durationMinutes === 30 && bundle.halfHourPriceMinor === null) throw err(422, "HALF_HOUR_NOT_BOOKABLE", "A 30 minute booking is not available for this bundle");

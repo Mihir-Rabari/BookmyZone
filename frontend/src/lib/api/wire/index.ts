@@ -51,7 +51,7 @@ type RoutedKind = WireKind | (typeof SIM_KINDS)[number];
 const REQUEST_KEYS: Record<RoutedKind, Record<string, string>> = {
   "station-types": { name: "name", description: "description" },
   stations: { name: "label", stationTypeId: "typeId", capacity: "maxPlayers", online: "active" },
-  games: { name: "name", pricingMode: "pricingMode", loyaltyPoolId: "loyaltyPoolId", compatibleStationIds: "compatibleStationIds" },
+  games: { name: "name", pricingMode: "pricingMode", loyaltyPoolId: "loyaltyPoolId", compatibleStationIds: "compatibleStationIds", compatibleAccessoryIds: "compatibleAccessoryIds" },
   accessories: { name: "name", stockTotal: "totalQty", pricingMode: "pricingMode", compatibleStationIds: "compatibleStationIds" },
   bundles: { name: "name", stationIds: "stationIds", playerCount: "playerCount", ratePerHourMinor: "ratePerHourMinor", halfHourPriceMinor: "halfHourPriceMinor", allowAccessory: "allowAccessory" },
   "loyalty-pools": { name: "name", thresholdHours: "thresholdHours", rewardHours: "rewardHours", repeatsPerMonth: "repeatsPerMonth", excludedStationTypeIds: "excludedStationTypeIds", excludedAccessoryIds: "excludedAccessoryIds" },
@@ -101,7 +101,7 @@ export function toUiItem(kind: RoutedKind, w: Json, status: Status, typeOfStatio
     case "games": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
       const types = [...new Set(ids.map((id) => typeOfStation?.get(id)).filter((x): x is string => !!x))];
-      return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, pricingMode: w.pricingMode, loyaltyPoolId: w.loyaltyPoolId ?? null };
+      return { ...base(w, status), name: w.name, compatibleStationTypeIds: types, compatibleAccessoryIds: Array.isArray(w.compatibleAccessoryIds) ? (w.compatibleAccessoryIds as string[]) : [], pricingMode: w.pricingMode, loyaltyPoolId: w.loyaltyPoolId ?? null };
     }
     case "accessories": {
       const ids = Array.isArray(w.compatibleStationIds) ? (w.compatibleStationIds as string[]) : [];
@@ -302,6 +302,23 @@ export function createWireTransport(inner: Transport): Transport {
     return ids;
   }
 
+  /** Most players one station of each active station type seats; a type with no active station is absent. */
+  async function stationTypeSeats(venue: string): Promise<Map<string, number>> {
+    const max = new Map<string, number>();
+    let cursor: string | undefined;
+    for (let i = 0; i < 20; i++) {
+      const page = (await get(`/venues/${venue}/stations`, { status: "active", limit: 100, cursor })) as { items?: Json[]; nextCursor?: string | null };
+      for (const s of page.items ?? []) {
+        if (s.active === false) continue;
+        const t = String(s.typeId);
+        max.set(t, Math.max(max.get(t) ?? 0, Number(s.maxPlayers) || 0));
+      }
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    return max;
+  }
+
   const domain = createDomainRoutes(inner);
   const rows = (raw: unknown): Json[] => (isObj(raw) && Array.isArray(raw.versions) ? raw.versions.filter(isObj) : []);
 
@@ -309,7 +326,7 @@ export function createWireTransport(inner: Transport): Transport {
     const raw = (await get(`/venues/${venue}/${area}`)) as Json;
     const latest = rows(raw).map((r) => String(r.createdAt)).sort().pop() ?? null;
     if (area === "pricing") {
-      const { values, unsupported } = pricingToUi(raw, await venueCurrency(venue), new Set(await activeStationTypeIds(venue)));
+      const { values, unsupported } = pricingToUi(raw, await venueCurrency(venue), new Set(await activeStationTypeIds(venue)), await stationTypeSeats(venue));
       const version = typeof raw.latestVersionNo === "number" ? raw.latestVersionNo : 0;
       const row = rows(raw).find((r) => r.versionNo === version);
       return { kind: area, version, publishedAt: row ? String(row.createdAt) : null, values, unsupported };
@@ -351,7 +368,7 @@ export function createWireTransport(inner: Transport): Transport {
   /** UI candidate values to the payloads the backend validates, one per publishable unit. */
   async function candidates(venue: string, area: ConfigArea, values: Json): Promise<{ unit: string; payload: Json }[] | ConfigProblem[]> {
     if (area === "pricing") {
-      const w = pricingToWire(values, await venueCurrency(venue), await activeStationTypeIds(venue));
+      const w = pricingToWire(values, await venueCurrency(venue), await activeStationTypeIds(venue), await stationTypeSeats(venue));
       return w.payload ? [{ unit: "pricing", payload: w.payload }] : w.problems;
     }
     if (area === "schedule") return [{ unit: "schedule", payload: scheduleToWire(values) }];
