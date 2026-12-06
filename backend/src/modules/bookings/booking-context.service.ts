@@ -7,7 +7,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { withinOpeningHours } from '../../common/time';
 import type { Database } from '../../db/db.module';
 import {
-  accessories, accessoryAllocations, accessoryStation, bookings, bundleStations, bundles, gameStation, games, stationAllocations, stationTypes, stations,
+  accessories, accessoryAllocations, accessoryStation, bookings, bundleStations, bundles, gameAccessory, gameStation, games, stationAllocations, stationTypes, stations,
 } from '../../db/schema';
 import { ConfigService } from '../config/config.service';
 import { durationDetails, isDurationAllowed, type EffectiveRules } from '../config/policy-schemas';
@@ -98,8 +98,11 @@ export class BookingContextService {
     const accIds = ids.accessoryIds ?? (ids.accessoryId ? [ids.accessoryId] : []);
     if (new Set(accIds).size !== accIds.length) throw new AppException('INVALID_INPUT', 'An accessory can only be added once', { fieldErrors: [{ path: 'accessoryIds', message: 'duplicate accessory', code: 'duplicate' }] });
     if (bundle && accIds.length && !bundle.allowAccessory) throw new AppException('INCOMPATIBLE_ACCESSORY', 'This bundle does not allow accessories');
+    // A game that lists accessories only works with those; one that lists none accepts any accessory that fits the station.
+    const gameAccessoryIds = game ? (await r.select({ a: gameAccessory.accessoryId }).from(gameAccessory).where(and(eq(gameAccessory.venueId, venueId), eq(gameAccessory.gameId, game.id)))).map((x) => x.a) : [];
     const accs: AccessoryRow[] = [];
     for (const accId of accIds) {
+      if (gameAccessoryIds.length && !gameAccessoryIds.includes(accId)) throw new AppException('INCOMPATIBLE_ACCESSORY', 'This accessory does not work with the selected game', { fieldErrors: [{ path: 'accessoryIds', message: 'not compatible with the game', code: 'incompatible' }] });
       const [accessory = null] = await r.select().from(accessories).where(and(eq(accessories.venueId, venueId), eq(accessories.id, accId))).limit(1);
       if (!accessory) throw new AppException('NOT_FOUND', 'Accessory not found');
       if (!accessory.active || accessory.deletedAt) throw new AppException('RESOURCE_INACTIVE', 'Accessory is inactive or archived');

@@ -10,7 +10,7 @@ import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination'
 import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
-import { accessoryAllocations, accessoryStation, assetCategories, assets, bookings, gameStation, loyaltyPools, stationTypes, stations } from '../../db/schema';
+import { accessories, accessoryAllocations, accessoryStation, assetCategories, assets, bookings, gameAccessory, gameStation, loyaltyPools, stationTypes, stations } from '../../db/schema';
 import { customerStats } from '../billing/customer-stats';
 import { AuditService } from '../audit/audit.service';
 import { peakUsage } from '../bookings/stock';
@@ -41,14 +41,14 @@ export class CatalogService {
 
   private createSchema(d: ResourceDef) {
     const shape = Object.fromEntries(Object.entries(d.fields).map(([k, f]) => [k, d.required.includes(k) ? f.schema : f.schema.optional()]));
-    return z.strictObject({ ...shape, ...(d.compat ? { compatibleStationIds: z.array(z.uuid()).max(500).optional() } : {}) });
+    return z.strictObject({ ...shape, ...(d.compat ? { compatibleStationIds: z.array(z.uuid()).max(500).optional() } : {}), ...(d.compat === 'game' ? { compatibleAccessoryIds: z.array(z.uuid()).max(500).optional() } : {}) });
   }
   private updateSchema(d: ResourceDef) {
     const shape = Object.fromEntries(Object.entries(d.fields).map(([k, f]) => [k, f.schema.optional()]));
-    return z.strictObject({ expectedVersion: z.number().int().min(1), ...shape, ...(d.compat ? { compatibleStationIds: z.array(z.uuid()).max(500).optional() } : {}) });
+    return z.strictObject({ expectedVersion: z.number().int().min(1), ...shape, ...(d.compat ? { compatibleStationIds: z.array(z.uuid()).max(500).optional() } : {}), ...(d.compat === 'game' ? { compatibleAccessoryIds: z.array(z.uuid()).max(500).optional() } : {}) });
   }
 
-  private toApi(d: ResourceDef, row: Row, compat?: string[]) {
+  private toApi(d: ResourceDef, row: Row, compat?: string[], accessoryCompat?: string[]) {
     const out: Record<string, unknown> = { id: row['id'], version: Number(row['version']), createdAt: (row['createdAt'] as Date).toISOString(), updatedAt: (row['updatedAt'] as Date).toISOString() };
     for (const [k, f] of Object.entries(d.fields)) {
       const v = row[f.prop];
@@ -56,6 +56,7 @@ export class CatalogService {
     }
     out['archivedAt'] = row['deletedAt'] ? (row['deletedAt'] as Date).toISOString() : null;
     if (d.compat) out['compatibleStationIds'] = compat ?? [];
+    if (d.compat === 'game') out['compatibleAccessoryIds'] = accessoryCompat ?? [];
     return out;
   }
 
@@ -78,6 +79,15 @@ export class CatalogService {
     return m;
   }
 
+  /** Accessories each game works with. Empty means it accepts any accessory that fits the station. */
+  private async gameAccessoryMap(d: ResourceDef, venueId: string, ids: string[], r: Pick<Database, 'select'> = this.db): Promise<Map<string, string[]>> {
+    const m = new Map<string, string[]>();
+    if (d.compat !== 'game' || ids.length === 0) return m;
+    const rows = await r.select({ id: gameAccessory.gameId, a: gameAccessory.accessoryId }).from(gameAccessory).where(and(eq(gameAccessory.venueId, venueId), inArray(gameAccessory.gameId, ids)));
+    for (const x of rows) (m.get(x.id) ?? m.set(x.id, []).get(x.id)!).push(x.a);
+    return m;
+  }
+
   async list(venue: VenueScope, slug: string, q: { q?: string; status?: string; cursor?: string; limit?: unknown }) {
     const d = this.def(slug);
     const t = d.table as never;
@@ -95,9 +105,10 @@ export class CatalogService {
     const rows = (await this.db.select().from(t).where(and(...where)).orderBy(desc(cols.created), desc(cols.id)).limit(limit + 1)) as Row[];
     const items = rows.slice(0, limit);
     const cm = await this.compatMap(d, venue.id, items.map((r) => r['id'] as string));
+    const am = await this.gameAccessoryMap(d, venue.id, items.map((r) => r['id'] as string));
     const last = items[items.length - 1];
     return {
-      items: await this.withStats(d, venue, items.map((r) => this.toApi(d, r, cm.get(r['id'] as string)))),
+      items: await this.withStats(d, venue, items.map((r) => this.toApi(d, r, cm.get(r['id'] as string), am.get(r['id'] as string)))),
       nextCursor: rows.length > limit && last ? encodeCursor({ t: (last['createdAt'] as Date).toISOString(), id: last['id'] as string }) : null,
     };
   }
@@ -114,7 +125,8 @@ export class CatalogService {
     const d = this.def(slug);
     const row = await this.fetch(d, venue.id, id);
     const cm = await this.compatMap(d, venue.id, [id]);
-    return (await this.withStats(d, venue, [this.toApi(d, row, cm.get(id))]))[0]!;
+    const am = await this.gameAccessoryMap(d, venue.id, [id]);
+    return (await this.withStats(d, venue, [this.toApi(d, row, cm.get(id), am.get(id))]))[0]!;
   }
 
   private mapValues(d: ResourceDef, body: Record<string, unknown>): Row {
@@ -161,6 +173,16 @@ export class CatalogService {
     }
   }
 
+  private async setGameAccessories(tx: Tx, venueId: string, gameId: string, accessoryIds: string[]): Promise<void> {
+    const uniq = [...new Set(accessoryIds)];
+    if (uniq.length) {
+      const found = await tx.select({ id: accessories.id }).from(accessories).where(and(eq(accessories.venueId, venueId), inArray(accessories.id, uniq), isNull(accessories.deletedAt)));
+      if (found.length !== uniq.length) throw new AppException('INVALID_INPUT', 'Unknown or archived accessory in compatibleAccessoryIds', { fieldErrors: [{ path: 'compatibleAccessoryIds', message: 'unknown accessory', code: 'reference' }] });
+    }
+    await tx.delete(gameAccessory).where(and(eq(gameAccessory.venueId, venueId), eq(gameAccessory.gameId, gameId)));
+    if (uniq.length) await tx.insert(gameAccessory).values(uniq.map((a) => ({ venueId, gameId, accessoryId: a })));
+  }
+
   async create(tx: Tx, venue: VenueScope, actor: string, slug: string, raw: unknown) {
     const d = this.def(slug);
     const body = parseInput(this.createSchema(d), raw) as Record<string, unknown>;
@@ -170,10 +192,12 @@ export class CatalogService {
       const [row] = (await tx.insert(d.table as never).values({ ...vals, orgId: venue.orgId, venueId: venue.id } as never).returning()) as Row[];
       const compat = (body['compatibleStationIds'] as string[] | undefined) ?? [];
       if (d.compat) await this.setCompat(tx, d, venue.id, row!['id'] as string, compat);
+      const accCompat = (body['compatibleAccessoryIds'] as string[] | undefined) ?? [];
+      if (d.compat === 'game') await this.setGameAccessories(tx, venue.id, row!['id'] as string, accCompat);
       // Default (free) membership plan is assigned transactionally with the customer.
       if (slug === 'customers') await this.memberships.ensureDefault(tx, venue, row!['id'] as string);
-      await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `${slug}.created`, entityType: slug, entityId: row!['id'] as string, after: this.toApi(d, row!, compat) }, tx);
-      return (await this.withStats(d, venue, [this.toApi(d, row!, compat)], tx))[0]!;
+      await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `${slug}.created`, entityType: slug, entityId: row!['id'] as string, after: this.toApi(d, row!, compat, accCompat) }, tx);
+      return (await this.withStats(d, venue, [this.toApi(d, row!, compat, accCompat)], tx))[0]!;
     } catch (e) {
       if (e instanceof AppException) throw e;
       return mapDbError(e);
@@ -197,9 +221,11 @@ export class CatalogService {
         .where(and(eq(column(d.table, 'id'), id), eq(column(d.table, 'venueId'), venue.id)))
         .returning()) as Row[];
       if (d.compat && body['compatibleStationIds']) await this.setCompat(tx, d, venue.id, id, body['compatibleStationIds'] as string[]);
+      if (d.compat === 'game' && body['compatibleAccessoryIds']) await this.setGameAccessories(tx, venue.id, id, body['compatibleAccessoryIds'] as string[]);
       const cm = await this.compatMap(d, venue.id, [id], tx);
-      await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `${slug}.updated`, entityType: slug, entityId: id, before: this.toApi(d, before), after: this.toApi(d, row!, cm.get(id)) }, tx);
-      return (await this.withStats(d, venue, [this.toApi(d, row!, cm.get(id))], tx))[0]!;
+      const am = await this.gameAccessoryMap(d, venue.id, [id], tx);
+      await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `${slug}.updated`, entityType: slug, entityId: id, before: this.toApi(d, before), after: this.toApi(d, row!, cm.get(id), am.get(id)) }, tx);
+      return (await this.withStats(d, venue, [this.toApi(d, row!, cm.get(id), am.get(id))], tx))[0]!;
     } catch (e) {
       if (e instanceof AppException) throw e;
       return mapDbError(e);

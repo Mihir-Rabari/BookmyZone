@@ -172,6 +172,26 @@ export const accessoryStation = pgTable(
   ],
 );
 
+/**
+ * Accessories a game works with (a racing game with the wheel). A game with no rows here accepts any accessory that fits the
+ * station; once it has rows, only those accessories can be booked with it.
+ */
+export const gameAccessory = pgTable(
+  'game_accessory',
+  {
+    id: pk(),
+    venueId: uuid('venue_id').notNull(),
+    gameId: uuid('game_id').notNull(),
+    accessoryId: uuid('accessory_id').notNull(),
+    createdAt: timestamps().createdAt,
+  },
+  (t) => [
+    tenantFk('game_accessory_game_fk', [t.venueId, t.gameId], [games.venueId, games.id]),
+    tenantFk('game_accessory_acc_fk', [t.venueId, t.accessoryId], [accessories.venueId, accessories.id]),
+    uniqueIndex('game_accessory_pair_uq').on(t.gameId, t.accessoryId),
+  ],
+);
+
 /** Exactly one of station_id / accessory_id. One active link per asset. */
 export const assetLinks = pgTable(
   'asset_links',

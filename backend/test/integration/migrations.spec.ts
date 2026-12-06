@@ -13,7 +13,7 @@ const MIGRATION_COUNT = (JSON.parse(readFileSync(join(__dirname, '../../drizzle/
 
 const EXPECTED_TABLES = [
   'organizations', 'venues', 'auth_user', 'auth_session', 'auth_account', 'auth_verification', 'auth_two_factor', 'auth_step_up', 'admin_access',
-  'customers', 'station_types', 'stations', 'games', 'accessories', 'game_station', 'accessory_station', 'asset_categories',
+  'customers', 'station_types', 'stations', 'games', 'accessories', 'game_station', 'game_accessory', 'accessory_station', 'asset_categories',
   'assets', 'asset_links', 'maintenance', 'policy_versions', 'weekly_hours', 'schedule_exceptions', 'tariff_versions',
   'tariff_lines', 'bookings', 'quotes', 'quote_lines', 'booking_holds', 'station_allocations', 'accessory_allocations',
   'booking_shifts', 'booking_adjustments', 'sessions', 'attention_cases', 'membership_plans', 'membership_versions',
