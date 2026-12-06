@@ -1,7 +1,7 @@
 import { Award, Crown, LogOut } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, Empty, ErrorNote, Field, inputCls, Spinner } from '../components/ui';
+import { Badge, Button, Card, Empty, ErrorNote, Field, inputCls, CardSkeletons } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fmtDate, hours, inr } from '../lib/format';
@@ -18,21 +18,24 @@ export default function ProfilePage() {
   const initials = profile.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
   return (
     <div>
-      <div className="bg-gradient-to-br from-[#052e1a] to-[#0a5a34] px-5 pb-8 pt-8 text-white">
-        <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-brand text-xl font-bold">{initials}</div>
-          <div className="min-w-0"><p className="truncate text-xl font-bold">{profile.name}</p><p className="text-sm text-white/70">{profile.phone}</p></div>
+      <div className="relative overflow-hidden bg-gradient-to-br from-night via-[#0a2a1a] to-[#0b4a2c] px-5 pb-10 pt-9 text-white lg:mt-6 lg:rounded-[28px]">
+        <div className="grid-texture absolute inset-0 opacity-60 [mask-image:radial-gradient(circle_at_90%_0%,black,transparent_60%)]" />
+        <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-brand/25 blur-3xl" />
+        <div className="relative flex items-center gap-4">
+          <div className="pop flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#12d675] to-brand-dark text-xl font-semibold shadow-[0_0_0_4px_rgb(255_255_255/.12)]">{initials}</div>
+          <div className="min-w-0"><p className="truncate text-xl font-semibold tracking-[-0.03em]">{profile.name}</p><p className="text-sm text-white/70">{profile.phone}</p></div>
         </div>
-        <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+        <div className="relative mt-6 grid grid-cols-3 gap-2 text-center">
           {(['upcoming', 'current', 'past'] as const).map((k) => (
-            <Link key={k} to={`/bookings?tab=${k}`} className="rounded-2xl bg-white/10 py-3"><p className="text-xl font-bold">{counts.data?.[k] ?? '–'}</p><p className="text-[11px] capitalize text-white/70">{k}</p></Link>
+            <Link key={k} to={`/bookings?tab=${k}`} className="press rounded-2xl border border-white/10 bg-white/10 py-3 backdrop-blur-sm transition hover:bg-white/15"><p className="tnum text-xl font-semibold">{counts.data?.[k] ?? '–'}</p><p className="text-[11px] capitalize text-white/70">{k}</p></Link>
           ))}
         </div>
       </div>
-      <div className="-mt-4 grid grid-cols-3 rounded-2xl bg-white p-1 shadow mx-5">
-        {([['details', 'Details'], ['loyalty', 'Loyalty'], ['memberships', 'Plans']] as const).map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`rounded-xl py-2 text-sm font-bold ${tab === k ? 'bg-brand text-white' : 'text-slate-500'}`}>{l}</button>)}
+      <div className="relative z-10 mx-5 -mt-5 grid grid-cols-3 rounded-2xl bg-white p-1 shadow-[var(--shadow-lift)]">
+        <span aria-hidden className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-gradient-to-b from-[#12d675] to-brand shadow-[var(--shadow-brand)] transition-transform duration-500 ease-[var(--ease-out-expo)]" style={{ transform: `translateX(${(['details', 'loyalty', 'memberships'] as const).indexOf(tab) * 100}%)` }} />
+        {([['details', 'Details'], ['loyalty', 'Loyalty'], ['memberships', 'Plans']] as const).map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`press relative z-10 rounded-xl py-2 text-sm font-medium transition-colors ${tab === k ? 'text-white' : 'text-slate-500'}`}>{l}</button>)}
       </div>
-      <div className="space-y-4 p-5">
+      <div key={tab} className="stagger space-y-4 p-5">
         {tab === 'details' && <Details />}
         {tab === 'loyalty' && <Loyalty />}
         {tab === 'memberships' && <Plans />}
@@ -71,13 +74,14 @@ function Loyalty() {
   const { data, loading, error } = useAsync(() => api.loyalty(), []);
   const [open, setOpen] = useState<string | null>(null);
   const ledger = useAsync(() => (open ? api.ledger(open) : Promise.resolve(null)), [open]);
-  if (loading) return <Spinner />;
+  if (loading) return <CardSkeletons count={3} className="h-24" />;
   if (error || !data) return <ErrorNote message={error} />;
   return (
     <>
-      <Card className="flex items-center gap-4 !bg-gradient-to-br !from-brand !to-brand-dark text-white">
-        <Award className="h-10 w-10" />
-        <div><p className="text-xs font-semibold text-white/80">Free play available</p><p className="text-3xl font-bold">{hours(data.totalAvailableMinutes)}</p></div>
+      <Card className="relative flex items-center gap-4 overflow-hidden !border-0 !bg-gradient-to-br !from-[#12d675] !to-brand-dark text-white shadow-[var(--shadow-brand)]">
+        <div className="grid-texture absolute inset-0 opacity-40" />
+        <Award className="relative h-10 w-10" />
+        <div><p className="text-xs font-semibold text-white/80">Free play available</p><p className="tnum text-3xl font-semibold tracking-[-0.03em]">{hours(data.totalAvailableMinutes)}</p></div>
       </Card>
       {data.venues.length === 0 && <Empty icon={<Award className="h-10 w-10" />} title="No rewards yet" hint="Book and complete sessions to start earning free hours." />}
       {data.venues.map((v) => (
@@ -91,7 +95,7 @@ function Loyalty() {
             </div>
           ))}
           <button onClick={() => setOpen(open === v.venue.id ? null : v.venue.id)} className="text-sm font-bold text-brand-dark">{open === v.venue.id ? 'Hide history' : 'View history'}</button>
-          {open === v.venue.id && (ledger.loading ? <Spinner /> : (ledger.data?.items.length ?? 0) === 0 ? <p className="text-sm text-slate-400">No activity yet.</p> : (
+          {open === v.venue.id && (ledger.loading ? <CardSkeletons count={2} className="h-10" /> : (ledger.data?.items.length ?? 0) === 0 ? <p className="text-sm text-slate-400">No activity yet.</p> : (
             <ul className="divide-y divide-slate-100">{ledger.data!.items.map((l) => (
               <li key={l.id} className="flex items-center justify-between py-2 text-sm"><span><span className="font-semibold capitalize">{l.kind.replace(/_/g, ' ')}</span><span className="block text-xs text-slate-400">{fmtDate(l.createdAt)}{l.reason ? ` · ${l.reason}` : ''}</span></span><b className={l.minutesDelta >= 0 ? 'text-brand-dark' : 'text-slate-600'}>{l.minutesDelta >= 0 ? '+' : ''}{l.minutesDelta} min</b></li>
             ))}</ul>
@@ -104,7 +108,7 @@ function Loyalty() {
 
 function Plans() {
   const { data, loading, error } = useAsync(() => api.memberships(), []);
-  if (loading) return <Spinner />;
+  if (loading) return <CardSkeletons count={3} className="h-24" />;
   if (error || !data) return <ErrorNote message={error} />;
   const any = data.venues.some((v) => v.memberships.length || v.plans.length);
   if (!any) return <Empty icon={<Crown className="h-10 w-10" />} title="No memberships" hint="Ask the venue about membership plans." />;

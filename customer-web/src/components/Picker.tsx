@@ -2,9 +2,15 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-/** Bottom sheet on phones, centred dialog on larger screens. Closes on Escape, backdrop click or the close button. */
+/** Bottom sheet on phones, centred dialog on larger screens. Animates in and out; closes on Escape, backdrop click or the close button. */
 export function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(open);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (open) { setMounted(true); setClosing(false); return; }
+    if (mounted) { setClosing(true); const t = setTimeout(() => { setMounted(false); setClosing(false); }, 200); return () => clearTimeout(t); }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
@@ -15,16 +21,16 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
     ref.current?.focus();
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; prev?.focus?.(); };
   }, [open, onClose]);
-  if (!open) return null;
+  if (!mounted) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="presentation">
-      <div className="absolute inset-0 animate-[fade_.15s_ease-out] bg-slate-900/40 backdrop-blur-[2px]" onClick={onClose} />
+      <div className={`absolute inset-0 bg-slate-950/45 backdrop-blur-[3px] ${closing ? 'backdrop-out' : 'backdrop-in'}`} onClick={onClose} />
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
-        className="relative w-full max-w-[430px] animate-[rise_.2s_ease-out] rounded-t-3xl bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-[400px] sm:rounded-3xl sm:pb-4">
-        <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-slate-200 sm:hidden" />
+        className={`relative w-full max-w-[430px] rounded-t-[28px] bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_-20px_rgb(15_23_42/.35)] outline-none sm:max-w-[400px] sm:rounded-3xl sm:pb-4 sm:shadow-2xl ${closing ? 'sheet-out' : 'sheet-in'}`}>
+        <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
         <div className="flex items-center justify-between px-5 pb-1 pt-3">
-          <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
-          <button type="button" aria-label="Close" onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+          <h2 className="text-[16px] font-semibold tracking-[-0.02em]">{title}</h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="press flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
         </div>
         {children}
       </div>
@@ -50,7 +56,7 @@ export function Select<T extends string | number>({ value, onChange, options, ti
   const id = useId();
   const current = options.find((o) => o.value === value);
   const cls = variant === 'field'
-    ? 'flex h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 text-left text-[15px] font-medium transition hover:border-slate-300 focus-visible:border-brand'
+    ? 'press flex h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 text-left text-[15px] font-medium hover:border-slate-300 focus-visible:border-brand'
     : 'flex w-full items-center justify-between gap-1 text-left text-[13px] font-semibold';
   return (
     <>
@@ -65,7 +71,7 @@ export function Select<T extends string | number>({ value, onChange, options, ti
             return (
               <li key={String(o.value)} role="option" aria-selected={selected}>
                 <button type="button" onClick={() => { onChange(o.value); setOpen(false); }}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-[15px] transition ${selected ? 'bg-brand-soft font-semibold text-brand-dark' : 'hover:bg-slate-50'}`}>
+                  className={`press flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-[15px] ${selected ? 'bg-brand-soft font-semibold text-brand-dark' : 'hover:bg-slate-50'}`}>
                   <span>{o.label}{o.hint && <span className="ml-2 text-xs font-normal text-slate-400">{o.hint}</span>}</span>
                   {selected && <Check className="h-4 w-4" />}
                 </button>
@@ -118,7 +124,7 @@ export function DatePicker({ value, onChange, min, max, variant = 'field' }: Dat
   const shift = (delta: number) => setView((v) => { const d = new Date(v.y, v.m + delta, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
 
   const cls = variant === 'field'
-    ? 'flex h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 text-left text-[15px] font-medium transition hover:border-slate-300 focus-visible:border-brand'
+    ? 'press flex h-12 w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 text-left text-[15px] font-medium hover:border-slate-300 focus-visible:border-brand'
     : 'flex w-full items-center justify-between gap-1 text-left text-[13px] font-semibold';
 
   return (
@@ -143,7 +149,7 @@ export function DatePicker({ value, onChange, min, max, variant = 'field' }: Dat
               const off = disabled(iso);
               return (
                 <button key={iso} type="button" disabled={off} onClick={() => { onChange(iso); setOpen(false); }} aria-label={iso} aria-pressed={isSel}
-                  className={`mx-auto flex h-10 w-10 items-center justify-center rounded-full text-sm transition ${isSel ? 'bg-brand font-semibold text-white' : off ? 'text-slate-300' : iso === today ? 'font-semibold text-brand ring-1 ring-brand/40 hover:bg-brand-soft' : 'hover:bg-slate-100'}`}>
+                  className={`press mx-auto flex h-10 w-10 items-center justify-center rounded-full text-sm tnum ${isSel ? 'bg-brand font-semibold text-white shadow-[var(--shadow-brand)]' : off ? 'text-slate-300' : iso === today ? 'font-semibold text-brand ring-1 ring-brand/40 hover:bg-brand-soft' : 'hover:bg-slate-100'}`}>
                   {d}
                 </button>
               );

@@ -16,6 +16,9 @@ export default function BookingDetailPage() {
   const [preview, setPreview] = useState<CancelPreview | null>(null);
   const [result, setResult] = useState<CancelResult | null>(null);
   const [reason, setReason] = useState('');
+  const [utr, setUtr] = useState('');
+  const [utrSent, setUtrSent] = useState(false);
+  const sendUtr = async () => { setErr(null); setBusy(true); try { await api.submitUtr(id, utr); setUtrSent(true); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const review = async () => { setErr(null); setBusy(true); try { setReason(''); setPreview(await api.cancelPreview(id)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
@@ -23,7 +26,7 @@ export default function BookingDetailPage() {
   const tz = b?.venue.timezone;
   return (
     <div className="pb-8">
-      <PageHeader title="Booking details" back={<button aria-label="Back" onClick={() => nav(-1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm"><ArrowLeft className="h-4 w-4" /></button>} />
+      <PageHeader title="Booking details" back={<button aria-label="Back" onClick={() => nav(-1)} className="flex h-9 w-9 items-center justify-center press rounded-full bg-white shadow-[var(--shadow-soft)]"><ArrowLeft className="h-4 w-4" /></button>} />
       <div className="space-y-4 px-5">
         {loading && <Spinner />}
         {error && <p className="text-sm text-red-600">{error}</p>}
@@ -42,8 +45,16 @@ export default function BookingDetailPage() {
               <div className="mt-2 flex justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-lg font-bold">{inr(b.total)}</span></div>
             </Card>
             {b.awaitingPayment && (
-              <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800"><IndianRupee className="mr-1 inline h-4 w-4" />Pay {inr(b.total)} by UPI at the venue and quote <b>{b.reference}</b>. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
+              <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">
+                <p><IndianRupee className="mr-1 inline h-4 w-4" />Pay {inr(b.total)} by UPI and enter the UTR below. The venue confirms it and your booking is then confirmed. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
+                <div className="mt-2 flex gap-2">
+                  <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/s/g, ''))} maxLength={30} placeholder="UTR / transaction reference" className="h-11 min-w-0 flex-1 rounded-xl border border-amber-200 bg-white px-3 text-[15px]" />
+                  <button type="button" disabled={busy || !/^[A-Za-z0-9]{6,30}$/.test(utr)} onClick={sendUtr} className="rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{utrSent ? 'Update' : 'Submit'}</button>
+                </div>
+                {utrSent && <p className="mt-1 text-xs">UTR sent to the venue.</p>}
+              </div>
             )}
+            {b.paymentDueAtVenue && <p className="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">Pay {inr(b.total)} in cash at the venue when you arrive.</p>}
             {result && (
               <p className="rounded-2xl bg-brand-soft p-3 text-sm text-brand-dark">Booking cancelled.{result.refund && Number(result.refund.refunded.amountMinor) > 0 ? <> Your refund of <b>{inr(result.refund.refunded)}</b> has been passed to the venue, who will send it back to your UPI and may contact you.</> : ' No payment is due.'}</p>
             )}

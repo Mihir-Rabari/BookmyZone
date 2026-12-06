@@ -1,6 +1,6 @@
 import { ArrowLeft, CheckCircle2, Clock, IndianRupee, Loader2 } from 'lucide-react';
 import { DatePicker, Select } from '../components/Picker';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, ErrorNote, Field, inputCls, PageHeader, Spinner } from '../components/ui';
 import { api, ApiError, type Booking, type Quote, type Slot } from '../lib/api';
@@ -17,7 +17,11 @@ export default function WizardPage() {
   const info = useAsync(() => (venueId ? api.venue(venueId) : Promise.resolve(null)), [venueId]);
   const cat = useAsync(() => (venueId ? api.catalog(venueId) : Promise.resolve(null)), [venueId]);
 
-  const [step, setStep] = useState<Step>('setup');
+  // Coming from Home / Explore / the map with a date already chosen: skip the setup questions.
+  const skipSetup = sp.has('date');
+  const [step, setStep] = useState<Step>(skipSetup ? 'slots' : 'setup');
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const lastKey = useRef('');
   const [typeId, setTypeId] = useState(sp.get('type') ?? '');
   const [date, setDate] = useState(sp.get('date') ?? localDateInput());
   const [duration, setDuration] = useState(Number(sp.get('duration')) || 60);
@@ -51,15 +55,24 @@ export default function WizardPage() {
 
   const fail = (x: unknown) => setErr(x instanceof ApiError ? x.message : 'Something went wrong');
 
-  const findSlots = async () => {
-    setErr(null); setBusy(true);
-    try {
-      const from = new Date(`${date}T00:00:00`);
-      const to = new Date(from.getTime() + 24 * 3600_000 - 1000);
-      const r = await api.availability(venueId, { stationTypeId: typeId, players, ...(gameId ? { gameId } : {}), from: from.toISOString(), to: to.toISOString(), durationMinutes: duration });
-      setSlots(r.slots); setStartAt(''); setStep('slots');
-    } catch (x) { fail(x); } finally { setBusy(false); }
-  };
+  const findSlots = () => { setErr(null); setStep('slots'); };
+
+  // Slots are (re)fetched whenever the slots step is showing and a search value changes.
+  useEffect(() => {
+    if (step !== 'slots' || !venueId || !typeId || !type) return;
+    const key = [venueId, typeId, date, duration, players, gameId].join('|');
+    if (lastKey.current === key) return;
+    lastKey.current = key;
+    let live = true;
+    setErr(null); setSlotsLoading(true); setStartAt(''); setStationId('');
+    const from = new Date(`${date}T00:00:00`);
+    const to = new Date(from.getTime() + 24 * 3600_000 - 1000);
+    api.availability(venueId, { stationTypeId: typeId, players, ...(gameId ? { gameId } : {}), from: from.toISOString(), to: to.toISOString(), durationMinutes: duration })
+      .then((r) => { if (live) setSlots(r.slots); })
+      .catch((x) => { if (live) { lastKey.current = ''; fail(x); } })
+      .finally(() => { if (live) setSlotsLoading(false); });
+    return () => { live = false; };
+  }, [step, venueId, typeId, type, date, duration, players, gameId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickTime = (t: string) => { setStartAt(t); setStationId(''); };
   const accessories = (cat.data?.accessories ?? []).filter((a) => (a.stationIds.length === 0 || a.stationIds.includes(stationId)) && (!gameId || (cat.data?.games.find((g) => g.id === gameId)?.accessoryIds.includes(a.id) ?? true)));
@@ -79,31 +92,41 @@ export default function WizardPage() {
     } catch (x) { fail(x); } finally { setBusy(false); }
   };
 
+  const [method, setMethod] = useState<'upi' | 'cash'>('upi');
+  const [utr, setUtr] = useState('');
+  const zeroTotal = Number(quote?.total.amountMinor ?? 0) === 0;
+  const utrOk = /^[A-Za-z0-9]{6,30}$/.test(utr.trim());
   const confirm = async () => {
     if (!quote) return;
+    if (method === 'upi' && !zeroTotal && !utrOk) { setErr('Enter the 6 to 30 character UTR / transaction reference of your UPI payment.'); return; }
     setErr(null); setBusy(true);
     try {
-      setBooking(await api.book(venueId, { quoteId: quote.quoteId, expectedQuoteTotal: quote.total })); setStep('done');
+      setBooking(await api.book(venueId, { quoteId: quote.quoteId, expectedQuoteTotal: quote.total, paymentMethod: zeroTotal ? 'cash' : method, ...(method === 'upi' && !zeroTotal ? { utr: utr.trim() } : {}) })); setStep('done');
     } catch (x) { fail(x); if (x instanceof ApiError && x.status !== 0) setQuote(null); } finally { setBusy(false); }
   };
 
-  const back = () => { setErr(null); if (step === 'setup') nav(-1); else setStep(step === 'slots' ? 'setup' : step === 'options' ? 'slots' : 'options'); };
+  const back = () => { setErr(null); if (step === 'setup' || (step === 'slots' && skipSetup)) nav(-1); else setStep(step === 'slots' ? 'setup' : step === 'options' ? 'slots' : 'options'); };
   const tz = venue?.timezone;
 
   if (step === 'done' && booking) {
     return (
-      <div className="flex flex-1 flex-col items-center px-6 pt-16 text-center">
-        <CheckCircle2 className="h-16 w-16 text-brand" />
-        <h1 className="mt-4 text-2xl font-bold">{booking.awaitingPayment ? 'Slot held!' : 'Booking confirmed!'}</h1>
+      <div className="stagger flex flex-1 flex-col items-center px-6 pt-16 text-center">
+        <div className="relative flex h-24 w-24 items-center justify-center">
+          <span className="absolute inset-0 rounded-full bg-brand/25" style={{ animation: 'ring 1.2s var(--ease-out-expo) .2s both' }} />
+          <span className="pop absolute inset-2 rounded-full bg-gradient-to-br from-[#12d675] to-brand-dark shadow-[var(--shadow-brand)]" />
+          <svg viewBox="0 0 24 24" className="relative h-10 w-10" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="24" strokeDashoffset="24" style={{ animation: 'draw .5s ease-out .35s forwards' }} /></svg>
+        </div>
+        <h1 className="enter mt-5 text-2xl font-semibold tracking-[-0.03em]" style={{ ['--i' as string]: 3 }}>{booking.awaitingPayment ? 'Slot held!' : 'Booking confirmed!'}</h1>
         <p className="mt-1 text-sm text-slate-500">Reference <b className="text-ink">{booking.reference}</b></p>
         <Card className="mt-6 w-full text-left">
           <Row k="When" v={`${fmtDate(booking.startAt, tz)}, ${fmtTime(booking.startAt, tz)}`} /><Row k="Station" v={booking.station.label} /><Row k="Total" v={inr(booking.total)} />
         </Card>
         {booking.awaitingPayment && (
           <p className="mt-4 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-800">
-            <IndianRupee className="mr-1 inline h-4 w-4" />Pay <b>{inr(booking.total)}</b> by UPI at the venue and quote the reference. The venue confirms your payment and your booking is then confirmed.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
+            <IndianRupee className="mr-1 inline h-4 w-4" />We have your UTR. The venue will check the payment of <b>{inr(booking.total)}</b> and confirm your booking.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
           </p>
         )}
+        {booking.paymentDueAtVenue && <p className="mt-4 rounded-2xl bg-slate-50 p-3 text-left text-sm text-slate-600">Pay <b>{inr(booking.total)}</b> in cash at the venue when you arrive.</p>}
         <div className="mt-6 w-full space-y-2"><Button onClick={() => nav(`/bookings/${booking.id}`, { replace: true })}>View booking</Button><Link to="/" className="block text-sm font-bold text-brand-dark">Back to home</Link></div>
       </div>
     );
@@ -111,8 +134,14 @@ export default function WizardPage() {
 
   return (
     <div className="flex flex-1 flex-col pb-8">
-      <PageHeader title="Book a session" back={<button aria-label="Back" onClick={back} className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-sm"><ArrowLeft className="h-4 w-4" /></button>} />
+      <PageHeader title="Book a session" back={<button aria-label="Back" onClick={back} className="press flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-[var(--shadow-soft)]"><ArrowLeft className="h-4 w-4" /></button>} />
       <div className="flex-1 space-y-4 px-5">
+        {/* progress */}
+        <div className="flex items-center gap-1.5" aria-label="Progress">
+          {(['setup', 'slots', 'options', 'review'] as const).map((k, i, a) => (
+            <span key={k} className="h-1 flex-1 overflow-hidden rounded-full bg-slate-200"><span className={`block h-full rounded-full bg-brand transition-transform duration-500 ease-[var(--ease-out-expo)] origin-left ${i <= a.indexOf(step as never) ? 'scale-x-100' : 'scale-x-0'}`} /></span>
+          ))}
+        </div>
         {(cat.loading || info.loading) && <Spinner />}
 
         {step === 'setup' && type && (
@@ -128,14 +157,21 @@ export default function WizardPage() {
             </div>
             {games.length > 0 && <Field label="Game (optional)"><Select title="Game" value={gameId} onChange={setGameId} options={[{ value: '', label: 'Any / decide later' }, ...games.map((g) => ({ value: g.id, label: g.name }))]} /></Field>}
             <ErrorNote message={err} />
-            <Button loading={busy} onClick={findSlots}>Find available slots</Button>
+            <Button onClick={findSlots}>Find available slots</Button>
           </>
         )}
 
         {step === 'slots' && (
           <>
-            <p className="text-sm text-slate-500">{type?.name} &middot; {fmtDate(`${date}T12:00:00`)} &middot; {fmtDuration(duration)} &middot; {players} {players === 1 ? 'player' : 'players'}</p>
-            {times.length === 0 ? (
+            <div className="space-y-2">
+              {types.length > 1 && <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">{types.map((t) => <button key={t.id} onClick={() => { setTypeId(t.id); setGameId(''); setPlayers((p) => Math.min(p, t.maxPlayers)); }} className={`press shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium ${t.id === typeId ? 'border-brand bg-brand text-white shadow-[var(--shadow-brand)]' : 'border-slate-200 bg-white'}`}>{t.name}</button>)}</div>}
+              <div className="grid grid-cols-3 gap-2">
+                <Chip label="Date"><DatePicker variant="bare" min={localDateInput()} value={date} onChange={setDate} /></Chip>
+                <Chip label="Duration"><Select variant="bare" title="Duration" value={duration} onChange={setDuration} options={durations.map((d) => ({ value: d, label: fmtDuration(d) }))} /></Chip>
+                <Chip label="Players"><Select variant="bare" title="Players" value={Math.min(players, maxPlayers)} onChange={setPlayers} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i + 1, label: `${i + 1} ${i === 0 ? 'player' : 'players'}` }))} /></Chip>
+              </div>
+            </div>
+            {slotsLoading ? <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }, (_, i) => <div key={i} className="skeleton h-14" />)}</div> : times.length === 0 ? (
               <Card className="text-center text-sm text-slate-500"><Clock className="mx-auto mb-2 h-6 w-6 text-slate-300" />No free slots that day. Try another date or a shorter duration.</Card>
             ) : (
               <div className="grid grid-cols-3 gap-2">{times.map(([t, st]) => (
@@ -176,7 +212,29 @@ export default function WizardPage() {
             <label className="flex items-center gap-2 rounded-2xl bg-white p-3 text-sm font-semibold shadow-sm">
               <input type="checkbox" checked={useReward} onChange={(e) => { setUseReward(e.target.checked); void getQuote(e.target.checked); }} className="h-4 w-4 accent-[#00d26a]" />Use my free loyalty hours if available
             </label>
-            <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800"><IndianRupee className="mr-1 inline h-4 w-4" />{info.data?.payment.note ?? 'Pay by UPI at the venue.'} Your slot is held until the venue confirms payment.</p>
+            {!zeroTotal && (
+              <div className="space-y-3">
+                <p className="text-sm font-semibold">How will you pay?</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {([['upi', 'UPI', 'Pay now, enter the UTR'], ['cash', 'Pay at venue', 'Cash at the desk']] as const).map(([k, t, h]) => (
+                    <button key={k} type="button" onClick={() => setMethod(k)} aria-pressed={method === k} className={`rounded-2xl border p-3 text-left transition ${method === k ? 'border-brand bg-brand-soft' : 'border-slate-200 bg-white'}`}>
+                      <span className="block text-sm font-semibold">{t}</span><span className="block text-xs text-slate-500">{h}</span>
+                    </button>
+                  ))}
+                </div>
+                {method === 'upi' ? (
+                  <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+                    <p><IndianRupee className="mr-1 inline h-4 w-4" />Pay <b>{inr(quote.total)}</b> to the venue by UPI (ask at the desk for their UPI ID or QR), then enter the transaction reference below.</p>
+                    <label className="mt-2 block"><span className="mb-1 block text-xs font-semibold">UTR / UPI transaction reference</span>
+                      <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/s/g, ''))} maxLength={30} placeholder="e.g. 412345678901" inputMode="text" autoCapitalize="characters" className="h-11 w-full rounded-xl border border-amber-200 bg-white px-3 text-[15px] tracking-wide" />
+                    </label>
+                    <p className="mt-2 text-xs">The venue checks the UTR against their bank and confirms your booking. Your slot is held until then.</p>
+                  </div>
+                ) : (
+                  <p className="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">Your slot is confirmed now. Pay <b>{inr(quote.total)}</b> in cash at the venue when you arrive.</p>
+                )}
+              </div>
+            )}
             <ErrorNote message={err} />
             <Button loading={busy} onClick={confirm}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Confirm booking</Button>
           </>
@@ -187,3 +245,7 @@ export default function WizardPage() {
 }
 
 const Row = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-4 py-1 text-sm"><span className="text-slate-500">{k}</span><span className="text-right font-bold">{v}</span></div>;
+
+const Chip = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="rounded-2xl border border-slate-200 bg-white p-2.5"><div className="eyebrow mb-1 !text-[10px]">{label}</div>{children}</div>
+);

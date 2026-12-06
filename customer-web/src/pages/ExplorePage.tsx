@@ -2,6 +2,7 @@ import { Gamepad2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ExperienceCard } from '../components/category';
 import { Card, Empty, PageHeader, Spinner } from '../components/ui';
+import { StationMap } from '../components/StationMap';
 import { VenuePicker } from '../components/VenuePicker';
 import { api } from '../lib/api';
 import { localDateInput } from '../lib/format';
@@ -14,18 +15,19 @@ export default function ExplorePage() {
   const book = (type?: string, game?: string) => nav(`/book?${new URLSearchParams({ date: localDateInput(), ...(type ? { type } : {}), ...(game ? { game } : {}) })}`);
   return (
     <div>
-      <PageHeader title="Explore" right={<VenuePicker />} />
+      <PageHeader title="Explore" right={<span className="min-w-0 lg:hidden"><VenuePicker /></span>} />
       <div className="space-y-6 px-5">
+        <StationMap />
         {loading && <Spinner />}
         {error && <p className="text-sm text-red-600">{error}</p>}
         {data && (
           <>
             <section>
-              <h2 className="mb-3 font-bold">Stations</h2>
+              <h2 className="mb-3 text-lg font-semibold tracking-[-0.025em]">Stations</h2>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">{data.stationTypes.map((t, i) => <ExperienceCard key={t.id} t={t} index={i} onClick={() => book(t.id)} />)}</div>
             </section>
             <section>
-              <h2 className="mb-3 font-bold">Games</h2>
+              <h2 className="mb-3 text-lg font-semibold tracking-[-0.025em]">Games</h2>
               {data.games.length === 0 ? <Empty icon={<Gamepad2 />} title="No games listed" /> : (
                 <div className="space-y-2">
                   {data.games.map((g) => {

@@ -46,11 +46,17 @@ export class CustomerController {
   @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/availability') @HttpCode(200)
   availability(@Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.searchAvailability(id, body); }
 
+  @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/map') @HttpCode(200)
+  map(@Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.stationMap(id, body); }
+
   @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/quotes') @HttpCode(201)
   quote(@Req() req: CustomerRequest, @Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.createQuote(id, req.customer!, body); }
 
   @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/bookings') @HttpCode(201)
   book(@Req() req: CustomerRequest, @Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.createBooking(id, req.customer!, body); }
+
+  @UseGuards(CustomerAuthGuard) @Post('bookings/:id/utr') @HttpCode(200)
+  utr(@Req() req: CustomerRequest, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.submitUtr(req.customer!, id, body); }
 
   // ---- my bookings
   @UseGuards(CustomerAuthGuard) @Get('bookings/counts')

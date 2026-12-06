@@ -56,15 +56,16 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
 
   return (
     <Frame>
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#052e1a] via-[#063f24] to-[#0a5a34] px-6 pb-10 pt-12 text-white">
-        <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-brand/30 blur-2xl" />
-        <Gamepad2 className="mb-4 h-9 w-9 text-brand" />
-        <div className="text-3xl font-bold tracking-tight">BookMy<span className="text-brand">Zone</span></div>
-        <p className="mt-1 text-sm text-white/70">Reserve your gaming session in seconds.</p>
+      <div className="relative overflow-hidden bg-gradient-to-br from-night via-[#0a2a1a] to-[#0b4a2c] px-7 pb-14 pt-14 text-white">
+        <div className="grid-texture absolute inset-0 opacity-70 [mask-image:radial-gradient(circle_at_80%_10%,black,transparent_65%)]" />
+        <div className="absolute -right-12 -top-12 h-56 w-56 animate-[float_6s_ease-in-out_infinite] rounded-full bg-brand/30 blur-3xl" />
+        <div className="pop relative mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10 backdrop-blur"><Gamepad2 className="h-6 w-6 text-brand" /></div>
+        <div className="enter relative text-[32px] font-semibold leading-none tracking-[-0.04em]">BookMy<span className="text-brand">Zone</span></div>
+        <p className="enter relative mt-2 max-w-[260px] text-[15px] leading-snug text-white/65" style={{ ['--i' as string]: 1 }}>Reserve your gaming session in seconds.</p>
       </div>
-      <div className="-mt-5 flex-1 rounded-t-3xl bg-[#f6f8fa] px-6 pt-7">
+      <div className="-mt-6 flex-1 rounded-t-[28px] bg-[#f6f8fa] px-6 pt-8">
         {step === 'phone' ? (
-          <form onSubmit={send} className="space-y-4">
+          <form onSubmit={send} className="stagger space-y-4">
             <h1 className="text-2xl font-bold">{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
             <p className="text-sm text-slate-500">{mode === 'login' ? 'Log in with your mobile number. We will text you a code.' : 'Sign up with your mobile number. No password needed.'}</p>
             {mode === 'signup' && <Field label="Full name"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" /></Field>}
@@ -82,7 +83,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             </p>
           </form>
         ) : (
-          <form onSubmit={verify} className="space-y-4">
+          <form onSubmit={verify} className="stagger space-y-4">
             <button type="button" onClick={() => { setStep('phone'); setErr(null); }} className="flex items-center gap-1 text-sm font-semibold text-slate-500"><ArrowLeft className="h-4 w-4" />Change number</button>
             <h1 className="text-2xl font-bold">Enter the code</h1>
             <p className="text-sm text-slate-500">We sent a 6 digit code to <b className="text-ink">+91 {digits}</b>.</p>

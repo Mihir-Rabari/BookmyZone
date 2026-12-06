@@ -1,7 +1,7 @@
 import { CalendarX, ChevronRight, Clock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Badge, Empty, PageHeader, Spinner } from '../components/ui';
+import { Badge, CardSkeletons, Empty, PageHeader } from '../components/ui';
 import { api, type Booking } from '../lib/api';
 import { fmtDate, fmtDuration, fmtTime, inr, stateLabel } from '../lib/format';
 
@@ -10,13 +10,13 @@ export const stateTone = (s: string) => (s === 'confirmed' || s === 'live' || s 
 
 export function BookingCard({ b }: { b: Booking }) {
   return (
-    <Link to={`/bookings/${b.id}`} className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+    <Link to={`/bookings/${b.id}`} className="enter press lift group flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-[var(--shadow-soft)]">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2"><p className="truncate font-bold">{b.station.type}{b.game ? ` · ${b.game}` : ''}</p><Badge tone={stateTone(b.state)}>{stateLabel[b.state] ?? b.state}</Badge></div>
+        <div className="flex items-center justify-between gap-2"><p className="truncate font-semibold tracking-tight">{b.station.type}{b.game ? ` · ${b.game}` : ''}</p><Badge tone={stateTone(b.state)}>{stateLabel[b.state] ?? b.state}</Badge></div>
         <p className="mt-1 text-sm text-slate-500">{fmtDate(b.startAt, b.venue.timezone)}, {fmtTime(b.startAt, b.venue.timezone)} &middot; {fmtDuration(b.durationMinutes)}</p>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-400"><Clock className="h-3 w-3" />{b.venue.name} &middot; {b.reference} &middot; {inr(b.total)}</p>
       </div>
-      <ChevronRight className="h-4 w-4 text-slate-300" />
+      <ChevronRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand" />
     </Link>
   );
 }
@@ -41,11 +41,12 @@ export default function BookingsPage() {
   return (
     <div>
       <PageHeader title="My bookings" />
-      <div className="mx-5 grid grid-cols-3 rounded-2xl bg-slate-200/70 p-1">
-        {TABS.map(([k, label]) => <button key={k} onClick={() => setSp({ tab: k })} className={`rounded-xl py-2 text-sm font-bold ${tab === k ? 'bg-white shadow-sm' : 'text-slate-500'}`}>{label}</button>)}
+      <div className="relative mx-5 grid grid-cols-3 rounded-2xl bg-slate-200/60 p-1">
+        <span aria-hidden className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-white shadow-[var(--shadow-soft)] transition-transform duration-500 ease-[var(--ease-out-expo)]" style={{ transform: `translateX(${Math.max(0, TABS.findIndex(([k]) => k === tab)) * 100}%)` }} />
+        {TABS.map(([k, label]) => <button key={k} onClick={() => setSp({ tab: k })} className={`press relative z-10 rounded-xl py-2 text-sm font-medium transition-colors ${tab === k ? 'text-ink' : 'text-slate-500'}`}>{label}</button>)}
       </div>
-      <div className="mt-4 space-y-3 px-5">
-        {loading ? <Spinner /> : err ? <p className="text-sm text-red-600">{err}</p> : items.length === 0 ? (
+      <div key={tab + String(loading)} className="stagger mt-4 space-y-3 px-5">
+        {loading ? <CardSkeletons count={3} className="h-[88px]" /> : err ? <p className="text-sm text-red-600">{err}</p> : items.length === 0 ? (
           <Empty icon={<CalendarX className="h-10 w-10" />} title={`No ${tab} bookings`} hint={tab === 'upcoming' ? 'Plan a session from the Home tab.' : undefined} />
         ) : items.map((b) => <BookingCard key={b.id} b={b} />)}
         {next && !loading && <button onClick={more} className="w-full py-3 text-sm font-bold text-brand-dark">Load more</button>}

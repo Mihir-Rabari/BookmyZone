@@ -81,7 +81,7 @@ describe('customer app API (real PostgreSQL)', () => {
 
     const q = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[0], players: 2, startAt: start.toISOString(), durationMinutes: 60 }, token);
     expect(q.status, JSON.stringify(q.json)).toBe(201);
-    const b = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q.json.quoteId, expectedQuoteTotal: q.json.total }, token);
+    const b = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q.json.quoteId, expectedQuoteTotal: q.json.total, paymentMethod: 'upi', utr: 'FLOW1234567' }, token);
     expect(b.status, JSON.stringify(b.json)).toBe(201);
     expect(b.json.state).toBe('pending_payment');
     expect(b.json.awaitingPayment).toBe(true);
@@ -105,7 +105,7 @@ describe('customer app API (real PostgreSQL)', () => {
     const book = async (hoursAhead: number) => {
       const start = slot(hoursAhead);
       const q = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[1], players: 2, startAt: start.toISOString(), durationMinutes: 60 }, token);
-      const b = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q.json.quoteId, expectedQuoteTotal: q.json.total }, token);
+      const b = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q.json.quoteId, expectedQuoteTotal: q.json.total, paymentMethod: 'upi', utr: `CX${Date.now()}${hoursAhead}` }, token);
       expect(b.status, JSON.stringify(b.json)).toBe(201);
       return b.json;
     };
@@ -148,6 +148,58 @@ describe('customer app API (real PostgreSQL)', () => {
     expect(mine, JSON.stringify(cases.json)).toBeTruthy();
     expect(mine.reason).toContain('plans changed');
     expect(mine.reason).toContain('Refund due');
+  });
+
+  it('payment choice: UPI needs a UTR (shown to staff), cash is due at the venue', async () => {
+    const mk = async (hoursAhead: number) => {
+      const q = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[0], players: 2, startAt: slot(hoursAhead).toISOString(), durationMinutes: 60 }, token);
+      expect(q.status, JSON.stringify(q.json)).toBe(201);
+      return q.json;
+    };
+    const q1 = await mk(100);
+    const base = { quoteId: q1.quoteId, expectedQuoteTotal: q1.total };
+    expect((await call('POST', `/venues/${f.v}/bookings`, { ...base, paymentMethod: 'upi' }, token)).status).toBe(400); // UTR missing
+    expect((await call('POST', `/venues/${f.v}/bookings`, { ...base, paymentMethod: 'upi', utr: '12' }, token)).status).toBe(400); // malformed
+    const up = await call('POST', `/venues/${f.v}/bookings`, { ...base, paymentMethod: 'upi', utr: 'abc123xyz789' }, token);
+    expect(up.status, JSON.stringify(up.json)).toBe(201);
+    expect(up.json.state).toBe('pending_payment');
+    const cases = await f.get('/attention?state=open');
+    const mine = cases.json.items.find((c: { bookingId: string }) => c.bookingId === up.json.id);
+    expect(mine?.reason).toContain('ABC123XYZ789');
+    // the same UTR cannot back another booking
+    const q2 = await mk(101);
+    const dup = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q2.quoteId, expectedQuoteTotal: q2.total, paymentMethod: 'upi', utr: 'ABC123XYZ789' }, token);
+    expect(dup.status).toBe(409);
+    // a UTR can be corrected while the booking waits
+    const fix = await call('POST', `/bookings/${up.json.id}/utr`, { utr: 'NEWUTR987654' }, token);
+    expect(fix.status, JSON.stringify(fix.json)).toBe(200);
+    const after = await f.get('/attention?state=open');
+    expect(after.json.items.find((c: { bookingId: string }) => c.bookingId === up.json.id)?.reason).toContain('NEWUTR987654');
+    // cash: confirmed, nothing collected, amount due at the desk
+    const cash = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q2.quoteId, expectedQuoteTotal: q2.total, paymentMethod: 'cash' }, token);
+    expect(cash.status, JSON.stringify(cash.json)).toBe(201);
+    expect(cash.json.state).toBe('confirmed');
+    expect(cash.json.paymentDueAtVenue).toBe(true);
+    expect((await call('POST', `/bookings/${cash.json.id}/utr`, { utr: 'NEWUTR000111' }, token)).status).toBe(422); // not waiting for a payment
+  });
+
+  it('availability map shows free and busy stations per zone', async () => {
+    const start = slot(120);
+    const body = { startAt: start.toISOString(), durationMinutes: 60 };
+    const free = await call('POST', `/venues/${f.v}/map`, body, token);
+    expect(free.status, JSON.stringify(free.json)).toBe(200);
+    expect(free.json.counts.total).toBeGreaterThanOrEqual(2);
+    expect(free.json.zones.find((z: { typeId: string }) => z.typeId === f.typeId).stations.every((s: { status: string }) => s.status === 'free' || s.status === 'closed')).toBe(true);
+    // occupy a station, then the map shows it busy
+    const q = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[0], players: 2, startAt: start.toISOString(), durationMinutes: 60 }, token);
+    const bk = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q.json.quoteId, expectedQuoteTotal: q.json.total, paymentMethod: 'cash' }, token);
+    expect(bk.status, JSON.stringify(bk.json)).toBe(201);
+    const after = await call('POST', `/venues/${f.v}/map`, body, token);
+    const st = after.json.zones.flatMap((z: { stations: { id: string; status: string }[] }) => z.stations).find((x: { id: string }) => x.id === f.stationIds[0]);
+    expect(st.status).toBe(after.json.closed ? 'closed' : 'busy');
+    // a party bigger than the station is marked unsuitable rather than free
+    const big = await call('POST', `/venues/${f.v}/map`, { ...body, players: 50 }, token);
+    expect(big.json.zones.flatMap((z: { stations: { status: string }[] }) => z.stations).some((x: { status: string }) => x.status === 'free')).toBe(false);
   });
 
   it('loyalty and memberships respond for the signed-in customer', async () => {

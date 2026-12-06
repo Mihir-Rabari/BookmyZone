@@ -8,13 +8,14 @@ import { AppException } from '../../common/errors/app-exception';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import {
-  accessories, accessoryStation, attentionCases, bookingHolds, bookings, cancellationPreviews, customers, gameAccessory, gameStation, games, quotes, stationTypes, stations, venues,
+  accessories, accessoryStation, attentionCases, auditEvents, bookingHolds, payments, bookings, cancellationPreviews, customers, gameAccessory, gameStation, games, quotes, stationTypes, stations, venues,
 } from '../../db/schema';
 import { AvailabilityService } from '../bookings/availability.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { cancelRefundBlock } from '../payments/payments-core.service';
 import { PaymentIntentsService } from '../payments/payment-intents.service';
 import { QuotesService } from '../bookings/quotes.service';
+import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
 import { MembershipsService } from '../memberships/memberships.service';
@@ -39,6 +40,13 @@ const availabilityBody = z.strictObject({
 });
 
 /** A customer can quote like staff, minus the staff-only switches (walk-in bypasses lead time and slot alignment). */
+const mapBody = z.strictObject({
+  startAt: z.iso.datetime(),
+  durationMinutes: z.number().int().min(1).max(1440),
+  players: z.number().int().min(1).max(100).optional(),
+  gameId: z.uuid().optional(),
+});
+
 const quoteBody = z.strictObject({
   stationId: z.uuid(),
   players: z.number().int().min(1).max(100),
@@ -49,10 +57,15 @@ const quoteBody = z.strictObject({
   rewardMinutes: z.number().int().min(1).optional(),
 });
 
+const utrField = z.string().trim().regex(/^[A-Za-z0-9]{6,30}$/, 'The UTR is 6 to 30 letters or digits');
 const bookBody = z.strictObject({
   quoteId: z.uuid(),
   expectedQuoteTotal: z.strictObject({ amountMinor: z.string().regex(/^\d+$/), currency: z.string().regex(/^[A-Z]{3}$/) }),
+  /** upi: paid by transfer, the customer gives the UTR. cash: pay at the venue desk. */
+  paymentMethod: z.enum(['upi', 'cash']).default('upi'),
+  utr: utrField.optional(),
 });
+const utrBody = z.strictObject({ utr: utrField });
 
 @Injectable()
 export class CustomerPortalService {
@@ -67,6 +80,7 @@ export class CustomerPortalService {
     private readonly loyalty: LoyaltyLedgerService,
     private readonly memberships: MembershipsService,
     private readonly intents: PaymentIntentsService,
+    private readonly audit: AuditService,
   ) {}
 
   // ------------------------------------------------------------------ venues / catalog
@@ -144,6 +158,37 @@ export class CustomerPortalService {
     };
   }
 
+  /**
+   * Availability map: every bookable station grouped into zones by station type (PC, console, VR, racing wheel, ...), each marked
+   * free, busy or unsuitable (free but too small for the party or not set up for the chosen game) for the interval. Display only.
+   */
+  async stationMap(venueId: string, raw: unknown) {
+    const b = parseInput(mapBody, raw);
+    const venue = await this.venueScope(venueId);
+    const base = { startAt: b.startAt, durationMinutes: b.durationMinutes };
+    const open = await this.availability.freeStations(venue, base);
+    const fit = b.players || b.gameId ? await this.availability.freeStations(venue, { ...base, ...(b.players ? { players: b.players } : {}), ...(b.gameId ? { gameId: b.gameId } : {}) }) : open;
+    const closed = open.reason === 'outside_hours';
+    const freeIds = new Set(open.stations.map((x) => x.stationId));
+    const fitIds = new Set(fit.stations.map((x) => x.stationId));
+    const [types, rows] = await Promise.all([
+      this.db.select().from(stationTypes).where(and(eq(stationTypes.venueId, venue.id), eq(stationTypes.active, true), isNull(stationTypes.deletedAt))).orderBy(asc(stationTypes.name)),
+      this.db.select().from(stations).where(and(eq(stations.venueId, venue.id), eq(stations.active, true), isNull(stations.deletedAt))).orderBy(asc(stations.label)),
+    ]);
+    const zones = types.map((t) => ({
+      typeId: t.id, name: t.name,
+      stations: rows.filter((s) => s.typeId === t.id).map((s) => ({
+        id: s.id, label: s.label, maxPlayers: s.maxPlayers,
+        status: closed ? 'closed' as const : !freeIds.has(s.id) ? 'busy' as const : fitIds.has(s.id) ? 'free' as const : 'unsuitable' as const,
+      })),
+    })).filter((z) => z.stations.length > 0);
+    const all = zones.flatMap((z) => z.stations);
+    return {
+      startAt: open.startAt, endAt: open.endAt, closed, zones,
+      counts: { free: all.filter((x) => x.status === 'free').length, busy: all.filter((x) => x.status === 'busy').length, total: all.length },
+    };
+  }
+
   // ------------------------------------------------------------------ booking flow
 
   async searchAvailability(venueId: string, raw: unknown) {
@@ -179,9 +224,53 @@ export class CustomerPortalService {
       const customerId = await this.ensureVenueCustomer(tx, venue, p);
       const [q] = await tx.select({ id: quotes.id }).from(quotes).where(and(eq(quotes.venueId, venue.id), eq(quotes.id, b.quoteId), eq(quotes.customerId, customerId))).limit(1);
       if (!q) throw new AppException('NOT_FOUND', 'Quote not found');
-      return this.bookings.create(tx, venue, p.userId, { quoteId: b.quoteId, paymentMethod: 'upi', expectedQuoteTotal: b.expectedQuoteTotal });
+      const total = Number(b.expectedQuoteTotal.amountMinor);
+      // A transfer needs its UTR so staff can match it; a zero-total booking needs no payment at all.
+      if (b.paymentMethod === 'upi' && total > 0 && !b.utr) {
+        throw new AppException('INVALID_INPUT', 'Enter the UPI transaction reference (UTR) of your payment', { fieldErrors: [{ path: 'utr', message: 'required for UPI', code: 'utr_required' }] });
+      }
+      if (b.paymentMethod === 'upi' && b.utr) await this.assertUtrFree(tx, venue.id, b.utr);
+      // Cash is paid at the desk: the booking is confirmed with nothing collected yet, so the full amount stays due at the venue.
+      const res = await this.bookings.create(tx, venue, p.userId, b.paymentMethod === 'cash'
+        ? { quoteId: b.quoteId, paymentMethod: 'cash', amountPaidMinor: '0', expectedQuoteTotal: b.expectedQuoteTotal }
+        : { quoteId: b.quoteId, paymentMethod: 'upi', expectedQuoteTotal: b.expectedQuoteTotal });
+      if (b.paymentMethod === 'upi' && b.utr && total > 0) await this.attachUtr(tx, venue, p, res.booking.id, res.booking.reference, b.utr);
+      return res;
     });
     return this.bookingDetail(p, created.booking.id);
+  }
+
+  /** A UTR already recorded as a payment, or already claimed by another booking, is refused (staff would otherwise confirm one transfer twice). */
+  private async assertUtrFree(tx: Tx, venueId: string, utr: string, exceptBookingId?: string): Promise<void> {
+    const u = utr.toUpperCase();
+    const dupErr = () => new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
+    const [paid] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venueId), eq(payments.utr, u))).limit(1);
+    if (paid) throw dupErr();
+    const claims = await tx.select({ entityId: auditEvents.entityId }).from(auditEvents)
+      .where(and(eq(auditEvents.venueId, venueId), eq(auditEvents.action, 'booking.customer_utr_submitted'), sql`${auditEvents.afterRedacted} ->> 'utr' = ${u}`));
+    if (claims.some((c) => c.entityId !== exceptBookingId)) throw dupErr();
+  }
+
+  /** Records the UTR the customer says they paid with, on the open payment_confirmation case staff work from, and in the audit trail. */
+  private async attachUtr(tx: Tx, venue: VenueScope, p: CustomerPrincipal, bookingId: string, reference: string, utrRaw: string): Promise<void> {
+    const utr = utrRaw.toUpperCase();
+    const reason = `UPI payment is waiting for admin confirmation. Customer ${p.name} (${p.phone}) says they paid with UTR ${utr}. Check it against the bank statement, then confirm with this UTR.`;
+    await tx.update(attentionCases).set({ reason, updatedAt: this.clock.now() })
+      .where(and(eq(attentionCases.venueId, venue.id), eq(attentionCases.bookingId, bookingId), eq(attentionCases.kind, 'payment_confirmation'), eq(attentionCases.state, 'open')));
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: p.userId, action: 'booking.customer_utr_submitted', entityType: 'booking', entityId: bookingId, after: { reference, utr } }, tx);
+  }
+
+  /** Lets the customer give or correct the UTR while their UPI booking is still waiting for confirmation. */
+  async submitUtr(p: CustomerPrincipal, id: string, raw: unknown) {
+    const b = parseInput(utrBody, raw);
+    const booking = await this.bookingDetail(p, id);
+    if (booking.state !== 'pending_payment') throw new AppException('INVALID_TRANSITION', 'This booking is not waiting for a payment');
+    const venue = await this.venueScope(booking.venue.id);
+    await this.txs.run(async (tx) => {
+      await this.assertUtrFree(tx, venue.id, b.utr, id);
+      await this.attachUtr(tx, venue, p, id, booking.reference, b.utr);
+    });
+    return this.bookingDetail(p, id);
   }
 
   // ------------------------------------------------------------------ my bookings
@@ -207,6 +296,11 @@ export class CustomerPortalService {
     const holds = pendingIds.length
       ? await this.db.select({ bookingId: bookingHolds.bookingId, expiresAt: bookingHolds.expiresAt }).from(bookingHolds).where(and(inArray(bookingHolds.bookingId, pendingIds), eq(bookingHolds.state, 'active')))
       : [];
+    const confirmedIds = rows.filter((r) => r.b.state === 'confirmed').map((r) => r.b.id);
+    const paid = confirmedIds.length
+      ? await this.db.select({ bookingId: payments.bookingId }).from(payments).where(and(inArray(payments.bookingId, confirmedIds), eq(payments.state, 'captured')))
+      : [];
+    const paidSet = new Set(paid.map((x) => x.bookingId));
     const holdBy = new Map(holds.map((h) => [h.bookingId, h.expiresAt]));
     const now = this.clock.now();
     return rows.map((r) => {
@@ -225,6 +319,7 @@ export class CustomerPortalService {
         total: { amountMinor: String(r.totalMinor), currency: r.currency.trim() },
         rewardMinutes: snap.rewardMinutes ?? 0, includedMinutes: snap.includedMinutes ?? 0,
         awaitingPayment: b.state === 'pending_payment',
+        paymentDueAtVenue: b.state === 'confirmed' && Number(r.totalMinor) > 0 && !paidSet.has(b.id),
         canCancel: (OPEN as readonly string[]).includes(b.state) && b.scheduledStartAt > now,
         payBy: holdBy.get(b.id)?.toISOString() ?? null,
         createdAt: b.createdAt.toISOString(),

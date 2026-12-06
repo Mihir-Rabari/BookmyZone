@@ -1,13 +1,82 @@
 @import "tailwindcss";
+
 @theme {
-  --color-brand: #00d26a;
-  --color-brand-dark: #00a854;
-  --color-brand-soft: #e6faf0;
-  --color-ink: #111827;
+  --color-brand: #00c964;
+  --color-brand-dark: #009a4e;
+  --color-brand-soft: #e7f9ef;
+  --color-ink: #0f172a;
+  --color-night: #07130d;
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --shadow-soft: 0 1px 2px rgb(15 23 42 / .04), 0 4px 14px -6px rgb(15 23 42 / .08);
+  --shadow-lift: 0 2px 4px rgb(15 23 42 / .04), 0 14px 30px -12px rgb(15 23 42 / .18);
+  --shadow-brand: 0 1px 0 rgb(255 255 255 / .25) inset, 0 10px 22px -8px rgb(0 201 100 / .65);
+  --ease-out-expo: cubic-bezier(.16, 1, .3, 1);
+  --ease-spring: cubic-bezier(.34, 1.4, .64, 1);
 }
-html, body { font-feature-settings: "cv11", "ss01"; letter-spacing: -0.011em; -webkit-font-smoothing: antialiased; background: #e9edf1; color: var(--color-ink); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
-input, select, button { outline: none; }
-input:focus, select:focus { box-shadow: 0 0 0 2px rgb(0 210 106 / .35); }
+
+/* ------------------------------------------------------------ base + type scale */
+html, body {
+  background: #e8ecf0;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss03", "calt";
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+}
+body { background-image: radial-gradient(1100px 500px at 50% -10%, rgb(0 201 100 / .09), transparent 60%); background-attachment: fixed; }
+h1, h2, h3 { letter-spacing: -0.025em; }
+/* Weights are limited to 400 / 500 / 600: bold reads as semibold. */
+.font-bold, .font-extrabold { font-weight: 600; }
+/* Prices, times, counts line up. */
+.tnum, button, input, time { font-variant-numeric: tabular-nums; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #94a3b8; }
+input, select, button, textarea { outline: none; font-family: inherit; }
+input:focus-visible, textarea:focus-visible { box-shadow: 0 0 0 3px rgb(0 201 100 / .22); border-color: var(--color-brand) !important; }
+button:focus-visible, a:focus-visible { box-shadow: 0 0 0 3px rgb(0 201 100 / .35); border-radius: inherit; }
+::selection { background: rgb(0 201 100 / .25); }
+
+/* ------------------------------------------------------------ keyframes */
 @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
-@keyframes rise { from { transform: translateY(16px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes fade-out { from { opacity: 1 } to { opacity: 0 } }
+@keyframes rise { from { transform: translateY(14px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes page-in { from { transform: translateY(10px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes sheet-in { from { transform: translateY(40px) scale(.98); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes sheet-out { from { transform: none; opacity: 1 } to { transform: translateY(40px) scale(.98); opacity: 0 } }
+@keyframes pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.08); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes draw { to { stroke-dashoffset: 0 } }
+@keyframes ring { 0% { transform: scale(.7); opacity: .6 } 100% { transform: scale(1.7); opacity: 0 } }
+@keyframes shimmer { 100% { transform: translateX(100%) } }
+@keyframes float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
+@keyframes drift { from { background-position: 0 0 } to { background-position: 40px 40px } }
+
+/* ------------------------------------------------------------ motion utilities */
+.page-enter { animation: page-in .45s var(--ease-out-expo) both; }
+/* Children enter one after another: set style="--i:n" or use .stagger on the parent. */
+.enter { animation: rise .5s var(--ease-out-expo) both; animation-delay: calc(var(--i, 0) * 55ms); }
+.stagger > * { animation: rise .5s var(--ease-out-expo) both; }
+.stagger > *:nth-child(1) { animation-delay: 0ms } .stagger > *:nth-child(2) { animation-delay: 55ms }
+.stagger > *:nth-child(3) { animation-delay: 110ms } .stagger > *:nth-child(4) { animation-delay: 165ms }
+.stagger > *:nth-child(5) { animation-delay: 220ms } .stagger > *:nth-child(6) { animation-delay: 275ms }
+.stagger > *:nth-child(n+7) { animation-delay: 330ms }
+.pop { animation: pop .5s var(--ease-spring) both; }
+.press { transition: transform .18s var(--ease-out-expo), box-shadow .2s, background-color .2s, border-color .2s; }
+.press:active { transform: scale(.97); }
+.lift { transition: transform .25s var(--ease-out-expo), box-shadow .25s; }
+.lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+.sheet-in { animation: sheet-in .32s var(--ease-out-expo) both; }
+.sheet-out { animation: sheet-out .2s ease-in both; }
+.backdrop-in { animation: fade .25s ease-out both; }
+.backdrop-out { animation: fade-out .2s ease-in both; }
+
+/* Skeleton shimmer. */
+.skeleton { position: relative; overflow: hidden; background: #e8edf2; border-radius: 12px; }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / .65), transparent); animation: shimmer 1.4s infinite; }
+
+/* Subtle moving grid used as hero / card texture. */
+.grid-texture { background-image: linear-gradient(rgb(255 255 255 / .06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .06) 1px, transparent 1px); background-size: 20px 20px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}

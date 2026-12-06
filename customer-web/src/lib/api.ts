@@ -57,11 +57,12 @@ export interface Quote { quoteId: string; expiresAt: string; total: Money; lines
 export interface Booking {
   id: string; reference: string; state: string; bucket: 'upcoming' | 'current' | 'past'; venue: { id: string; name: string; timezone: string };
   station: { label: string; type: string }; game: string | null; accessories: string[]; players: number; startAt: string; endAt: string; durationMinutes: number;
-  total: Money; rewardMinutes: number; includedMinutes: number; awaitingPayment: boolean; canCancel: boolean; payBy: string | null; createdAt: string;
+  total: Money; rewardMinutes: number; includedMinutes: number; awaitingPayment: boolean; paymentDueAtVenue: boolean; canCancel: boolean; payBy: string | null; createdAt: string;
 }
 export interface CancelPreview { previewId: string; expiresAt: string; paid: Money; fee: Money; refund: Money; freeHoursReturnedMinutes: number; freeHoursExpiredMinutes: number; note: string }
 export interface CancelResult { booking: Booking; refund: { state: string; refunded: Money; fee: Money } | null }
 export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
+export interface StationMapData { startAt: string; endAt: string; closed: boolean; zones: { typeId: string; name: string; stations: { id: string; label: string; maxPlayers: number; status: 'free' | 'busy' | 'unsuitable' | 'closed' }[] }[]; counts: { free: number; busy: number; total: number } }
 export interface LoyaltyPool { poolId: string; poolName: string; month: string; hoursThisMonth: number; rewardsIssuedThisMonth: number; freeHoursAvailable: number; expiresAt: string | null }
 export interface Loyalty { totalAvailableMinutes: number; venues: { venue: { id: string; name: string }; availableMinutes: number; reservedMinutes: number; grants: { id: string; availableMinutes: number; expiresAt: string }[]; pools: LoyaltyPool[] }[] }
 export interface LedgerItem { id: string; kind: string; minutesDelta: number; reason: string | null; createdAt: string }
@@ -75,6 +76,7 @@ export const api = {
   updateMe: (b: { name?: string; email?: string | null }) => patch<Profile>('/me', b),
   venues: () => get<{ items: Venue[] }>('/venues'),
   venue: (id: string) => get<VenueInfo>(`/venues/${id}`),
+  stationMap: (id: string, b: { startAt: string; durationMinutes: number; players?: number; gameId?: string }) => post<StationMapData>(`/venues/${id}/map`, b),
   catalog: (id: string) => get<Catalog>(`/venues/${id}/catalog`),
   availability: (id: string, b: object) => post<{ slots: Slot[] }>(`/venues/${id}/availability`, b),
   quote: (id: string, b: object) => post<Quote>(`/venues/${id}/quotes`, b),
@@ -82,6 +84,7 @@ export const api = {
   bookings: (scope: string, cursor?: string) => get<{ items: Booking[]; nextCursor: string | null }>(`/bookings?scope=${scope}&limit=20${cursor ? `&cursor=${cursor}` : ''}`),
   counts: () => get<{ upcoming: number; current: number; past: number }>('/bookings/counts'),
   booking: (id: string) => get<Booking>(`/bookings/${id}`),
+  submitUtr: (id: string, utr: string) => post<Booking>(`/bookings/${id}/utr`, { utr }),
   cancelPreview: (id: string) => post<CancelPreview>(`/bookings/${id}/cancel-preview`),
   cancelBooking: (id: string, previewId: string, reason?: string) => post<CancelResult>(`/bookings/${id}/cancel`, { previewId, ...(reason ? { reason } : {}) }),
   loyalty: () => get<Loyalty>('/loyalty'),
