@@ -68,6 +68,7 @@ export function bookingToUi(w: Json, L: Lookups): Json {
     shiftUid: lastShift ? str(lastShift.id) : null,
     ...(typeof w.includedMinutes === "number" ? { includedMinutes: w.includedMinutes } : {}),
     ...(typeof w.rewardMinutes === "number" ? { rewardMinutes: w.rewardMinutes } : {}),
+    requiresCheckinCode: w.requiresCheckinCode === true,
     ...(payment && isObj(payment.captured) && isObj(payment.refunded) ? { paid: { captured: payment.captured, refunded: payment.refunded } } : {}),
     ...(payment && typeof payment.confirmed === "boolean" ? { payment: { confirmed: payment.confirmed, utr: nullableStr(payment.utr), note: nullableStr(payment.note), claimedUtr: nullableStr(payment.claimedUtr), method: payment.method === "cash" || payment.method === "upi" ? payment.method : null } } : {}),
     reference: str(w.reference),

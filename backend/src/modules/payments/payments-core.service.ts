@@ -49,7 +49,7 @@ export class PaymentsCoreService {
   }
 
   /** A UPI payment the venue received outside the app and an admin confirmed with its UTR. Captured immediately; no gateway involved. */
-  async recordUpi(tx: Tx, venue: VenueScope, actor: string, t: { bookingId?: string; membershipId?: string }, amountMinor: number, utr: string, note: string | null): Promise<PaymentRow> {
+  async recordUpi(tx: Tx, venue: VenueScope, actor: string, t: { bookingId?: string; membershipId?: string }, amountMinor: number, utr: string | null, note: string | null): Promise<PaymentRow> {
     const now = this.clock.now();
     const [p] = await tx.insert(payments).values({
       venueId: venue.id, bookingId: t.bookingId ?? null, membershipId: t.membershipId ?? null, amountMinor, currency: venue.currency, method: 'upi', state: 'captured', capturedAt: now, recordedBy: actor, utr, note,

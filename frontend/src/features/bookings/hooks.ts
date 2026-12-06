@@ -13,8 +13,8 @@ type Vars = { booking: Booking };
 export function useBookingMutations() {
   const checkIn = useVenueMutation({
     intent: "booking.check-in",
-    mutationFn: (c, v: Vars & { actualArrivalAt: string; reason?: string }) =>
-      c.api.bookings.checkIn(c.venueId, v.booking.id, { actualArrivalAt: v.actualArrivalAt, reason: v.reason }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.booking.version }),
+    mutationFn: (c, v: Vars & { actualArrivalAt: string; reason?: string; code?: string }) =>
+      c.api.bookings.checkIn(c.venueId, v.booking.id, { actualArrivalAt: v.actualArrivalAt, reason: v.reason, ...(v.code ? { code: v.code } : {}) }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.booking.version }),
   });
   const adjustArrival = useVenueMutation({
     intent: "booking.adjust-arrival",

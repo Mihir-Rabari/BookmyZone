@@ -93,16 +93,18 @@ describe("confirm payment", () => {
     return api.bookings.create("v-1", { quoteId: q.quoteId, paymentMethod: "upi", expectedQuoteTotal: q.total }, { idempotencyKey: "upi-1" });
   }
 
-  it("cannot be submitted without a UTR, and confirms with one", async () => {
+  it("confirms with or without a UTR; a typed UTR must be well formed", async () => {
     const user = userEvent.setup();
     const { api } = await renderScreen(<div />);
     const made = await upiBooking(api);
     const { api: api2 } = await renderScreen(<ConfirmPaymentDialog bookingId={made.booking.id} open onOpenChange={() => {}} />, { wrap: () => api });
     const dialog = await screen.findByRole("dialog", { name: "Confirm payment" });
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Confirm payment" })).toBeEnabled());
+    await user.type(within(dialog).getByLabelText(/UTR number/), "ab-1");
     await user.click(within(dialog).getByRole("button", { name: "Confirm payment" }));
     expect(await within(dialog).findByText(/Enter the UTR/)).toBeInTheDocument();
     expect((await api2.bookings.get("v-1", made.booking.id)).booking.state).toBe("pending_payment");
+    await user.clear(within(dialog).getByLabelText(/UTR number/));
     await user.type(within(dialog).getByLabelText(/UTR number/), "UTR123456");
     await user.click(within(dialog).getByRole("button", { name: "Confirm payment" }));
     await waitFor(async () => expect((await api2.bookings.get("v-1", made.booking.id)).booking.state).toBe("confirmed"));

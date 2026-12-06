@@ -28,6 +28,7 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   { path: "/calendar", title: "Calendar", description: "Calendar, Kanban and Gantt views of bookings and resources.", group: "workspace", icon: "calendar" },
   { path: "/attention", title: "Attention Needed", description: "Missed check-ins, late arrivals, overruns, payment mismatches and dues.", group: "workspace", icon: "attention" },
   { path: "/bookings", title: "Bookings", description: "Find, create and manage bookings.", group: "operations", icon: "bookings" },
+  { path: "/bar", title: "Bar", description: "Menu, stock and orders for customers during their session.", group: "operations", icon: "bar" },
   { path: "/sessions", title: "Sessions", description: "Live and completed sessions with actual versus reserved time.", group: "operations", icon: "sessions" },
   { path: "/customers", title: "Customers", description: "Customer profiles, history and balances.", group: "operations", icon: "customers" },
   { path: "/memberships", title: "Memberships", description: "Plans, rules, customer memberships and consent.", group: "operations", icon: "memberships" },

@@ -144,6 +144,8 @@ export function createDomainRoutes(inner: Transport) {
           const clean: Json = { ...body };
           if (typeof clean.reason === "string" && clean.reason.trim() === "") delete clean.reason;
           if (typeof clean.note === "string" && clean.note.trim() === "") delete clean.note;
+          if (typeof clean.utr === "string" && clean.utr.trim() === "") delete clean.utr; // the UTR is optional for staff
+          if (typeof clean.code === "string" && clean.code.trim() === "") delete clean.code;
           const w = asBooking(await send(req, path, clean));
           return bookingActionToUi(w, await lookups(venue, [str((w.booking as Json).customerId)]));
         }

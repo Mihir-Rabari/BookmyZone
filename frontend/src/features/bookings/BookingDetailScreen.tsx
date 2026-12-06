@@ -11,6 +11,7 @@ import { useSession, useVenue } from "@/lib/auth/session";
 import { formatDuration, formatInstant, formatMoney, formatMoneyOrNone } from "@/lib/formatting";
 import { useBooking } from "@/lib/query/hooks";
 import { BookingBillingPanel } from "@/features/documents/BookingBillingPanel";
+import { BookingBarPanel } from "@/features/bar/BookingBarPanel";
 import { BookingActions } from "./BookingActions";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -70,6 +71,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
             ) : null}
           </CardContent>
         </Card>
+
+        <BookingBarPanel bookingId={b.id} state={b.state} />
 
         <Card>
           <CardHeader>

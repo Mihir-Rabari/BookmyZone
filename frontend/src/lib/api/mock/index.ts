@@ -501,11 +501,11 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     }
     if (b.state !== "pending_payment" || b.paymentMethod !== "upi") throw err(422, "INVALID_TRANSITION", "This booking has no UPI payment to confirm");
     const utr = typeof c.body.utr === "string" ? c.body.utr.trim() : "";
-    if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(400, "INVALID_INPUT", "Invalid input", { utr: ["6 to 30 letters or digits"] });
+    if (utr && !/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(400, "INVALID_INPUT", "Invalid input", { utr: ["6 to 30 letters or digits"] });
     const upper = utr.toUpperCase();
-    if (db.bookings.some((x) => x.id !== b.id && x.payment?.utr === upper)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
+    if (upper && db.bookings.some((x) => x.id !== b.id && x.payment?.utr === upper)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
     b.state = "confirmed";
-    b.payment = { confirmed: true, utr: upper, note: typeof c.body.note === "string" && c.body.note.trim() ? c.body.note.trim() : null };
+    b.payment = { confirmed: true, utr: upper || null, note: typeof c.body.note === "string" && c.body.note.trim() ? c.body.note.trim() : null };
     for (const p of db.payments) if (p.bookingId === b.id) p.status = "captured";
     for (const a of db.attention) if (a.bookingId === b.id && a.kind === "payment_confirmation" && a.state === "open") { a.state = "resolved"; bump(a); }
     return bookingResult(b);
@@ -677,11 +677,12 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
   r("POST", `${V}/memberships/:id/confirm-upi`, (c) => {
     const m = find(db.memberships, c.params.id);
-    const utr = reqStr(c, "utr");
-    if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(422, "INVALID_INPUT", "Enter the UTR: 6 to 30 letters or digits");
-    if (db.memberships.some((o) => o.id !== m.id && (o as { utr?: string }).utr === utr)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
+    const raw = (c.body as { utr?: unknown } | undefined)?.utr;
+    const utr = typeof raw === "string" ? raw.trim() : "";
+    if (utr !== "" && !/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(422, "INVALID_INPUT", "Enter the UTR: 6 to 30 letters or digits");
+    if (utr !== "" && db.memberships.some((o) => o.id !== m.id && (o as { utr?: string }).utr === utr)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
     if (m.status !== "pending_payment") throw err(409, "INVALID_TRANSITION", "This membership is not waiting for a UTR");
-    (m as { utr?: string }).utr = utr;
+    if (utr !== "") (m as { utr?: string }).utr = utr;
     m.status = new Date(m.startAt) > now() ? "upcoming" : "active";
     bump(m);
     audit("confirm-upi", "membership", m.id);

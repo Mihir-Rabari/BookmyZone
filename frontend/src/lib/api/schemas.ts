@@ -425,6 +425,8 @@ export const bookingSchema = z.object({
   /** Included and reward minutes applied to the booking. Absent for the mock. */
   includedMinutes: z.number().int().optional(),
   rewardMinutes: z.number().int().optional(),
+  /** True for bookings made in the customer app: staff must enter the six digit customer code to check in. */
+  requiresCheckinCode: z.boolean().optional(),
   /** Captured and refunded payments of the booking. Absent for the mock. */
   paid: z.object({ captured: moneySchema, refunded: moneySchema }).optional(),
   reference: z.string().optional(),
@@ -541,7 +543,7 @@ export const sessionCompleteResultSchema = z.object({
 /** Same rule as the backend: 6 to 30 letters or digits (stored upper case). */
 export const UTR_PATTERN = /^[A-Za-z0-9]{6,30}$/;
 export const confirmPaymentInputSchema = z.object({
-  utr: z.string().trim().regex(UTR_PATTERN, "Enter the UTR: 6 to 30 letters or digits, no spaces"),
+  utr: z.string().trim().regex(UTR_PATTERN, "Enter the UTR: 6 to 30 letters or digits, no spaces").or(z.literal("")),
   note: z.string().trim().max(500, "At most 500 characters").optional(),
 });
 export type ConfirmPaymentInput = z.infer<typeof confirmPaymentInputSchema>;

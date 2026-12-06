@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ActionError } from "@/features/bookings/action-error";
@@ -13,6 +14,9 @@ import { useToast } from "@/components/ui/toast";
 import { useVenue } from "@/lib/auth/session";
 import type { SessionRecord } from "@/lib/api/schemas";
 import { useVenueMutation } from "@/lib/query/hooks";
+import { SettleDialog } from "@/features/bar/BarDialogs";
+import { useBarTab } from "@/features/bar/hooks";
+import { formatMoney } from "@/lib/formatting";
 
 const schema = z.object({ end: z.string().min(1, "Choose the actual end time") });
 
@@ -22,12 +26,15 @@ export function CompleteSessionDialog({
   open,
   onOpenChange,
 }: {
-  session: Pick<SessionRecord, "id" | "version" | "startedAt" | "stationName" | "customerName" | "reservedMinutes">;
+  session: Pick<SessionRecord, "id" | "version" | "startedAt" | "stationName" | "customerName" | "reservedMinutes" | "bookingId">;
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
   const venue = useVenue();
   const { toast } = useToast();
+  const bar = useBarTab(session.bookingId, open);
+  const [settling, setSettling] = useState(false);
+  const barDue = bar.data && BigInt(bar.data.due.amountMinor) > 0n ? bar.data : null;
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { end: isoToZonedLocal(new Date().toISOString(), venue.timezone) } });
   const complete = useVenueMutation({
     intent: "session.complete",
@@ -63,17 +70,24 @@ export function CompleteSessionDialog({
           <FormField label="Actual end" error={form.formState.errors.end?.message} required>
             <Input type="datetime-local" {...form.register("end")} />
           </FormField>
+          {barDue ? (
+            <div role="status" className="flex flex-col gap-2 rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm text-tone-warning-fg" data-testid="bar-due">
+              <p>The bar tab has {formatMoney(barDue.due)} due. It must be paid before the session can end.</p>
+              <Button type="button" size="sm" className="self-start" onClick={() => setSettling(true)}>Mark bar tab paid</Button>
+            </div>
+          ) : null}
           <ActionError error={complete.error} />
           <DialogFooter>
             <Button variant="secondary" onClick={() => onOpenChange(false)}>
               Keep running
             </Button>
-            <Button type="submit" loading={complete.isPending}>
+            <Button type="submit" loading={complete.isPending} disabled={Boolean(barDue)}>
               Complete session
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
+      {settling && barDue ? <SettleDialog bookingId={session.bookingId} tab={barDue} onClose={() => setSettling(false)} /> : null}
     </Dialog>
   );
 }

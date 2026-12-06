@@ -54,7 +54,7 @@ export interface ApiClient {
     list(v: V, params?: ListParams & { from?: string; to?: string; state?: string; customerId?: string; stationId?: string }, o?: ReadOptions): Promise<Page<S.Booking>>;
     get(v: V, id: string, o?: ReadOptions): Promise<S.BookingDetail>;
     create(v: V, input: S.BookingCreateInput, m: MutationOptions): Promise<z.infer<typeof S.bookingCreateResultSchema>>;
-    checkIn(v: V, id: string, input: { actualArrivalAt: string; reason?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
+    checkIn(v: V, id: string, input: { actualArrivalAt: string; reason?: string; code?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
     shiftSearch(v: V, id: string, input: { from: string; to: string }): Promise<z.infer<typeof S.shiftSearchResultSchema>>;
     shift(v: V, id: string, input: { startAt: string; reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
     adjustArrival(v: V, id: string, input: { actualArrivalAt: string; reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
@@ -97,7 +97,7 @@ export interface ApiClient {
     get(v: V, id: string, o?: ReadOptions): Promise<S.CustomerMembership>;
     list(v: V, params?: ListParams & { expiringWithinDays?: number }, o?: ReadOptions): Promise<Page<S.CustomerMembership>>;
     /** Records the UTR of a UPI membership payment. 409 DUPLICATE_UTR when the UTR is already used in the venue. */
-    confirmUpi(v: V, id: string, input: { utr: string; notes?: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.CustomerMembership>;
+    confirmUpi(v: V, id: string, input: { utr?: string; notes?: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.CustomerMembership>;
     previewPlan(v: V, planId: string, bookingContext: Record<string, unknown>): Promise<z.infer<typeof S.planPreviewSchema>>;
   };
   payments: {

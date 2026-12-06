@@ -37,7 +37,7 @@ describe('membership UPI sale and UTR confirmation', () => {
     expect(before.status, JSON.stringify(before.json)).toBe(201);
     expect(before.json.lines[0].discount?.amountMinor ?? '0').toBe('0'); // unconfirmed membership grants nothing
 
-    expect((await confirm(m.id, {})).status).toBe(400); // UTR is mandatory
+    expect((await confirm(m.id, { utr: '   ' })).status).toBe(400); // a UTR that is given must be well formed (it is optional for staff)
     expect((await confirm(m.id, { utr: 'ab-1' })).status).toBe(400);
     const ok = await confirm(m.id, { utr: ' memutr000001 ', notes: 'paid at desk' });
     expect(ok.status, JSON.stringify(ok.json)).toBe(200);

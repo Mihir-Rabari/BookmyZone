@@ -164,7 +164,7 @@ const bookingRoutes: PlannedRoute[] = [
     query: [{ name: 'from', schema: isoInstant }, { name: 'to', schema: isoInstant }, { name: 'state', schema: { type: 'string' } }, { name: 'customerId', schema: uuid }, { name: 'stationId', schema: uuid }, ...cursorQuery] },
   { method: 'GET', path: `${V}/bookings/:id`, operationId: 'getBooking', summary: 'Booking detail with permitted actions', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', responseDto: BookingDto },
   { method: 'POST', path: `${V}/bookings/:id/check-in`, operationId: 'checkInBooking', summary: 'Check in (idempotent; serialized with show-up expiry)', tag: 'sessions', permission: 'session:write', plannedIn: 'FEAT-002', idempotent: true,
-    request: obj({ actualArrivalAt: isoInstant, expectedVersion, reason: { type: 'string' } }, ['actualArrivalAt', 'expectedVersion']), response: anyObject('Booking and session, or attention conflict') },
+    request: obj({ actualArrivalAt: isoInstant, expectedVersion, reason: { type: 'string' }, code: { type: 'string', pattern: '^\d{6}$', description: 'The six digit code of a booking made in the customer app (booking.requiresCheckinCode). Five wrong codes lock the check-in.' } }, ['actualArrivalAt', 'expectedVersion']), response: anyObject('Booking and session, or attention conflict') },
   { method: 'POST', path: `${V}/bookings/:id/shift-search`, operationId: 'searchBookingShift', summary: 'Search later full-duration slots (no state change)', tag: 'bookings', permission: 'booking:read', plannedIn: 'FEAT-002', successStatus: 200,
     request: obj({ from: isoInstant, to: isoInstant }, ['from', 'to']), response: obj({ originalDurationMinutes: minutes, slots: arr(slot) }) },
   { method: 'POST', path: `${V}/bookings/:id/shift`, operationId: 'shiftBooking', summary: 'Confirm the single allowed manual shift', tag: 'bookings', permission: 'booking:write', plannedIn: 'FEAT-002', idempotent: true,
@@ -293,6 +293,32 @@ const moneyRoutes: PlannedRoute[] = [
   { method: 'GET', path: `${V}/backups/status`, operationId: 'getBackupStatus', summary: 'Last backup status (redacted)', tag: 'operations', permission: 'jobs:read', plannedIn: 'FEAT-003', response: anyObject('Backup status') },
 ];
 
+const barLine = obj({ itemId: uuid, qty: { type: 'integer', minimum: 1, maximum: 50 } }, ['itemId', 'qty']);
+const barItem = obj({ id: uuid, version: expectedVersion, name: { type: 'string' }, price: money, stockQty: { type: 'integer', minimum: 0 }, active: { type: 'boolean' }, archivedAt: nullable({ type: 'string' }), createdAt: isoInstant, updatedAt: isoInstant });
+const barOrder = anyObject('Bar order with its lines, state placed, served or cancelled, and total');
+const barTab = anyObject('Bar tab of a booking: ordered, paid and due totals, its orders and the payments staff recorded');
+const minorStr = { type: 'string', pattern: '^\d+$' } as const;
+const barRoutes: PlannedRoute[] = [
+  { method: 'GET', path: `${V}/bar/items`, operationId: 'listBarItems', summary: 'List bar menu items with stock', tag: 'bar', permission: 'catalog:read', plannedIn: 'FEAT-005', query: [{ name: 'status', schema: { type: 'string', enum: ['active', 'archived', 'all'] } }], response: obj({ items: arr(barItem) }) },
+  { method: 'POST', path: `${V}/bar/items`, operationId: 'createBarItem', summary: 'Add a bar menu item', tag: 'bar', permission: 'catalog:write', plannedIn: 'FEAT-005', successStatus: 201,
+    request: obj({ name: { type: 'string', minLength: 1 }, priceMinor: minorStr, stockQty: { type: 'integer', minimum: 0 } }, ['name', 'priceMinor']), response: barItem },
+  { method: 'PATCH', path: `${V}/bar/items/:id`, operationId: 'updateBarItem', summary: 'Rename, reprice or switch a bar item on or off (optimistic concurrency)', tag: 'bar', permission: 'catalog:write', plannedIn: 'FEAT-005',
+    request: obj({ expectedVersion, name: { type: 'string' }, priceMinor: minorStr, active: { type: 'boolean' } }, ['expectedVersion']), response: barItem },
+  { method: 'POST', path: `${V}/bar/items/:id/stock`, operationId: 'changeBarStock', summary: 'Add stock to a bar item, or correct it with an adjustment (never below zero)', tag: 'bar', permission: 'catalog:write', plannedIn: 'FEAT-005', successStatus: 200,
+    request: obj({ delta: { type: 'integer' }, reason: { type: 'string', enum: ['restock', 'adjust'] } }, ['delta']), response: barItem },
+  { method: 'GET', path: `${V}/bar/orders`, operationId: 'listBarOrders', summary: 'List bar orders (open by default) with the count still to serve', tag: 'bar', permission: 'booking:read', plannedIn: 'FEAT-005',
+    query: [{ name: 'state', schema: { type: 'string', enum: ['open', 'placed', 'served', 'cancelled', 'all'] } }, { name: 'bookingId', schema: uuid }], response: obj({ items: arr(barOrder), openCount: { type: 'integer' } }) },
+  { method: 'POST', path: `${V}/bar/orders`, operationId: 'createBarOrder', summary: 'Staff place a bar order for a live session', tag: 'bar', permission: 'booking:write', plannedIn: 'FEAT-005', successStatus: 201,
+    description: 'The booking must be live. Stock is taken off in the same transaction; an item without enough stock answers 400 out_of_stock.', request: obj({ bookingId: uuid, lines: arr(barLine) }, ['bookingId', 'lines']), response: barOrder },
+  { method: 'POST', path: `${V}/bar/orders/:id/serve`, operationId: 'serveBarOrder', summary: 'Mark a bar order served', tag: 'bar', permission: 'booking:write', plannedIn: 'FEAT-005', successStatus: 200, request: obj({ expectedVersion }), response: barOrder },
+  { method: 'POST', path: `${V}/bar/orders/:id/cancel`, operationId: 'cancelBarOrder', summary: 'Cancel an unserved bar order and return its stock', tag: 'bar', permission: 'booking:write', plannedIn: 'FEAT-005', successStatus: 200,
+    request: obj({ expectedVersion, reason: { type: 'string' } }, ['expectedVersion']), response: barOrder },
+  { method: 'GET', path: `${V}/bookings/:id/bar`, operationId: 'getBookingBarTab', summary: 'Bar tab of a booking', tag: 'bar', permission: 'booking:read', plannedIn: 'FEAT-005', response: barTab },
+  { method: 'POST', path: `${V}/bookings/:id/bar/settle`, operationId: 'settleBookingBarTab', summary: 'Mark the bar tab paid (cash or UPI, UTR optional)', tag: 'bar', permission: 'payment:record', plannedIn: 'FEAT-005', successStatus: 200,
+    description: 'Defaults to the full amount due. A session cannot be completed while its bar tab has an amount due (409 PAYMENT_STATE_CONFLICT, details.reason bar_tab_unpaid).',
+    request: obj({ method: { type: 'string', enum: ['cash', 'upi'] }, utr: { type: 'string', pattern: '^[A-Za-z0-9]{6,30}$' }, amountMinor: minorStr, note: { type: 'string', maxLength: 300 } }, ['method']), response: barTab },
+];
+
 const adminRoutes: PlannedRoute[] = [
   { method: 'POST', path: `${V}/admins/:userId/password-reset`, operationId: 'resetAdminPassword', summary: 'Admin-initiated password reset (U-13): sets a one-time temporary password, signs the account out everywhere, audited; step-up required', tag: 'admins', permission: 'admin:reset_password', plannedIn: 'FEAT-003', successStatus: 201,
     request: obj({ reason: { type: 'string', minLength: 1, maxLength: 500 } }, ['reason']), response: obj({ userId: uuid, temporaryPassword: { type: 'string', description: 'Shown once, never stored or logged; hand it over out of band' }, sessionsRevoked: { type: 'integer' }, expiresAt: { type: 'string', format: 'date-time', description: 'After this instant the temporary password no longer works (TEMP_PASSWORD_TTL_HOURS)' } }) },
@@ -306,6 +332,7 @@ export const ALL_ROUTES: PlannedRoute[] = [
   ...memberRoutes,
   ...moneyRoutes,
   ...adminRoutes,
+  ...barRoutes,
 ];
 
 /** Routes still answering 501: everything not delivered by FEAT-002 or FEAT-003. */

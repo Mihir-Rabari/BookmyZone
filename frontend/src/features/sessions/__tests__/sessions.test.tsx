@@ -42,7 +42,7 @@ describe("SessionsScreen", () => {
   it("accepts the default end when the session started within the current minute", async () => {
     const user = userEvent.setup();
     const { api } = await renderScreen(
-      <CompleteSessionDialog session={{ id: "ses-1", version: 1, startedAt: new Date().toISOString(), stationName: "Console 1", customerName: "Asha", reservedMinutes: 60 }} open onOpenChange={() => {}} />,
+      <CompleteSessionDialog session={{ id: "ses-1", bookingId: "bk-1", version: 1, startedAt: new Date().toISOString(), stationName: "Console 1", customerName: "Asha", reservedMinutes: 60 }} open onOpenChange={() => {}} />,
     );
     const complete = vi.spyOn(api.sessions, "complete").mockResolvedValue({ ledgerOutcome: "ok" } as never);
     const dialog = await screen.findByRole("dialog", { name: "Complete session" });

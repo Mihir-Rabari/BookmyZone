@@ -27,6 +27,8 @@ export class BookingPaymentSummaryDto {
   @ApiProperty({ type: Boolean, description: 'False while the booking waits for payment confirmation (pending_payment), expired or cancelled; true once confirmed' }) confirmed!: boolean;
   @ApiProperty({ type: String, nullable: true, description: 'UTR an admin entered when confirming a UPI payment' }) utr!: string | null;
   @ApiProperty({ type: String, nullable: true, description: 'Optional note entered when confirming the payment' }) note!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'UTR the customer typed when booking in the app; not yet checked by staff' }) claimedUtr!: string | null;
+  @ApiProperty({ type: String, nullable: true, enum: ['cash', 'upi'], description: 'How the customer chose to pay while the booking waits for staff' }) method!: string | null;
 }
 
 export class BookingShiftDto {
@@ -82,6 +84,7 @@ export class BookingDto {
   @ApiProperty({ type: () => MoneyDto, nullable: true }) total!: MoneyDto | null;
   @ApiProperty({ type: Number, description: 'Successful manual shifts used (bounded by the shift policy)' }) shiftCount!: number;
   @ApiProperty({ type: Number, description: 'Reserved reward minutes' }) rewardMinutes!: number;
+  @ApiProperty({ type: Boolean, description: 'True when staff must enter the six digit customer code to check this booking in (bookings made in the customer app)' }) requiresCheckinCode!: boolean;
   @ApiProperty({ type: Number, description: 'Minutes covered by included membership minutes or sessions (reserved or consumed; U-5 default pending owner confirmation)' }) includedMinutes!: number;
   @ApiProperty({ type: () => BookingPaymentSummaryDto }) payment!: BookingPaymentSummaryDto;
   @ApiProperty({ type: () => [BookingShiftDto] }) shifts!: BookingShiftDto[];

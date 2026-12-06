@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, ErrorNote, Field, inputCls, PageHeader, Spinner } from '../components/ui';
 import { api, ApiError, type Booking, type Quote, type Slot } from '../lib/api';
-import { fmtDate, fmtDuration, fmtTime, inr, localDateInput } from '../lib/format';
+import { CheckInCode } from '../components/CheckInCode';
+import { fmtDate, fmtDuration, fmtTime, inr, localDateInput, totalText } from '../lib/format';
 import { useAsync, useVenue } from '../lib/venue';
 
 type Step = 'setup' | 'slots' | 'options' | 'review' | 'done';
@@ -138,8 +139,9 @@ export default function WizardPage() {
         <h1 className="enter mt-5 text-2xl font-semibold tracking-[-0.03em]" style={{ ['--i' as string]: 3 }}>{booking.awaitingPayment ? 'Slot held!' : 'Booking confirmed!'}</h1>
         <p className="mt-1 text-sm text-slate-500">Reference <b className="text-ink">{booking.reference}</b></p>
         <Card className="mt-6 w-full text-left">
-          <Row k="When" v={`${fmtDate(booking.startAt, tz)}, ${fmtTime(booking.startAt, tz)}`} /><Row k="Station" v={booking.station.label} /><Row k="Total" v={inr(booking.total)} />
+          <Row k="When" v={`${fmtDate(booking.startAt, tz)}, ${fmtTime(booking.startAt, tz)}`} /><Row k="Station" v={booking.station.label} /><Row k="Total" v={totalText(booking)} />
         </Card>
+        {booking.checkInCode && <div className="mt-4 w-full"><CheckInCode code={booking.checkInCode} /></div>}
         {booking.awaitingPayment && booking.awaitingMethod === 'cash' && (
           <p className="mt-4 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-800">
             The venue will confirm your booking shortly. You pay <b>{inr(booking.total)}</b> in cash at the venue.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
@@ -252,6 +254,7 @@ export default function WizardPage() {
               {gameId && <Row k="Game" v={games.find((g) => g.id === gameId)?.name ?? ''} />}
               {accIds.length > 0 && <Row k="Accessories" v={accIds.map((id) => cat.data?.accessories.find((a) => a.id === id)?.name).join(', ')} />}
               <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-xl font-bold">{inr(quote.total)}</span></div>
+              {Number(quote.total.amountMinor) === 0 && <p className="mt-2 rounded-xl bg-brand-soft p-2 text-xs text-brand-dark">This session costs nothing: it is covered by your membership hours or free time.</p>}
             </Card>
             <label className="flex items-center gap-2 rounded-2xl bg-white p-3 text-sm font-semibold shadow-sm">
               <input type="checkbox" checked={useReward} onChange={(e) => { setUseReward(e.target.checked); void getQuote(e.target.checked); }} className="h-4 w-4 accent-[#00d26a]" />Use my free loyalty hours if available

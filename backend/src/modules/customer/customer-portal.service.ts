@@ -11,6 +11,7 @@ import {
   accessories, accessoryStation, attentionCases, auditEvents, bookingHolds, payments, bookings, cancellationPreviews, customers, gameAccessory, gameStation, games, quotes, stationTypes, stations, venues,
 } from '../../db/schema';
 import { AvailabilityService } from '../bookings/availability.service';
+import { BarService, customerOrderBody } from '../bookings/bar.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { cancelRefundBlock } from '../payments/payments-core.service';
 import { PaymentIntentsService } from '../payments/payment-intents.service';
@@ -81,6 +82,7 @@ export class CustomerPortalService {
     private readonly memberships: MembershipsService,
     private readonly intents: PaymentIntentsService,
     private readonly audit: AuditService,
+    private readonly bar: BarService,
   ) {}
 
   // ------------------------------------------------------------------ venues / catalog
@@ -326,6 +328,10 @@ export class CustomerPortalService {
         total: { amountMinor: String(r.totalMinor), currency: r.currency.trim() },
         rewardMinutes: snap.rewardMinutes ?? 0, includedMinutes: snap.includedMinutes ?? 0,
         awaitingPayment: b.state === 'pending_payment',
+        // The code the customer shows at the desk once the booking is confirmed; staff cannot check in without it.
+        checkInCode: b.state === 'confirmed' ? b.checkinCode : null,
+        // The bar tab unlocks once staff have checked the customer in.
+        barOpen: b.state === 'live',
         awaitingMethod: b.state === 'pending_payment' ? (methodBy.get(b.id) === 'cash' ? 'cash' : 'upi') : null,
         paymentDueAtVenue: b.state === 'confirmed' && Number(r.totalMinor) > 0 && !paidSet.has(b.id),
         canCancel: (OPEN as readonly string[]).includes(b.state) && b.scheduledStartAt > now,
@@ -371,6 +377,29 @@ export class CustomerPortalService {
     const rows = await this.ownedBookingsQuery(p).$dynamic().where(and(inArray(customers.phoneNormalized, phoneVariants(p.phone)), eq(bookings.id, id))).limit(1);
     if (rows.length === 0) throw new AppException('NOT_FOUND', 'Booking not found');
     return (await this.decorate(rows))[0]!;
+  }
+
+  // ------------------------------------------------------------------ bar
+
+  private async ownedBooking(p: CustomerPrincipal, id: string) {
+    const [row] = await this.ownedBookingsQuery(p).$dynamic().where(and(inArray(customers.phoneNormalized, phoneVariants(p.phone)), eq(bookings.id, id))).limit(1);
+    if (!row) throw new AppException('NOT_FOUND', 'Booking not found');
+    return row.b;
+  }
+
+  /** The bar for one of the customer's own bookings: the menu while the session is live, and their tab. */
+  async barView(p: CustomerPrincipal, id: string) {
+    const b = await this.ownedBooking(p, id);
+    return this.bar.customerView(await this.venueScope(b.venueId), b);
+  }
+
+  /** The customer orders from the menu; it is added to their tab and paid at the desk before the session ends. */
+  async barOrder(p: CustomerPrincipal, id: string, raw: unknown) {
+    const body = parseInput(customerOrderBody, raw);
+    const b = await this.ownedBooking(p, id);
+    const venue = await this.venueScope(b.venueId);
+    await this.txs.run((tx) => this.bar.placeOrder(tx, venue, p.userId, 'customer', b.id, body.lines));
+    return this.bar.customerView(venue, { id: b.id, state: 'live' });
   }
 
   // ------------------------------------------------------------------ cancellation

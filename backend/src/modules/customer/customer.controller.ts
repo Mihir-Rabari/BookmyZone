@@ -68,6 +68,12 @@ export class CustomerController {
   @UseGuards(CustomerAuthGuard) @Get('bookings/:id')
   booking(@Req() req: CustomerRequest, @Param('id', new ParseUUIDPipe()) id: string) { return this.portal.bookingDetail(req.customer!, id); }
 
+  @UseGuards(CustomerAuthGuard) @Get('bookings/:id/bar')
+  bar(@Req() req: CustomerRequest, @Param('id', new ParseUUIDPipe()) id: string) { return this.portal.barView(req.customer!, id); }
+
+  @UseGuards(CustomerAuthGuard) @Post('bookings/:id/bar/orders') @HttpCode(201)
+  barOrder(@Req() req: CustomerRequest, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.barOrder(req.customer!, id, body); }
+
   @UseGuards(CustomerAuthGuard) @Post('bookings/:id/cancel-preview') @HttpCode(200)
   cancelPreview(@Req() req: CustomerRequest, @Param('id', new ParseUUIDPipe()) id: string) { return this.portal.cancelPreview(req.customer!, id); }
 

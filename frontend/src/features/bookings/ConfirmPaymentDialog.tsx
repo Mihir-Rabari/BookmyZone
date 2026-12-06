@@ -50,7 +50,7 @@ export function ConfirmPaymentDialog({ bookingId, open, onOpenChange, onDone }: 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title={cash ? "Confirm cash booking" : "Confirm payment"}
-        description={b ? (cash ? `Approve the booking from ${b.customerName}. They pay ${formatMoneyOrNone(b.total)} in cash at the venue.` : `Confirm the UPI payment of ${formatMoneyOrNone(b.total)} from ${b.customerName}. Check the bank app, then enter the UTR.`) : "Loading the booking"}
+        description={b ? (cash ? `Approve the booking from ${b.customerName}. They pay ${formatMoneyOrNone(b.total)} in cash at the venue.` : `Confirm the UPI payment of ${formatMoneyOrNone(b.total)} from ${b.customerName}. Check the bank app. The UTR is optional.`) : "Loading the booking"}
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           {!cash && claimed ? (
@@ -61,7 +61,7 @@ export function ConfirmPaymentDialog({ bookingId, open, onOpenChange, onDone }: 
               </button>
             </p>
           ) : null}
-          {cash ? null : <FormField label="UTR number" error={errors.utr?.message} help="6 to 30 letters or digits, as shown in the bank statement." required>
+          {cash ? null : <FormField label="UTR number (optional)" error={errors.utr?.message} help="6 to 30 letters or digits, as shown in the bank statement. You can confirm without it.">
             <Input autoFocus autoComplete="off" spellCheck={false} {...form.register("utr")} />
           </FormField>}
           <FormField label="Note (optional)" error={errors.note?.message}>

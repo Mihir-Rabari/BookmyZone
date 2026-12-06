@@ -21,17 +21,18 @@ describe("membership UPI confirmation", () => {
     expect((await upiMembership(api, "m1")).status).toBe("pending_payment");
   });
 
-  it("requires a UTR and activates the membership with one", async () => {
+  it("confirms with or without a UTR (it is optional for staff) and activates the membership", async () => {
     const user = userEvent.setup();
     const { api } = await renderScreen(<div />);
     const m = await upiMembership(api, "m2");
     const { api: api2 } = await renderScreen(<ConfirmMembershipUpiDialog membershipId={m.id} open onOpenChange={() => {}} />, { wrap: () => api });
     const dialog = await screen.findByRole("dialog", { name: "Confirm membership payment" });
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Confirm payment" })).toBeEnabled());
+    await user.type(within(dialog).getByLabelText(/UTR number/), "ab-1");
     await user.click(within(dialog).getByRole("button", { name: "Confirm payment" }));
-    expect(await within(dialog).findByText(/Enter the UTR/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Enter the UTR/)).toBeInTheDocument(); // a UTR that is typed must still be well formed
     expect((await api2.memberships.get("v-1", m.id)).status).toBe("pending_payment");
-    await user.type(within(dialog).getByLabelText(/UTR number/), "UTRM123456");
+    await user.clear(within(dialog).getByLabelText(/UTR number/));
     await user.click(within(dialog).getByRole("button", { name: "Confirm payment" }));
     await waitFor(async () => expect((await api2.memberships.get("v-1", m.id)).status).toBe("active"));
   });

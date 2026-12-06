@@ -57,8 +57,8 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 export function SidebarBrand() {
   return (
     <Link href="/overview" className="flex h-[var(--p-size-header)] items-center gap-2 border-b px-4 font-semibold">
-      <span aria-hidden="true" className="bmz-logo inline-block h-3 w-3 rounded-sm" />
-      BookMyZone
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.svg" alt="BookMyZone" className="h-4 w-auto dark:invert" />
       <span className="text-xs font-normal text-foreground-subtle">Admin</span>
     </Link>
   );

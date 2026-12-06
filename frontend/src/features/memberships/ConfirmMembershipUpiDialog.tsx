@@ -23,7 +23,7 @@ export function ConfirmMembershipUpiDialog({ membershipId, open, onOpenChange, o
   const submit = form.handleSubmit((v) => {
     if (!m) return;
     confirmUpi.mutate(
-      { id: m.id, utr: v.utr, notes: v.note?.trim() || undefined },
+      { id: m.id, ...(v.utr ? { utr: v.utr } : {}), notes: v.note?.trim() || undefined },
       {
         onSuccess: () => {
           toast({ title: "Membership payment confirmed", description: m.planName, tone: "success" });
@@ -38,7 +38,7 @@ export function ConfirmMembershipUpiDialog({ membershipId, open, onOpenChange, o
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title="Confirm membership payment" description={m ? `Confirm the UPI payment for ${m.planName}. Check the bank app, then enter the UTR. The membership cannot be used until it is confirmed.` : "Loading the membership"}>
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-          <FormField label="UTR number" error={errors.utr?.message} help="6 to 30 letters or digits, as shown in the bank statement." required>
+          <FormField label="UTR number (optional)" error={errors.utr?.message} help="6 to 30 letters or digits, as shown in the bank statement.">
             <Input autoFocus autoComplete="off" spellCheck={false} {...form.register("utr")} />
           </FormField>
           <FormField label="Note (optional)" error={errors.note?.message}>

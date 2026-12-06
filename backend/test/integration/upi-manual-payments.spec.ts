@@ -74,11 +74,16 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
     expect(listed.json.items.some((x: any) => x.id === r.booking.id && x.payment.confirmed === false)).toBe(true);
   });
 
-  it('requires a UTR, rejects malformed UTRs, then confirms with a captured payment and resolves the case', async () => {
+  it('staff may confirm without a UTR; a UTR that is given must be well formed', async () => {
+    const { booking } = await upiBooking(f.stationIds[0]!, slot(51));
+    const ok = await confirm(booking, {});
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    expect(ok.json.booking.state).toBe('confirmed');
+    expect(ok.json.booking.payment).toMatchObject({ confirmed: true, utr: null });
+  });
+
+  it('rejects malformed UTRs, then confirms with a captured payment and resolves the case', async () => {
     const { booking } = await upiBooking(f.stationIds[1]!, slot(52));
-    const none = await confirm(booking, {});
-    expect(none.status).toBe(400);
-    expect(none.json.code).toBe('INVALID_INPUT');
     expect((await confirm(booking, { utr: '   ' })).status).toBe(400);
     expect((await confirm(booking, { utr: 'ab-12' })).status).toBe(400);
     expect((await confirm(booking, { utr: 'A'.repeat(31) })).status).toBe(400);

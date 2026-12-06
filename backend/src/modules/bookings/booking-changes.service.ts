@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -12,6 +13,7 @@ import { DB, type Database } from '../../db/db.module';
 import { accessories, attentionCases, bundleStations, bookingAdjustments, bookingShifts, bookings, sessions } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { DuesService } from '../billing/dues.service';
+import { BarService } from './bar.service';
 import { ConfigService } from '../config/config.service';
 import { BookingContextService } from './booking-context.service';
 import { BookingsService } from './bookings.service';
@@ -24,7 +26,8 @@ import { MembershipEvalService, type ResourceContext } from '../memberships/memb
 type BookingRow = typeof bookings.$inferSelect;
 const CLOCK_SKEW_MS = 60_000;
 
-const checkInBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional() });
+const checkInBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional(), code: z.string().trim().regex(/^\d{6}$/, 'The code has 6 digits').optional() });
+const MAX_CODE_ATTEMPTS = 5;
 const adjustBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) });
 const shiftBody = z.strictObject({ startAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) });
 const shiftSearchBody = z.strictObject({ from: z.iso.datetime(), to: z.iso.datetime() });
@@ -44,7 +47,26 @@ export class BookingChangesService {
     private readonly loyalty: LoyaltyLedgerService,
     private readonly included: IncludedUsageService,
     private readonly dues: DuesService,
+    private readonly bar: BarService,
   ) {}
+
+  /**
+   * A booking made in the customer app has a six digit code the customer shows at the desk. It is checked before anything is locked, on its own
+   * connection, so a wrong guess is counted even though the check-in itself fails; after five wrong guesses the booking refuses more.
+   */
+  private async verifyCheckinCode(venueId: string, bookingId: string, given: string | undefined): Promise<void> {
+    const [b] = await this.db.select({ code: bookings.checkinCode, attempts: bookings.checkinAttempts, state: bookings.state }).from(bookings).where(and(eq(bookings.venueId, venueId), eq(bookings.id, bookingId))).limit(1);
+    if (!b || !b.code || b.state === 'live') return; // not found is reported by the lock below; no code on desk bookings; a replay of a finished check-in needs none
+    if (b.attempts >= MAX_CODE_ATTEMPTS) throw new AppException('RATE_LIMITED', 'Too many wrong codes. Ask the customer to contact the venue manager.');
+    const bad = () => new AppException('INVALID_INPUT', 'The customer code is wrong', { fieldErrors: [{ path: 'code', message: given ? 'does not match the customer code' : 'the customer code is required', code: given ? 'code_invalid' : 'code_required' }] });
+    if (!given) throw bad();
+    const a = Buffer.from(given);
+    const e = Buffer.from(b.code);
+    if (a.length !== e.length || !timingSafeEqual(a, e)) {
+      await this.db.update(bookings).set({ checkinAttempts: sql`${bookings.checkinAttempts} + 1` }).where(eq(bookings.id, bookingId));
+      throw bad();
+    }
+  }
 
   /**
    * Policy 9 and shift/adjust rules: the quote and duration are preserved, but access, membership coverage of the WHOLE new
@@ -102,6 +124,7 @@ export class BookingChangesService {
 
   async checkIn(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
     const body = parseInput(checkInBody, raw);
+    await this.verifyCheckinCode(venue.id, bookingId, body.code);
     const now = this.clock.now();
     const arrival = new Date(body.actualArrivalAt);
     if (arrival.getTime() > now.getTime() + CLOCK_SKEW_MS) throw new AppException('INVALID_INTERVAL', 'Arrival time cannot be in the future');
@@ -252,6 +275,7 @@ export class BookingChangesService {
     const end = new Date(body.actualEndAt);
     if (end.getTime() > now.getTime() + CLOCK_SKEW_MS) throw new AppException('INVALID_INTERVAL', 'actualEndAt cannot be in the future');
     if (s.actualStartAt && end < s.actualStartAt) throw new AppException('INVALID_INTERVAL', 'actualEndAt cannot be before the session start');
+    await this.bar.assertSettled(tx, venue, b.id); // the bar tab is paid before the session can end
     const [us] = await tx.update(sessions).set({ state: 'completed', actualEndAt: end, completionKey: idemKey, version: sql`${sessions.version} + 1`, updatedAt: now }).where(eq(sessions.id, s.id)).returning();
     const [ub] = await tx.update(bookings).set({ state: 'completed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
     // Root cause of issue #4: ending a session must free the station and accessory immediately, not at the booked end.

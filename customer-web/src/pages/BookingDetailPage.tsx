@@ -4,7 +4,9 @@ import { Sheet } from '../components/Picker';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Card, ErrorNote, PageHeader, Spinner } from '../components/ui';
 import { api, errorMessage, type CancelPreview, type CancelResult } from '../lib/api';
-import { fmtDate, fmtDuration, fmtTime, inr, stateLabel } from '../lib/format';
+import BarSection from '../components/BarSection';
+import { CheckInCode } from '../components/CheckInCode';
+import { fmtDate, fmtDuration, fmtTime, inr, stateLabel, totalText } from '../lib/format';
 import { useAsync } from '../lib/venue';
 import { stateTone } from './BookingsPage';
 
@@ -37,12 +39,14 @@ export default function BookingDetailPage() {
               <p className="mt-3 text-xs font-bold uppercase tracking-wide text-slate-400">Reference</p>
               <p className="text-2xl font-bold tracking-wider">{b.reference}</p>
             </Card>
+            {b.checkInCode && <CheckInCode code={b.checkInCode} />}
+            {b.barOpen && <BarSection bookingId={b.id} />}
             <Card>
               <R k="Venue" v={b.venue.name} /><R k="Experience" v={b.station.type} /><R k="Station" v={b.station.label} />
               {b.game && <R k="Game" v={b.game} />}{b.accessories.length > 0 && <R k="Accessories" v={b.accessories.join(', ')} />}
               <R k="Date" v={fmtDate(b.startAt, tz)} /><R k="Time" v={`${fmtTime(b.startAt, tz)} to ${fmtTime(b.endAt, tz)}`} /><R k="Duration" v={fmtDuration(b.durationMinutes)} /><R k="Players" v={String(b.players)} />
               {(b.rewardMinutes > 0 || b.includedMinutes > 0) && <R k="Free time used" v={fmtDuration(b.rewardMinutes + b.includedMinutes)} />}
-              <div className="mt-2 flex justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-lg font-bold">{inr(b.total)}</span></div>
+              <div className="mt-2 flex justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-lg font-bold">{totalText(b)}</span></div>
             </Card>
             {b.awaitingPayment && b.awaitingMethod === 'cash' && (
               <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">Waiting for the venue to confirm your booking. You pay {inr(b.total)} in cash at the venue. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>

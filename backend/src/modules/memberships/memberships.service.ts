@@ -44,7 +44,7 @@ const createPlanBody = z.strictObject({ name: planFields.name, isDefault: planFi
 const updatePlanBody = z.strictObject({ expectedVersion: z.number().int().min(1), name: planFields.name.optional(), isDefault: planFields.isDefault.optional(), priceMinor: planFields.priceMinor.optional(), validityDays: planFields.validityDays.optional(), stackable: planFields.stackable.optional(), renewable: planFields.renewable.optional(), priority: planFields.priority.optional(), rules: planFields.rules.optional() });
 const payMethod = z.enum(['cash', 'upi', 'razorpay']);
 const sellBody = z.strictObject({ planVersionId: z.uuid(), startAt: z.iso.datetime(), paymentMethod: payMethod });
-const confirmUpiBody = z.strictObject({ utr: z.string().trim().min(1, 'utr is required').transform((s) => s.toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{6,30}$/, 'utr must be 6 to 30 letters or digits')), notes: z.string().trim().max(500).optional() });
+const confirmUpiBody = z.strictObject({ utr: z.string().trim().transform((s) => s.toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{6,30}$/, 'utr must be 6 to 30 letters or digits')).optional(), notes: z.string().trim().max(500).optional() });
 const versionedBody = z.strictObject({ expectedVersion: z.number().int().min(1), reason: z.string().trim().max(500).optional() });
 const renewBody = z.strictObject({ expectedVersion: z.number().int().min(1), paymentMethod: payMethod.optional() });
 /** U-3: scope and evidence are optional (the admin UI collects the mandate id and, optionally, the price the customer saw). */
@@ -487,16 +487,18 @@ export class MembershipsService {
     const duplicate = () => new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
     const m = await this.lockMembership(tx, venue.id, id);
     if (m.state !== 'pending_payment') {
-      const [prev] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.membershipId, m.id), eq(payments.method, 'upi'), eq(payments.utr, b.utr), eq(payments.state, 'captured'))).limit(1);
+      const [prev] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.membershipId, m.id), eq(payments.method, 'upi'), b.utr ? eq(payments.utr, b.utr) : sql`false`, eq(payments.state, 'captured'))).limit(1);
       if (prev) return this.out(tx, venue, m);
       throw new AppException('INVALID_TRANSITION', `A ${m.state} membership has no payment to confirm`, { details: { state: m.state } });
     }
-    const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.utr, b.utr))).limit(1);
-    if (dup) throw duplicate();
+    if (b.utr) {
+      const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.utr, b.utr))).limit(1);
+      if (dup) throw duplicate();
+    }
     const [row] = await tx.select({ price: membershipVersions.priceMinor }).from(membershipVersions).where(eq(membershipVersions.id, m.versionId)).limit(1);
     try {
       // A savepoint keeps the transaction usable when two admins race on the same UTR.
-      await tx.transaction((sp) => this.payments.recordUpi(sp, venue, actor, { membershipId: m.id }, Number(row!.price), b.utr, b.notes ?? null));
+      await tx.transaction((sp) => this.payments.recordUpi(sp, venue, actor, { membershipId: m.id }, Number(row!.price), b.utr ?? null, b.notes ?? null));
     } catch (e) {
       if (pgCode(e) === '23505' && pgConstraint(e) === 'payments_venue_utr_uq') throw duplicate();
       throw e;
@@ -510,7 +512,7 @@ export class MembershipsService {
     await this.activateAfterPayment(tx, venue.id, m.id);
     await tx.update(attentionCases).set({ state: 'resolved', resolution: 'payment_confirmed', resolvedBy: actor, resolvedAt: now, version: sql`${attentionCases.version} + 1`, updatedAt: now })
       .where(and(eq(attentionCases.membershipId, m.id), eq(attentionCases.kind, 'membership_upi_unconfirmed'), eq(attentionCases.state, 'open')));
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'membership.payment_confirmed', entityType: 'customer_membership', entityId: m.id, after: { utr: b.utr, notes: b.notes ?? null, amountMinor: Number(row!.price) } }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'membership.payment_confirmed', entityType: 'customer_membership', entityId: m.id, after: { utr: b.utr ?? null, notes: b.notes ?? null, amountMinor: Number(row!.price) } }, tx);
     return this.out(tx, venue, await this.lockMembership(tx, venue.id, m.id));
   }
 

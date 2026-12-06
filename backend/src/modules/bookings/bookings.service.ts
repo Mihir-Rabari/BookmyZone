@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gt, inArray, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -112,7 +112,7 @@ export class BookingsService {
       original: { startAt: b.originalStartAt.toISOString(), endAt: b.originalEndAt.toISOString() },
       current: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },
       reservedMinutes: b.reservedMinutes, quoteId: b.quoteId, total: q ? moneyOut(Number(q.totalMinor), q.currency.trim()) : null,
-      shiftCount: b.shiftCount, rewardMinutes, includedMinutes,
+      shiftCount: b.shiftCount, rewardMinutes, includedMinutes, requiresCheckinCode: b.checkinCode !== null,
       payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: PAYMENT_CONFIRMED_STATES.includes(b.state), utr: upi?.utr ?? null, note: upi?.note ?? null, claimedUtr, method: requestedMethod },
       shifts: shifts.map((x) => ({ id: x.id, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
@@ -238,6 +238,8 @@ export class BookingsService {
     const state = (b.paymentMethod === 'cash' && !awaitCash) || total === 0 ? 'confirmed' : 'pending_payment';
     const row = await this.insertBooking(tx, venue, actor, quote, state, v.endAt, b.walkIn ?? false, v.rules.versionIds['booking_rules'] ?? null);
     await this.ctx.allocate(tx, venue.id, row.id, quote.stationId, quote.accessoryId, quote.startAt, v.endAt);
+    // A booking made in the customer app carries a code the customer shows at the desk; staff must enter it to check in.
+    if (opts.awaitStaff) await tx.update(bookings).set({ checkinCode: String(randomInt(100_000, 1_000_000)) }).where(eq(bookings.id, row.id));
     // Reserve rewards atomically with the booking (and with the pending checkout hold); released on cancel, expiry or hold release.
     if (rewardMinutes > 0) {
       await this.loyalty.reserve(tx, venue, { id: row.id, customerId: row.customerId, stationId: row.stationId, bundleId: row.bundleId, gameId: row.gameId, accessoryId: row.accessoryId, accessoryIds: row.accessoryIds as string[], players: row.players, startAt: row.scheduledStartAt, endAt: row.scheduledEndAt, reservedMinutes: row.reservedMinutes }, rewardMinutes);
@@ -310,25 +312,27 @@ export class BookingsService {
   async confirmPayment(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
     const body = parseInput(confirmPaymentBody, raw);
     if (body.method === 'cash') return this.confirmCash(tx, venue, actor, bookingId, body);
-    if (!body.utr) throw new AppException('INVALID_INPUT', 'The UTR is required to confirm a UPI payment', { fieldErrors: [{ path: 'utr', message: 'required', code: 'utr_required' }] });
-    const utr = body.utr.toUpperCase();
+    const utr = body.utr?.toUpperCase() ?? null; // optional for staff: they may confirm a transfer they saw without a reference
+    const utrIs = (u: string | null) => (u ? eq(payments.utr, u) : sql`false`);
     const b = await this.lockBooking(tx, venue.id, bookingId);
     const duplicateUtr = () => new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
     const late = b.state === 'expired' || b.state === 'cancelled';
     if (b.state !== 'pending_payment' && !late) {
-      const [prev] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.method, 'upi'), eq(payments.utr, utr), eq(payments.state, 'captured'))).limit(1);
+      const [prev] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.method, 'upi'), utrIs(utr), eq(payments.state, 'captured'))).limit(1);
       if (prev) return { booking: await this.serialize(tx, venue, b), paymentId: prev.id, replayed: true, outcome: 'confirmed' as const };
       throw new AppException('INVALID_TRANSITION', `A ${b.state} booking has no payment to confirm`, { details: { state: b.state } });
     }
     if (late) {
       // The same UTR on an already recorded late payment is a replay, never a second payment.
-      const [prev] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.method, 'upi'), eq(payments.utr, utr), eq(payments.state, 'captured'))).limit(1);
+      const [prev] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.method, 'upi'), utrIs(utr), eq(payments.state, 'captured'))).limit(1);
       if (prev) return { booking: await this.serialize(tx, venue, b), paymentId: prev.id, replayed: true, outcome: 'recorded_released' as const };
     } else {
       assertVersion(Number(b.version), body.expectedVersion, 'booking');
     }
-    const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.utr, utr))).limit(1);
-    if (dup) throw duplicateUtr();
+    if (utr) {
+      const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), utrIs(utr))).limit(1);
+      if (dup) throw duplicateUtr();
+    }
     const [q] = await tx.select({ total: quotes.totalMinor, snapshot: quotes.resourceSnapshot }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
     const record = async () => {
       try {

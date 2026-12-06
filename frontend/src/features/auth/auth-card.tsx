@@ -11,8 +11,9 @@ export function AuthCard({ title, description, children }: { title: string; desc
       <Card className="bmz-card-static relative z-10 flex w-full max-w-sm flex-col gap-5 p-6">
         <div className="flex flex-col gap-1">
           <span className="flex items-center gap-2 text-sm font-semibold">
-            <span aria-hidden="true" className="bmz-logo inline-block h-3 w-3 rounded-sm" />
-            BookMyZone Admin
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.svg" alt="BookMyZone" className="h-5 w-auto dark:invert" />
+            Admin
           </span>
           <h1 className="text-xl font-semibold">{title}</h1>
           {description ? <p className="text-sm text-foreground-muted">{description}</p> : null}

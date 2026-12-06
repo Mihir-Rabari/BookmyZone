@@ -49,6 +49,7 @@ import {
   ChartLineData01Icon,
   Coins01Icon,
   Store01Icon,
+  Coffee01Icon,
   MonitorIcon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
@@ -72,6 +73,7 @@ export const iconRegistry = {
   games: GameController01Icon,
   accessories: Package01Icon,
   inventory: Store01Icon,
+  bar: Coffee01Icon,
   maintenance: Wrench01Icon,
   payments: Wallet01Icon,
   refunds: Coins01Icon,

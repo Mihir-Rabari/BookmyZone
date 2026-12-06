@@ -8,3 +8,4 @@ export * from './finance';
 export * from './round2';
 export * from './sim';
 export * from './customer';
+export * from './bar';

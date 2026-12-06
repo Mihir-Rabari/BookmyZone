@@ -96,6 +96,9 @@ export const bookings = pgTable(
     policyVersionId: uuid('policy_version_id'),
     shiftCount: integer('shift_count').notNull().default(0),
     walkIn: boolean('walk_in').notNull().default(false),
+    /** Six digit code the customer shows at the desk; set only for bookings made in the customer app. Staff must enter it to check in. */
+    checkinCode: text('checkin_code'),
+    checkinAttempts: integer('checkin_attempts').notNull().default(0),
     createdBy: uuid('created_by').references(() => authUser.id),
     version: versionCol(),
     ...timestamps(),

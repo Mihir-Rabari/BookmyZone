@@ -29,7 +29,7 @@ interface DialogProps {
 const localDateTime = z.string().min(1, "Choose a date and time");
 
 // ---------------------------------------------------------------- check-in / adjust arrival
-const arrivalSchema = z.object({ arrival: localDateTime, reason: z.string().max(500) });
+const arrivalSchema = z.object({ arrival: localDateTime, reason: z.string().max(500), code: z.string().max(10) });
 
 export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogProps) {
   const venue = useVenue();
@@ -39,16 +39,18 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
   const mutation = released ? adjustArrival : checkIn;
   const form = useForm({
     resolver: zodResolver(arrivalSchema),
-    defaultValues: { arrival: isoToZonedLocal(new Date().toISOString(), venue.timezone), reason: "" },
+    defaultValues: { arrival: isoToZonedLocal(new Date().toISOString(), venue.timezone), reason: "", code: "" },
   });
   const { errors } = form.formState;
+  const needsCode = Boolean(booking.requiresCheckinCode) && !released;
 
   const submit = form.handleSubmit((v) => {
+    if (needsCode && !/^\d{6}$/.test(v.code.trim())) return form.setError("code", { message: "Enter the 6 digit code the customer shows in their app" });
     const actualArrivalAt = zonedLocalToIso(v.arrival, venue.timezone);
     if (!actualArrivalAt) return form.setError("arrival", { message: "Enter a valid date and time" });
     if (released && v.reason.trim().length < 3) return form.setError("reason", { message: "A reason of at least 3 characters is required to correct a missed check-in" });
     mutation.mutate(
-      { booking, actualArrivalAt, reason: v.reason.trim() },
+      { booking, actualArrivalAt, reason: v.reason.trim(), ...(needsCode ? { code: v.code.trim() } : {}) },
       {
         onSuccess: () => {
           toast({ title: released ? "Arrival corrected" : "Checked in", description: `${booking.customerName} on ${booking.stationName}`, tone: "success" });
@@ -70,6 +72,11 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
         }
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+          {needsCode ? (
+            <FormField label="Customer code" error={errors.code?.message} help="Ask the customer for the 6 digit code shown on their booking in the app." required>
+              <Input autoFocus inputMode="numeric" autoComplete="off" maxLength={6} {...form.register("code")} />
+            </FormField>
+          ) : null}
           <FormField label="Actual arrival" error={errors.arrival?.message} required>
             <Input type="datetime-local" {...form.register("arrival")} />
           </FormField>
