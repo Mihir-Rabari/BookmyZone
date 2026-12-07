@@ -83,6 +83,14 @@ export default function WizardPage() {
   }, [times, venue?.timezone]); // eslint-disable-line react-hooks/exhaustive-deps
   const freeStations = times.find((e) => e.t === startAt)?.free ?? [];
   const station = type?.stations.find((s) => s.id === stationId);
+  const kind = type ? kindOf(type.name) : 'other';
+  /** PCs are handed out automatically: the customer never picks "PC-01" or "PC-02". */
+  const hideStations = kind === 'pc';
+  /** A station listed under more than one category (the PC that also takes the racing wheel) is the scarce one, so it is given out last. */
+  const sharedCount = (id: string) => allTypes.filter((t) => t.stations.some((x) => x.id === id)).length;
+  const labelOf = (id: string) => type?.stations.find((x) => x.id === id)?.label ?? '';
+  const autoPick = (free: string[]) => [...free].sort((a, b) => sharedCount(a) - sharedCount(b) || labelOf(b).localeCompare(labelOf(a)))[0] ?? '';
+  const pickStation = (free: string[]) => (hideStations ? autoPick(free) : free.length === 1 ? free[0]! : '');
 
   const fail = (x: unknown) => setErr(x instanceof ApiError ? x.message : 'Something went wrong');
 
@@ -117,22 +125,29 @@ export default function WizardPage() {
     const p = pendingStart.current;
     if (!p || slotsLoading || lastKey.current !== [venueId, typeId, date, duration, players, gameId].join('|')) return;
     const hit = times.find((x) => x.t === p.t && x.free.length > 0);
-    if (hit) { setStartAt(p.t); setStationId(hit.free.includes(p.station) ? p.station : hit.free.length === 1 ? hit.free[0]! : ''); }
+    if (hit) { setStartAt(p.t); setStationId(hideStations ? autoPick(hit.free) : hit.free.includes(p.station) ? p.station : hit.free.length === 1 ? hit.free[0]! : ''); }
     pendingStart.current = null;
   }, [times, slotsLoading]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickTime = (t: string) => {
-    setNotice(null); setStartAt(t); const f = times.find((e) => e.t === t)?.free ?? []; setStationId(f.length === 1 ? f[0]! : ''); };
+    setNotice(null); setStartAt(t); const f = times.find((e) => e.t === t)?.free ?? []; setStationId(pickStation(f)); };
   const accessories = (cat.data?.accessories ?? []).filter((a) => (a.stationIds.length === 0 || a.stationIds.includes(stationId)) && (!gameId || (cat.data?.games.find((g) => g.id === gameId)?.accessoryIds.includes(a.id) ?? true)));
   const maxAcc = info.data?.booking.maxAccessoriesPerBooking ?? 0;
+  /** Booking the VR or racing-wheel category always carries that headset or wheel: it is what sets the price. */
+  const requiredAccIds = kind === 'vr' || kind === 'racing'
+    ? (cat.data?.accessories ?? []).filter((a) => kindOf(a.name) === kind && (a.stationIds.length === 0 || a.stationIds.includes(stationId))).map((a) => a.id)
+    : [];
+  const optionalAccessories = accessories.filter((a) => !requiredAccIds.includes(a.id));
+  const accSlots = Math.max(0, maxAcc - requiredAccIds.length);
+  const effAcc = [...new Set([...requiredAccIds, ...accIds.filter((id) => !requiredAccIds.includes(id))])];
 
   const getQuote = async (rewards: boolean) => {
     setErr(null); setBusy(true);
     try {
       let q: Quote;
       try {
-        q = await api.quote(venueId, { stationId, players, startAt, durationMinutes: duration, ...(gameId ? { gameId } : {}), ...(accIds.length ? { accessoryIds: accIds } : {}), ...(rewards ? { rewardMinutes: duration } : {}) });
+        q = await api.quote(venueId, { stationId, players, startAt, durationMinutes: duration, ...(gameId ? { gameId } : {}), ...(effAcc.length ? { accessoryIds: effAcc } : {}), ...(rewards ? { rewardMinutes: duration } : {}) });
       } catch (x) {
-        if (rewards) { setUseReward(false); q = await api.quote(venueId, { stationId, players, startAt, durationMinutes: duration, ...(gameId ? { gameId } : {}), ...(accIds.length ? { accessoryIds: accIds } : {}) }); setErr('Not enough free hours for this session, showing the normal price.'); }
+        if (rewards) { setUseReward(false); q = await api.quote(venueId, { stationId, players, startAt, durationMinutes: duration, ...(gameId ? { gameId } : {}), ...(effAcc.length ? { accessoryIds: effAcc } : {}) }); setErr('Not enough free hours for this session, showing the normal price.'); }
         else throw x;
       }
       setQuote(q); setStep('review');
@@ -276,9 +291,9 @@ export default function WizardPage() {
 
         {step === 'options' && (
           <>
-            <Field label={`Add accessories (up to ${maxAcc})`}>
-              <div className="space-y-2">{accessories.map((a) => { const on = accIds.includes(a.id); return (
-                <button key={a.id} onClick={() => setAccIds(on ? accIds.filter((x) => x !== a.id) : accIds.length < maxAcc ? [...accIds, a.id] : accIds)} className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm font-bold ${on ? 'border-brand bg-brand-soft' : 'border-slate-200 bg-white'}`}>{a.name}<span className="text-xs text-slate-400">{a.pricingMode === 'free' ? 'Free' : 'Extra'}</span></button>
+            <Field label={`Add accessories (up to ${accSlots})`}>
+              <div className="space-y-2">{optionalAccessories.map((a) => { const on = accIds.includes(a.id); return (
+                <button key={a.id} onClick={() => setAccIds(on ? accIds.filter((x) => x !== a.id) : accIds.length < accSlots ? [...accIds, a.id] : accIds)} className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm font-bold ${on ? 'border-brand bg-brand-soft' : 'border-slate-200 bg-white'}`}>{a.name}<span className="text-xs text-slate-400">{a.pricingMode === 'free' ? 'Free' : 'Extra'}</span></button>
               ); })}</div>
             </Field>
             <ErrorNote message={err} />
@@ -288,10 +303,10 @@ export default function WizardPage() {
         {step === 'review' && quote && (
           <>
             <Card>
-              <Row k="Venue" v={venue?.name ?? ''} /><Row k="Experience" v={`${type?.name} (${station?.label})`} />
+              <Row k="Venue" v={venue?.name ?? ''} /><Row k="Experience" v={hideStations ? (type?.name ?? '') : `${type?.name} (${station?.label})`} />
               <Row k="When" v={`${fmtDate(startAt, tz)}, ${fmtTime(startAt, tz)}`} /><Row k="Duration" v={fmtDuration(duration)} /><Row k="Players" v={String(players)} />
               {games.length > 0 && <Row k="Game" v={games.find((g) => g.id === gameId)?.name ?? 'Decide at the venue'} />}
-              {accIds.length > 0 && <Row k="Accessories" v={accIds.map((id) => cat.data?.accessories.find((a) => a.id === id)?.name).join(', ')} />}
+              {effAcc.length > 0 && <Row k="Accessories" v={effAcc.map((id) => cat.data?.accessories.find((a) => a.id === id)?.name).join(', ')} />}
               <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-xl font-bold">{inr(quote.total)}</span></div>
               {Number(quote.total.amountMinor) === 0 && <p className="mt-2 rounded-xl bg-brand-soft p-2 text-xs text-brand-dark">This session costs nothing: it is covered by your membership hours or free time.</p>}
             </Card>
@@ -329,16 +344,16 @@ export default function WizardPage() {
         <div className="sticky bottom-0 z-20 mt-auto border-t border-slate-200/80 bg-white/90 px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-18px_rgb(15_23_42/.25)] backdrop-blur-md">
           {step === 'slots' && (
             <>
-              {startAt && freeStations.length > 1 && (
+              {startAt && freeStations.length > 1 && !hideStations && (
                 <div className="-mx-5 mb-2.5 flex gap-2 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none]" aria-label="Stations">
                   {freeStations.map((id) => { const s = type?.stations.find((x) => x.id === id); return <button key={id} type="button" onClick={() => setStationId(id)} aria-pressed={id === stationId} className={`press shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${id === stationId ? 'border-brand bg-brand text-white shadow-[var(--shadow-brand)]' : 'border-slate-200 bg-white'}`}>{s?.label ?? 'Station'}</button>; })}
                 </div>
               )}
               <div className="mb-2.5 flex items-center justify-between gap-3 text-[13px]">
                 <span className="min-w-0 truncate font-semibold tnum">{startAt ? `${fmtDate(startAt, tz)} · ${fmtTime(startAt, tz)} · ${fmtDuration(duration)}` : <span className="font-medium text-slate-400">Pick a time to continue</span>}</span>
-                {station && <span className="shrink-0 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-dark">{station.label}</span>}
+                {station && !hideStations && <span className="shrink-0 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-dark">{station.label}</span>}
               </div>
-              <Button disabled={!startAt || !stationId} loading={busy} onClick={() => (maxAcc > 0 && accessories.length > 0 ? setStep('options') : getQuote(false))}>{stationId ? 'Continue' : startAt ? 'Choose a station' : 'Choose a station'}</Button>
+              <Button disabled={!startAt || !stationId} loading={busy} onClick={() => (accSlots > 0 && optionalAccessories.length > 0 ? setStep('options') : getQuote(false))}>{stationId ? 'Continue' : startAt ? 'Choose a station' : 'Choose a station'}</Button>
             </>
           )}
           {step === 'options' && <Button loading={busy} onClick={() => getQuote(false)}>See price</Button>}
