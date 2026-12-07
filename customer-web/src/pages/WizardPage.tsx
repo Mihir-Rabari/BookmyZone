@@ -55,6 +55,8 @@ export default function WizardPage() {
   useEffect(() => { if (!durations.includes(duration)) setDuration(durations.includes(60) ? 60 : durations[0]!); }, [durations.join(','), duration]); // eslint-disable-line react-hooks/exhaustive-deps
   const games = (cat.data?.games ?? []).filter((g) => !type || g.stationIds.length === 0 || g.stationIds.some((s) => type.stations.some((x) => x.id === s)));
   const maxPlayers = type?.maxPlayers ?? 8;
+  /** Games that cost extra or have their own rate: the customer should pick them to see the real price. */
+  const special = games.filter((g) => g.pricingMode !== 'free');
 
   /** One entry per start time: the stations still free, or none if it is booked. Times outside opening hours are left out. */
   const times = useMemo(() => {
@@ -225,9 +227,15 @@ export default function WizardPage() {
                 <Chip icon={Clock} label="Duration"><Select variant="bare" title="Duration" value={duration} onChange={setDuration} options={durations.map((d) => ({ value: d, label: fmtDuration(d) }))} /></Chip>
                 <Chip icon={Users} label="Players"><Select variant="bare" title="Players" value={Math.min(players, maxPlayers)} onChange={setPlayers} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i + 1, label: `${i + 1} ${i === 0 ? 'player' : 'players'}` }))} /></Chip>
               </div>
+              {special.length > 0 && (
+                <button type="button" onClick={() => special.length === 1 && setGameId(special[0]!.id)} className="flex w-full items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-left text-[13px] text-amber-900">
+                  <Gamepad2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span><b>{special.map((g) => g.name).join(', ')}</b> {special.length === 1 ? 'is' : 'are'} priced differently. Select {special.length === 1 ? 'it' : 'the game'} below to see the exact price.</span>
+                </button>
+              )}
               {games.length > 0 && (
                 <div className="rounded-2xl bg-white p-1 shadow-[var(--shadow-soft)] ring-1 ring-slate-200">
-                  <Chip icon={Gamepad2} label="Game"><Select variant="bare" title="Game" value={gameId} onChange={setGameId} options={[{ value: '', label: 'Any game / decide at the venue' }, ...games.map((g) => ({ value: g.id, label: g.name }))]} /></Chip>
+                  <Chip icon={Gamepad2} label="Game"><Select variant="bare" title="Game" value={gameId} onChange={setGameId} options={[{ value: '', label: 'Any game / decide at the venue' }, ...games.map((g) => ({ value: g.id, label: g.pricingMode !== 'free' ? `${g.name} (special price)` : g.name }))]} /></Chip>
                 </div>
               )}
             </div>
