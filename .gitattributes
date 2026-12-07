@@ -1,0 +1,3 @@
+infra/deploy/* text eol=lf
+customer-web/nginx.conf text eol=lf
+customer-web/Dockerfile text eol=lf
