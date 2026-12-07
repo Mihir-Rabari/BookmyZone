@@ -1,12 +1,13 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/errors";
+import { isStepUpRequired } from "@/lib/auth/step-up";
 import { queryKeys } from "@/lib/query/keys";
 import { retryDelayMs, shouldRetryRead } from "@/lib/api/error-messages";
 
 export const AUTH_FAILURE_CODES = ["AUTH_REQUIRED", "SESSION_EXPIRED", "MFA_REQUIRED"];
 
 export const isAuthFailure = (e: unknown): boolean =>
-  e instanceof ApiError && e.status === 401 && AUTH_FAILURE_CODES.includes(e.code);
+  e instanceof ApiError && e.status === 401 && AUTH_FAILURE_CODES.includes(e.code) && !isStepUpRequired(e);
 
 /**
  * QueryClient with the app's retry policy: reads retry only on network, 429 and 503

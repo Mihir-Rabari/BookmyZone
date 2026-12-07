@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
+import { StepUpDialog } from "@/features/auth/step-up-dialog";
 import { ForbiddenState, LoadingState } from "@/components/ui/states";
 import { useSession } from "@/lib/auth/session";
 import { findRoute } from "@/lib/routes";
@@ -69,7 +70,12 @@ function Guard({ children }: { children: ReactNode }) {
   }
   if (noVenueAccess) return <NoVenueAccess />;
   const route = findRoute(pathname);
-  return <AppShell>{can(route?.permission) ? children : <ForbiddenState />}</AppShell>;
+  return (
+    <AppShell>
+      {can(route?.permission) ? children : <ForbiddenState />}
+      <StepUpDialog />
+    </AppShell>
+  );
 }
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
