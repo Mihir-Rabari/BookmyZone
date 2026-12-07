@@ -1,0 +1,62 @@
+name: bmz
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    env_file: [/opt/bmz/caddy.env]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [backend, frontend, customer]
+    logging: &logging
+      driver: awslogs
+      options:
+        awslogs-region: ap-south-1
+        awslogs-group: /bmz/app
+        awslogs-create-group: 'false'
+
+  backend:
+    image: ${BACKEND_IMAGE}
+    restart: unless-stopped
+    env_file: [/opt/bmz/backend.env]
+    volumes: ['appdata:/data']
+    logging:
+      <<: *logging
+      options:
+        awslogs-region: ap-south-1
+        awslogs-group: /bmz/app
+        tag: backend
+
+  frontend:
+    image: ${FRONTEND_IMAGE}
+    restart: unless-stopped
+    logging:
+      <<: *logging
+      options:
+        awslogs-region: ap-south-1
+        awslogs-group: /bmz/app
+        tag: frontend
+
+  customer:
+    image: ${CUSTOMER_IMAGE}
+    restart: unless-stopped
+    logging:
+      <<: *logging
+      options:
+        awslogs-region: ap-south-1
+        awslogs-group: /bmz/app
+        tag: customer
+
+  migrate:
+    image: ${BACKEND_IMAGE}
+    profiles: ['tools']
+    env_file: [/opt/bmz/backend.env]
+    command: ['node', 'scripts/migrate-dist.cjs']
+
+volumes:
+  caddy_data:
+  caddy_config:
+  appdata:
