@@ -85,7 +85,7 @@ describe('cancellation fee math (integer paise, half-up, fixed XOR percent)', ()
 describe('policy defaults and payloads', () => {
   it('ships the confirmed defaults', () => {
     expect(DEFAULT_RULES.booking_rules.leadTimeMinutes).toBe(10);
-    expect(DEFAULT_RULES.hold.holdMinutes).toBe(10);
+    expect(DEFAULT_RULES.hold.holdMinutes).toBe(7);
     expect(DEFAULT_RULES.showup.graceMinutes).toBe(10); // Round 3: was 15
   });
   it('rejects unknown keys and kinds', () => {

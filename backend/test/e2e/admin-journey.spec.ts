@@ -141,7 +141,8 @@ test.describe('setup, booking, payment, session, cancellation, refund, finance, 
     const replay = await call(admin, 'post', `${ADMIN}/bookings`, body, key);
     expect(replay.headers['idempotency-replayed']).toBe('true');
     expect(replay.json.booking.id).toBe(a.json.booking.id);
-    const clash = await book(ids.s1!, plus(start, 30), 'cash');
+    // The clash is caught at checkout: a quote for a taken interval is refused before any booking is attempted.
+    const clash = await quote(ids.s1!, plus(start, 30));
     expect(clash.status).toBe(409);
     expect(clash.json.code).toBe('STATION_CONFLICT');
   });

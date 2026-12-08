@@ -15,8 +15,7 @@ import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
 import { IncludedUsageService, serializeAllocation } from '../memberships/included-usage.service';
 import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
 import { BookingContextService } from './booking-context.service';
-
-export const QUOTE_TTL_MS = 15 * 60_000;
+import { BookingsService } from './bookings.service';
 
 export const quoteBody = z.strictObject({
   customerId: z.uuid(),
@@ -34,7 +33,8 @@ export const quoteBody = z.strictObject({
   rewardSelection: z.strictObject({ minutes: z.number().int().min(1) }).optional(),
 }).refine((b) => Boolean(b.stationId) !== Boolean(b.bundleId), { path: ['stationId'], message: 'provide exactly one of stationId or bundleId' });
 
-export const moneyOut = (amountMinor: number, currency: string) => ({ amountMinor: String(amountMinor), currency });
+import { moneyOut } from './money';
+export { moneyOut };
 
 @Injectable()
 export class QuotesService {
@@ -46,6 +46,7 @@ export class QuotesService {
     private readonly memberships: MembershipEvalService,
     private readonly loyalty: LoyaltyLedgerService,
     private readonly included: IncludedUsageService,
+    private readonly bookings: BookingsService,
   ) {}
 
   async create(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
@@ -56,6 +57,13 @@ export class QuotesService {
     const startAt = new Date(b.startAt);
     const accessoryIds = b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []);
     const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryIds, players: b.players, startAt, durationMinutes: b.durationMinutes }, { walkIn: b.walkIn });
+    await this.bookings.expireDueHolds(tx, venue.id); // a lapsed pending-payment hold frees its slot before we look at availability
+    // Reaching checkout puts the station and slot on hold for this customer: refuse a slot that is booked or held by someone else.
+    const memberIds = v.members.map((m) => m.id);
+    for (const sid of memberIds) {
+      if ((await this.ctx.stationBusy(tx, sid, startAt, v.endAt)).length) throw new AppException('STATION_CONFLICT', 'The station is already reserved or under maintenance for part of this interval');
+    }
+    await this.ctx.assertNoCheckoutHold(tx, venue.id, memberIds, startAt, v.endAt, b.customerId);
     const tariff = await this.config.effectiveTariff(venue.id, now, tx);
     const priced = priceBooking({
       stationId: v.station.id, stationTypeId: v.station.typeId, gameId: v.game?.id, gameMode: v.game?.pricingMode,
@@ -97,7 +105,8 @@ export class QuotesService {
       reward: { requestedMinutes: rewardMinutes, plan: rewardPlan, coverage: 'applied proportionally per line after membership benefits' },
     };
 
-    const expiresAt = new Date(now.getTime() + QUOTE_TTL_MS);
+    // The quote doubles as the checkout hold: it lives for the hold policy window (default 7 minutes), then the slot is released.
+    const expiresAt = new Date(now.getTime() + v.rules.hold.holdMinutes * 60_000);
     const [q] = await tx.insert(quotes).values({
       orgId: venue.orgId, venueId: venue.id, customerId: b.customerId, stationId: v.station.id, bundleId: v.bundle?.id ?? null, gameId: b.gameId ?? null, accessoryId: accessoryIds[0] ?? null, accessoryIds,
       players: b.players, startAt, durationMinutes: b.durationMinutes, currency: venue.currency, totalMinor,

@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { scrollToTop } from './lib/scroll';
 import { Spinner } from './components/ui';
 import { Frame, TabLayout } from './components/Shell';
 import { useAuth } from './lib/auth';
@@ -21,6 +23,9 @@ function Protected({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const { profile } = useAuth();
+  const { pathname } = useLocation();
+  // A new page always opens at the top, not wherever the previous one was scrolled to.
+  useEffect(() => { scrollToTop(); }, [pathname]);
   return (
     <Routes>
       <Route path="/login" element={profile ? <Navigate to="/" replace /> : <AuthPage mode="login" />} />

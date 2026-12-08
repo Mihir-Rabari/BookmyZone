@@ -41,7 +41,7 @@ export const freeStationsBody = z.strictObject({
 /** Display-only availability. Never an allocation: createBooking revalidates atomically. */
 @Injectable()
 export class AvailabilityService {
-  constructor(@Inject(DB) private readonly db: Database, private readonly config: ConfigService, private readonly clock: ClockService) {}
+  constructor(@Inject(DB) private readonly db: Database, private readonly config: ConfigService, private readonly clock: ClockService, private readonly ctx: BookingContextService) {}
 
   async search(venue: VenueScope, raw: unknown) {
     const b = parseInput(availabilityBody, raw);
@@ -93,6 +93,11 @@ export class AvailabilityService {
       for (const r of rows) {
         const key = bundleMembers ? eligible[0]!.id : r.stationId;
         (busyByStation.get(key) ?? busyByStation.set(key, []).get(key)!).push(r);
+      }
+      // A customer who has reached checkout holds the slot until their timer ends; show it as busy to everyone else.
+      for (const h of await this.ctx.checkoutHolds(this.db, venue.id, bundleMembers ?? eligible.map((s) => s.id), from, horizonEnd)) {
+        const key = bundleMembers ? eligible[0]!.id : h.stationId;
+        (busyByStation.get(key) ?? busyByStation.set(key, []).get(key)!).push({ startAt: h.startAt, endAt: h.endAt });
       }
     }
 

@@ -909,6 +909,19 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     }
     return { customerId: cid, collected: money(amount), remainingDue: money(total - amount), allocations };
   });
+  r("POST", `${V}/bookings/:id/payments/cash`, (c) => {
+    const b = billable().find((x) => x.id === c.params.id);
+    if (!b) throw err(404, "NOT_FOUND", "Booking not found");
+    const bal = balanceOf(b);
+    const due = BigInt(bal.due.amountMinor);
+    if (due <= 0n) throw err(409, "PAYMENT_STATE_CONFLICT", "Nothing is outstanding on this booking");
+    const amount = c.body.amountMinor === undefined ? due : BigInt(reqStr(c, "amountMinor"));
+    if (amount <= 0n || amount > due) throw err(400, "INVALID_INPUT", "Invalid input", { amountMinor: ["Must be between 1 and the outstanding balance"] });
+    const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method: c.body.method === "upi" ? "upi" : "cash", status: "captured", amount: money(amount, bal.due.currency), refunded: money(0), createdAt: iso(now()) };
+    db.payments.push(pay);
+    audit("collect-dues", "payment", pay.id);
+    return { receiptNumber: null, balance: { due: money(due - amount, bal.due.currency) } };
+  });
   r("GET", `${V}/dues`, (c) => duesOf(c.query.customerId, c));
   r("GET", `${V}/customers/:id/dues`, (c) => duesOf(c.params.id, c));
   r("GET", `${V}/invoice-settings`, () => invoiceSettings);

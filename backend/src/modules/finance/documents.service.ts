@@ -14,7 +14,7 @@ import { bookings, customers, invoices, payments, venues } from '../../db/schema
 import { AuditService } from '../audit/audit.service';
 import { DuesService } from '../billing/dues.service';
 import { GSTIN_RE, HSN_SAC_RE, PLACE_OF_SUPPLY_RE } from '../billing/invoice-math';
-import { moneyOut } from '../bookings/quotes.service';
+import { moneyOut } from '../bookings/money';
 
 type InvoiceRow = typeof invoices.$inferSelect;
 interface Snapshot {

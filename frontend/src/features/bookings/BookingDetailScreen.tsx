@@ -164,7 +164,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
           </CardContent>
         </Card>
 
-        <BookingBillingPanel bookingId={b.id} />
+        <BookingBillingPanel bookingId={b.id} state={b.state} />
 
         <Card>
           <CardHeader>

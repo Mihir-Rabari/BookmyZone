@@ -11,7 +11,7 @@ import { DB, type Database } from '../../db/db.module';
 import { barItems, barOrderLines, barOrders, barSettlements, barStockMoves, bookings, customers, stations } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { BookingsService } from './bookings.service';
-import { moneyOut } from './quotes.service';
+import { moneyOut } from './money';
 
 type ItemRow = typeof barItems.$inferSelect;
 type OrderRow = typeof barOrders.$inferSelect;

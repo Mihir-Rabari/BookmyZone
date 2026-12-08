@@ -24,7 +24,7 @@ import { IncludedUsageService, parseAllocation, type SerializedAllocation } from
 import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
 import { InvoicesService } from '../billing/invoices.service';
 import { cancelRefundBlock, PaymentsCoreService } from '../payments/payments-core.service';
-import { moneyOut } from './quotes.service';
+import { moneyOut } from './money';
 
 type BookingRow = typeof bookings.$inferSelect;
 
@@ -224,6 +224,9 @@ export class BookingsService {
     const v = await this.ctx.validate(tx, venue, {
       stationId: quote.stationId, bundleId: quote.bundleId, gameId: quote.gameId, accessoryId: quote.accessoryId, accessoryIds: quote.accessoryIds as string[], players: quote.players, startAt: quote.startAt, durationMinutes: quote.durationMinutes,
     }, { walkIn: b.walkIn });
+
+    // Another customer's live checkout hold on this slot blocks the booking (this customer's own quote is the hold they are converting).
+    await this.ctx.assertNoCheckoutHold(tx, venue.id, v.members.map((m) => m.id), quote.startAt, v.endAt, quote.customerId);
 
     // Access gate and benefit stability at write time: the quote price is preserved, never silently recomputed.
     const rc: ResourceContext = { stationId: quote.stationId, stationTypeId: v.station.typeId, gameId: quote.gameId, accessoryId: quote.accessoryId, players: quote.players, startAt: quote.startAt, durationMinutes: quote.durationMinutes };

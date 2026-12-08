@@ -909,6 +909,9 @@ export const duesCollectionSchema = z.object({
   ),
 });
 export type DuesCollection = z.infer<typeof duesCollectionSchema>;
+/** Cash collected against one booking (POST /bookings/{id}/payments/cash). */
+export const bookingCollectionSchema = z.object({ receiptNumber: z.string().nullable().optional(), balance: z.object({ due: moneySchema }) });
+export type BookingCollection = z.infer<typeof bookingCollectionSchema>;
 export type Dues = z.infer<typeof duesSchema>;
 export type DueItem = z.infer<typeof dueItemSchema>;
 

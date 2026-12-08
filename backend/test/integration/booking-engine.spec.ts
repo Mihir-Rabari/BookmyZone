@@ -129,7 +129,7 @@ describe('availability, allocation, holds and idempotency (real PostgreSQL)', ()
     expect((await f.quote({ stationId: free, startAt: slot(31) })).json.code).toBe('RESOURCE_INACTIVE');
   });
 
-  it('pending-payment hold: blocks the slot, expires at min(created+10min, start), and a late capture never silently confirms', async () => {
+  it('pending-payment hold: blocks the slot, expires at min(created+7min, start), and a late capture never silently confirms', async () => {
     const clock = h.app.get(ClockService);
     const s = await f.createStation('H1');
     const t0 = slot(24);
@@ -138,8 +138,8 @@ describe('availability, allocation, holds and idempotency (real PostgreSQL)', ()
     expect(b.json.booking.state).toBe('pending_payment');
     const created = Date.now();
     const exp = new Date(b.json.hold.expiresAt).getTime();
-    expect(exp - created).toBeGreaterThan(9 * 60_000 - 5000);
-    expect(exp - created).toBeLessThanOrEqual(10 * 60_000 + 5000);
+    expect(exp - created).toBeGreaterThan(6 * 60_000 - 5000);
+    expect(exp - created).toBeLessThanOrEqual(7 * 60_000 + 5000);
     expect((await f.get('/holds')).json.items.map((x: any) => x.id)).toContain(b.json.hold.id);
     expect((await f.bookAt({ stationId: s, startAt: t0 })).json.code).toBe('STATION_CONFLICT'); // hold blocks others
 
@@ -220,6 +220,25 @@ describe('availability, allocation, holds and idempotency (real PostgreSQL)', ()
     const q2 = await f.quote({ stationId: s, startAt: slot(33) });
     const retry = await f.book(q2.json.quoteId, q2.json.total.amountMinor, 'cash', false, badKey);
     expect(retry.status).toBe(201); // the rolled-back attempt stored nothing, so the key is still unused
+  });
+
+  it('reaching checkout holds the slot for the quote owner until the 7 minute timer ends', async () => {
+    const clock = h.app.get(ClockService);
+    const s = await f.createStation('HOLD1');
+    const other = await f.createCustomer('Other');
+    const t = slot(40);
+    const mine = await f.quote({ stationId: s, startAt: t });
+    expect(mine.status).toBe(201);
+    expect(new Date(mine.json.expiresAt).getTime() - Date.now()).toBeLessThanOrEqual(7 * 60_000 + 5_000);
+    const blocked = await f.quote({ stationId: s, startAt: t, customerId: other });
+    expect(blocked.status).toBe(409);
+    expect(blocked.json.details.reason).toBe('checkout_hold');
+    // the owner can re-quote (e.g. toggle rewards) without blocking themselves
+    expect((await f.quote({ stationId: s, startAt: t })).status).toBe(201);
+    clock.freeze(plus(new Date(), 8));
+    const freed = await f.quote({ stationId: s, startAt: plus(t, 0), customerId: other });
+    clock.freeze(null);
+    expect(freed.status).toBe(201);
   });
 
   it('quote expiry and total mismatch are rejected', async () => {

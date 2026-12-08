@@ -8,11 +8,64 @@ import { ErrorState, LoadingState } from "@/components/ui/states";
 import type { InvoiceDocument } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
+import { ApiError, describeError } from "@/lib/api";
+import type { Money } from "@/lib/api/schemas";
+import { minorToMajorInput, parseMajorToMinor } from "@/features/payments/lib";
 import { DocumentView, KindBadge } from "./DocumentView";
-import { useBookingInvoice } from "./hooks";
+import { useBookingInvoice, useCollectBookingDue } from "./hooks";
+
+/** Marks the unpaid balance of a booking as collected, in cash or by UPI: the whole due, or part of it. */
+export function MarkCollected({ bookingId, due, onDone }: { bookingId: string; due: Money; onDone?: () => void }) {
+  const { toast } = useToast();
+  const collect = useCollectBookingDue(bookingId);
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<"cash" | "upi">("cash");
+  const [utr, setUtr] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const minor = amount.trim() ? parseMajorToMinor(amount) : undefined;
+    if (amount.trim() && !minor) return setError("Enter an amount greater than zero, with at most 2 decimals");
+    if (minor && BigInt(minor) > BigInt(due.amountMinor)) return setError(`Cannot exceed ${formatMoney(due)}`);
+    try {
+      const r = await collect.mutateAsync({ ...(minor ? { amountMinor: minor } : {}), method, ...(method === "upi" && utr.trim() ? { utr: utr.trim() } : {}) });
+      const left = BigInt(r.balance.due.amountMinor);
+      toast({ tone: "success", title: left === 0n ? "Marked collected" : "Part payment recorded", description: left === 0n ? "Nothing is due on this booking now." : `Still due: ${formatMoney(r.balance.due)}.` });
+      setAmount("");
+      setUtr("");
+      onDone?.();
+    } catch (err) {
+      setError(err instanceof ApiError && err.fieldErrors?.amountMinor ? err.fieldErrors.amountMinor[0] : err instanceof ApiError && err.fieldErrors?.utr ? err.fieldErrors.utr[0] : describeError(err).message);
+    }
+  };
+  return (
+    <form onSubmit={submit} noValidate aria-label="Mark due as collected" className="flex flex-col gap-2 rounded-md border p-3">
+      <div role="group" aria-label="Collected by" className="flex gap-2">
+        <Button type="button" size="sm" variant={method === "cash" ? "primary" : "secondary"} aria-pressed={method === "cash"} onClick={() => setMethod("cash")}>Cash</Button>
+        <Button type="button" size="sm" variant={method === "upi" ? "primary" : "secondary"} aria-pressed={method === "upi"} onClick={() => setMethod("upi")}>UPI</Button>
+      </div>
+      <FormField label="Amount collected" help={`Leave empty to collect the full ${formatMoney(due)}, or enter a part payment.`} error={error ?? undefined}>
+        <Input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={minorToMajorInput(due)} />
+      </FormField>
+      {method === "upi" ? (
+        <FormField label="UPI reference (UTR)" help="Optional. Each reference can be used once.">
+          <Input autoComplete="off" value={utr} onChange={(e) => setUtr(e.target.value)} />
+        </FormField>
+      ) : null}
+      <Button type="submit" size="sm" className="self-start" loading={collect.isPending}>Mark collected</Button>
+    </form>
+  );
+}
 
 /** Balance, invoice, receipts and credit notes of one booking. */
-export function BookingBillingPanel({ bookingId }: { bookingId: string }) {
+/** States where a balance can be collected here; a pending-payment booking is confirmed (cash or UPI) from its own action instead. */
+const COLLECTABLE = ["confirmed", "live", "completed", "released_attention"];
+
+export function BookingBillingPanel({ bookingId, state }: { bookingId: string; state?: string }) {
   const venue = useVenue();
   const q = useBookingInvoice(bookingId);
   const [open, setOpen] = useState<InvoiceDocument | null>(null);
@@ -37,6 +90,7 @@ export function BookingBillingPanel({ bookingId }: { bookingId: string }) {
               <dd className="font-medium">{formatMoney(q.data.balance.due)}</dd>
             </dl>
             {BigInt(q.data.balance.due.amountMinor) > 0n ? <p role="status" className="text-tone-warning-fg">This booking has an unpaid balance.</p> : null}
+            {BigInt(q.data.balance.due.amountMinor) > 0n && (!state || COLLECTABLE.includes(state)) ? <MarkCollected bookingId={bookingId} due={q.data.balance.due} /> : null}
             <ul aria-label="Documents" className="flex flex-col gap-1">
               {[...(q.data.invoice ? [q.data.invoice] : []), ...q.data.receipts, ...q.data.creditNotes].map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-2">

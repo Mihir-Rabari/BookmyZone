@@ -14,7 +14,7 @@ import { attentionCases, benefitProgress, payments, customerMemberships, include
 import { AuditService } from '../audit/audit.service';
 import { applyBenefits, evaluateAccess, validateRules } from '../benefits/rule-engine';
 import { BookingContextService } from '../bookings/booking-context.service';
-import { moneyOut } from '../bookings/quotes.service';
+import { moneyOut } from '../bookings/money';
 import { mapDbError } from '../catalog/catalog.service';
 import { ConfigService } from '../config/config.service';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';

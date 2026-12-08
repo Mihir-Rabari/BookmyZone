@@ -25,7 +25,6 @@ import { MembershipEvalService, type ResourceContext } from '../memberships/memb
 
 type BookingRow = typeof bookings.$inferSelect;
 const CLOCK_SKEW_MS = 60_000;
-
 const checkInBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional(), code: z.string().trim().regex(/^\d{6}$/, 'The code has 6 digits').optional() });
 const MAX_CODE_ATTEMPTS = 5;
 const adjustBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) });
@@ -122,9 +121,10 @@ export class BookingChangesService {
 
   // ------------------------------------------------------------ check-in
 
-  async checkIn(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
+  /** `staffCorrection`: an audited correction made by staff from an attention case does not need the code the customer shows at the desk. */
+  async checkIn(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown, opts: { staffCorrection?: boolean } = {}) {
     const body = parseInput(checkInBody, raw);
-    await this.verifyCheckinCode(venue.id, bookingId, body.code);
+    if (!opts.staffCorrection) await this.verifyCheckinCode(venue.id, bookingId, body.code);
     const now = this.clock.now();
     const arrival = new Date(body.actualArrivalAt);
     if (arrival.getTime() > now.getTime() + CLOCK_SKEW_MS) throw new AppException('INVALID_INTERVAL', 'Arrival time cannot be in the future');
@@ -135,7 +135,16 @@ export class BookingChangesService {
     const rules = await this.config.effectiveRules(venue.id, b.scheduledStartAt, tx);
 
     if (b.state === 'confirmed') {
-      if (now < b.scheduledStartAt) throw new AppException('INVALID_TRANSITION', 'Check-in opens at the scheduled start time', { details: { opensAt: b.scheduledStartAt.toISOString() } });
+      // Early start is allowed (plus/minus tolerance). The booked end never moves: the session still ends at the allotted time,
+      // and anything past it is recorded as an overrun, so early/late starts show up as a difference rather than shifting the slot.
+      // No fixed window: staff can start at any time before the booked start, as long as the station is free right now.
+      if (now < b.scheduledStartAt) {
+        const memberIds = b.bundleId ? (await tx.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, b.bundleId))).map((x) => x.s) : [b.stationId];
+        for (const sid of memberIds) {
+          const busy = await this.ctx.stationBusy(tx, sid, now, b.scheduledStartAt, b.id);
+          if (busy.length) throw new AppException('STATION_CONFLICT', 'The previous session on this station has not ended yet, so this booking cannot start early', { details: { opensAt: b.scheduledStartAt.toISOString() } });
+        }
+      }
       if (now > this.showupDeadline(b, rules.showup.graceMinutes)) {
         throw new AppException('SHOWUP_EXPIRED', 'The show-up deadline has passed; the booking is released to attention', { details: { deadline: this.showupDeadline(b, rules.showup.graceMinutes).toISOString() } });
       }
@@ -148,6 +157,7 @@ export class BookingChangesService {
     }
     await tx.insert(sessions).values({ venueId: venue.id, bookingId: b.id, actualArrivalAt: arrival, actualStartAt: now, state: 'live' });
     const [u] = await tx.update(bookings).set({ state: 'live', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
+    await this.dues.syncAttention(tx, venue.id, b.id, actor); // a session that starts with money owed puts a "collect payment" reminder in Attention
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: b.state === 'released_attention' ? 'booking.checkin_recovered' : 'booking.checked_in', entityType: 'booking', entityId: b.id, reason: body.reason ?? null, after: { actualArrivalAt: arrival, actualStartAt: now } }, tx);
     return this.respond(tx, venue, u!);
   }

@@ -116,7 +116,7 @@ export class OperationsService {
     let entity: unknown;
     switch (body.action) {
       case 'correct_checkin':
-        entity = await this.changes.checkIn(tx, venue, actor, c.bookingId, { actualArrivalAt: payload['actualArrivalAt'] ?? this.clock.now().toISOString(), expectedVersion: bookingVersion, reason: body.reason });
+        entity = await this.changes.checkIn(tx, venue, actor, c.bookingId, { actualArrivalAt: payload['actualArrivalAt'] ?? this.clock.now().toISOString(), expectedVersion: bookingVersion, reason: body.reason }, { staffCorrection: true });
         break;
       case 'shift':
         entity = await this.changes.shift(tx, venue, actor, c.bookingId, { startAt: payload['startAt'], expectedVersion: bookingVersion, reason: body.reason });

@@ -9,6 +9,7 @@ import { CheckInCode } from '../components/CheckInCode';
 import { fmtDate, fmtDuration, fmtTime, inr, localDateInput, totalText } from '../lib/format';
 import { useAsync, useVenue } from '../lib/venue';
 import { UPI, upiLink } from '../lib/upi';
+import { scrollToTop } from '../lib/scroll';
 
 type Step = 'setup' | 'slots' | 'options' | 'review' | 'done';
 
@@ -158,8 +159,23 @@ export default function WizardPage() {
     } catch (x) { fail(x); } finally { setBusy(false); }
   };
 
+  useEffect(() => { scrollToTop(); }, [step]); // each wizard step starts at the top
   const [method, setMethod] = useState<'upi' | 'cash'>('upi');
   const [utr, setUtr] = useState('');
+  // Checkout hold: the station and slot are held for the customer until the quote expires (7 minutes); then the slot is released.
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (step !== 'review' || !quote) { setLeft(null); return; }
+    const end = new Date(quote.expiresAt).getTime();
+    const tick = () => {
+      const ms = end - Date.now();
+      if (ms <= 0) { setLeft(0); setQuote(null); setStep('slots'); setErr('Your 7 minute hold on this slot ended and it was released. Pick the slot again to continue.'); return false; }
+      setLeft(Math.ceil(ms / 1000)); return true;
+    };
+    if (!tick()) return;
+    const t = setInterval(() => { if (!tick()) clearInterval(t); }, 1000);
+    return () => clearInterval(t);
+  }, [step, quote]);
   const zeroTotal = Number(quote?.total.amountMinor ?? 0) === 0;
   const utrOk = /^[A-Za-z0-9]{6,30}$/.test(utr.trim());
   const confirm = async () => {
@@ -306,6 +322,12 @@ export default function WizardPage() {
 
         {step === 'review' && quote && (
           <>
+            {left !== null && (
+              <p role="timer" aria-live="off" className={`flex items-center justify-between rounded-2xl p-3 text-sm font-semibold ${left <= 60 ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}>
+                <span className="flex items-center gap-2"><Clock className="h-4 w-4" />We are holding this slot for you</span>
+                <span className="tnum">{String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}</span>
+              </p>
+            )}
             <Card>
               <Row k="Venue" v={venue?.name ?? ''} /><Row k="Experience" v={hideStations ? (type?.name ?? '') : `${type?.name} (${station?.label})`} />
               <Row k="When" v={`${fmtDate(startAt, tz)}, ${fmtTime(startAt, tz)}`} /><Row k="Duration" v={fmtDuration(duration)} /><Row k="Players" v={String(players)} />

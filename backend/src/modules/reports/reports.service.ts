@@ -6,7 +6,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { addDays, zonedToUtc } from '../../common/time';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
-import { moneyOut } from '../bookings/quotes.service';
+import { moneyOut } from '../bookings/money';
 import { FinanceService } from '../finance/finance.service';
 
 export const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), 'not a real calendar date');
