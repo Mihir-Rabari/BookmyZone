@@ -9,6 +9,7 @@ import { CheckInCode } from '../components/CheckInCode';
 import { fmtDate, fmtDuration, fmtTime, inr, localDateInput, totalText } from '../lib/format';
 import { useAsync, useVenue } from '../lib/venue';
 import { UPI, upiLink } from '../lib/upi';
+import { scrollToTop } from '../lib/scroll';
 
 type Step = 'setup' | 'slots' | 'options' | 'review' | 'done';
 
@@ -158,6 +159,7 @@ export default function WizardPage() {
     } catch (x) { fail(x); } finally { setBusy(false); }
   };
 
+  useEffect(() => { scrollToTop(); }, [step]); // each wizard step starts at the top
   const [method, setMethod] = useState<'upi' | 'cash'>('upi');
   const [utr, setUtr] = useState('');
   // Checkout hold: the station and slot are held for the customer until the quote expires (7 minutes); then the slot is released.
