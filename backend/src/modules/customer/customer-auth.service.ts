@@ -102,12 +102,9 @@ export class CustomerAuthService {
     const b = parseInput(requestBody, raw);
     await this.ipBudget(ip);
     const [account] = await this.db.select({ id: customerAccounts.id }).from(customerAccounts).where(eq(customerAccounts.phone, b.phone)).limit(1);
-    if (b.mode === 'login' && !account) {
-      throw new AppException('INVALID_INPUT', 'No account found for this number. Sign up first.', { fieldErrors: [{ path: 'phone', message: 'no account for this number', code: 'account_not_found' }] });
-    }
-    if (b.mode === 'signup' && account) {
-      throw new AppException('INVALID_INPUT', 'An account already exists for this number. Log in instead.', { fieldErrors: [{ path: 'phone', message: 'account already exists', code: 'account_exists' }] });
-    }
+    // The reply never depends on whether the number is registered. When the mode does not match the account state nothing is sent,
+    // but a spent code row is recorded so the resend cooldown and the per-window cap behave exactly as for a real request.
+    const mismatch = b.mode === 'login' ? !account : !!account;
     const now = this.clock.now();
     const recent = await this.db.select({ createdAt: customerOtps.createdAt }).from(customerOtps)
       .where(and(eq(customerOtps.phone, b.phone), gt(customerOtps.createdAt, new Date(now.getTime() - OTP_WINDOW_MS)))).orderBy(desc(customerOtps.createdAt));
@@ -117,9 +114,11 @@ export class CustomerAuthService {
       throw new AppException('RATE_LIMITED', `Wait ${OTP_RESEND_SECONDS} seconds before asking for another code.`);
     }
     const code = String(randomInt(100_000, 1_000_000));
-    const [row] = await this.db.insert(customerOtps).values({ phone: b.phone, codeHash: this.otpHash(b.phone, code), expiresAt: new Date(now.getTime() + OTP_TTL_SECONDS * 1000) }).returning({ id: customerOtps.id });
+    const [row] = await this.db.insert(customerOtps).values({
+      phone: b.phone, codeHash: this.otpHash(b.phone, code), expiresAt: new Date(now.getTime() + OTP_TTL_SECONDS * 1000), ...(mismatch ? { consumedAt: now } : {}),
+    }).returning({ id: customerOtps.id });
     try {
-      await this.sender.send(b.phone, code);
+      if (!mismatch) await this.sender.send(b.phone, code);
     } catch (e) {
       await this.db.delete(customerOtps).where(eq(customerOtps.id, row!.id)); // an undelivered code must not count against the limit
       throw e;

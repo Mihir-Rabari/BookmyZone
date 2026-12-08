@@ -6,6 +6,8 @@ import { loadConfig } from '../src/config/validation';
 import { buildOpenApiDocument } from '../src/contracts/openapi';
 
 const OUT = resolve(__dirname, '../../contracts/openapi.json');
+/** Checked-in copy consumed by the frontend; it must stay byte-identical to the canonical contract. */
+const FRONTEND_COPY = resolve(__dirname, '../../frontend/contracts/openapi.json');
 
 /** Stable key order so regenerated output only changes when the contract changes. */
 function sortKeys(value: unknown): unknown {
@@ -32,12 +34,19 @@ async function main(): Promise<void> {
       console.error('contracts/openapi.json is out of date. Run: npm run openapi:generate');
       process.exit(1);
     }
-    console.log('contracts/openapi.json is up to date');
+    const copy = existsSync(FRONTEND_COPY) ? readFileSync(FRONTEND_COPY, 'utf8') : '';
+    if (copy !== text) {
+      console.error('frontend/contracts/openapi.json differs from contracts/openapi.json. Run: npm run openapi:generate');
+      process.exit(1);
+    }
+    console.log('contracts/openapi.json and frontend/contracts/openapi.json are up to date');
     return;
   }
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, text);
-  console.log(`wrote ${OUT}`);
+  mkdirSync(dirname(FRONTEND_COPY), { recursive: true });
+  writeFileSync(FRONTEND_COPY, text);
+  console.log(`wrote ${OUT} and ${FRONTEND_COPY}`);
 }
 
 main().catch((e: unknown) => {
