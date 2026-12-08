@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
 /** Mock-only credentials (see src/lib/api/mock). Never valid against a real backend. */
@@ -86,4 +87,14 @@ export async function pickCustomer(page: Page, name: string): Promise<void> {
   await page.getByLabel(/Find customer/).fill(name);
   await page.getByRole("button", { name: new RegExp(name) }).first().click();
   await expect(page.getByText(/Step 2 of 2/)).toBeVisible();
+}
+
+/**
+ * An axe scan that starts once every CSS animation has finished. Page content rises and fades in over ~500ms (globals.css bmz-rise and
+ * bmz-fade), and a scan taken mid-fade measures a blend of text and background (for example #77797c, 4.25:1) that no user ever sees at rest.
+ * Colors are still checked in full: only the sampling moment changes.
+ */
+export async function settledAxe(page: Page): Promise<AxeBuilder> {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+  return new AxeBuilder({ page });
 }

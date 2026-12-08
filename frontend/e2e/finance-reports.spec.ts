@@ -1,8 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { login, setTheme, watch } from "./helpers";
+import { login, setTheme, watch, settledAxe } from "./helpers";
 
-const axe = (page: import("@playwright/test").Page) => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+const axe = async (page: import("@playwright/test").Page) => (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
 const nav = (page: import("@playwright/test").Page, name: string) => page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name }).click();
 
 test.describe("finance and reports", () => {

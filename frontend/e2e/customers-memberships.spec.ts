@@ -1,6 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { CREDS, login, setTheme, watch } from "./helpers";
+import { CREDS, login, setTheme, watch, settledAxe } from "./helpers";
 
 /** Open a Radix select by its label and pick an option. */
 async function pick(page: Page, label: string | RegExp, option: string) {
@@ -137,7 +136,7 @@ test.describe("memberships", () => {
     await page.getByRole("button", { name: "New plan" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Add rule" }).click();
     await expect(page.getByRole("group", { name: "Rule 1" })).toBeVisible();
-    const results = await new AxeBuilder({ page }).analyze();
+    const results = await (await settledAxe(page)).analyze();
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
   });
 
@@ -204,7 +203,7 @@ test.describe("accessibility and responsiveness", () => {
         await nav(page, name);
         await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
         await expect(page.locator("[data-state=loading]")).toHaveCount(0);
-        const results = await new AxeBuilder({ page }).analyze();
+        const results = await (await settledAxe(page)).analyze();
         expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
       }
     });

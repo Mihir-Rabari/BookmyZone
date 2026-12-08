@@ -1,6 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { login, pickCustomer, setTheme, watch } from "./helpers";
+import { login, pickCustomer, setTheme, watch, settledAxe } from "./helpers";
 
 const SIZES = [
   { name: "desktop", width: 1440, height: 900 },
@@ -180,7 +179,7 @@ test.describe("operations accessibility and responsiveness", () => {
         await page.goto(route);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.waitForLoadState("networkidle");
-        const v = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
+        const v = (await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
         expect(v.map((x) => `${x.id}: ${x.nodes[0]?.html}`), route).toEqual([]);
       }
     });

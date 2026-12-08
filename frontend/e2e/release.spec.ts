@@ -1,6 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { login, watch } from "./helpers";
+import { login, watch, settledAxe } from "./helpers";
 
 /**
  * Cross-route release checks (FEAT-006). Runs against the e2e production build (mock adapter, see playwright.config.ts).
@@ -50,7 +49,7 @@ test.describe("every route, both themes, three widths", () => {
           await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^(?!.*dark)/);
           const slug = route.replace(/^\//, "").replace(/\//g, "-");
           await page.screenshot({ path: `e2e/screenshots/release-${slug}-${theme}-${size.name}.png`, fullPage: false });
-          const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+          const results = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
           for (const v of results.violations.filter((x) => x.impact === "serious" || x.impact === "critical")) {
             violations.push(`${route}: ${v.id} (${v.impact}) ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
           }

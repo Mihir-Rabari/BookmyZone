@@ -1,6 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { CREDS, login, watch } from "./helpers";
+import { CREDS, login, watch, settledAxe } from "./helpers";
 
 test.setTimeout(120_000);
 
@@ -261,7 +260,7 @@ test.describe("accessibility and responsive evidence", () => {
         await expect(page.locator("[data-state=loading]")).toHaveCount(0);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow, `${slug} horizontal overflow`).toBeLessThanOrEqual(1);
-        const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+        const results = await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa"]).analyze();
         expect(results.violations.map((v) => `${slug}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
         await page.screenshot({ path: `e2e/screenshots/resources-${slug}-${width}-${theme}.png`, fullPage: true });
       }

@@ -1,6 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { CREDS, login, setTheme, watch } from "./helpers";
+import { CREDS, login, setTheme, watch, settledAxe } from "./helpers";
 
 const SIDEBAR_ROUTES: [string, string][] = [
   ["Overview", "/overview"], ["Live Floor", "/live-floor"], ["Calendar", "/calendar"], ["Attention Needed", "/attention"],
@@ -127,7 +126,7 @@ test.describe("accessibility and keyboard", () => {
     test(`login, overview and showcase have no axe violations (${theme})`, async ({ page }) => {
       await page.goto("/login");
       await setTheme(page, theme);
-      const run = async () => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
+      const run = async () => (await (await settledAxe(page)).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations;
       expect(await run(), "login").toEqual([]);
       await login(page);
       expect(await run(), "overview").toEqual([]);
