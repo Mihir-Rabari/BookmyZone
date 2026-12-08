@@ -28,7 +28,7 @@ describe('migration 0016 ordering', () => {
       // Reproduce the old deployment: 0017 applied (timestamp below the fixed 0016), 0016 missing.
       cpSync(drizzleDir, folder, { recursive: true });
       const j = journal();
-      const old = j.entries.filter((e) => !/^(0016|0018|0019|0020|0021|0022)_/.test(e.tag)); // the old deployment predates 0018 to 0021, which build on 0016
+      const old = j.entries.filter((e) => !/^(0016|0018|0019|0020|0021|0022|0023)_/.test(e.tag)); // the old deployment predates 0018 to 0023 (0018 to 0021 build on 0016; any later entry would lift the applied-timestamp watermark above 0016)
       writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify({ ...j, entries: old }));
       await migrate(drizzle(pool), { migrationsFolder: folder });
       expect((await pool.query(`select to_regclass('public.bundles') as t`)).rows[0].t).toBeNull();

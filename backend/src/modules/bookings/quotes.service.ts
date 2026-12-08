@@ -58,7 +58,7 @@ export class QuotesService {
     const accessoryIds = b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []);
     const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryIds, players: b.players, startAt, durationMinutes: b.durationMinutes }, { walkIn: b.walkIn });
     await this.bookings.expireDueHolds(tx, venue.id); // a lapsed pending-payment hold frees its slot before we look at availability
-    // Reaching checkout puts the station and slot on hold for this customer: refuse a slot that is booked or held by someone else.
+    // A quote only prices and holds nothing (the checkout hold is a separate step), but a slot that is already booked or that someone else holds is refused early.
     const memberIds = v.members.map((m) => m.id);
     for (const sid of memberIds) {
       if ((await this.ctx.stationBusy(tx, sid, startAt, v.endAt)).length) throw new AppException('STATION_CONFLICT', 'The station is already reserved or under maintenance for part of this interval');
@@ -105,7 +105,7 @@ export class QuotesService {
       reward: { requestedMinutes: rewardMinutes, plan: rewardPlan, coverage: 'applied proportionally per line after membership benefits' },
     };
 
-    // The quote doubles as the checkout hold: it lives for the hold policy window (default 7 minutes), then the slot is released.
+    // The quote is the price shown; it stays valid for the hold policy window (default 7 minutes; a checkout hold extends it while it is live).
     const expiresAt = new Date(now.getTime() + v.rules.hold.holdMinutes * 60_000);
     const [q] = await tx.insert(quotes).values({
       orgId: venue.orgId, venueId: venue.id, customerId: b.customerId, stationId: v.station.id, bundleId: v.bundle?.id ?? null, gameId: b.gameId ?? null, accessoryId: accessoryIds[0] ?? null, accessoryIds,

@@ -4,8 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { MfaEnrollment } from "@/features/auth/mfa-enrollment";
@@ -106,6 +108,13 @@ function PolicyEditor({ doc, reload, partialNotice, onPartialPublish }: { doc: C
             <FormField label="Max accessories per booking" error={show("maxAccessoriesPerBooking")} help="How many accessories one booking can carry. 0 turns accessories off for bookings.">
               <Input inputMode="numeric" value={draft.maxAccessoriesPerBooking} onChange={(e) => set("maxAccessoriesPerBooking", e.target.value)} />
             </FormField>
+            <div className="sm:col-span-2 flex items-start gap-2">
+              <Checkbox id="require-game" checked={draft.requireGame} onCheckedChange={(v) => set("requireGame", v === true)} />
+              <div>
+                <Label htmlFor="require-game">A game is required to book</Label>
+                <p className="text-sm text-muted-foreground">On: every new booking, in the customer app and at the desk, must name a game. Bookings already made without one stay valid.</p>
+              </div>
+            </div>
             <div className="sm:col-span-2">
               <FormField label="Allowed durations (minutes)" error={show("allowedDurations")} help="Comma separated, for example 30, 60, 90, 120. Every duration needs a price, and a publish is rejected if one has none. Empty allows any multiple of the grid.">
                 <Input value={draft.allowedDurations} onChange={(e) => set("allowedDurations", e.target.value)} />

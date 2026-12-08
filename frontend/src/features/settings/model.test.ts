@@ -111,5 +111,10 @@ describe("max accessories per booking", () => {
     expect(validatePolicies({ ...d, maxAccessoriesPerBooking: "0" }).values?.maxAccessoriesPerBooking).toBe(0);
     expect(validatePolicies({ ...d, maxAccessoriesPerBooking: "3" }).values?.maxAccessoriesPerBooking).toBe(3);
     expect(validatePolicies({ ...d, maxAccessoriesPerBooking: "x" }).errors.maxAccessoriesPerBooking).toBeDefined();
+    // A game is required unless the venue turned it off.
+    expect(d.requireGame).toBe(true);
+    expect(draftFromValues({ requireGame: false }).requireGame).toBe(false);
+    expect(validatePolicies({ ...d, requireGame: false }).values?.requireGame).toBe(false);
+    expect(validatePolicies(d).values?.requireGame).toBe(true);
   });
 });

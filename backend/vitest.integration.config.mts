@@ -7,6 +7,7 @@ export default defineConfig({
     include: ['test/integration/**/*.spec.ts'],
     environment: 'node',
     globals: false,
+    env: { BOOKING_REQUIRE_GAME_DEFAULT: 'false' },
     testTimeout: 30_000,
     hookTimeout: 120_000,
     fileParallelism: false,

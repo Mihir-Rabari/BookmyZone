@@ -11,6 +11,7 @@ import { AvailabilityService } from './availability.service';
 import { BookingChangesService } from './booking-changes.service';
 import { BookingsService } from './bookings.service';
 import { OperationsService } from './operations.service';
+import { CheckoutHoldsService } from './checkout-holds.service';
 import { QuotesService } from './quotes.service';
 
 const uuid = () => new ParseUUIDPipe();
@@ -22,6 +23,7 @@ export class BookingsController {
     private readonly idem: IdempotencyService,
     private readonly availability: AvailabilityService,
     private readonly quotes: QuotesService,
+    private readonly checkoutHolds: CheckoutHoldsService,
     private readonly bookings: BookingsService,
     private readonly changes: BookingChangesService,
     private readonly ops: OperationsService,
@@ -44,6 +46,12 @@ export class BookingsController {
 
   @Post('quotes') @HttpCode(201) @Doc('createQuote')
   quote(@Req() req: AdminRequest, @Body() body: unknown) { return this.txs.run((tx) => this.quotes.create(tx, req.venue!, req.principal!.userId, body)); }
+
+  @Post('quotes/:id/hold') @HttpCode(200) @Doc('holdQuote')
+  holdQuote(@Req() req: AdminRequest, @Param('id', uuid()) id: string) { return this.txs.run((tx) => this.checkoutHolds.hold(tx, req.venue!, id, null)); }
+
+  @Post('quotes/:id/release-hold') @HttpCode(200) @Doc('releaseQuoteHold')
+  releaseQuoteHold(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.txs.run((tx) => this.checkoutHolds.release(tx, req.venue!, id, null, body)); }
 
   @Post('bookings') @HttpCode(201) @Doc('createBooking')
   create(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {

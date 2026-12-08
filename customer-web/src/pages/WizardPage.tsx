@@ -53,6 +53,8 @@ export default function WizardPage() {
   useEffect(() => { if (step === 'slots' && cat.data && !bookable.some((t) => t.id === typeId)) setTypeOpen(true); }, [step, cat.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const chooseType = (id: string) => { const t = bookable.find((x) => x.id === id); if (!t) return; setTypeId(id); setGameId(''); setPlayers((p) => Math.min(p, t.maxPlayers)); setTypeOpen(false); };
   const type = bookable.find((t) => t.id === typeId);
+  /** The server refuses a booking without a game unless the venue turned the rule off; the screen follows the same rule. */
+  const requireGame = info.data?.booking.requireGame ?? true;
   const durations = info.data?.booking.allowedDurationsMinutes ?? [60, 90, 120, 180, 240];
   useEffect(() => { if (!durations.includes(duration)) setDuration(durations.includes(60) ? 60 : durations[0]!); }, [durations.join(','), duration]); // eslint-disable-line react-hooks/exhaustive-deps
   const gamesOfType = (cat.data?.games ?? []).filter((g) => !type || g.stationIds.length === 0 || g.stationIds.some((s) => type.stations.some((x) => x.id === s)));
@@ -89,6 +91,13 @@ export default function WizardPage() {
   const catAccIds = kind === 'vr' || kind === 'racing' ? (cat.data?.accessories ?? []).filter((a) => kindOf(a.name) === kind).map((a) => a.id) : [];
   const games = gamesOfType.filter((g) => (catAccIds.length ? g.accessoryIds.some((id) => catAccIds.includes(id)) : g.accessoryIds.length === 0));
   const special = games.filter((g) => g.pricingMode !== 'free');
+  // A game chosen earlier (or from the link) that does not belong to this category is dropped.
+  useEffect(() => { if (cat.data && gameId && !games.some((g) => g.id === gameId)) setGameId(''); }, [cat.data, typeId, games.map((g) => g.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Required but nothing to choose from: the category cannot be booked online, so say so instead of a dead end. */
+  const noGames = requireGame && Boolean(type) && Boolean(cat.data) && games.length === 0;
+  const gameMissing = requireGame && !gameId;
+  const noGamesNote = <Card className="text-center text-sm text-slate-500"><Gamepad2 className="mx-auto mb-2 h-6 w-6 text-slate-300" />No games are set up for {type?.name ?? 'this experience'} yet, so it cannot be booked online. Choose another experience or contact the venue.</Card>;
+  const gameOptions = [...(requireGame ? [] : [{ value: '', label: 'No specific game' }]), ...games.map((g) => ({ value: g.id, label: g.pricingMode !== 'free' ? `${g.name} (special price)` : g.name }))];
   /** PCs are handed out automatically: the customer never picks "PC-01" or "PC-02". */
   const hideStations = kind === 'pc';
   /** A station listed under more than one category (the PC that also takes the racing wheel) is the scarce one, so it is given out last. */
@@ -99,11 +108,14 @@ export default function WizardPage() {
 
   const fail = (x: unknown) => setErr(x instanceof ApiError ? x.message : 'Something went wrong');
 
-  const findSlots = () => { setErr(null); setStep('slots'); };
+  const findSlots = () => {
+    if (gameMissing) { setErr(noGames ? 'No games are set up for this experience yet.' : 'Choose a game to continue.'); return; }
+    setErr(null); setStep('slots');
+  };
 
   // Slots are (re)fetched whenever the slots step is showing and a search value changes.
   useEffect(() => {
-    if (step !== 'slots' || !venueId || !typeId || !type) return;
+    if (step !== 'slots' || !venueId || !typeId || !type || gameMissing) return;
     const key = [venueId, typeId, date, duration, players, gameId].join('|');
     if (lastKey.current === key) return;
     lastKey.current = key;
@@ -116,7 +128,7 @@ export default function WizardPage() {
       .catch((x) => { if (live) { lastKey.current = ''; fail(x); } })
       .finally(() => { if (live) setSlotsLoading(false); });
     return () => { live = false; };
-  }, [step, venueId, typeId, type, date, duration, players, gameId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [step, venueId, typeId, type, date, duration, players, gameId, gameMissing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pendingStart = useRef<{ t: string; station: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -162,11 +174,27 @@ export default function WizardPage() {
   useEffect(() => { scrollToTop(); }, [step]); // each wizard step starts at the top
   const [method, setMethod] = useState<'upi' | 'cash'>('upi');
   const [utr, setUtr] = useState('');
-  // Checkout hold: the station and slot are held for the customer until the quote expires (7 minutes); then the slot is released.
+  // A quote only shows the price and holds nothing. The checkout hold (7 minutes) is taken when this review screen opens and released the moment
+  // the person leaves it: going back, a new price (reward toggle), the timer ending, leaving the page or closing the tab.
+  const [holdEnd, setHoldEnd] = useState<string | null>(null);
+  useEffect(() => {
+    setHoldEnd(null);
+    if (step !== 'review' || !quote || !venueId) return;
+    const quoteId = quote.quoteId;
+    let live = true;
+    let holdId = '';
+    const taking = api.holdQuote(venueId, quoteId)
+      .then((h) => { holdId = h.holdId; if (live) setHoldEnd(h.expiresAt); return h; })
+      .catch((x) => { if (live) { setQuote(null); setStep('slots'); lastKey.current = ''; fail(x); } return null; });
+    // Release exactly the hold this screen took (a late release must never free a newer hold on the same quote).
+    const onHide = () => { if (holdId) void api.releaseHold(venueId, quoteId, holdId); };
+    window.addEventListener('pagehide', onHide);
+    return () => { live = false; window.removeEventListener('pagehide', onHide); void taking.then((h) => { if (h) void api.releaseHold(venueId, quoteId, h.holdId); }); };
+  }, [step, quote?.quoteId, venueId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
-    if (step !== 'review' || !quote) { setLeft(null); return; }
-    const end = new Date(quote.expiresAt).getTime();
+    if (step !== 'review' || !quote || !holdEnd) { setLeft(null); return; }
+    const end = new Date(holdEnd).getTime();
     const tick = () => {
       const ms = end - Date.now();
       if (ms <= 0) { setLeft(0); setQuote(null); setStep('slots'); setErr('Your 7 minute hold on this slot ended and it was released. Pick the slot again to continue.'); return false; }
@@ -175,11 +203,11 @@ export default function WizardPage() {
     if (!tick()) return;
     const t = setInterval(() => { if (!tick()) clearInterval(t); }, 1000);
     return () => clearInterval(t);
-  }, [step, quote]);
+  }, [step, quote, holdEnd]);
   const zeroTotal = Number(quote?.total.amountMinor ?? 0) === 0;
   const utrOk = /^[A-Za-z0-9]{6,30}$/.test(utr.trim());
   const confirm = async () => {
-    if (!quote) return;
+    if (!quote || !holdEnd) return;
     if (method === 'upi' && !zeroTotal && !utrOk) { setErr('Enter the 6 to 30 character UTR / transaction reference of your UPI payment.'); return; }
     setErr(null); setBusy(true);
     try {
@@ -243,9 +271,9 @@ export default function WizardPage() {
               <Field label="Duration"><Select title="Duration" value={duration} onChange={setDuration} options={durations.map((d) => ({ value: d, label: fmtDuration(d) }))} /></Field>
               <Field label="Players"><Select title="Players" value={Math.min(players, maxPlayers)} onChange={setPlayers} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i + 1, label: String(i + 1) }))} /></Field>
             </div>
-            {games.length > 0 && <Field label="Game (optional)"><Select title="Game" value={gameId} onChange={setGameId} options={[{ value: '', label: 'Any / decide later' }, ...games.map((g) => ({ value: g.id, label: g.name }))]} /></Field>}
+            {games.length > 0 ? <Field label={requireGame ? 'Game' : 'Game (optional)'}><Select title="Game" placeholder="Choose a game" value={gameId} onChange={setGameId} options={gameOptions} /></Field> : noGames ? noGamesNote : null}
             <ErrorNote message={err} />
-            <Button onClick={findSlots}>Find available slots</Button>
+            <Button disabled={gameMissing} onClick={findSlots}>{gameMissing && games.length > 0 ? 'Choose a game to continue' : 'Find available slots'}</Button>
           </>
         )}
 
@@ -270,13 +298,15 @@ export default function WizardPage() {
               )}
               {games.length > 0 && (
                 <div className="rounded-2xl bg-white p-1 shadow-[var(--shadow-soft)] ring-1 ring-slate-200">
-                  <Chip icon={Gamepad2} label="Game"><Select variant="bare" title="Game" value={gameId} onChange={setGameId} options={[{ value: '', label: 'Any game / decide at the venue' }, ...games.map((g) => ({ value: g.id, label: g.pricingMode !== 'free' ? `${g.name} (special price)` : g.name }))]} /></Chip>
+                  <Chip icon={Gamepad2} label="Game"><Select variant="bare" title="Game" placeholder="Choose a game" value={gameId} onChange={setGameId} options={gameOptions} /></Chip>
                 </div>
               )}
             </div>
 
             {!type ? (
               <Card className="text-center text-sm text-slate-500"><Gamepad2 className="mx-auto mb-2 h-6 w-6 text-slate-300" />Choose an experience to see its slots.</Card>
+            ) : noGames ? noGamesNote : gameMissing ? (
+              <Card className="text-center text-sm text-slate-500"><Gamepad2 className="mx-auto mb-2 h-6 w-6 text-slate-300" />Choose a game above to see its available slots.</Card>
             ) : slotsLoading ? <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{Array.from({ length: 12 }, (_, i) => <div key={i} className="skeleton h-14" />)}</div> : times.length === 0 ? (
               <Card className="text-center text-sm text-slate-500"><Clock className="mx-auto mb-2 h-6 w-6 text-slate-300" />No slots that day. Try another date or a shorter duration.</Card>
             ) : (
@@ -322,6 +352,7 @@ export default function WizardPage() {
 
         {step === 'review' && quote && (
           <>
+            {left === null && <p role="status" className="flex items-center gap-2 rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-800"><Loader2 className="h-4 w-4 animate-spin" />Reserving your slot</p>}
             {left !== null && (
               <p role="timer" aria-live="off" className={`flex items-center justify-between rounded-2xl p-3 text-sm font-semibold ${left <= 60 ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}>
                 <span className="flex items-center gap-2"><Clock className="h-4 w-4" />We are holding this slot for you</span>
@@ -331,7 +362,7 @@ export default function WizardPage() {
             <Card>
               <Row k="Venue" v={venue?.name ?? ''} /><Row k="Experience" v={hideStations ? (type?.name ?? '') : `${type?.name} (${station?.label})`} />
               <Row k="When" v={`${fmtDate(startAt, tz)}, ${fmtTime(startAt, tz)}`} /><Row k="Duration" v={fmtDuration(duration)} /><Row k="Players" v={String(players)} />
-              {games.length > 0 && <Row k="Game" v={games.find((g) => g.id === gameId)?.name ?? 'Decide at the venue'} />}
+              {games.length > 0 && <Row k="Game" v={games.find((g) => g.id === gameId)?.name ?? 'No specific game'} />}
               {effAcc.length > 0 && <Row k="Accessories" v={effAcc.map((id) => cat.data?.accessories.find((a) => a.id === id)?.name).join(', ')} />}
               <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-xl font-bold">{inr(quote.total)}</span></div>
               {Number(quote.total.amountMinor) === 0 && <p className="mt-2 rounded-xl bg-brand-soft p-2 text-xs text-brand-dark">This session costs nothing: it is covered by your membership hours or free time.</p>}
@@ -391,7 +422,7 @@ export default function WizardPage() {
           {step === 'review' && quote && (
             <>
               <div className="mb-2.5 flex items-center justify-between text-sm"><span className="text-slate-500">Total</span><span className="tnum text-lg font-semibold">{inr(quote.total)}</span></div>
-              <Button loading={busy} onClick={confirm}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Confirm booking</Button>
+              <Button loading={busy} disabled={!holdEnd} onClick={confirm}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Confirm booking</Button>
             </>
           )}
         </div>

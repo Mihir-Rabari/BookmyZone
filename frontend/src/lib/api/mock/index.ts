@@ -383,6 +383,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const station = find(db.collections.stations, bundle ? bundle.stationIds[0] : input.stationId ?? "");
     const maxAcc = Number((db.config.policies.values as { maxAccessoriesPerBooking?: number }).maxAccessoriesPerBooking ?? 1);
     if ((input.accessoryIds?.length ?? 0) > maxAcc) throw err(422, "ACCESSORY_LIMIT", `At most ${maxAcc} accessories per booking`);
+    const rule = (db.config.policies.values as { requireGame?: boolean }).requireGame;
+    if (!input.gameId && rule !== false) throw err(400, "INVALID_INPUT", "Choose a game", { gameId: ["Choose a game"] });
     const game = find(db.collections.games, input.gameId);
     if (!fitsStation(game, station)) throw err(422, "INCOMPATIBLE_GAME", "Game not supported on this station");
     for (const id of input.accessoryIds ?? []) if (!gameAcceptsAccessory(game, id)) throw err(422, "INCOMPATIBLE_ACCESSORY", "This accessory does not work with the selected game");

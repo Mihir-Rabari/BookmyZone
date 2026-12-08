@@ -15,6 +15,8 @@ export const bookingRules = z
     maxDurationMinutes: z.number().int().min(1).max(1440).optional(),
     /** Most accessories one booking may carry (simulator setting). */
     maxAccessoriesPerBooking: z.number().int().min(0).max(20).default(1),
+    /** A booking must name a game. On unless a version says otherwise (versions published before this setting existed parse as on). BOOKING_REQUIRE_GAME_DEFAULT=false flips the fallback for test suites. */
+    requireGame: z.boolean().default(() => process.env.BOOKING_REQUIRE_GAME_DEFAULT !== 'false'),
   })
   .superRefine((v, ctx) => {
     const list = v.allowedDurationsMinutes;

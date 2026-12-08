@@ -44,13 +44,20 @@ export class CustomerController {
   catalog(@Param('venueId', new ParseUUIDPipe()) id: string) { return this.portal.catalog(id); }
 
   @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/availability') @HttpCode(200)
-  availability(@Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.searchAvailability(id, body); }
+  availability(@Req() req: CustomerRequest, @Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.searchAvailability(id, req.customer!, body); }
 
   @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/map') @HttpCode(200)
-  map(@Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.stationMap(id, body); }
+  map(@Req() req: CustomerRequest, @Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.stationMap(id, req.customer!, body); }
 
   @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/quotes') @HttpCode(201)
   quote(@Req() req: CustomerRequest, @Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.createQuote(id, req.customer!, body); }
+
+  /** Checkout hold: taken when the review screen opens, released when the person leaves it. POST so a page-close beacon can send it. */
+  @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/quotes/:quoteId/hold') @HttpCode(200)
+  holdQuote(@Req() req: CustomerRequest, @Param('venueId', new ParseUUIDPipe()) id: string, @Param('quoteId', new ParseUUIDPipe()) quoteId: string) { return this.portal.holdQuote(id, req.customer!, quoteId); }
+
+  @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/quotes/:quoteId/release-hold') @HttpCode(200)
+  releaseQuoteHold(@Req() req: CustomerRequest, @Param('venueId', new ParseUUIDPipe()) id: string, @Param('quoteId', new ParseUUIDPipe()) quoteId: string, @Body() body: unknown) { return this.portal.releaseQuoteHold(id, req.customer!, quoteId, body); }
 
   @UseGuards(CustomerAuthGuard) @Post('venues/:venueId/bookings') @HttpCode(201)
   book(@Req() req: CustomerRequest, @Param('venueId', new ParseUUIDPipe()) id: string, @Body() body: unknown) { return this.portal.createBooking(id, req.customer!, body); }
