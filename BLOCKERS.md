@@ -81,3 +81,9 @@ Note (Round 3 FEAT-004): the frontend's "B-011" (response schemas rejecting fiel
 
 ## B-017 RESOLVED: simulator pricing features (task sim-pricing-round)
 Bundles, per-station and per-player-count prices with a custom 30-minute price, accessory and game own/add-on pricing, max accessories per booking, 1.5h composition (1 hour plus 30-minute price) and loyalty pools (monthly repeat caps, excluded station types and accessories) are now built in the backend and the pricing page. See DECISIONS.md D-036. Not verified in a browser (the owner tests in the browser). Remaining small gaps: no bundle lines in the tariff editor (bundle prices live on the bundle), pool hours are whole numbers in the UI, membership benefit evaluation sees only the first accessory.
+
+## B-018 OPEN: gaps found by the functional audit (task root-cause-audit, FEAT-003, see docs/AUDIT_REPORT.md)
+* Game and accessory compatibility is stored per station. Ticking a station type in the game or accessory dialog stores the type's current stations; a station created later is not included until the type is ticked again. The dialog shows this correctly (the type reads back as unticked), but nothing tells the admin when creating the station. Needs either a stored type rule in the backend or a prompt in the station dialog.
+* The station, game and accessory dialogs still read their price cells from a tariff that is only prefetched. If the dialog is opened before that first fetch answers (or after another admin publishes), the price fields can show blank and saving clears the price. The publish-in-dialog path is fixed (the cache is updated); the remaining window needs the dialog to wait for the tariff.
+* Booking detail always shows "No itemized quote is stored for this booking" against the real backend: `GET /bookings/{id}` has no stored quote, allocations or payment rows (contract gap, documented in `frontend/src/lib/api/wire/bookings.ts`).
+* Docker image builds were not re-run (B-001).

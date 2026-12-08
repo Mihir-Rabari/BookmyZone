@@ -432,3 +432,10 @@ The "UPI refused" guard is removed. A UPI membership starts as `pending_payment`
 * Autopay and reminder window are env config, not venue settings.
 * Migration 0016 (pricing, written by hand) and 0017 (attention kinds). The journal `when` of 0016 is deliberately below 0017 so both apply. No drizzle snapshot was generated for either.
 * Frontend: autopay UI hidden, loyalty pools replace the main loyalty section, max accessories is edited in Settings.
+
+## D-037 Functional audit fixes (task root-cause-audit, FEAT-003)
+* A mutation whose success navigates to another screen may pass `refetch: "none"` to `useVenueMutation`: the cache is marked stale and the next screen refetches on mount. Used by booking create, which opens the booking detail page.
+* The calendar shift flow decides whether a booking can be shifted once, when the flow opens. The server still validates the shift.
+* The mock API drops `shift` from `permittedActions` once the shift allowance is spent, as the backend does.
+* `frontend/contracts/openapi.json` must be byte-identical to `contracts/openapi.json` (enforced by `src/lib/api/contract-copy.test.ts`).
+* The fullstack harness copies the sibling `backend/` (override with `BMZ_BACKEND_DIR`) and runs the API with `CUSTOMER_OTP_DEV_ECHO=true` so the customer-web spec can sign in without SMS.

@@ -342,3 +342,6 @@ Run on this branch, logs in `.logs/r3fix-*.log`, no retries: `npm run lint` ok (
 2. Next: the owner runs browser testing (Playwright `chromium` and `fullstack` were not run). Update screenshots only if differences are real.
 3. Open small items: no drizzle snapshots for 0016 and 0017 (run `drizzle-kit generate` if wanted); bundle lines are not in the tariff editor; pool hours are whole numbers in the UI; membership benefits see only the first accessory; `wire.test.ts` validates only published kinds.
 4. Still never exercised: real UPI payment, Docker build, CI, Razorpay, SMTP, S3 and KMS.
+
+### Functional audit (root-cause-audit, FEAT-003)
+Full stack driven in Playwright against the real backend, including customer-web: fullstack 75/75, mock e2e 95/95, all backend suites green. Ten defects fixed with regression tests; report in `docs/AUDIT_REPORT.md`, open gaps in BLOCKERS B-018.
