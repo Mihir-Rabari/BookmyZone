@@ -106,6 +106,18 @@ describe("BookingDetailScreen", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/Show-up window ended/);
   });
 
+  it("tells staff an early start moves the booking, and shows the server message when the station is busy", async () => {
+    const user = userEvent.setup();
+    const checkIn = vi.fn().mockRejectedValue(new ApiError({ status: 409, code: "STATION_CONFLICT", message: "The previous session on this station has not ended yet (it frees up at 18:10), so this booking cannot start early" }));
+    await renderScreen(<BookingDetailScreen id="bk-2" />, { wrap: (api): ApiClient => ({ ...api, bookings: { ...api.bookings, checkIn } }) });
+    await user.click(await screen.findByRole("button", { name: "Check in" }));
+    const dialog = await screen.findByRole("dialog", { name: "Check in" });
+    const note = within(dialog).getByRole("note");
+    expect(note).toHaveTextContent(/This booking starts at .*Starting now moves it to .* to .* \(60 min\)\. Needs the station free until then\./);
+    await user.click(within(dialog).getByRole("button", { name: "Check in" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/cannot start early/);
+  });
+
   it("requires a reason to correct a missed check-in", async () => {
     const user = userEvent.setup();
     await renderScreen(<BookingDetailScreen id="bk-4" />);

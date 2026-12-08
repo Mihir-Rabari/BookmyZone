@@ -21,6 +21,7 @@ export function ActionError({ error }: { error: unknown }) {
     <div role="alert" className="flex flex-col gap-2 rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">
       <p className="font-medium">{info.title}</p>
       <p>{info.message}</p>
+      {error instanceof ApiError && error.code === "STATION_CONFLICT" && error.message && error.message !== info.message ? <p>{error.message}</p> : null}
       {error instanceof ApiError && error.fieldErrors
         ? Object.entries(error.fieldErrors).map(([f, msgs]) => (
             <p key={f}>

@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" ADD COLUMN "early_start_minutes" integer;
