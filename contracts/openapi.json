@@ -7004,7 +7004,7 @@
                     "type": "string"
                   },
                   "priceMinor": {
-                    "pattern": "^d+$",
+                    "pattern": "^\\d+$",
                     "type": "string"
                   },
                   "stockQty": {
@@ -7215,7 +7215,7 @@
                     "type": "string"
                   },
                   "priceMinor": {
-                    "pattern": "^d+$",
+                    "pattern": "^\\d+$",
                     "type": "string"
                   }
                 },
@@ -8958,7 +8958,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "amountMinor": {
-                    "pattern": "^d+$",
+                    "pattern": "^\\d+$",
                     "type": "string"
                   },
                   "method": {
@@ -9520,7 +9520,7 @@
                   },
                   "code": {
                     "description": "The six digit code of a booking made in the customer app (booking.requiresCheckinCode). Five wrong codes lock the check-in.",
-                    "pattern": "^d{6}$",
+                    "pattern": "^\\d{6}$",
                     "type": "string"
                   },
                   "expectedVersion": {
@@ -9679,7 +9679,7 @@
                 "properties": {
                   "amountPaidMinor": {
                     "description": "Cash only: amount collected now (default 0, the rest stays due)",
-                    "pattern": "^d+$",
+                    "pattern": "^\\d+$",
                     "type": "string"
                   },
                   "expectedVersion": {

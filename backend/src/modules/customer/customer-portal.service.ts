@@ -445,7 +445,7 @@ export class CustomerPortalService {
       .where(and(eq(cancellationPreviews.id, body.previewId), eq(cancellationPreviews.bookingId, id), eq(cancellationPreviews.venueId, venue.id))).limit(1);
     if (!prev) throw new AppException('NOT_FOUND', 'Cancellation preview not found. Review the cancellation again.');
     const out = await this.txs.run((tx) => this.bookings.cancel(tx, venue, p.userId, id, { expectedVersion: prev.bookingVersion, previewId: body.previewId, reason: `Customer: ${body.reason}` }));
-    let refund: ReturnType<typeof cancelRefundBlock> | null = null;
+    let refund: ReturnType<typeof cancelRefundBlock> | null;
     if (out.refund && out.refund.refunds.length > 0) {
       // The cancellation committed with its refunds as requested; the payment provider is called now, outside any transaction.
       const rows = await this.intents.settleRefunds(out.refund.refunds.map((r) => r.id));
