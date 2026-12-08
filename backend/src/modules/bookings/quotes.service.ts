@@ -15,6 +15,7 @@ import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
 import { IncludedUsageService, serializeAllocation } from '../memberships/included-usage.service';
 import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
 import { BookingContextService } from './booking-context.service';
+import { BookingsService } from './bookings.service';
 
 export const quoteBody = z.strictObject({
   customerId: z.uuid(),
@@ -44,6 +45,7 @@ export class QuotesService {
     private readonly memberships: MembershipEvalService,
     private readonly loyalty: LoyaltyLedgerService,
     private readonly included: IncludedUsageService,
+    private readonly bookings: BookingsService,
   ) {}
 
   async create(tx: Tx, venue: VenueScope, actor: string, raw: unknown) {
@@ -54,6 +56,7 @@ export class QuotesService {
     const startAt = new Date(b.startAt);
     const accessoryIds = b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []);
     const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryIds, players: b.players, startAt, durationMinutes: b.durationMinutes }, { walkIn: b.walkIn });
+    await this.bookings.expireDueHolds(tx, venue.id); // a lapsed pending-payment hold frees its slot before we look at availability
     // Reaching checkout puts the station and slot on hold for this customer: refuse a slot that is booked or held by someone else.
     const memberIds = v.members.map((m) => m.id);
     for (const sid of memberIds) {
