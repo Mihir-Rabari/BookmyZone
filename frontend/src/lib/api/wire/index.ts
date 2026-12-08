@@ -257,6 +257,11 @@ export function createWireTransport(inner: Transport): Transport {
   }
 
   /** Every station with all the types it counts as: the primary type first, then the extra ones. */
+  /** A game is ticked by a station's own type; the extra categories (VR, wheel) follow from the stations and accessories, so they are not offered as whole-type shortcuts. */
+  async function ownTypes(venue: string): Promise<Map<string, string[]>> {
+    return new Map([...(await stationTypes(venue))].map(([s, t]) => [s, t.slice(0, 1)]));
+  }
+
   async function stationTypes(venue: string): Promise<Map<string, string[]>> {
     const map = new Map<string, string[]>();
     let cursor: string | undefined;
@@ -283,7 +288,7 @@ export function createWireTransport(inner: Transport): Transport {
   }
 
   /** UI game and accessory input carries station type ids; the contract wants station ids. */
-  async function expandGameBody(venue: string, input: Json, body: Json): Promise<Json> {
+  async function expandGameBody(kind: RoutedKind, venue: string, input: Json, body: Json): Promise<Json> {
     const types = Array.isArray(input.compatibleStationTypeIds) ? (input.compatibleStationTypeIds as string[]) : null;
     const picked = Array.isArray(input.compatibleStationIds) ? new Set(input.compatibleStationIds as string[]) : null;
     if (!types && !picked) return body;
@@ -636,7 +641,7 @@ export function createWireTransport(inner: Transport): Transport {
           const status = rawStatus === "active" || rawStatus === "archived" ? rawStatus : "all";
           const page = (await inner.request({ ...out, query: { ...req.query, status } })) as { items: Json[]; nextCursor: string | null };
           const archived = status === "all" && kind !== "maintenance" ? await archivedIds(venue, kind) : new Set<string>();
-          const types = kind === "games" || kind === "accessories" ? await stationTypes(venue) : undefined;
+          const types = kind === "games" ? await ownTypes(venue) : kind === "accessories" ? await stationTypes(venue) : undefined;
           return {
             items: page.items.map((w) => toUiItem(kind, w, status === "archived" || archived.has(String(w.id)) ? "archived" : "active", types)),
             nextCursor: page.nextCursor ?? null,
@@ -645,7 +650,7 @@ export function createWireTransport(inner: Transport): Transport {
         if (req.method === "GET" && rid) {
           const w = (await inner.request(out)) as Json;
           const archived = kind === "maintenance" ? new Set<string>() : await archivedIds(venue, kind);
-          return toUiItem(kind, w, archived.has(String(w.id)) ? "archived" : "active", kind === "games" || kind === "accessories" ? await stationTypes(venue) : undefined);
+          return toUiItem(kind, w, archived.has(String(w.id)) ? "archived" : "active", kind === "games" ? await ownTypes(venue) : kind === "accessories" ? await stationTypes(venue) : undefined);
         }
         if (req.method === "POST" && rid && (action === "archive" || action === "restore")) {
           const exp = isObj(req.body) ? req.body.expectedVersion : undefined;
@@ -664,7 +669,7 @@ export function createWireTransport(inner: Transport): Transport {
         }
         if ((req.method === "POST" || req.method === "PATCH") && isObj(req.body)) {
           let body = toWireBody(kind, req.body);
-          if (kind === "games" || kind === "accessories") body = await expandGameBody(venue, req.body, body);
+          if (kind === "games" || kind === "accessories") body = await expandGameBody(kind, venue, req.body, body);
           if (req.method === "POST" && ACTIVE_KINDS.has(kind) && !("active" in body)) body = { ...body, active: true };
           if (req.method === "POST" && (kind === "games" || kind === "accessories") && !("pricingMode" in body)) body.pricingMode = "addon";
           let w: Json;
@@ -673,7 +678,7 @@ export function createWireTransport(inner: Transport): Transport {
           } catch (e) {
             throw renameFieldErrors(kind, e);
           }
-          return toUiItem(kind, w, "active", kind === "games" || kind === "accessories" ? await stationTypes(venue) : undefined);
+          return toUiItem(kind, w, "active", kind === "games" ? await ownTypes(venue) : kind === "accessories" ? await stationTypes(venue) : undefined);
         }
       }
 

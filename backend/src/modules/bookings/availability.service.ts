@@ -63,7 +63,7 @@ export class AvailabilityService {
     }
     const candidates = await this.db.select().from(stations).where(and(
       eq(stations.venueId, venue.id), eq(stations.active, true), isNull(stations.deletedAt),
-      bundleMembers ? eq(stations.id, bundleMembers[0]!) : b.stationId ? eq(stations.id, b.stationId) : undefined, b.stationTypeId && !bundleMembers ? eq(stations.typeId, b.stationTypeId) : undefined,
+      bundleMembers ? eq(stations.id, bundleMembers[0]!) : b.stationId ? eq(stations.id, b.stationId) : undefined, b.stationTypeId && !bundleMembers ? or(eq(stations.typeId, b.stationTypeId), sql`${stations.extraTypeIds} @> ${JSON.stringify([b.stationTypeId])}::jsonb`) : undefined,
     )).orderBy(asc(stations.label));
     if ((b.stationId || bundleMembers) && candidates.length === 0) throw new AppException('NOT_FOUND', 'Station not found');
 

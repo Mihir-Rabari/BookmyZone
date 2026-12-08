@@ -1,13 +1,13 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { ClockService } from '../../common/clock';
 import { AppException } from '../../common/errors/app-exception';
 import { parseInput } from '../../common/zod-body';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
-import { authUser, customerAccounts, customerOtps, customerSessions } from '../../db/schema';
+import { authUser, customerAccounts, customerOtps, customerSessions, customers, venues } from '../../db/schema';
 import { RedisService } from '../../integrations/redis/redis.module';
 import { OtpSender } from './otp-sender';
 
@@ -154,12 +154,23 @@ export class CustomerAuthService {
     if (!spent) throw invalid();
 
     const account = existing ?? await this.createAccount(b.phone, b.name!, b.email ?? null, now);
+    await this.ensureVenueRecords(account);
     const token = randomBytes(32).toString('base64url');
     await this.db.insert(customerSessions).values({
       accountId: account.id, tokenHash: sha(token), userAgent: userAgent?.slice(0, 300) ?? null,
       expiresAt: new Date(now.getTime() + this.config.customer.sessionTtlDays * 86_400_000),
     });
     return { token, isNewAccount: !existing, profile: this.profileOut(account) };
+  }
+
+  /** Staff see a customer in the venue list as soon as they sign up or log in, not only after a first booking. Matched on phone so staff-made records are reused. */
+  private async ensureVenueRecords(a: { phone: string; name: string; email: string | null }) {
+    const vs = await this.db.select({ id: venues.id, orgId: venues.orgId }).from(venues).where(and(eq(venues.active, true), isNull(venues.deletedAt)));
+    for (const v of vs) {
+      const [found] = await this.db.select({ id: customers.id }).from(customers)
+        .where(and(eq(customers.venueId, v.id), inArray(customers.phoneNormalized, phoneVariants(a.phone)), isNull(customers.deletedAt))).limit(1);
+      if (!found) await this.db.insert(customers).values({ orgId: v.orgId, venueId: v.id, displayName: a.name, phoneNormalized: a.phone, emailNormalized: a.email });
+    }
   }
 
   private async createAccount(phone: string, name: string, email: string | null, now: Date) {

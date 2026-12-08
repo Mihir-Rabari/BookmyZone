@@ -8,6 +8,7 @@ import { api, ApiError, type Booking, type Quote, type Slot } from '../lib/api';
 import { CheckInCode } from '../components/CheckInCode';
 import { fmtDate, fmtDuration, fmtTime, inr, localDateInput, totalText } from '../lib/format';
 import { useAsync, useVenue } from '../lib/venue';
+import { UPI, upiLink } from '../lib/upi';
 
 type Step = 'setup' | 'slots' | 'options' | 'review' | 'done';
 
@@ -53,10 +54,9 @@ export default function WizardPage() {
   const type = bookable.find((t) => t.id === typeId);
   const durations = info.data?.booking.allowedDurationsMinutes ?? [60, 90, 120, 180, 240];
   useEffect(() => { if (!durations.includes(duration)) setDuration(durations.includes(60) ? 60 : durations[0]!); }, [durations.join(','), duration]); // eslint-disable-line react-hooks/exhaustive-deps
-  const games = (cat.data?.games ?? []).filter((g) => !type || g.stationIds.length === 0 || g.stationIds.some((s) => type.stations.some((x) => x.id === s)));
+  const gamesOfType = (cat.data?.games ?? []).filter((g) => !type || g.stationIds.length === 0 || g.stationIds.some((s) => type.stations.some((x) => x.id === s)));
   const maxPlayers = type?.maxPlayers ?? 8;
   /** Games that cost extra or have their own rate: the customer should pick them to see the real price. */
-  const special = games.filter((g) => g.pricingMode !== 'free');
 
   /** One entry per start time: the stations still free, or none if it is booked. Times outside opening hours are left out. */
   const times = useMemo(() => {
@@ -84,6 +84,10 @@ export default function WizardPage() {
   const freeStations = times.find((e) => e.t === startAt)?.free ?? [];
   const station = type?.stations.find((s) => s.id === stationId);
   const kind = type ? kindOf(type.name) : 'other';
+  /** A game tied to an accessory (a VR title, a wheel title) belongs to that category only: VR lists just the VR titles, the others never list them. */
+  const catAccIds = kind === 'vr' || kind === 'racing' ? (cat.data?.accessories ?? []).filter((a) => kindOf(a.name) === kind).map((a) => a.id) : [];
+  const games = gamesOfType.filter((g) => (kind === 'vr' ? g.accessoryIds.some((id) => catAccIds.includes(id)) : g.accessoryIds.length === 0 || g.accessoryIds.some((id) => catAccIds.includes(id))));
+  const special = games.filter((g) => g.pricingMode !== 'free');
   /** PCs are handed out automatically: the customer never picks "PC-01" or "PC-02". */
   const hideStations = kind === 'pc';
   /** A station listed under more than one category (the PC that also takes the racing wheel) is the scarce one, so it is given out last. */
@@ -325,7 +329,12 @@ export default function WizardPage() {
                 </div>
                 {method === 'upi' ? (
                   <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
-                    <p><IndianRupee className="mr-1 inline h-4 w-4" />Pay <b>{inr(quote.total)}</b> to the venue by UPI (ask at the desk for their UPI ID or QR), then enter the transaction reference below.</p>
+                    <p><IndianRupee className="mr-1 inline h-4 w-4" />Pay <b>{inr(quote.total)}</b> to <b>{UPI.name}</b> by UPI, then enter the transaction reference below.</p>
+                    <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-white p-2.5">
+                      <div className="min-w-0"><div className="text-[11px] font-semibold uppercase text-slate-400">UPI ID</div><div className="truncate text-[15px] font-bold">{UPI.id}</div><div className="text-xs text-slate-500">{UPI.phone}</div></div>
+                      <button type="button" onClick={() => void navigator.clipboard?.writeText(UPI.id)} className="press shrink-0 rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold">Copy</button>
+                    </div>
+                    <a href={upiLink(quote.total.amountMinor, 'BookMyZone booking')} className="press mt-2 flex h-10 items-center justify-center rounded-xl bg-amber-500 text-sm font-semibold text-white md:hidden">Open UPI app</a>
                     <label className="mt-2 block"><span className="mb-1 block text-xs font-semibold">UTR / UPI transaction reference</span>
                       <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/\s/g, ''))} maxLength={30} placeholder="e.g. 412345678901" inputMode="text" autoCapitalize="characters" className="h-11 w-full rounded-xl border border-amber-200 bg-white px-3 text-[15px] tracking-wide" />
                     </label>

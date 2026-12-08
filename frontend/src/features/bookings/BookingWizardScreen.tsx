@@ -132,7 +132,8 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
   const customers = useResourceList("customers", { q: q.trim() || undefined, limit: 8 });
-  const results = (customers.data?.items ?? []).filter((c) => c.status === "active");
+  // Nothing is suggested until something is typed.
+  const results = q.trim() ? (customers.data?.items ?? []).filter((c) => c.status === "active") : [];
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const onInputKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -179,7 +180,7 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
           </li>
         ))}
       </ul>
-      {customers.data && results.length === 0 ? <p className="text-sm text-foreground-muted">No customers match.</p> : null}
+      {q.trim() && customers.data && results.length === 0 ? <p className="text-sm text-foreground-muted">No customers match.</p> : null}
       <Button variant="secondary" className="self-start" onClick={() => setCreating(true)}>
         New customer
       </Button>
