@@ -1,0 +1,9 @@
+output "app_public_ip" { value = aws_eip.app.public_ip }
+output "app_instance_id" { value = aws_instance.app.id }
+output "rds_endpoint" { value = aws_db_instance.main.address }
+output "rds_secret_arn" { value = aws_db_instance.main.master_user_secret[0].secret_arn }
+output "redis_endpoint" { value = aws_elasticache_cluster.redis.cache_nodes[0].address }
+output "s3_bucket" { value = aws_s3_bucket.data.bucket }
+output "kms_key_id" { value = aws_kms_key.data.key_id }
+output "ecr_backend" { value = aws_ecr_repository.backend.repository_url }
+output "ecr_frontend" { value = aws_ecr_repository.frontend.repository_url }
