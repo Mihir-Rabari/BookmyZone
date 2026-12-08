@@ -100,6 +100,10 @@ export class BookingContextService {
     if (bundle && accIds.length && !bundle.allowAccessory) throw new AppException('INCOMPATIBLE_ACCESSORY', 'This bundle does not allow accessories');
     // A game that lists accessories only works with those; one that lists none accepts any accessory that fits the station.
     const gameAccessoryIds = game ? (await r.select({ a: gameAccessory.accessoryId }).from(gameAccessory).where(and(eq(gameAccessory.venueId, venueId), eq(gameAccessory.gameId, game.id)))).map((x) => x.a) : [];
+    // A VR or wheel title is only playable with its headset or wheel: a booking for it must carry one of its accessories.
+    if (game && gameAccessoryIds.length && !accIds.some((a) => gameAccessoryIds.includes(a))) {
+      throw new AppException('INCOMPATIBLE_ACCESSORY', 'This game needs its accessory (VR headset or racing wheel) added to the booking', { fieldErrors: [{ path: 'accessoryIds', message: 'this game requires one of its accessories', code: 'required' }] });
+    }
     const accs: AccessoryRow[] = [];
     for (const accId of accIds) {
       if (gameAccessoryIds.length && !gameAccessoryIds.includes(accId)) throw new AppException('INCOMPATIBLE_ACCESSORY', 'This accessory does not work with the selected game', { fieldErrors: [{ path: 'accessoryIds', message: 'not compatible with the game', code: 'incompatible' }] });

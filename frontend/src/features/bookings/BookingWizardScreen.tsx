@@ -292,6 +292,13 @@ function Wizard({ onNew }: { onNew: () => void }) {
     const keep = chosen.filter((id) => gameAcceptsAccessory(chosenGame, id));
     if (keep.length !== chosen.length) form.setValue("accessoryIds", keep);
   }, [chosenGame, v.accessoryIds, form]);
+  // A VR or wheel title needs its headset or wheel: add it for the operator (the server refuses the booking without it).
+  useEffect(() => {
+    const need = chosenGame?.compatibleAccessoryIds ?? [];
+    if (!need.length || (v.accessoryIds ?? []).some((id) => need.includes(id))) return;
+    const pick = compatibleAccessories.find((a) => need.includes(a.id));
+    if (pick) form.setValue("accessoryIds", [pick.id]);
+  }, [chosenGame, v.accessoryIds, compatibleAccessories, form]);
   // Fewest clicks: a single compatible game is chosen for the operator.
   useEffect(() => {
     if (step === 1 && (v.stationId || v.bundleId) && !v.gameId && compatibleGames.length === 1) form.setValue("gameId", compatibleGames[0].id);
