@@ -7,7 +7,7 @@ import { customers, venues } from './core';
 import { customerMemberships } from './membership';
 
 export const paymentMethod = pgEnum('payment_method', ['cash', 'upi', 'razorpay']);
-export const paymentState = pgEnum('payment_state', ['created', 'pending', 'captured', 'failed']);
+export const paymentState = pgEnum('payment_state', ['created', 'pending', 'captured', 'failed', 'voided']);
 export const refundState = pgEnum('refund_state', ['requested', 'processing', 'processed', 'failed']);
 export const paymentIntentKind = pgEnum('payment_intent_kind', ['order', 'refund']);
 export const paymentIntentState = pgEnum('payment_intent_state', ['requested', 'sent', 'succeeded', 'failed', 'unknown']);
@@ -77,6 +77,10 @@ export const payments = pgTable(
     note: text('note'),
     state: paymentState('state').notNull(),
     capturedAt: tz('captured_at'),
+    /** Set when staff marked a manual (cash or UPI) payment as not received. The row stays; it only stops counting as money kept. */
+    voidedAt: tz('voided_at'),
+    voidedBy: uuid('voided_by').references(() => authUser.id),
+    voidReason: text('void_reason'),
     recordedBy: uuid('recorded_by').references(() => authUser.id),
     version: versionCol(),
     ...timestamps(),

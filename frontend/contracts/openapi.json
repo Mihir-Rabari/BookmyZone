@@ -10731,6 +10731,125 @@
                         "null"
                       ]
                     },
+                    "payments": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "amount": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "capturedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "method": {
+                            "enum": [
+                              "cash",
+                              "upi",
+                              "razorpay"
+                            ],
+                            "type": "string"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "receiptId": {
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "receiptNumber": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "enum": [
+                              "created",
+                              "pending",
+                              "captured",
+                              "failed",
+                              "voided"
+                            ],
+                            "type": "string"
+                          },
+                          "utr": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "voidable": {
+                            "description": "True for a captured cash or UPI payment with no refund: it can be marked unpaid",
+                            "type": "boolean"
+                          },
+                          "voidedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "voidReason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "method",
+                          "state",
+                          "amount",
+                          "utr",
+                          "note",
+                          "capturedAt",
+                          "voidedAt",
+                          "voidReason",
+                          "version",
+                          "receiptId",
+                          "receiptNumber",
+                          "voidable"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "receipts": {
                       "items": {
                         "additionalProperties": false,
@@ -11124,6 +11243,7 @@
                     "invoice",
                     "receipts",
                     "creditNotes",
+                    "payments",
                     "balance"
                   ],
                   "type": "object"
@@ -11531,6 +11651,12 @@
                           ],
                           "type": "string"
                         },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "orderId": {
                           "format": "uuid",
                           "type": [
@@ -11547,8 +11673,27 @@
                         "state": {
                           "type": "string"
                         },
+                        "utr": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "version": {
                           "type": "integer"
+                        },
+                        "voidedAt": {
+                          "format": "date-time",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "voidReason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -19595,6 +19740,19 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "Only one kind. Without it the first page lists the checkout holds first, then the booking holds",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "booking",
+                "checkout"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -19613,16 +19771,21 @@
                       "type": "array"
                     },
                     "nextCursor": {
-                      "description": "Opaque cursor; null on last page",
                       "type": [
                         "string",
                         "null"
                       ]
+                    },
+                    "serverNow": {
+                      "description": "Server time of the read; hold countdowns are measured against it",
+                      "format": "date-time",
+                      "type": "string"
                     }
                   },
                   "required": [
                     "items",
-                    "nextCursor"
+                    "nextCursor",
+                    "serverNow"
                   ],
                   "type": "object"
                 }
@@ -19706,7 +19869,7 @@
             "cookie": []
           }
         ],
-        "summary": "List active booking holds",
+        "summary": "List active holds: checkout holds (a customer who reached checkout, no booking yet; kind=checkout, bookingId null, id is the quote) and the held slots of pending-payment bookings (kind=booking)",
         "tags": [
           "Bookings",
           "bookings"
@@ -29130,6 +29293,312 @@
         "summary": "Verify provider signature and captured state",
         "tags": [
           "Payments",
+          "payments"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/payments/{id}/void": {
+      "post": {
+        "description": "Requires permission `refund:create`.",
+        "operationId": "voidManualPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "balance": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "due": {
+                          "properties": {
+                            "amountMinor": {
+                              "description": "Integer minor units (paise) as a decimal string",
+                              "pattern": "^\\d+$",
+                              "type": "string"
+                            },
+                            "currency": {
+                              "example": "INR",
+                              "pattern": "^[A-Z]{3}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "amountMinor",
+                            "currency"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "due"
+                      ],
+                      "type": "object"
+                    },
+                    "payment": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "amount": {
+                          "properties": {
+                            "amountMinor": {
+                              "description": "Integer minor units (paise) as a decimal string",
+                              "pattern": "^\\d+$",
+                              "type": "string"
+                            },
+                            "currency": {
+                              "example": "INR",
+                              "pattern": "^[A-Z]{3}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "amountMinor",
+                            "currency"
+                          ],
+                          "type": "object"
+                        },
+                        "bookingId": {
+                          "format": "uuid",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "capturedAt": {
+                          "format": "date-time",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "createdAt": {
+                          "description": "UTC instant (ISO 8601)",
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "membershipId": {
+                          "format": "uuid",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "method": {
+                          "enum": [
+                            "cash",
+                            "upi",
+                            "razorpay"
+                          ],
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "orderId": {
+                          "format": "uuid",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "providerPaymentId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "utr": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "voidedAt": {
+                          "description": "UTC instant (ISO 8601)",
+                          "format": "date-time",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "voidReason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "amount",
+                        "method",
+                        "state",
+                        "voidedAt",
+                        "voidReason",
+                        "version",
+                        "createdAt"
+                      ],
+                      "type": "object"
+                    },
+                    "replayed": {
+                      "description": "True when the payment had already been marked unpaid",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "payment",
+                    "replayed",
+                    "balance"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Mark a manual (cash or UPI) payment unpaid: it is kept as voided, the due returns (step-up required; gateway or refunded payments are refused)",
+        "tags": [
+          "Documents",
           "payments"
         ]
       }

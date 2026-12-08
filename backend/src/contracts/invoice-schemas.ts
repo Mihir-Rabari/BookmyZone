@@ -33,9 +33,26 @@ export const documentDetail: Schema = obj({
 
 export const balance: Schema = obj({ billed: money, credited: money, paid: money, due: money }, ['billed', 'credited', 'paid', 'due']);
 
+/** One payment recorded against a booking, voided ones included (a void keeps the row; its receipt stays issued and immutable). */
+export const bookingPayment: Schema = obj({
+  id: uuid, method: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, state: { type: 'string', enum: ['created', 'pending', 'captured', 'failed', 'voided'] }, amount: money,
+  utr: nullable({ type: 'string' }), note: nullable({ type: 'string' }), capturedAt: nullable(isoInstant), voidedAt: nullable(isoInstant), voidReason: nullable({ type: 'string' }),
+  version: { type: 'integer' }, receiptId: nullableUuid, receiptNumber: nullable({ type: 'string' }),
+  voidable: { type: 'boolean', description: 'True for a captured cash or UPI payment with no refund: it can be marked unpaid' },
+}, ['id', 'method', 'state', 'amount', 'utr', 'note', 'capturedAt', 'voidedAt', 'voidReason', 'version', 'receiptId', 'receiptNumber', 'voidable']);
+
 export const bookingInvoiceBundle: Schema = obj({
-  bookingId: uuid, invoice: nullable(documentDetail), receipts: arr(documentDetail), creditNotes: arr(documentDetail), balance,
-}, ['bookingId', 'invoice', 'receipts', 'creditNotes', 'balance']);
+  bookingId: uuid, invoice: nullable(documentDetail), receipts: arr(documentDetail), creditNotes: arr(documentDetail), payments: arr(bookingPayment), balance,
+}, ['bookingId', 'invoice', 'receipts', 'creditNotes', 'payments', 'balance']);
+
+export const voidPaymentResult: Schema = obj({
+  payment: obj({
+    id: uuid, orderId: nullableUuid, bookingId: nullableUuid, membershipId: nullableUuid, amount: money, method: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, state: { type: 'string' },
+    providerPaymentId: { type: ['string', 'null'] }, utr: { type: ['string', 'null'] }, note: { type: ['string', 'null'] }, capturedAt: { type: ['string', 'null'], format: 'date-time' },
+    voidedAt: nullable(isoInstant), voidReason: nullable({ type: 'string' }), version: { type: 'integer' }, createdAt: isoInstant,
+  }, ['id', 'amount', 'method', 'state', 'voidedAt', 'voidReason', 'version', 'createdAt']),
+  replayed: { type: 'boolean', description: 'True when the payment had already been marked unpaid' }, balance: obj({ due: money }, ['due']),
+}, ['payment', 'replayed', 'balance']);
 
 export const dueItem: Schema = obj({
   bookingId: uuid, bookingReference: { type: 'string' }, customerId: uuid, customerName: { type: 'string' }, state: { type: 'string' }, scheduledStartAt: isoInstant,
@@ -68,7 +85,8 @@ export const invoiceSettings: Schema = obj({
 export const cashDueResult: Schema = obj({
   payment: obj({
     id: uuid, orderId: nullableUuid, bookingId: nullableUuid, membershipId: nullableUuid, amount: money, method: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, state: { type: 'string' },
-    providerPaymentId: { type: ['string', 'null'] }, capturedAt: { type: ['string', 'null'], format: 'date-time' }, version: { type: 'integer' }, createdAt: isoInstant,
+    providerPaymentId: { type: ['string', 'null'] }, utr: { type: ['string', 'null'] }, note: { type: ['string', 'null'] }, capturedAt: { type: ['string', 'null'], format: 'date-time' },
+    voidedAt: { type: ['string', 'null'], format: 'date-time' }, voidReason: { type: ['string', 'null'] }, version: { type: 'integer' }, createdAt: isoInstant,
   }, ['id', 'amount', 'method', 'state', 'version', 'createdAt']),
   receiptId: nullableUuid, receiptNumber: { type: ['string', 'null'] }, balance: obj({ due: money }, ['due']),
 }, ['payment', 'receiptId', 'receiptNumber', 'balance']);

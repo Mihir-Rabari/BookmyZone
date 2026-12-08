@@ -53,6 +53,8 @@ export interface ApiClient {
   bookings: {
     list(v: V, params?: ListParams & { from?: string; to?: string; state?: string; customerId?: string; stationId?: string }, o?: ReadOptions): Promise<Page<S.Booking>>;
     get(v: V, id: string, o?: ReadOptions): Promise<S.BookingDetail>;
+    /** Active holds: customers who reached checkout (kind "checkout") and pending-payment bookings (kind "booking"). */
+    holds(v: V, params?: { kind?: "booking" | "checkout" }, o?: ReadOptions): Promise<S.HoldList>;
     create(v: V, input: S.BookingCreateInput, m: MutationOptions): Promise<z.infer<typeof S.bookingCreateResultSchema>>;
     checkIn(v: V, id: string, input: { actualArrivalAt: string; reason?: string; code?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
     shiftSearch(v: V, id: string, input: { from: string; to: string }): Promise<z.infer<typeof S.shiftSearchResultSchema>>;
@@ -122,6 +124,8 @@ export interface ApiClient {
     list(v: V, params?: ListParams & { kind?: string; customerId?: string; bookingId?: string; number?: string; from?: string; to?: string }, o?: ReadOptions): Promise<Page<S.InvoiceSummary>>;
     get(v: V, id: string, o?: ReadOptions): Promise<S.InvoiceDocument>;
     forBooking(v: V, bookingId: string, o?: ReadOptions): Promise<S.BookingInvoice>;
+    /** Mark unpaid: reverses a manual (cash or UPI) payment. The payment stays on record as voided; the due returns. A reason is required. */
+    voidPayment(v: V, paymentId: string, input: { reason: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.VoidPaymentResult>;
     receipt(v: V, paymentId: string, o?: ReadOptions): Promise<S.InvoiceDocument>;
     settings(v: V, o?: ReadOptions): Promise<S.InvoiceSettings>;
     updateSettings(v: V, input: { taxRateBps?: number | null; taxRegistrationNumber?: string | null; yearStartMonth?: number; taxPlaceOfSupply?: string | null; taxHsnSac?: string | null; taxHsnSacMembership?: string | null; taxInclusive?: true }, m: MutationOptions): Promise<S.InvoiceSettings>;
@@ -219,6 +223,7 @@ export function createApiClient(t: Transport): ApiClient {
     bookings: {
       list: (venue, params, o) => get(S.pageOf(S.bookingSchema), `${v(venue)}/bookings`, params, o),
       get: (venue, bid, o) => get(S.bookingDetailSchema, `${v(venue)}/bookings/${id(bid)}`, undefined, o),
+      holds: (venue, params, o) => get(S.holdListSchema, `${v(venue)}/holds`, params, o),
       create: (venue, input, m) => mutate(S.bookingCreateResultSchema, `${v(venue)}/bookings`, input, m),
       checkIn: (venue, bid, input, m) => mutate(S.bookingActionResultSchema, `${v(venue)}/bookings/${id(bid)}/check-in`, input, m),
       shiftSearch: (venue, bid, input) =>
@@ -298,6 +303,7 @@ export function createApiClient(t: Transport): ApiClient {
       list: (venue, params, o) => get(S.pageOf(S.invoiceSummarySchema), `${v(venue)}/invoices`, params, o),
       get: (venue, did, o) => get(S.invoiceDocumentSchema, `${v(venue)}/invoices/${id(did)}`, undefined, o),
       forBooking: (venue, bid, o) => get(S.bookingInvoiceSchema, `${v(venue)}/bookings/${id(bid)}/invoice`, undefined, o),
+      voidPayment: (venue, pid, input, m) => mutate(S.voidPaymentResultSchema, `${v(venue)}/payments/${id(pid)}/void`, input, m),
       receipt: (venue, pid, o) => get(S.invoiceDocumentSchema, `${v(venue)}/payments/${id(pid)}/receipt`, undefined, o),
       settings: (venue, o) => get(S.invoiceSettingsSchema, `${v(venue)}/invoice-settings`, undefined, o),
       updateSettings: (venue, input, m) => mutate(S.invoiceSettingsSchema, `${v(venue)}/invoice-settings`, input, m, "PATCH"),
