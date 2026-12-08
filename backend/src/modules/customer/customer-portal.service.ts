@@ -147,7 +147,13 @@ export class CustomerPortalService {
       venue: { id: venue.id, name: venue.name, currency: venue.currency },
       stationTypes: types.map((t) => {
         const mine = stationRows.filter((s) => s.typeId === t.id || s.extraTypeIds.includes(t.id));
-        const rates = lines.filter((l) => (l.targetKind === 'station_type' && l.targetId === t.id) || (l.targetKind === 'station' && mine.some((s) => s.id === l.targetId))).map(perHour);
+        // A station listed under this type only as an extra category (the console that also takes the VR headset) is priced here by the
+        // accessory that defines the category, not by its own base line.
+        const extra = mine.filter((s) => s.typeId !== t.id);
+        const rates = [
+          ...lines.filter((l) => (l.targetKind === 'station_type' && l.targetId === t.id) || (l.targetKind === 'station' && mine.some((s) => s.typeId === t.id && s.id === l.targetId))),
+          ...lines.filter((l) => l.targetKind === 'accessory' && l.mode === 'own' && extra.some((s) => (accStations.get(l.targetId) ?? []).includes(s.id))),
+        ].map(perHour);
         return {
           id: t.id, name: t.name, description: t.description,
           stations: mine.map((s) => ({ id: s.id, label: s.label, maxPlayers: s.maxPlayers })),
