@@ -142,7 +142,7 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
     });
 
     it('a live booking offers the session actions itself, so every screen can show them (issue 31)', async () => {
-      const s = await f.createStation('C1b');
+      const s = await f.createStation('PA-live');
       const t0 = slot(18);
       const b = await book(s, t0);
       expect(b.permittedActions).not.toContain('complete_session');
