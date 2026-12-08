@@ -1,6 +1,7 @@
 import { createApiClient, type ApiClient } from "./client";
 import { createWireTransport } from "./wire";
 import { createHttpTransport, type Transport, type TransportRequest } from "./transport";
+import { isStepUpRequired, requestStepUp } from "@/lib/auth/step-up";
 
 export * from "./client";
 export * from "./errors";
@@ -30,13 +31,30 @@ function createMockBackedTransport(): Transport {
   };
 }
 
+/**
+ * When the backend wants a fresh authenticator code for a sensitive action (401 step_up_required), ask for it and repeat the same request
+ * once. The caller never sees the interruption, so a half-filled form or a multi-call save is not abandoned. A cancelled prompt rethrows.
+ */
+function withStepUp(inner: Transport): Transport {
+  return {
+    async request(req: TransportRequest) {
+      try {
+        return await inner.request(req);
+      } catch (e) {
+        if (!isStepUpRequired(e) || !(await requestStepUp())) throw e;
+        return inner.request(req);
+      }
+    },
+  };
+}
+
 let singleton: ApiClient | null = null;
 
 /** Returns the app-wide ApiClient: HTTP in production, mock only when NEXT_PUBLIC_API_MODE=mock in dev/test. */
 export function getApiClient(): ApiClient {
   if (singleton) return singleton;
   const mock = isMockMode();
-  singleton = createApiClient(mock ? createMockBackedTransport() : createWireTransport(createHttpTransport()));
+  singleton = createApiClient(mock ? createMockBackedTransport() : createWireTransport(withStepUp(createHttpTransport())));
   return singleton;
 }
 
