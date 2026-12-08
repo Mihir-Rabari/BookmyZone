@@ -54,7 +54,8 @@ test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
     await expect(page.getByText(/part payment is for cash only/)).toBeVisible();
     await pick(page, "Payment method", "Cash");
     await page.getByRole("button", { name: "Book", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
+    // Creating a booking opens its detail page.
+    await expect(page.getByRole("heading", { level: 1, name: /^Booking for / })).toBeVisible();
     expect(d.consoleErrors).toEqual([]);
   });
 

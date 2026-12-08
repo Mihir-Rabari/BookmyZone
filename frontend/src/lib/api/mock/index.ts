@@ -114,7 +114,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       no_show: [],
       expired: [],
     })[b.state];
-  const refreshActions = (b: S.Booking) => { b.permittedActions = actionsFor(b); return b; };
+  // Like the backend, a booking whose one shift allowance is spent no longer offers "shift".
+  const refreshActions = (b: S.Booking) => { b.permittedActions = actionsFor(b).filter((a) => a !== "shift" || !b.shiftUid); return b; };
   db.bookings.forEach(refreshActions);
 
   const overlaps = (stationId: string, start: Date, end: Date, ignoreId?: string) =>

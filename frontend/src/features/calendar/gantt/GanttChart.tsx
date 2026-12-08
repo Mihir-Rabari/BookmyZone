@@ -10,7 +10,7 @@ import { ShiftDialog } from "@/features/bookings/BookingActions";
 import { addDays, zonedDateStartIso } from "@/features/bookings/time";
 import { useVenue } from "@/lib/auth/session";
 import { formatInstant } from "@/lib/formatting";
-import type { CalendarEvent, Station } from "@/lib/api/schemas";
+import type { Booking, CalendarEvent, Station } from "@/lib/api/schemas";
 import { useBooking } from "@/lib/query/hooks";
 import { cn } from "@/lib/utils";
 import { EVENT_LABEL, EVENT_TONE, TONE_CLASS } from "../event-style";
@@ -28,6 +28,7 @@ const MOVABLE = new Set(["confirmed", "released_attention"]);
 /** Loads the booking, then opens the validated shift flow with the requested start. */
 function ShiftRequest({ bookingId, startAt, onClose }: { bookingId: string; startAt: string; onClose: () => void }) {
   const q = useBooking(bookingId);
+  const [opened, setOpened] = useState<Booking | null>(null);
   if (q.isPending)
     return (
       <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -44,7 +45,11 @@ function ShiftRequest({ bookingId, startAt, onClose }: { bookingId: string; star
         </DialogContent>
       </Dialog>
     );
-  const b = q.data.booking;
+  // Decide once, on the booking as it was when the flow opened. A shift invalidates and refetches this query before the
+  // dialog's success callback runs; the re-read no longer permits "shift", and re-deciding here unmounted the dialog mid-success
+  // (the user saw "Cannot shift this booking" after a successful move). The server still validates the shift itself.
+  if (!opened) setOpened(q.data.booking);
+  const b = opened ?? q.data.booking;
   if (!b.permittedActions.includes("shift"))
     return (
       <Dialog open onOpenChange={(o) => !o && onClose()}>

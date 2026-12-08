@@ -80,7 +80,8 @@ test.describe("operations screens", () => {
     await expect(page.getByRole("option", { name: /Razorpay/ })).toHaveCount(0);
     await page.getByRole("option", { name: "UPI" }).click();
     await page.getByRole("button", { name: "Book", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
+    // Creating a booking opens its detail page.
+    await expect(page.getByRole("heading", { level: 1, name: /^Booking for / })).toBeVisible();
     await expect(page.getByText("Awaiting payment confirmation")).toBeVisible();
     await expect(page.getByText("Pending payment")).toBeVisible();
     await expect(page.getByText("Confirmed", { exact: true })).toHaveCount(0);

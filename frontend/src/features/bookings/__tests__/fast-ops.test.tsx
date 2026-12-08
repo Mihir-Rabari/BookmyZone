@@ -56,6 +56,37 @@ describe("walk-in wizard", () => {
     expect(list.items.some((b) => b.state === "confirmed" && b.stationName === "Console 2" && b.id !== "bk-2")).toBe(true);
   });
 
+  it("fetches no customers until something is typed (an unfiltered fetch was superseded and aborted by the first search)", async () => {
+    const user = userEvent.setup();
+    const { qc } = await renderScreen(<BookingWizardScreen />);
+    const unfiltered = () => qc.getQueryCache().findAll({ predicate: (q) => JSON.stringify(q.queryKey).includes('"customers"') && JSON.stringify(q.queryKey).includes('"limit":8') && !JSON.stringify(q.queryKey).includes('"q":') });
+    await screen.findByLabelText(/Find customer/);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(unfiltered().filter((q) => q.state.dataUpdatedAt > 0 || q.state.fetchStatus === "fetching")).toEqual([]);
+    await user.type(screen.getByLabelText(/Find customer/), "Asha");
+    expect(await screen.findByRole("button", { name: /Asha Kulkarni/ })).toBeInTheDocument();
+  });
+
+  it("after booking, opens the detail page without fetching the booking from the wizard (no request left to be aborted)", async () => {
+    const user = userEvent.setup();
+    const { api } = await renderScreen(<BookingWizardScreen />);
+    const get = vi.spyOn(api.bookings, "get");
+    const lists = vi.spyOn(api.resources, "list");
+    await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
+    await screen.findByText(/Step 2 of 2/);
+    await user.click(screen.getByRole("combobox", { name: /^Station/ }));
+    await user.click(await screen.findByRole("option", { name: /^PC 3/ }));
+    await pick(user, /^Game/, "Tactical Squad");
+    await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 });
+    const listsBefore = lists.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Book" }));
+    await waitFor(() => expect(pushed.some((u) => u.startsWith("/bookings/") && u !== "/bookings/new")).toBe(true));
+    await screen.findByRole("heading", { name: "Booking created" });
+    expect(get).not.toHaveBeenCalled();
+    // Nor are the wizard's lists (customers, stations, games) refetched just before the page is left.
+    expect(lists.mock.calls.length).toBe(listsBefore);
+  });
+
   it("lists a wheel as 'Racing wheel on Console 2' and preselects the accessory", async () => {
     const user = userEvent.setup();
     await renderScreen(<BookingWizardScreen />);

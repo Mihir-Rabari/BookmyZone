@@ -21,7 +21,7 @@ import { ApiError } from "@/lib/api";
 import { useSession, useVenue, useVenueId } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
 import type { Customer, PaymentMethod, Quote } from "@/lib/api/schemas";
-import { useApi, useBooking, useConfig, useResourceList, useVenueMutation } from "@/lib/query/hooks";
+import { useApi, useConfig, useResourceList, useVenueMutation } from "@/lib/query/hooks";
 import { CustomerDuesPanel } from "@/features/documents/DuesPanel";
 import { CustomerFormDialog } from "@/features/customers/CustomerFormDialog";
 import { useCustomerRewards } from "@/features/customers/hooks";
@@ -131,8 +131,9 @@ export function BookingWizardScreen() {
 function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; error?: string }) {
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
-  const customers = useResourceList("customers", { q: q.trim() || undefined, limit: 8 });
-  // Nothing is suggested until something is typed.
+  // Nothing is suggested until something is typed, so nothing is fetched either: an unfiltered fetch on open was superseded (and
+  // aborted) by the first search (found by the fullstack run).
+  const customers = useResourceList("customers", { q: q.trim() || undefined, limit: 8 }, { enabled: q.trim() !== "" });
   const results = q.trim() ? (customers.data?.items ?? []).filter((c) => c.status === "active") : [];
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -342,6 +343,8 @@ function Wizard({ onNew }: { onNew: () => void }) {
 
   const create = useVenueMutation({
     intent: "booking.create",
+    // Success opens the booking detail page: mark the venue cache stale without refetching this screen's queries.
+    refetch: "none",
     mutationFn: (c, vars: { quote: Quote; paymentMethod: PaymentMethod; walkIn: boolean; paidNowMinor: string | null }) =>
       c.api.bookings.create(c.venueId, { quoteId: vars.quote.quoteId, paymentMethod: vars.paymentMethod, expectedQuoteTotal: vars.quote.total, ...(vars.paidNowMinor ? { amountPaidMinor: vars.paidNowMinor } : {}), ...(vars.walkIn ? { walkIn: true } : {}) }, { idempotencyKey: c.idempotencyKey }),
   });
@@ -367,8 +370,10 @@ function Wizard({ onNew }: { onNew: () => void }) {
 
   const quoteExpired = useExpired(quote?.expiresAt);
   const result = create.data;
-  const created = useBooking(result?.booking.id);
-  const liveState = created.data?.booking.state ?? result?.booking.state;
+  // No live query here: a successful create opens the booking detail page, which owns the booking query. Subscribing in the
+  // wizard as well started a fetch that the navigation then aborted (net::ERR_ABORTED on every booking, found by the fullstack run).
+  const liveState = result?.booking.state;
+  const openBooking = () => { if (result) router.push(`/bookings/${result.booking.id}`); };
 
   const book = form.handleSubmit((values) => {
     if (!quote) return;
@@ -408,14 +413,14 @@ function Wizard({ onNew }: { onNew: () => void }) {
               <Button className="self-start" onClick={() => setConfirming(true)}>
                 Confirm payment
               </Button>
-              {confirming ? <ConfirmPaymentDialog bookingId={result.booking.id} open onOpenChange={setConfirming} onDone={() => void created.refetch()} /> : null}
+              {confirming ? <ConfirmPaymentDialog bookingId={result.booking.id} open onOpenChange={setConfirming} onDone={openBooking} /> : null}
             </>
           ) : null}
           {liveState === "pending_payment" && result.hold && !awaitingUpi ? (
             <>
-              <HoldCountdown expiresAt={result.hold.expiresAt} onExpired={() => void created.refetch()} />
+              <HoldCountdown expiresAt={result.hold.expiresAt} onExpired={openBooking} />
               <p className="text-sm text-foreground-muted">Waiting for the payment provider. This page does not confirm the booking; the status above comes from the server.</p>
-              <Button variant="secondary" className="self-start" onClick={() => void created.refetch()} loading={created.isFetching}>
+              <Button variant="secondary" className="self-start" onClick={openBooking}>
                 Refresh status
               </Button>
             </>

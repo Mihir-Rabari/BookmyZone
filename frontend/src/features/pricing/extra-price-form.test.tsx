@@ -55,3 +55,32 @@ describe("price asked in the station dialog", () => {
     expect(lines.map((l) => [l.minutes, l.priceMinor, l.mode, l.players]).sort()).toEqual([[30, 7000, "base", 0], [60, 12000, "base", 0]]);
   });
 });
+
+describe("editing a station right after creating it", () => {
+  it("keeps the prices saved with it (the dialog must not open on a tariff cached before that publish)", async () => {
+    const user = userEvent.setup();
+    const { real } = renderWithMock(<StationsScreen />);
+    await user.click(await screen.findByRole("button", { name: /New station/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/^Name/), "Console 8");
+    await user.click(within(dialog).getByRole("combobox", { name: /Station type/ }));
+    await user.click(await screen.findByRole("option", { name: "Console lounge" }));
+    await user.type(within(dialog).getByLabelText(/Player capacity/), "4");
+    await user.type(within(dialog).getByLabelText(/Price per hour/), "120");
+    await user.click(within(dialog).getByRole("button", { name: "Create station" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(await screen.findByRole("button", { name: "Edit Console 8" }));
+    const edit = await screen.findByRole("dialog");
+    expect(within(edit).getByLabelText(/Price per hour/)).toHaveValue("120.00");
+    await user.clear(within(edit).getByLabelText(/^Name/));
+    await user.type(within(edit).getByLabelText(/^Name/), "Console 8 B");
+    await user.click(within(edit).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    const id = (await real.resources.list("v-1", "stations", {})).items.find((x) => x.name === "Console 8 B")!.id;
+    const doc = await real.config.get("v-1", "pricing");
+    const lines = (doc.values.targetLines as { targetId: string; minutes: number; priceMinor: number }[]).filter((l) => l.targetId === id);
+    expect(lines.map((l) => [l.minutes, l.priceMinor])).toEqual([[60, 12000]]);
+  });
+});

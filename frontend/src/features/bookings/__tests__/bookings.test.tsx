@@ -70,9 +70,8 @@ describe("BookingDetailScreen", () => {
     const detail = await api.bookings.get("v-1", "bk-2");
     expect(detail.shifts).toHaveLength(1);
     expect(screen.getAllByText(new RegExp(detail.shifts[0].shiftUid)).length).toBeGreaterThan(0);
-    // The one-shift allowance is spent: the dialog explains it.
-    await user.click(screen.getByRole("button", { name: "Shift" }));
-    expect(await screen.findByText(/already used/i)).toBeInTheDocument();
+    // The one-shift allowance is spent: like the backend, the booking no longer permits "shift", so the action is gone.
+    expect(screen.queryByRole("button", { name: "Shift" })).not.toBeInTheDocument();
   });
 
   it("explains a 409 conflict and offers to refresh", async () => {

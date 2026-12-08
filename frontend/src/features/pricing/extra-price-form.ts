@@ -72,7 +72,10 @@ export function useExtraPriceForm(kind: TargetKind) {
       if (JSON.stringify(next.targets) === JSON.stringify(draft.targets)) return;
       const { errors, values: out } = validatePricing(next);
       if (!out) throw new Error(Object.values(errors)[0] ?? "The pricing tariff is not valid");
-      await publish.mutateAsync({ values: { ...doc.values, ...out }, expectedVersion: doc.version });
+      const published = await publish.mutateAsync({ values: { ...doc.values, ...out }, expectedVersion: doc.version });
+      // The tariff query is only prefetched here, never observed, so invalidation leaves it stale in the cache. Store the published
+      // version so the next edit dialog shows these prices; a stale copy opened with blank prices and saving it deleted them.
+      qc.setQueryData(queryKeys.venue(venueId).config("pricing"), published);
     } catch (e) {
       toast.toast({ title: `${saved.name} saved, but its prices were not`, description: `${describeError(e).message} Set them on the Pricing page.`, tone: "danger" });
     }

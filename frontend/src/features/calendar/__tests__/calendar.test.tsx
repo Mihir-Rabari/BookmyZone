@@ -1,4 +1,5 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
+import { queryKeys } from "@/lib/query/keys";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderScreen } from "@/features/bookings/__tests__/harness";
@@ -91,5 +92,33 @@ describe("CalendarScreen", () => {
     expect(await screen.findByRole("region", { name: "Station timeline" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getAllByRole("row").length).toBeGreaterThanOrEqual(6);
     expect(screen.getByText(/Alt with the left or right arrow/)).toBeInTheDocument();
+  });
+});
+
+describe("gantt shift", () => {
+  it("keeps the shift flow open when the booking is re-read without 'shift' (as right after the move), then confirms it", async () => {
+    const user = userEvent.setup();
+    const { api } = await renderScreen(<div />);
+    const b = (await api.bookings.get("v-1", "bk-2")).booking;
+    const date = new Date(new Date(b.currentStartAt).getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    const { qc } = await renderScreen(<CalendarScreen />, { search: `view=gantt&date=${date}`, wrap: () => api });
+    const bar = (await screen.findAllByRole("button", { name: /Alt plus arrow keys/ }, { timeout: 5000 })).find((el) => el.getAttribute("aria-label")?.includes(b.customerName))!;
+    bar.focus();
+    await user.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog", { name: "Shift booking" });
+    await user.click(within(dialog).getByRole("button", { name: "Find available slots" }));
+    // The shift refetches the booking before its success callback runs; the re-read no longer permits "shift". In the browser
+    // this swapped the flow for "Cannot shift this booking" and the success message never showed (found by the fullstack run).
+    const key = queryKeys.venue("v-1").bookings.detail("bk-2");
+    act(() => qc.setQueryData(key, (d: { booking: { permittedActions: string[] } }) => ({ ...d, booking: { ...d.booking, permittedActions: d.booking.permittedActions.filter((a) => a !== "shift") } })));
+    expect(screen.queryByRole("dialog", { name: "Cannot shift this booking" })).not.toBeInTheDocument();
+    await user.click((await within(screen.getByRole("dialog", { name: "Shift booking" })).findAllByRole("radio"))[0]);
+    await user.click(screen.getByRole("button", { name: "Review shift" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Confirm shift" });
+    await user.type(within(confirm).getByLabelText(/Reason/), "Moved on the calendar");
+    await user.click(within(confirm).getByRole("button", { name: "Shift booking" }));
+    expect((await screen.findAllByText("Booking shifted")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("dialog", { name: "Cannot shift this booking" })).not.toBeInTheDocument();
   });
 });

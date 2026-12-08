@@ -36,6 +36,11 @@ export function useVenueMutation<TVars, TData>(opts: {
   mutationFn: (ctx: VenueMutationContext, vars: TVars) => Promise<TData>;
   /** Keys to invalidate on success. Defaults to the whole venue cache. */
   invalidate?: (venueId: string, data: TData, vars: TVars) => QueryKey[];
+  /**
+   * "none" only marks the keys stale. For a mutation whose success navigates away: refetching the screen's active queries
+   * started requests that the navigation then aborted. The next screen refetches stale data when it mounts.
+   */
+  refetch?: "active" | "none";
   options?: Omit<UseMutationOptions<TData, Error, TVars>, "mutationFn">;
 }) {
   const api = useApi();
@@ -49,19 +54,20 @@ export function useVenueMutation<TVars, TData>(opts: {
     onSuccess: async (data, vars, ...rest) => {
       keys.release(opts.intent);
       const toInvalidate = opts.invalidate?.(venueId, data, vars) ?? [queryKeys.venue(venueId).all];
-      await Promise.all(toInvalidate.map((queryKey) => qc.invalidateQueries({ queryKey })));
+      await Promise.all(toInvalidate.map((queryKey) => qc.invalidateQueries({ queryKey, refetchType: opts.refetch ?? "active" })));
       await (opts.options?.onSuccess as ((...a: unknown[]) => unknown) | undefined)?.(data, vars, ...rest);
     },
   });
 }
 
 // ---------- generic resources (customers, stations, ...) ----------
-export function useResourceList<K extends ResourceKind>(kind: K, params?: ListParams) {
+export function useResourceList<K extends ResourceKind>(kind: K, params?: ListParams, opts?: { enabled?: boolean }) {
   const api = useApi();
   const venueId = useVenueId();
   return useQuery({
     queryKey: queryKeys.venue(venueId).resource(kind).list(params),
     queryFn: ({ signal }) => api.resources.list(venueId, kind, params, { signal }),
+    enabled: opts?.enabled ?? true,
   });
 }
 
