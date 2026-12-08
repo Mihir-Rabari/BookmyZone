@@ -119,7 +119,7 @@ export class BookingsService {
       payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: PAYMENT_CONFIRMED_STATES.includes(b.state), utr: upi?.utr ?? null, note: upi?.note ?? null, claimedUtr, method: requestedMethod },
       shifts: shifts.map((x) => ({ id: x.id, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
-      session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null } : null,
+      session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null, earlyStartMinutes: s.earlyStartMinutes } : null,
       hold: h ? { id: h.id, state: h.state, expiresAt: h.expiresAt.toISOString(), version: Number(h.version) } : null,
       permittedActions: permittedActions(b, maxShifts),
       createdAt: b.createdAt.toISOString(), updatedAt: b.updatedAt.toISOString(),

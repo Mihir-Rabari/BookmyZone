@@ -121,24 +121,116 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
   });
 
   describe('check-in, sessions, show-up expiry', () => {
-    it('a session can start before its booked start when the station is free, but not while the previous booking holds it; the booked end never moves', async () => {
-      const s = await f.createStation('Early1');
-      const t0 = slot(17);
-      const prev = await book(s, plus(t0, -60));
-      const b = await book(s, t0);
-      clock.freeze(plus(t0, -30)); // inside the previous booking
-      const busy = await checkIn(b, plus(t0, -30));
-      expect(busy.status).toBe(409);
-      expect(busy.json.code).toBe('STATION_CONFLICT');
-      const s2 = await f.createStation('Early2');
-      const b2 = await book(s2, t0);
-      clock.freeze(plus(t0, -45));
-      const ok = await checkIn(b2, plus(t0, -45));
-      clock.freeze(null);
-      expect(ok.status, JSON.stringify(ok.json)).toBe(200);
-      expect(ok.json.booking.state).toBe('live');
-      expect(ok.json.booking.current.endAt).toBe(plus(t0, 60).toISOString());
-      expect(prev.id).toBeTruthy();
+    describe('early start moves the booking', () => {
+      it('is refused while the previous booking still holds the station', async () => {
+        const s = await f.createStation('Early1');
+        const t0 = slot(17);
+        await book(s, plus(t0, -60));
+        const b = await book(s, t0);
+        clock.freeze(plus(t0, -30)); // inside the previous booking
+        const busy = await checkIn(b, plus(t0, -30));
+        clock.freeze(null);
+        expect(busy.status).toBe(409);
+        expect(busy.json.code).toBe('STATION_CONFLICT');
+        expect(busy.json.message).toMatch(/previous session/);
+        const same = await f.get(`/bookings/${b.id}`);
+        expect(same.json).toMatchObject({ state: 'confirmed', shiftCount: 0 });
+        expect(same.json.current.startAt).toBe(t0.toISOString()); // nothing changed
+      });
+
+      it('is refused when the next booking starts inside the new window, and changes nothing', async () => {
+        const s = await f.createStation('Early2');
+        const t0 = slot(20);
+        const b = await book(s, t0);
+        await book(s, plus(t0, -60)); // runs t0-60..t0 and starts inside the new window [t0-90, t0-30]
+        clock.freeze(plus(t0, -90));
+        const r = await checkIn(b, plus(t0, -90));
+        clock.freeze(null);
+        expect(r.status).toBe(409);
+        expect(r.json.code).toBe('STATION_CONFLICT');
+        expect(r.json.message).toMatch(/booked from/);
+        const same = await f.get(`/bookings/${b.id}`);
+        expect(same.json.state).toBe('confirmed');
+        expect(same.json.current.endAt).toBe(plus(t0, 60).toISOString());
+        const n = await pool.query(`select count(*)::int n from sessions where booking_id = $1`, [b.id]);
+        expect(n.rows[0].n).toBe(0);
+      });
+
+      it('moves the booking to [now, now + paid minutes], frees the old slot, keeps price, shiftCount and history, and replays idempotently', async () => {
+        const s = await f.createStation('Early3');
+        const t0 = slot(23);
+        const b = await book(s, t0);
+        const now = plus(t0, -45);
+        clock.freeze(now);
+        const key = idem();
+        const ok = await checkIn(b, now, {}, key);
+        expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+        expect(ok.json.booking.state).toBe('live');
+        expect(ok.json.booking.current.startAt).toBe(now.toISOString());
+        expect(ok.json.booking.current.endAt).toBe(plus(now, 60).toISOString());
+        expect(ok.json.booking.original.startAt).toBe(t0.toISOString());
+        expect(ok.json.booking.original.endAt).toBe(plus(t0, 60).toISOString());
+        expect(ok.json.booking.total.amountMinor).toBe(b.total.amountMinor); // never repriced
+        expect(ok.json.booking.shiftCount).toBe(0);
+        expect(ok.json.booking.shifts).toHaveLength(0);
+        expect(ok.json.session).toMatchObject({ state: 'live', actualStartAt: now.toISOString(), earlyStartMinutes: 45 });
+        expect(ok.json.booking.session.earlyStartMinutes).toBe(45);
+
+        const audit = await pool.query(`select before_redacted, after_redacted, reason from audit_events where entity_id = $1 and action = 'booking.early_start'`, [b.id]);
+        expect(audit.rows).toHaveLength(1);
+        expect(audit.rows[0].reason).toBe('early start');
+        expect(new Date(audit.rows[0].before_redacted.endAt).toISOString()).toBe(plus(t0, 60).toISOString());
+        expect(audit.rows[0].after_redacted.earlyStartMinutes).toBe(45);
+        const shifts = await pool.query(`select count(*)::int n from booking_shifts where booking_id = $1`, [b.id]);
+        expect(shifts.rows[0].n).toBe(0);
+        const alloc = await pool.query(`select start_at, end_at from station_allocations where booking_id = $1 and active`, [b.id]);
+        expect(alloc.rows).toHaveLength(1);
+        expect(new Date(alloc.rows[0].start_at).toISOString()).toBe(now.toISOString());
+        expect(new Date(alloc.rows[0].end_at).toISOString()).toBe(plus(now, 60).toISOString());
+
+        // replay with the same key and with a new key: same session, no second move
+        const again = await checkIn(b, now, {}, key);
+        expect(again.json.session.id).toBe(ok.json.session.id);
+        const other = await checkIn(b, now);
+        expect(other.status).toBe(200);
+        expect(other.json.booking.current.startAt).toBe(now.toISOString());
+        const events = await pool.query(`select count(*)::int n from audit_events where entity_id = $1 and action = 'booking.early_start'`, [b.id]);
+        expect(events.rows[0].n).toBe(1);
+
+        clock.freeze(null);
+        // the old, later slot is free again for someone else; the moved window is taken
+        expect((await f.bookAt({ stationId: s, startAt: plus(t0, 15) })).status).toBe(201);
+        expect((await f.bookAt({ stationId: s, startAt: plus(t0, -30) })).json.code).toBe('STATION_CONFLICT');
+      });
+
+      it('ends at the moved end: no overrun at the new end, an overrun case when the session runs past it', async () => {
+        const s = await f.createStation('Early4');
+        const t0 = slot(26);
+        const b = await book(s, t0);
+        const now = plus(t0, -120);
+        clock.freeze(now);
+        const ok = await checkIn(b, now);
+        expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+        clock.freeze(plus(now, 75)); // 15 min past the MOVED end, still before the old booked end
+        const done = await f.post(`/sessions/${ok.json.session.id}/complete`, { actualEndAt: plus(now, 75).toISOString(), expectedVersion: ok.json.session.version }, f.admin, idem());
+        clock.freeze(null);
+        expect(done.status, JSON.stringify(done.json)).toBe(200);
+        const cases = await pool.query(`select reason from attention_cases where booking_id = $1 and kind = 'overrun'`, [b.id]);
+        expect(cases.rows).toHaveLength(1);
+        expect(cases.rows[0].reason).toMatch(/15 min past the booked end/);
+      });
+
+      it('a late start keeps the booked end and records no early minutes', async () => {
+        const s = await f.createStation('Early5');
+        const t0 = slot(29);
+        const b = await book(s, t0);
+        clock.freeze(plus(t0, 5));
+        const ok = await checkIn(b, plus(t0, 5));
+        clock.freeze(null);
+        expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+        expect(ok.json.booking.current.endAt).toBe(plus(t0, 60).toISOString());
+        expect(ok.json.session.earlyStartMinutes).toBeNull();
+      });
     });
 
     it('check-in is idempotent, and completion is idempotent without overtime billing', async () => {

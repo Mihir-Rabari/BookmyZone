@@ -113,7 +113,7 @@ describe("bookings", () => {
   });
 
   it("maps the detail with session summary and shift history", async () => {
-    const dto = { ...BOOKING, state: "live", session: { id: ID2, state: "live", version: 1, actualArrivalAt: T, actualStartAt: T, actualEndAt: null } };
+    const dto = { ...BOOKING, state: "live", session: { id: ID2, state: "live", version: 1, actualArrivalAt: T, actualStartAt: T, actualEndAt: null, earlyStartMinutes: null } };
     expect(check(respSchema("get", "bookings/{id}"), dto)).toBeNull();
     const { wire } = recorder(withLookups(() => dto));
     const d = S.bookingDetailSchema.parse(await wire.request({ method: "GET", path: ui(`bookings/${ID}`) }));
@@ -135,7 +135,7 @@ describe("bookings", () => {
     const bare: Record<string, unknown> = { ...BOOKING };
     delete bare.includedMinutes;
     delete bare.rewardMinutes;
-    const dto = { ...bare, state: "live", session: { id: ID2, state: "live", version: 1, actualArrivalAt: T, actualStartAt: null, actualEndAt: null } };
+    const dto = { ...bare, state: "live", session: { id: ID2, state: "live", version: 1, actualArrivalAt: T, actualStartAt: null, actualEndAt: null, earlyStartMinutes: null } };
     const { wire } = recorder(withLookups(() => dto));
     const d = S.bookingDetailSchema.parse(await wire.request({ method: "GET", path: ui(`bookings/${ID}`) }));
     expect(d.session?.startedAt).toBeNull();
@@ -156,7 +156,7 @@ describe("bookings", () => {
   });
 
   it("check-in, adjust arrival, shift, cancel and no-show map their responses", async () => {
-    const checkIn = { booking: { ...BOOKING, state: "live" }, session: { id: ID, state: "live", version: 1, actualArrivalAt: T, actualStartAt: T, actualEndAt: null } };
+    const checkIn = { booking: { ...BOOKING, state: "live" }, session: { id: ID, state: "live", version: 1, actualArrivalAt: T, actualStartAt: T, actualEndAt: null, earlyStartMinutes: null } };
     const shifted = { booking: BOOKING, shiftUid: ID2 };
     const cancelled = { booking: { ...BOOKING, state: "cancelled" }, refund: { requiredMinor: "100", refundedMinor: "100", feeMinor: "0", state: "processing", refunds: [{ id: ID2, state: "requested" }] }, rewards: {}, includedReleased: 0 };
     const noShow = { booking: { ...BOOKING, state: "no_show" }, forfeiture: { payment: "forfeited", reward: "forfeited" } };
@@ -200,7 +200,7 @@ describe("bookings", () => {
 
   // Found against the real backend: the check-in dialog sends the empty note as reason "" (400, min length 1).
   it("leaves an empty optional check-in note out of the request", async () => {
-    const out = { booking: { ...BOOKING, state: "live" }, session: { id: ID, state: "live", version: 1, actualArrivalAt: T, actualStartAt: T, actualEndAt: null } };
+    const out = { booking: { ...BOOKING, state: "live" }, session: { id: ID, state: "live", version: 1, actualArrivalAt: T, actualStartAt: T, actualEndAt: null, earlyStartMinutes: null } };
     const { wire, calls } = recorder(withLookups(() => out));
     await wire.request({ method: "POST", path: ui(`bookings/${ID}/check-in`), body: { actualArrivalAt: T, reason: "", expectedVersion: 3 }, idempotencyKey: "k" });
     const sent = calls.find((c) => c.method === "POST")!.body as Record<string, unknown>;
@@ -226,7 +226,7 @@ describe("bookings", () => {
   });
 
   it("completing a session summarises the ledger outcome", async () => {
-    const out = { session: { id: ID2, bookingId: ID, state: "completed", version: 2, actualArrivalAt: T, actualStartAt: T, actualEndAt: T2 }, booking: { ...BOOKING, state: "completed", session: { id: ID2, state: "completed", version: 2, actualArrivalAt: T, actualStartAt: T, actualEndAt: T2 } }, ledger: { consumedRewardMinutes: 15, consumedIncluded: true, creditedPaidMinutes: 45, earnedGrants: 0 } };
+    const out = { session: { id: ID2, bookingId: ID, state: "completed", version: 2, actualArrivalAt: T, actualStartAt: T, actualEndAt: T2, earlyStartMinutes: null }, booking: { ...BOOKING, state: "completed", session: { id: ID2, state: "completed", version: 2, actualArrivalAt: T, actualStartAt: T, actualEndAt: T2, earlyStartMinutes: null } }, ledger: { consumedRewardMinutes: 15, consumedIncluded: true, creditedPaidMinutes: 45, earnedGrants: 0 } };
     const { wire } = recorder(withLookups(() => out));
     const r = S.sessionCompleteResultSchema.parse(await wire.request({ method: "POST", path: ui(`sessions/${ID2}/complete`), body: { actualEndAt: T2, expectedVersion: 1 }, idempotencyKey: "k" }));
     expect(r.session).toMatchObject({ state: "completed", actualMinutes: 60 });

@@ -129,8 +129,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       (m) => m.status === "active" && m.stationId === stationId && new Date(m.startAt) < end && new Date(m.endAt) > start,
     );
 
-  const startSession = (b: S.Booking, at: Date) => {
-    db.sessions.push({
+  const startSession = (b: S.Booking, at: Date, earlyStartMinutes: number | null = null) => {
+    db.sessions.push({ earlyStartMinutes,
       id: id("se"), version: 1, bookingId: b.id, stationId: b.stationId, stationName: b.stationName,
       customerName: b.customerName, state: "live", startedAt: iso(at), endedAt: null, reservedMinutes: b.durationMinutes, actualMinutes: null,
     });
@@ -513,8 +513,17 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   bookingAction("check-in", (c, b) => {
     if (b.state === "released_attention") throw err(422, "SHOWUP_EXPIRED", "The arrival grace period has passed");
     if (b.state !== "confirmed") throw err(422, "INVALID_TRANSITION", "Booking cannot be checked in now");
+    const nowAt = now();
+    let early: number | null = null;
+    if (nowAt < new Date(b.currentStartAt)) {
+      // An early start moves the booking to [now, now + duration], like the server.
+      const end = addMin(nowAt, b.durationMinutes);
+      if (overlaps(b.stationId, nowAt, end, b.id)) throw err(409, "STATION_CONFLICT", "The previous session on this station has not ended yet, so this booking cannot start early");
+      early = Math.max(1, Math.round((new Date(b.currentStartAt).getTime() - nowAt.getTime()) / 60_000));
+      b.currentStartAt = iso(nowAt); b.currentEndAt = iso(end);
+    }
     b.state = "live";
-    startSession(b, new Date(String(c.body.actualArrivalAt)));
+    startSession(b, new Date(String(c.body.actualArrivalAt)), early);
     return bookingResult(b);
   });
   r("POST", `${V}/bookings/:id/shift-search`, (c) => {
