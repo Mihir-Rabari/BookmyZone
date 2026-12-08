@@ -76,9 +76,11 @@ export function AttentionScreen() {
                 </div>
               </div>
               <p className="text-sm">{c.summary}</p>
-              <p className="text-xs text-foreground-muted">
-                Shift allowance remaining: {c.shiftAllowanceRemaining} of 1. Payment state is kept separate from the released allocation; open the booking to review payments.
-              </p>
+              {c.kind === "missed_check_in" || c.kind === "late_arrival" ? (
+                <p className="text-xs text-foreground-muted">
+                  Shift allowance remaining: {c.shiftAllowanceRemaining} of 1. Payment state is kept separate from the released allocation; open the booking to review payments.
+                </p>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 {c.state === "open" && c.kind === "membership_upi_unconfirmed" && c.membershipId ? (
                   <Button size="sm" onClick={() => setConfirmingUtr(c.membershipId!)}>
@@ -87,6 +89,10 @@ export function AttentionScreen() {
                 ) : c.state === "open" && c.kind === "membership_expiring" ? null : c.state === "open" && c.kind === "payment_confirmation" && c.bookingId ? (
                   <Button size="sm" onClick={() => setConfirming(c)}>
                     Confirm payment
+                  </Button>
+                ) : c.state === "open" && c.kind === "dues" && c.bookingId ? (
+                  <Button size="sm" onClick={() => setCollecting(c)}>
+                    Mark collected
                   </Button>
                 ) : c.state === "open" ? (
                   <Button size="sm" onClick={() => setResolving(c)}>
