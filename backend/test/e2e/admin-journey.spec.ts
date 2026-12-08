@@ -82,7 +82,7 @@ test.describe('authentication and MFA', () => {
     const first = await signIn(admin, 'owner@e2e.test');
     expect(first.json.twoFactorRedirect).toBe(true);
     expect((await call(admin, 'get', '/api/v1/admin/venues')).status).toBe(401);
-    expect((await call(admin, 'post', '/api/auth/two-factor/verify-totp', { code: totp(totpSecret) })).status).toBe(200);
+    expect((await call(admin, 'post', '/api/auth/two-factor/verify-totp', { code: totp(totpSecret, Date.now() + 30_000) })).status).toBe(200);
     const me = await call(admin, 'get', '/api/v1/admin/me');
     expect(me.status).toBe(200);
     expect(me.json.mfaVerified).toBe(true);

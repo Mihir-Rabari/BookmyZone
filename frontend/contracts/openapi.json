@@ -467,6 +467,10 @@
             "example": "BMZ-7K3M9Q2X",
             "type": "string"
           },
+          "requiresCheckinCode": {
+            "description": "True when staff must enter the six digit customer code to check this booking in (bookings made in the customer app)",
+            "type": "boolean"
+          },
           "reservedMinutes": {
             "type": "number"
           },
@@ -551,6 +555,7 @@
           "total",
           "shiftCount",
           "rewardMinutes",
+          "requiresCheckinCode",
           "includedMinutes",
           "payment",
           "shifts",
@@ -621,9 +626,28 @@
           "captured": {
             "$ref": "#/components/schemas/MoneyDto"
           },
+          "claimedUtr": {
+            "description": "UTR the customer typed when booking in the app; not yet checked by staff",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "confirmed": {
             "description": "False while the booking waits for payment confirmation (pending_payment), expired or cancelled; true once confirmed",
             "type": "boolean"
+          },
+          "method": {
+            "description": "How the customer chose to pay while the booking waits for staff",
+            "enum": [
+              "cash",
+              "upi",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "note": {
             "description": "Optional note entered when confirming the payment",
@@ -648,7 +672,9 @@
           "refunded",
           "confirmed",
           "utr",
-          "note"
+          "note",
+          "claimedUtr",
+          "method"
         ],
         "type": "object"
       },
@@ -6766,6 +6792,1375 @@
         ]
       }
     },
+    "/api/v1/admin/venues/{venueId}/bar/items": {
+      "get": {
+        "description": "Requires permission `catalog:read`.",
+        "operationId": "listBarItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "archived",
+                "all"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "archivedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "price": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "stockQty": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "updatedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "version": {
+                            "description": "Optimistic concurrency token from the last read",
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List bar menu items with stock",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      },
+      "post": {
+        "description": "Requires permission `catalog:write`.",
+        "operationId": "createBarItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "priceMinor": {
+                    "pattern": "^\\d+$",
+                    "type": "string"
+                  },
+                  "stockQty": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "name",
+                  "priceMinor"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "price": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    "stockQty": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "updatedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add a bar menu item",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/bar/items/{id}": {
+      "patch": {
+        "description": "Requires permission `catalog:write`.",
+        "operationId": "updateBarItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "expectedVersion": {
+                    "description": "Optimistic concurrency token from the last read",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "priceMinor": {
+                    "pattern": "^\\d+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "expectedVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "price": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    "stockQty": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "updatedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Rename, reprice or switch a bar item on or off (optimistic concurrency)",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/bar/items/{id}/stock": {
+      "post": {
+        "description": "Requires permission `catalog:write`.",
+        "operationId": "changeBarStock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "delta": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "enum": [
+                      "restock",
+                      "adjust"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "delta"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "archivedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "price": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    "stockQty": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "updatedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Add stock to a bar item, or correct it with an adjustment (never below zero)",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/bar/orders": {
+      "get": {
+        "description": "Requires permission `booking:read`.",
+        "operationId": "listBarOrders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "placed",
+                "served",
+                "cancelled",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bookingId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "additionalProperties": true,
+                        "description": "Bar order with its lines, state placed, served or cancelled, and total",
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "openCount": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List bar orders (open by default) with the count still to serve",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      },
+      "post": {
+        "description": "Requires permission `booking:write`. The booking must be live. Stock is taken off in the same transaction; an item without enough stock answers 400 out_of_stock.",
+        "operationId": "createBarOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "bookingId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "lines": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "itemId": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "qty": {
+                          "maximum": 50,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "itemId",
+                        "qty"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "bookingId",
+                  "lines"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Bar order with its lines, state placed, served or cancelled, and total",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Staff place a bar order for a live session",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/bar/orders/{id}/cancel": {
+      "post": {
+        "description": "Requires permission `booking:write`.",
+        "operationId": "cancelBarOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "description": "Optimistic concurrency token from the last read",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "expectedVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Bar order with its lines, state placed, served or cancelled, and total",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Cancel an unserved bar order and return its stock",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/bar/orders/{id}/serve": {
+      "post": {
+        "description": "Requires permission `booking:write`.",
+        "operationId": "serveBarOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "description": "Optimistic concurrency token from the last read",
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Bar order with its lines, state placed, served or cancelled, and total",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Mark a bar order served",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      }
+    },
     "/api/v1/admin/venues/{venueId}/bookings": {
       "get": {
         "description": "Requires permission `booking:read`.",
@@ -7412,6 +8807,281 @@
         ]
       }
     },
+    "/api/v1/admin/venues/{venueId}/bookings/{id}/bar": {
+      "get": {
+        "description": "Requires permission `booking:read`.",
+        "operationId": "getBookingBarTab",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Bar tab of a booking: ordered, paid and due totals, its orders and the payments staff recorded",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Bar tab of a booking",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/bookings/{id}/bar/settle": {
+      "post": {
+        "description": "Requires permission `payment:record`. Defaults to the full amount due. A session cannot be completed while its bar tab has an amount due (409 PAYMENT_STATE_CONFLICT, details.reason bar_tab_unpaid).",
+        "operationId": "settleBookingBarTab",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "amountMinor": {
+                    "pattern": "^\\d+$",
+                    "type": "string"
+                  },
+                  "method": {
+                    "enum": [
+                      "cash",
+                      "upi"
+                    ],
+                    "type": "string"
+                  },
+                  "note": {
+                    "maxLength": 300,
+                    "type": "string"
+                  },
+                  "utr": {
+                    "pattern": "^[A-Za-z0-9]{6,30}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "method"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Bar tab of a booking: ordered, paid and due totals, its orders and the payments staff recorded",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Mark the bar tab paid (cash or UPI, UTR optional)",
+        "tags": [
+          "Bar",
+          "bar"
+        ]
+      }
+    },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/cancel": {
       "post": {
         "description": "Requires permission `booking:write`.",
@@ -7848,6 +9518,11 @@
                     "format": "date-time",
                     "type": "string"
                   },
+                  "code": {
+                    "description": "The six digit code of a booking made in the customer app (booking.requiresCheckinCode). Five wrong codes lock the check-in.",
+                    "pattern": "^\\d{6}$",
+                    "type": "string"
+                  },
                   "expectedVersion": {
                     "description": "Optimistic concurrency token from the last read",
                     "minimum": 1,
@@ -7965,7 +9640,7 @@
     },
     "/api/v1/admin/venues/{venueId}/bookings/{id}/confirm-payment": {
       "post": {
-        "description": "Requires permission `payment:record`. Only for pending_payment bookings. Records a captured UPI payment for the quote total, confirms the booking, issues invoice and receipt, and resolves the payment_confirmation attention case. Missing or malformed utr answers 400 INVALID_INPUT; a UTR already used in the venue answers 409 DUPLICATE_UTR. Replaying the same UTR on an already confirmed booking returns the booking with replayed=true.",
+        "description": "Requires permission `payment:record`. Only for pending_payment bookings. Records a captured UPI payment for the quote total, confirms the booking, issues invoice and receipt, and resolves the payment_confirmation attention case. For method upi a missing or malformed utr answers 400 INVALID_INPUT; a UTR already used in the venue answers 409 DUPLICATE_UTR. Replaying the same UTR on an already confirmed booking returns the booking with replayed=true.",
         "operationId": "confirmBookingPayment",
         "parameters": [
           {
@@ -8002,10 +9677,23 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "amountPaidMinor": {
+                    "description": "Cash only: amount collected now (default 0, the rest stays due)",
+                    "pattern": "^\\d+$",
+                    "type": "string"
+                  },
                   "expectedVersion": {
                     "description": "Optimistic concurrency token from the last read",
                     "minimum": 1,
                     "type": "integer"
+                  },
+                  "method": {
+                    "description": "upi (default) needs the utr. cash approves a customer pay-at-venue booking; no utr.",
+                    "enum": [
+                      "upi",
+                      "cash"
+                    ],
+                    "type": "string"
                   },
                   "note": {
                     "maxLength": 500,
@@ -8020,8 +9708,7 @@
                   }
                 },
                 "required": [
-                  "expectedVersion",
-                  "utr"
+                  "expectedVersion"
                 ],
                 "type": "object"
               }
@@ -8049,7 +9736,10 @@
                     },
                     "paymentId": {
                       "format": "uuid",
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "replayed": {
                       "type": "boolean"
@@ -16605,6 +18295,16 @@
                               "null"
                             ]
                           },
+                          "compatibleAccessoryIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
                           "compatibleStationIds": {
                             "items": {
                               "format": "uuid",
@@ -16623,13 +18323,6 @@
                           "id": {
                             "format": "uuid",
                             "type": "string"
-                          },
-                          "loyaltyPoolId": {
-                            "format": "uuid",
-                            "type": [
-                              "string",
-                              "null"
-                            ]
                           },
                           "name": {
                             "minLength": 1,
@@ -16790,19 +18483,19 @@
                   "active": {
                     "type": "boolean"
                   },
-                  "compatibleStationIds": {
+                  "compatibleAccessoryIds": {
                     "items": {
                       "format": "uuid",
                       "type": "string"
                     },
                     "type": "array"
                   },
-                  "loyaltyPoolId": {
-                    "format": "uuid",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                  "compatibleStationIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
                   },
                   "name": {
                     "minLength": 1,
@@ -16844,6 +18537,16 @@
                         "null"
                       ]
                     },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
@@ -16862,13 +18565,6 @@
                     "id": {
                       "format": "uuid",
                       "type": "string"
-                    },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     },
                     "name": {
                       "minLength": 1,
@@ -17033,6 +18729,16 @@
                         "null"
                       ]
                     },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
@@ -17051,13 +18757,6 @@
                     "id": {
                       "format": "uuid",
                       "type": "string"
-                    },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     },
                     "name": {
                       "minLength": 1,
@@ -17211,6 +18910,13 @@
                   "active": {
                     "type": "boolean"
                   },
+                  "compatibleAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "compatibleStationIds": {
                     "items": {
                       "format": "uuid",
@@ -17222,13 +18928,6 @@
                     "description": "Optimistic concurrency token from the last read",
                     "minimum": 1,
                     "type": "integer"
-                  },
-                  "loyaltyPoolId": {
-                    "format": "uuid",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
                   },
                   "name": {
                     "minLength": 1,
@@ -17270,6 +18969,16 @@
                         "null"
                       ]
                     },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
@@ -17288,13 +18997,6 @@
                     "id": {
                       "format": "uuid",
                       "type": "string"
-                    },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     },
                     "name": {
                       "minLength": 1,
@@ -17483,6 +19185,16 @@
                         "null"
                       ]
                     },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
@@ -17501,13 +19213,6 @@
                     "id": {
                       "format": "uuid",
                       "type": "string"
-                    },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     },
                     "name": {
                       "minLength": 1,
@@ -17693,6 +19398,16 @@
                         "null"
                       ]
                     },
+                    "compatibleAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "compatibleStationIds": {
                       "items": {
                         "format": "uuid",
@@ -17711,13 +19426,6 @@
                     "id": {
                       "format": "uuid",
                       "type": "string"
-                    },
-                    "loyaltyPoolId": {
-                      "format": "uuid",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     },
                     "name": {
                       "minLength": 1,
@@ -21177,6 +22885,13 @@
                             },
                             "type": "array"
                           },
+                          "excludedGameIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "excludedStationTypeIds": {
                             "items": {
                               "format": "uuid",
@@ -21192,9 +22907,47 @@
                             "format": "uuid",
                             "type": "string"
                           },
+                          "includedAccessoryIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "includedGameIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "includedStationTypeIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "maxPlayers": {
+                            "minimum": 1,
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "minPlayers": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
                           "name": {
                             "minLength": 1,
                             "type": "string"
+                          },
+                          "priority": {
+                            "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                            "maximum": 1000,
+                            "minimum": 1,
+                            "type": "integer"
                           },
                           "repeatsPerMonth": {
                             "minimum": 1,
@@ -21232,6 +22985,13 @@
                           "expiryDays",
                           "excludedStationTypeIds",
                           "excludedAccessoryIds",
+                          "includedStationTypeIds",
+                          "includedGameIds",
+                          "excludedGameIds",
+                          "includedAccessoryIds",
+                          "minPlayers",
+                          "maxPlayers",
+                          "priority",
                           "active"
                         ],
                         "type": "object"
@@ -21357,6 +23117,13 @@
                     },
                     "type": "array"
                   },
+                  "excludedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "excludedStationTypeIds": {
                     "items": {
                       "format": "uuid",
@@ -21368,9 +23135,47 @@
                     "minimum": 1,
                     "type": "integer"
                   },
+                  "includedAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedStationTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "maxPlayers": {
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "minPlayers": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
                   "name": {
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "priority": {
+                    "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
                   },
                   "repeatsPerMonth": {
                     "minimum": 1,
@@ -21421,6 +23226,13 @@
                       },
                       "type": "array"
                     },
+                    "excludedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "excludedStationTypeIds": {
                       "items": {
                         "format": "uuid",
@@ -21436,9 +23248,47 @@
                       "format": "uuid",
                       "type": "string"
                     },
+                    "includedAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedStationTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "maxPlayers": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "minPlayers": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
                     "name": {
                       "minLength": 1,
                       "type": "string"
+                    },
+                    "priority": {
+                      "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer"
                     },
                     "repeatsPerMonth": {
                       "minimum": 1,
@@ -21476,6 +23326,13 @@
                     "expiryDays",
                     "excludedStationTypeIds",
                     "excludedAccessoryIds",
+                    "includedStationTypeIds",
+                    "includedGameIds",
+                    "excludedGameIds",
+                    "includedAccessoryIds",
+                    "minPlayers",
+                    "maxPlayers",
+                    "priority",
                     "active"
                   ],
                   "type": "object"
@@ -21607,6 +23464,13 @@
                     },
                     "type": "array"
                   },
+                  "excludedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "excludedStationTypeIds": {
                     "items": {
                       "format": "uuid",
@@ -21623,9 +23487,47 @@
                     "minimum": 1,
                     "type": "integer"
                   },
+                  "includedAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedStationTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "maxPlayers": {
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "minPlayers": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
                   "name": {
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "priority": {
+                    "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
                   },
                   "repeatsPerMonth": {
                     "minimum": 1,
@@ -21674,6 +23576,13 @@
                       },
                       "type": "array"
                     },
+                    "excludedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "excludedStationTypeIds": {
                       "items": {
                         "format": "uuid",
@@ -21689,9 +23598,47 @@
                       "format": "uuid",
                       "type": "string"
                     },
+                    "includedAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedStationTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "maxPlayers": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "minPlayers": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
                     "name": {
                       "minLength": 1,
                       "type": "string"
+                    },
+                    "priority": {
+                      "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer"
                     },
                     "repeatsPerMonth": {
                       "minimum": 1,
@@ -21729,6 +23676,13 @@
                     "expiryDays",
                     "excludedStationTypeIds",
                     "excludedAccessoryIds",
+                    "includedStationTypeIds",
+                    "includedGameIds",
+                    "excludedGameIds",
+                    "includedAccessoryIds",
+                    "minPlayers",
+                    "maxPlayers",
+                    "priority",
                     "active"
                   ],
                   "type": "object"
@@ -21814,6 +23768,607 @@
           }
         ],
         "summary": "Update a loyalty pool (optimistic concurrency)",
+        "tags": [
+          "Loyalty",
+          "loyalty"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/loyalty/pools/{id}/archive": {
+      "post": {
+        "description": "Requires permission `loyalty:write`.",
+        "operationId": "archiveLoyaltyPool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "description": "Optimistic concurrency token from the last read",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "expectedVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "excludedAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "excludedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "excludedStationTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "expiryDays": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "includedAccessoryIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedGameIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "includedStationTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "maxPlayers": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "minPlayers": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "name": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "priority": {
+                      "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "repeatsPerMonth": {
+                      "minimum": 1,
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "rewardHours": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "thresholdHours": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "updatedAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Optimistic concurrency token from the last read",
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "version",
+                    "name",
+                    "thresholdHours",
+                    "rewardHours",
+                    "repeatsPerMonth",
+                    "expiryDays",
+                    "excludedStationTypeIds",
+                    "excludedAccessoryIds",
+                    "includedStationTypeIds",
+                    "includedGameIds",
+                    "excludedGameIds",
+                    "includedAccessoryIds",
+                    "minPlayers",
+                    "maxPlayers",
+                    "priority",
+                    "active"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Archive a loyalty pool (stops earning; free hours already earned stay redeemable until they expire)",
+        "tags": [
+          "Loyalty",
+          "loyalty"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/loyalty/pools/{id}/impact": {
+      "get": {
+        "description": "Requires permission `loyalty:read`.",
+        "operationId": "getLoyaltyPoolImpact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Customers with progress, free hours held and bookings holding them",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What archiving or changing a loyalty touches: progress this month and free hours already earned",
+        "tags": [
+          "Loyalty",
+          "loyalty"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/loyalty/pools/preview": {
+      "post": {
+        "description": "Requires permission `loyalty:read`.",
+        "operationId": "previewLoyaltyPool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "excludedAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "excludedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "excludedStationTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "expiryDays": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "includedAccessoryIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedGameIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "includedStationTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "maxPlayers": {
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "minPlayers": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "priority": {
+                    "description": "Where several pools match one booking the highest priority earns; equal priorities may not overlap",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "repeatsPerMonth": {
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "rewardHours": {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  "thresholdHours": {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Overlaps with the resolution of each and whether saving is blocked",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Preview a loyalty draft: which other loyalties it overlaps and who earns where they meet (writes nothing)",
         "tags": [
           "Loyalty",
           "loyalty"
@@ -25592,6 +28147,45 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "enum": [
+                "cash",
+                "upi",
+                "razorpay"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -25703,7 +28297,7 @@
             "cookie": []
           }
         ],
-        "summary": "List payments",
+        "summary": "Payments ledger: who paid, for what, mode (UPI or cash), UTR and status",
         "tags": [
           "Payments",
           "payments"
@@ -30302,6 +32896,16 @@
                             "format": "date-time",
                             "type": "string"
                           },
+                          "extraTypeIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
                           "id": {
                             "format": "uuid",
                             "type": "string"
@@ -30468,6 +33072,13 @@
                     "format": "uuid",
                     "type": "string"
                   },
+                  "extraTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "label": {
                     "minLength": 1,
                     "type": "string"
@@ -30521,6 +33132,16 @@
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -30700,6 +33321,16 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "id": {
                       "format": "uuid",
                       "type": "string"
@@ -30864,6 +33495,13 @@
                     "minimum": 1,
                     "type": "integer"
                   },
+                  "extraTypeIds": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "label": {
                     "minLength": 1,
                     "type": "string"
@@ -30915,6 +33553,16 @@
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -31118,6 +33766,16 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "id": {
                       "format": "uuid",
                       "type": "string"
@@ -31316,6 +33974,16 @@
                       "description": "UTC instant (ISO 8601)",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "extraTypeIds": {
+                      "items": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
                     },
                     "id": {
                       "format": "uuid",
@@ -31568,6 +34236,13 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "extraTypeIds": {
+                            "items": {
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "label": {
                             "type": "string"
                           },
