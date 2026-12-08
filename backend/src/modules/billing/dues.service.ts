@@ -59,7 +59,7 @@ export class DuesService {
     const [b] = await tx.select({ state: bookings.state }).from(bookings).where(eq(bookings.id, bookingId)).limit(1);
     const dedupeKey = `outstanding_dues:${bookingId}`;
     if (bal.dueMinor > 0 && b?.state === 'completed') {
-      await tx.insert(attentionCases).values({ venueId, bookingId, kind: 'outstanding_dues', dedupeKey, reason: `Session completed with ${bal.dueMinor} minor units still unpaid; collect the due` }).onConflictDoNothing();
+      await tx.insert(attentionCases).values({ venueId, bookingId, kind: 'outstanding_dues', dedupeKey, reason: `Session completed with ₹${(bal.dueMinor / 100).toFixed(2)} still unpaid; collect the due` }).onConflictDoNothing();
     } else if (bal.dueMinor === 0) {
       const now = this.clock.now();
       await tx.update(attentionCases).set({ state: 'resolved', resolution: 'paid', resolvedBy: actor, resolvedAt: now, version: sql`${attentionCases.version} + 1`, updatedAt: now })
