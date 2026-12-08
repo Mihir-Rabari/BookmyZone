@@ -33,7 +33,8 @@ export const quoteBody = z.strictObject({
   rewardSelection: z.strictObject({ minutes: z.number().int().min(1) }).optional(),
 }).refine((b) => Boolean(b.stationId) !== Boolean(b.bundleId), { path: ['stationId'], message: 'provide exactly one of stationId or bundleId' });
 
-export const moneyOut = (amountMinor: number, currency: string) => ({ amountMinor: String(amountMinor), currency });
+import { moneyOut } from './money';
+export { moneyOut };
 
 @Injectable()
 export class QuotesService {

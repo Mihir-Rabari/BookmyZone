@@ -7,7 +7,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
 import { DB, type Database } from '../../db/db.module';
 import { attentionCases, bookings } from '../../db/schema';
-import { moneyOut } from '../bookings/quotes.service';
+import { moneyOut } from '../bookings/money';
 import type { Reader } from '../bookings/booking-context.service';
 import { outstandingMinor } from './invoice-math';
 
