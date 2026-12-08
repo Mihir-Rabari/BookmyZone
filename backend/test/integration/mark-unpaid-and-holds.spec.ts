@@ -152,7 +152,7 @@ describe('mark unpaid: reversing a manual payment keeps the ledger append-only (
     expect(gwVoid.json.code).toBe('PAYMENT_STATE_CONFLICT');
     expect((await q(`select state from payments where id = $1`, [v.json.payment.id]))[0].state).toBe('captured');
     expect((await bundle(r.json.booking.id)).payments.find((p: any) => p.id === v.json.payment.id).voidable).toBe(false);
-    expect(await q(`select 1 from audit_events where action = 'payment.voided' and entity_id = any($1::uuid[])`, [[pay.id, v.json.payment.id]])).toHaveLength(0);
+    expect(await q(`select 1 from audit_events where action = 'payment.voided' and entity_id = any($1::text[])`, [[pay.id, v.json.payment.id]])).toHaveLength(0);
   });
 
   it('is idempotent: the same key replays the first answer, a new key finds the payment already voided, and only one audit event exists', async () => {
