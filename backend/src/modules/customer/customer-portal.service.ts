@@ -15,6 +15,7 @@ import { BarService, customerOrderBody } from '../bookings/bar.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { cancelRefundBlock } from '../payments/payments-core.service';
 import { PaymentIntentsService } from '../payments/payment-intents.service';
+import { CheckoutHoldsService } from '../bookings/checkout-holds.service';
 import { QuotesService } from '../bookings/quotes.service';
 import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
@@ -77,6 +78,7 @@ export class CustomerPortalService {
     private readonly config: ConfigService,
     private readonly availability: AvailabilityService,
     private readonly quotes: QuotesService,
+    private readonly checkoutHolds: CheckoutHoldsService,
     private readonly bookings: BookingsService,
     private readonly loyalty: LoyaltyLedgerService,
     private readonly memberships: MembershipsService,
@@ -112,7 +114,7 @@ export class CustomerPortalService {
       booking: {
         slotIntervalMinutes: br.slotIntervalMinutes, leadTimeMinutes: br.leadTimeMinutes, horizonDays: br.horizonDays,
         allowedDurationsMinutes: br.allowedDurationsMinutes ?? null, minDurationMinutes: br.minDurationMinutes ?? null, maxDurationMinutes: br.maxDurationMinutes ?? null,
-        maxAccessoriesPerBooking: br.maxAccessoriesPerBooking,
+        maxAccessoriesPerBooking: br.maxAccessoriesPerBooking, requireGame: br.requireGame,
       },
       schedule: sched?.schedule ?? null,
       payment: { methods: ['upi'], note: 'Pay by UPI. The venue confirms your payment and your booking is then confirmed.' },
@@ -170,12 +172,13 @@ export class CustomerPortalService {
    * Availability map: every bookable station grouped into zones by station type (PC, console, VR, racing wheel, ...), each marked
    * free, busy or unsuitable (free but too small for the party or not set up for the chosen game) for the interval. Display only.
    */
-  async stationMap(venueId: string, raw: unknown) {
+  async stationMap(venueId: string, p: CustomerPrincipal, raw: unknown) {
     const b = parseInput(mapBody, raw);
     const venue = await this.venueScope(venueId);
+    const viewer = await this.findVenueCustomer(venue, p);
     const base = { startAt: b.startAt, durationMinutes: b.durationMinutes };
-    const open = await this.availability.freeStations(venue, base);
-    const fit = b.players || b.gameId ? await this.availability.freeStations(venue, { ...base, ...(b.players ? { players: b.players } : {}), ...(b.gameId ? { gameId: b.gameId } : {}) }) : open;
+    const open = await this.availability.freeStations(venue, base, viewer);
+    const fit = b.players || b.gameId ? await this.availability.freeStations(venue, { ...base, ...(b.players ? { players: b.players } : {}), ...(b.gameId ? { gameId: b.gameId } : {}) }, viewer) : open;
     const closed = open.reason === 'outside_hours';
     const freeIds = new Set(open.stations.map((x) => x.stationId));
     const fitIds = new Set(fit.stations.map((x) => x.stationId));
@@ -199,9 +202,27 @@ export class CustomerPortalService {
 
   // ------------------------------------------------------------------ booking flow
 
-  async searchAvailability(venueId: string, raw: unknown) {
+  async searchAvailability(venueId: string, p: CustomerPrincipal, raw: unknown) {
     const venue = await this.venueScope(venueId);
-    return this.availability.search(venue, parseInput(availabilityBody, raw));
+    return this.availability.search(venue, parseInput(availabilityBody, raw), await this.findVenueCustomer(venue, p));
+  }
+
+  /** The customer's record at the venue when one exists (never creates it): lets availability show their own checkout hold as theirs. */
+  private async findVenueCustomer(venue: VenueScope, p: CustomerPrincipal): Promise<string | null> {
+    const [found] = await this.db.select({ id: customers.id }).from(customers)
+      .where(and(eq(customers.venueId, venue.id), inArray(customers.phoneNormalized, phoneVariants(p.phone)), isNull(customers.deletedAt)))
+      .orderBy(asc(customers.createdAt)).limit(1);
+    return found?.id ?? null;
+  }
+
+  async holdQuote(venueId: string, p: CustomerPrincipal, quoteId: string) {
+    const venue = await this.venueScope(venueId);
+    return this.txs.run(async (tx) => this.checkoutHolds.hold(tx, venue, quoteId, await this.ensureVenueCustomer(tx, venue, p)));
+  }
+
+  async releaseQuoteHold(venueId: string, p: CustomerPrincipal, quoteId: string, body: unknown) {
+    const venue = await this.venueScope(venueId);
+    return this.txs.run(async (tx) => this.checkoutHolds.release(tx, venue, quoteId, await this.ensureVenueCustomer(tx, venue, p), body));
   }
 
   /** The signed-in customer's record at a venue, created on first use. Matched on phone so staff-created records are reused. */

@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, inArray, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
@@ -11,7 +11,7 @@ import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import {
-  attentionCases, auditEvents, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, customers, payments, quoteLines, quotes, refunds, sessions, stations,
+  attentionCases, auditEvents, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, checkoutHolds, customers, payments, quoteLines, quotes, refunds, sessions, stations,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
@@ -252,7 +252,8 @@ export class BookingsService {
 
     const [quote] = await tx.select().from(quotes).where(and(eq(quotes.venueId, venue.id), eq(quotes.id, b.quoteId))).limit(1).for('update');
     if (!quote) throw new AppException('NOT_FOUND', 'Quote not found');
-    if (quote.expiresAt <= now) throw new AppException('INVALID_INPUT', 'The quote has expired; request a new quote', { fieldErrors: [{ path: 'quoteId', message: 'quote expired', code: 'quote_expired' }] });
+    const [liveHold] = await tx.select({ id: checkoutHolds.id }).from(checkoutHolds).where(and(eq(checkoutHolds.venueId, venue.id), eq(checkoutHolds.quoteId, quote.id), isNull(checkoutHolds.releasedAt), gt(checkoutHolds.expiresAt, now))).limit(1);
+    if (quote.expiresAt <= now && !liveHold) throw new AppException('INVALID_INPUT', 'The quote has expired; request a new quote', { fieldErrors: [{ path: 'quoteId', message: 'quote expired', code: 'quote_expired' }] });
     if (String(quote.totalMinor) !== b.expectedQuoteTotal.amountMinor || quote.currency.trim() !== b.expectedQuoteTotal.currency) {
       throw new AppException('INVALID_INPUT', 'The quote total changed', { fieldErrors: [{ path: 'expectedQuoteTotal', message: 'does not match the quote', code: 'quote_total_mismatch' }], details: { quoteTotal: moneyOut(Number(quote.totalMinor), quote.currency.trim()) } });
     }
@@ -264,7 +265,7 @@ export class BookingsService {
       stationId: quote.stationId, bundleId: quote.bundleId, gameId: quote.gameId, accessoryId: quote.accessoryId, accessoryIds: quote.accessoryIds as string[], players: quote.players, startAt: quote.startAt, durationMinutes: quote.durationMinutes,
     }, { walkIn: b.walkIn });
 
-    // Another customer's live checkout hold on this slot blocks the booking (this customer's own quote is the hold they are converting).
+    // Another customer's live checkout hold on this slot blocks the booking (this customer's own hold is the one being converted).
     await this.ctx.assertNoCheckoutHold(tx, venue.id, v.members.map((m) => m.id), quote.startAt, v.endAt, quote.customerId);
 
     // Access gate and benefit stability at write time: the quote price is preserved, never silently recomputed.
@@ -283,6 +284,7 @@ export class BookingsService {
     const state = (b.paymentMethod === 'cash' && !awaitCash) || total === 0 ? 'confirmed' : 'pending_payment';
     const row = await this.insertBooking(tx, venue, actor, quote, state, v.endAt, b.walkIn ?? false, v.rules.versionIds['booking_rules'] ?? null);
     await this.ctx.allocate(tx, venue.id, row.id, quote.stationId, quote.accessoryId, quote.startAt, v.endAt);
+    await this.ctx.releaseCheckoutHolds(tx, venue.id, { quoteId: quote.id }); // the booking's own allocation replaces the checkout hold
     // A booking made in the customer app carries a code the customer shows at the desk; staff must enter it to check in.
     if (opts.awaitStaff) await tx.update(bookings).set({ checkinCode: String(randomInt(100_000, 1_000_000)) }).where(eq(bookings.id, row.id));
     // Reserve rewards atomically with the booking (and with the pending checkout hold); released on cancel, expiry or hold release.

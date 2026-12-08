@@ -4,7 +4,7 @@ import { localParts, withinOpeningHours, zonedToUtc, type Schedule } from '../..
 import { computeCancellation } from '../../src/modules/bookings/cancellation';
 import { permittedActions } from '../../src/modules/bookings/bookings.service';
 import { peakUsage } from '../../src/modules/bookings/stock';
-import { DEFAULT_RULES, cancellation, policyPayload, tariffPayload } from '../../src/modules/config/policy-schemas';
+import { DEFAULT_RULES, bookingRules, cancellation, policyPayload, tariffPayload } from '../../src/modules/config/policy-schemas';
 import { BookingContextService } from '../../src/modules/bookings/booking-context.service';
 
 const d = (s: string) => new Date(s);
@@ -87,6 +87,12 @@ describe('policy defaults and payloads', () => {
     expect(DEFAULT_RULES.booking_rules.leadTimeMinutes).toBe(10);
     expect(DEFAULT_RULES.hold.holdMinutes).toBe(7);
     expect(DEFAULT_RULES.showup.graceMinutes).toBe(10); // Round 3: was 15
+  });
+  it('requires a game by default, and versions published before the setting existed parse as requiring one', () => {
+    expect(DEFAULT_RULES.booking_rules.requireGame).toBe(true);
+    expect(bookingRules.parse({ kind: 'booking_rules', slotIntervalMinutes: 30, leadTimeMinutes: 20, horizonDays: 30 }).requireGame).toBe(true);
+    expect(bookingRules.parse({ kind: 'booking_rules', requireGame: false }).requireGame).toBe(false);
+    expect(bookingRules.safeParse({ kind: 'booking_rules', requireGame: 'no' }).success).toBe(false);
   });
   it('rejects unknown keys and kinds', () => {
     expect(policyPayload.safeParse({ kind: 'showup', graceMinutes: 5, extra: 1 }).success).toBe(false);

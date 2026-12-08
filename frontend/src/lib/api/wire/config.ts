@@ -146,6 +146,7 @@ export function policiesToUi(byKind: Partial<Record<PolicyKind, Json>>): { value
     if (typeof rules.minDurationMinutes === "number") v.minDurationMinutes = rules.minDurationMinutes;
     if (typeof rules.maxDurationMinutes === "number") v.maxDurationMinutes = rules.maxDurationMinutes;
     if (typeof rules.maxAccessoriesPerBooking === "number") v.maxAccessoriesPerBooking = rules.maxAccessoriesPerBooking;
+    if (typeof rules.requireGame === "boolean") v.requireGame = rules.requireGame;
   }
   if (byKind.showup) v.showUpGraceMinutes = byKind.showup.graceMinutes;
   if (byKind.hold) v.holdMinutes = byKind.hold.holdMinutes;
@@ -179,7 +180,7 @@ export function policiesToWire(values: Json): Record<PolicyKind, Json> {
   if (mode === "fixed") cancellation.fixedMinor = String(values.cancellationFeeFixedMinor);
   if (mode === "percent") cancellation.percent = values.cancellationFeePercent;
   return {
-    booking_rules: defined({ kind: "booking_rules", slotIntervalMinutes: values.gridMinutes, leadTimeMinutes: values.bookingLeadTimeMinutes, horizonDays: values.bookingHorizonDays, allowedDurationsMinutes: values.allowedDurationsMinutes, minDurationMinutes: values.minDurationMinutes, maxDurationMinutes: values.maxDurationMinutes, maxAccessoriesPerBooking: values.maxAccessoriesPerBooking }),
+    booking_rules: defined({ kind: "booking_rules", slotIntervalMinutes: values.gridMinutes, leadTimeMinutes: values.bookingLeadTimeMinutes, horizonDays: values.bookingHorizonDays, allowedDurationsMinutes: values.allowedDurationsMinutes, minDurationMinutes: values.minDurationMinutes, maxDurationMinutes: values.maxDurationMinutes, maxAccessoriesPerBooking: values.maxAccessoriesPerBooking, requireGame: values.requireGame }),
     showup: defined({ kind: "showup", graceMinutes: values.showUpGraceMinutes }),
     hold: defined({ kind: "hold", holdMinutes: values.holdMinutes }),
     shift: defined({ kind: "shift", searchHorizonHours: values.shiftSearchHorizonHours, maxSuccessfulShifts: values.shiftAllowance }),

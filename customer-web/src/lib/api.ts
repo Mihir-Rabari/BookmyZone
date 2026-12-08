@@ -16,14 +16,14 @@ export class ApiError extends Error {
 let onUnauthorized: () => void = () => {};
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn; };
 
-async function request<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, auth = true, keepalive = false): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' };
   if (body !== undefined) headers['content-type'] = 'application/json';
   const token = tokenStore.get();
   if (auth && token) headers.authorization = `Bearer ${token}`;
   let res: Response;
   try {
-    res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), ...(keepalive ? { keepalive: true } : {}) });
   } catch {
     throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection.');
   }
@@ -45,7 +45,7 @@ export interface Money { amountMinor: string; currency: string }
 export interface Profile { id: string; phone: string; name: string; email: string | null; memberSince: string }
 export interface Venue { id: string; name: string; timezone: string; currency: string }
 export interface VenueInfo extends Venue {
-  booking: { slotIntervalMinutes: number; leadTimeMinutes: number; horizonDays: number; allowedDurationsMinutes: number[] | null; minDurationMinutes: number | null; maxDurationMinutes: number | null; maxAccessoriesPerBooking: number };
+  booking: { slotIntervalMinutes: number; leadTimeMinutes: number; horizonDays: number; allowedDurationsMinutes: number[] | null; minDurationMinutes: number | null; maxDurationMinutes: number | null; maxAccessoriesPerBooking: number; /** A booking must name a game (venue rule, on by default). */ requireGame?: boolean };
   payment: { methods: string[]; note: string };
 }
 export interface StationType { id: string; name: string; description: string | null; stations: { id: string; label: string; maxPlayers: number }[]; maxPlayers: number; startingRatePerHourMinor: string | null }
@@ -54,6 +54,8 @@ export interface Accessory { id: string; name: string; pricingMode: string; stat
 export interface Catalog { venue: { id: string; name: string; currency: string }; stationTypes: StationType[]; games: Game[]; accessories: Accessory[] }
 export interface Slot { startAt: string; endAt: string; stationId: string; status: 'full' | 'partial' | 'unavailable'; availableMinutes: number; reasons: string[] }
 export interface Quote { quoteId: string; expiresAt: string; total: Money; lines: { kind: string; description: string; amount: Money; discount: Money }[] }
+/** The checkout hold on a quote's station and slot; it exists only while the review screen is open. */
+export interface Hold { quoteId: string; holdId: string; expiresAt: string }
 export interface Booking {
   id: string; reference: string; state: string; bucket: 'upcoming' | 'current' | 'past'; venue: { id: string; name: string; timezone: string };
   station: { label: string; type: string }; game: string | null; accessories: string[]; players: number; startAt: string; endAt: string; durationMinutes: number;
@@ -85,6 +87,10 @@ export const api = {
   catalog: (id: string) => get<Catalog>(`/venues/${id}/catalog`),
   availability: (id: string, b: object) => post<{ slots: Slot[] }>(`/venues/${id}/availability`, b),
   quote: (id: string, b: object) => post<Quote>(`/venues/${id}/quotes`, b),
+  /** Takes the checkout hold (replaces any earlier one of this customer). Call when the review screen opens. */
+  holdQuote: (venueId: string, quoteId: string) => post<Hold>(`/venues/${venueId}/quotes/${quoteId}/hold`),
+  /** Frees the hold. keepalive lets it go out while the page is closing; failures are ignored (the timer frees it anyway). */
+  releaseHold: (venueId: string, quoteId: string, holdId?: string) => request<unknown>('POST', `/venues/${venueId}/quotes/${quoteId}/release-hold`, holdId ? { holdId } : {}, true, true).catch(() => undefined),
   book: (id: string, b: object) => post<Booking>(`/venues/${id}/bookings`, b),
   bookings: (scope: string, cursor?: string) => get<{ items: Booking[]; nextCursor: string | null }>(`/bookings?scope=${scope}&limit=20${cursor ? `&cursor=${cursor}` : ''}`),
   counts: () => get<{ upcoming: number; current: number; past: number }>('/bookings/counts'),
