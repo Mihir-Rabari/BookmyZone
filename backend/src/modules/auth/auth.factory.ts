@@ -23,6 +23,8 @@ import { adminAccess, authSession, authStepUp, authTwoFactor, authUser, authAcco
 export const RESET_TOKEN_TTL_SECONDS = 30 * 60;
 /** Reset emails per address and hour; counted for every address, existing or not, so the limit leaks nothing. */
 export const RESET_EMAILS_PER_HOUR = 3;
+/** A TOTP code is remembered this long (covers the 30 s step plus the accepted drift), so it cannot be used twice. */
+export const TOTP_REPLAY_WINDOW_SECONDS = 90;
 const isResetPath = (path: string) => path === '/request-password-reset' || path === '/reset-password' || path.startsWith('/reset-password/');
 
 export function createAuth(db: Database, config: AppConfig, audit?: AuditService, redis?: Pick<RedisService, 'incrWindowWithTtl'>, mail?: MailSender) {
@@ -140,6 +142,24 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
             const key = `reset-email:${createHash('sha256').update(email.trim().toLowerCase()).digest('hex')}`;
             const r = await resetLimiter.consume(key, { window: 3600, max: RESET_EMAILS_PER_HOUR });
             if (!r.allowed) throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many reset requests; try again later' });
+          }
+        }
+        if (ctx.path === '/two-factor/verify-totp') {
+          // A TOTP code is single use per user: the same code (within the verification window) is refused the second time.
+          const code = (ctx.body as { code?: unknown } | undefined)?.code;
+          if (typeof code === 'string') {
+            let userId: string | undefined = (await getSessionFromCtx(ctx).catch(() => null))?.user.id;
+            if (!userId) {
+              // Second-factor sign-in: no session yet, the user is identified by the signed two-factor cookie.
+              const cookie = ctx.context.createAuthCookie('two_factor');
+              const signed = await ctx.getSignedCookie(cookie.name, ctx.context.secret).catch(() => null);
+              if (signed) userId = (await ctx.context.internalAdapter.findVerificationValue(signed).catch(() => null))?.value;
+            }
+            // Unidentified callers fall through; Better Auth rejects them itself.
+            if (userId) {
+              const r = await resetLimiter.consume(`totp-used:${createHash('sha256').update(`${userId}:${code}`).digest('hex')}`, { window: TOTP_REPLAY_WINDOW_SECONDS, max: 1 });
+              if (!r.allowed) throw new APIError('UNAUTHORIZED', { message: 'Invalid two-factor code' });
+            }
           }
         }
         if (ctx.path === '/change-password') {

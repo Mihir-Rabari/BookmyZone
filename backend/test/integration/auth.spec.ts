@@ -265,7 +265,14 @@ describe('mandatory MFA when NODE_ENV=production', () => {
     expect((await c.get(`${ADMIN}/venues`)).json.code).toBe('MFA_REQUIRED');
     const bad = await c.post('/api/auth/two-factor/verify-totp', { code: '000000' });
     expect(bad.status).toBeGreaterThanOrEqual(400);
-    expect((await c.post('/api/auth/two-factor/verify-totp', { code: totp(secret) })).status).toBe(200);
+    const enrolCode = totp(secret);
+    expect((await c.post('/api/auth/two-factor/verify-totp', { code: enrolCode })).status).toBe(200);
+    // F-3: a TOTP code works once. Replaying it on the session, or in a fresh second-factor sign-in, is refused.
+    expect((await c.post('/api/auth/two-factor/verify-totp', { code: enrolCode })).status).toBe(401);
+    const replayClient = client();
+    expect((await signIn(replayClient, t.users[0]!.email)).json.twoFactorRedirect).toBe(true);
+    expect((await replayClient.post('/api/auth/two-factor/verify-totp', { code: enrolCode })).status).toBe(401);
+    expect((await replayClient.get(`${ADMIN}/venues`)).status).toBe(401);
 
     const ok = await c.get(`${ADMIN}/venues`);
     expect(ok.status).toBe(200);
@@ -282,7 +289,7 @@ describe('mandatory MFA when NODE_ENV=production', () => {
     expect(first.json.twoFactorRedirect).toBe(true);
     expect((await c2.get(`${ADMIN}/venues`)).status).toBe(401);
     expect((await c2.post('/api/auth/two-factor/verify-totp', { code: '123456' })).status).toBeGreaterThanOrEqual(400);
-    const verified = await c2.post('/api/auth/two-factor/verify-totp', { code: totp(secret) });
+    const verified = await c2.post('/api/auth/two-factor/verify-totp', { code: totp(secret, Date.now() + 30_000) });
     expect(verified.status).toBe(200);
     expect((await c2.get(`${ADMIN}/venues`)).status).toBe(200);
 
@@ -314,7 +321,7 @@ describe('mandatory MFA when NODE_ENV=production', () => {
     expect((await c2.post('/api/auth/two-factor/verify-totp', { code: '000000' })).status).toBeGreaterThanOrEqual(400);
     expect((await c2.post(refundUrl, refundBody, refundKey)).status).toBe(401);
     // A correct code on the existing session records step-up and re-allows the action.
-    expect((await c2.post('/api/auth/two-factor/verify-totp', { code: totp(secret) })).status).toBe(200);
+    expect((await c2.post('/api/auth/two-factor/verify-totp', { code: totp(secret, Date.now() - 30_000) })).status).toBe(200);
     expect((await c2.post(refundUrl, refundBody, refundKey)).status).toBe(404);
     for (const probe of stepUpProbes) {
       const r = await c2.post(probe.url, {}, { 'idempotency-key': `step-up-${probe.permission}-2` });
