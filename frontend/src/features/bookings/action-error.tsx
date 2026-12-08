@@ -16,11 +16,12 @@ export function ActionError({ error }: { error: unknown }) {
   const venueId = useVenueId();
   if (!error) return null;
   const info = describeError(error);
+  const barUnpaid = error instanceof ApiError && error.status === 409 && (error.details as { reason?: string } | undefined)?.reason === "bar_tab_unpaid";
   const conflict = error instanceof ApiError && error.status === 409;
   return (
     <div role="alert" className="flex flex-col gap-2 rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">
-      <p className="font-medium">{info.title}</p>
-      <p>{info.message}</p>
+      <p className="font-medium">{barUnpaid ? "Bar tab is unpaid" : info.title}</p>
+      <p>{barUnpaid ? "The bar tab must be paid before the session can end. Mark the bar tab paid, then complete the session." : info.message}</p>
       {error instanceof ApiError && error.fieldErrors
         ? Object.entries(error.fieldErrors).map(([f, msgs]) => (
             <p key={f}>

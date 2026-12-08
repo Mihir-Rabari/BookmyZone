@@ -218,6 +218,7 @@ export function liveFloorToUi(w: Json, bookings: Map<string, Json>, L: Lookups):
   const at = str(w.at);
   return {
     at,
+    showupGraceMinutes: typeof w.showupGraceMinutes === "number" ? w.showupGraceMinutes : 10,
     stations: arr(w.stations).map((s) => {
       const alloc = isObj(s.allocation) ? s.allocation : null;
       const next = isObj(s.next) ? s.next : null;
@@ -239,6 +240,7 @@ export function liveFloorToUi(w: Json, bookings: Map<string, Json>, L: Lookups):
         currentBooking: cur ? bookingToUi(cur, L) : null,
         upcomingBooking: up ? bookingToUi(up, L) : null,
         sessionEndsAt: sess && alloc ? alloc.endAt : null,
+        sessionStartedAt: sess ? nullableStr(sess.actualStartAt) : null,
         serverNow: at,
         billTotal: null,
       };

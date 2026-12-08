@@ -617,10 +617,17 @@ export const liveFloorStationSchema = z.object({
   currentBooking: bookingSchema.nullable(),
   upcomingBooking: bookingSchema.nullable(),
   sessionEndsAt: isoInstant.nullable(),
+  /** When the running session actually started (check-in). Null when no session runs. */
+  sessionStartedAt: isoInstant.nullable().default(null),
   serverNow: isoInstant,
   billTotal: moneySchema.nullable(),
 });
-export const liveFloorSchema = z.object({ at: isoInstant, stations: z.array(liveFloorStationSchema) });
+export const liveFloorSchema = z.object({
+  at: isoInstant,
+  /** Show-up grace in minutes (how late a customer may arrive before the allocation is released). */
+  showupGraceMinutes: z.number().int().nonnegative().default(10),
+  stations: z.array(liveFloorStationSchema),
+});
 export type LiveFloor = z.infer<typeof liveFloorSchema>;
 
 export const CALENDAR_EVENT_TYPES = [

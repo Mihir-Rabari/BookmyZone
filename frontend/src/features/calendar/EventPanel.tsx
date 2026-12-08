@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookingActions } from "@/features/bookings/BookingActions";
+import { BookingActions } from "@/features/bookings/actions";
 import { DetailPanel } from "@/components/ui/detail-panel";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";

@@ -2887,7 +2887,7 @@ export interface components {
             /** @description Interval at creation */
             original: components["schemas"]["IntervalDto"];
             payment: components["schemas"]["BookingPaymentSummaryDto"];
-            /** @description Actions the UI may offer now (check_in, shift, cancel, ...) */
+            /** @description Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, add_bar_order and (while money is owed) collect_payment */
             permittedActions: string[];
             players: number;
             /** Format: uuid */
@@ -3057,6 +3057,8 @@ export interface components {
             /** @description Open attention cases, separate from allocation and sessions */
             attention: components["schemas"]["AttentionCaseDto"][];
             liveSessions: components["schemas"]["LiveSessionDto"][];
+            /** @description Show-up grace in minutes: how long after the booked start a customer may arrive before the allocation is released */
+            showupGraceMinutes: number;
             stations: components["schemas"]["LiveFloorStationDto"][];
         };
         LiveFloorStationDto: {
@@ -8581,6 +8583,14 @@ export interface operations {
                 "application/json": {
                     /** @description At most the outstanding balance */
                     amountMinor?: string;
+                    /**
+                     * @description How the money arrived; defaults to cash
+                     * @enum {string}
+                     */
+                    method?: "cash" | "upi";
+                    note?: string;
+                    /** @description UPI reference, unique per venue */
+                    utr?: string;
                 };
             };
         };

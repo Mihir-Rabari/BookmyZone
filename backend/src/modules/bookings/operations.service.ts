@@ -13,6 +13,7 @@ import { DB, type Database } from '../../db/db.module';
 import { attentionCases, bookings, sessions, stationAllocations, stations } from '../../db/schema';
 import { MembershipReminderService } from '../memberships/membership-reminder.service';
 import { AuditService } from '../audit/audit.service';
+import { ConfigService } from '../config/config.service';
 import { BookingChangesService } from './booking-changes.service';
 import { BookingsService } from './bookings.service';
 
@@ -32,6 +33,7 @@ export class OperationsService {
     private readonly bookingsSvc: BookingsService,
     private readonly changes: BookingChangesService,
     private readonly membershipReminders: MembershipReminderService,
+    private readonly config: ConfigService,
   ) {}
 
   private caseOut(c: typeof attentionCases.$inferSelect) {
@@ -144,8 +146,10 @@ export class OperationsService {
     const live = await this.db.select().from(sessions).where(and(eq(sessions.venueId, venue.id), eq(sessions.state, 'live')));
     const open = await this.db.select().from(attentionCases).where(and(eq(attentionCases.venueId, venue.id), eq(attentionCases.state, 'open')));
     const liveByBooking = new Map(live.map((s) => [s.bookingId, s]));
+    const rules = await this.config.effectiveRules(venue.id, at);
     return {
       at: at.toISOString(),
+      showupGraceMinutes: rules.showup.graceMinutes,
       stations: list.map((s) => {
         const mine = allocs.filter((x) => x.a.stationId === s.id).sort((x, y) => x.a.startAt.getTime() - y.a.startAt.getTime());
         const current = mine.find((x) => x.a.startAt <= at);

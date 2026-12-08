@@ -106,7 +106,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     ({
       pending_payment: b.paymentMethod === "upi" ? ["cancel", "confirm_payment"] : ["cancel"],
       confirmed: ["check_in", "shift", "cancel", "no_show"],
-      live: ["complete_session"],
+      live: ["complete_session", "add_bar_order"],
       released_attention: ["adjust_arrival", "shift", "cancel", "no_show"],
       completed: [],
       cancelled: [],
@@ -633,10 +633,10 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       return {
         stationId: s.id, stationName: s.name, stationTypeName: type?.name ?? "", floorStatus: status, attention,
         currentBooking: live ? refreshActions(live) : null, upcomingBooking: upcoming ? refreshActions(upcoming) : null,
-        sessionEndsAt: live?.currentEndAt ?? null, serverNow: iso(at), billTotal: live?.total ?? null,
+        sessionEndsAt: live?.currentEndAt ?? null, sessionStartedAt: (live && db.sessions.find((x) => x.bookingId === live.id)?.startedAt) || null, serverNow: iso(at), billTotal: live?.total ?? null,
       };
     });
-    return { at: iso(at), stations };
+    return { at: iso(at), showupGraceMinutes: 10, stations };
   });
   r("GET", `${V}/calendar`, (c) => {
     const from = new Date(c.query.from);
