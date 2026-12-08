@@ -109,7 +109,7 @@ The code prints configuration. It does not decide tax treatment. Nothing here is
 - **Consumed and forfeited included minutes** appear merged as "used" in the DTO and UI.
 - **Refund override, cancellation fee and tax settings** have no fullstack browser tests (real backend driven through the UI). Backend integration tests cover them; the UI paths are covered only by mock-backed frontend tests.
 - **Invoice numbering copy** (`INV-2026-27-000001`) needs confirmation (section 4, item 6).
-- **Temporary password gaps:** no per-account lockout on guessing the temporary password beyond the sign-in rate limit of 5 per minute per IP; the expiry is not shown to the target user before sign-in; the Settings reset panel needs the raw user id because there is no admin list endpoint.
+- **Temporary password gaps:** guessing a pending temporary password is limited to 10 attempts per account per 15 minutes (on top of 5 per minute per IP); the expiry is not shown to the target user before sign-in; the Settings reset panel needs the raw user id because there is no admin list endpoint.
 - **No email or SMS notifications.** Dead-lettered jobs do not open an attention case (visible at `GET /jobs/status`). No session overrun alert job (BLOCKERS B-014).
 - **Expenses** cannot be reversed from the UI (no endpoint).
 - **Single EC2 is a single point of failure.** No high availability claim; RPO and RTO are not measured.

@@ -23,6 +23,13 @@ import { adminAccess, authSession, authStepUp, authTwoFactor, authUser, authAcco
 export const RESET_TOKEN_TTL_SECONDS = 30 * 60;
 /** Reset emails per address and hour; counted for every address, existing or not, so the limit leaks nothing. */
 export const RESET_EMAILS_PER_HOUR = 3;
+/**
+ * Attempts per account against a pending temporary password. A temporary password is short-lived and issued out of band, so guessing it
+ * is bounded per account, not only per IP (the sign-in rule of 5 per minute per IP is trivially spread over many addresses).
+ * Accounts without a pending temporary password are not counted, so nobody can lock out a normal admin by typing wrong passwords.
+ */
+export const TEMP_PASSWORD_ATTEMPTS = 10;
+export const TEMP_PASSWORD_ATTEMPT_WINDOW_SECONDS = 15 * 60;
 const isResetPath = (path: string) => path === '/request-password-reset' || path === '/reset-password' || path.startsWith('/reset-password/');
 
 export function createAuth(db: Database, config: AppConfig, audit?: AuditService, redis?: Pick<RedisService, 'incrWindowWithTtl'>, mail?: MailSender) {
@@ -30,6 +37,7 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
   // U-13: email self-service reset only runs when it is switched on, a provider is configured AND the operator attests it was verified.
   const resetEnabled = config.mail.passwordResetEnabled && config.mail.providerVerified && mail?.kind === 'smtp';
   const resetLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null });
+  const tempPasswordLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null });
   const log = (msg: string) => process.stderr.write(`[auth] ${msg}\n`);
   /**
    * Password reset events for a known admin are recorded once per venue the user can access (org grants fan out to the org's venues),
@@ -140,6 +148,18 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
             const key = `reset-email:${createHash('sha256').update(email.trim().toLowerCase()).digest('hex')}`;
             const r = await resetLimiter.consume(key, { window: 3600, max: RESET_EMAILS_PER_HOUR });
             if (!r.allowed) throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many reset requests; try again later' });
+          }
+        }
+        if (ctx.path === '/sign-in/email') {
+          const email = (ctx.body as { email?: unknown } | undefined)?.email;
+          if (typeof email === 'string') {
+            const normalized = email.trim().toLowerCase();
+            const [u] = await db.select({ pending: authUser.mustChangePassword }).from(authUser).where(eq(authUser.email, normalized)).limit(1).catch(() => []);
+            if (u?.pending) {
+              const key = `temp-pw:${createHash('sha256').update(normalized).digest('hex')}`;
+              const r = await tempPasswordLimiter.consume(key, { window: TEMP_PASSWORD_ATTEMPT_WINDOW_SECONDS, max: TEMP_PASSWORD_ATTEMPTS });
+              if (!r.allowed) throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many sign-in attempts for this account; try again later or ask an administrator for a new temporary password' });
+            }
           }
         }
         if (ctx.path === '/change-password') {

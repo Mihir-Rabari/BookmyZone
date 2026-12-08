@@ -75,6 +75,17 @@ describe('admin-issued temporary password: expiry, gate and forced change (real 
     expect(audit.rowCount).toBeGreaterThan(0);
   });
 
+  it('throttles guessing of a pending temporary password per account, across any number of clients, and leaves normal accounts alone', async () => {
+    const { t, target, temp } = await issue('tp-throttle');
+    for (let i = 0; i < 10; i++) expect((await signIn(target.email, `wrong-guess-${i}-xxxxxxxx`)).r.status).toBe(401);
+    // Eleventh attempt is refused even with the right password.
+    const blocked = await signIn(target.email, temp);
+    expect(blocked.r.status).toBe(429);
+    // An account without a pending temporary password is never counted.
+    for (let i = 0; i < 12; i++) expect((await signIn(t.users[0]!.email, `wrong-guess-${i}-xxxxxxxx`)).r.status).toBe(401);
+    expect((await signIn(t.users[0]!.email, PASSWORD)).r.status).toBe(200);
+  });
+
   it('rejects sign-in with an expired temporary password and leaves no usable session', async () => {
     const { target, temp } = await issue('tp-exp');
     await pool.query(`update auth_user set temp_password_expires_at = now() - interval '1 minute' where id = $1`, [target.userId]);
