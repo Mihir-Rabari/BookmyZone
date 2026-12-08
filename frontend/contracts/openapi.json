@@ -11413,6 +11413,21 @@
                     "description": "At most the outstanding balance",
                     "pattern": "^\\d+$",
                     "type": "string"
+                  },
+                  "method": {
+                    "description": "How the money arrived; defaults to cash",
+                    "enum": [
+                      "cash",
+                      "upi"
+                    ],
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "utr": {
+                    "description": "UPI reference, unique per venue",
+                    "type": "string"
                   }
                 },
                 "type": "object"
