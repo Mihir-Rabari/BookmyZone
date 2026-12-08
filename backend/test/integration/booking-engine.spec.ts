@@ -129,7 +129,7 @@ describe('availability, allocation, holds and idempotency (real PostgreSQL)', ()
     expect((await f.quote({ stationId: free, startAt: slot(31) })).json.code).toBe('RESOURCE_INACTIVE');
   });
 
-  it('pending-payment hold: blocks the slot, expires at min(created+10min, start), and a late capture never silently confirms', async () => {
+  it('pending-payment hold: blocks the slot, expires at min(created+7min, start), and a late capture never silently confirms', async () => {
     const clock = h.app.get(ClockService);
     const s = await f.createStation('H1');
     const t0 = slot(24);
@@ -138,8 +138,8 @@ describe('availability, allocation, holds and idempotency (real PostgreSQL)', ()
     expect(b.json.booking.state).toBe('pending_payment');
     const created = Date.now();
     const exp = new Date(b.json.hold.expiresAt).getTime();
-    expect(exp - created).toBeGreaterThan(9 * 60_000 - 5000);
-    expect(exp - created).toBeLessThanOrEqual(10 * 60_000 + 5000);
+    expect(exp - created).toBeGreaterThan(6 * 60_000 - 5000);
+    expect(exp - created).toBeLessThanOrEqual(7 * 60_000 + 5000);
     expect((await f.get('/holds')).json.items.map((x: any) => x.id)).toContain(b.json.hold.id);
     expect((await f.bookAt({ stationId: s, startAt: t0 })).json.code).toBe('STATION_CONFLICT'); // hold blocks others
 
