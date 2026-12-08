@@ -122,9 +122,10 @@ export class BookingChangesService {
 
   // ------------------------------------------------------------ check-in
 
-  async checkIn(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
+  /** `staffCorrection`: an audited correction made by staff from an attention case does not need the code the customer shows at the desk. */
+  async checkIn(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown, opts: { staffCorrection?: boolean } = {}) {
     const body = parseInput(checkInBody, raw);
-    await this.verifyCheckinCode(venue.id, bookingId, body.code);
+    if (!opts.staffCorrection) await this.verifyCheckinCode(venue.id, bookingId, body.code);
     const now = this.clock.now();
     const arrival = new Date(body.actualArrivalAt);
     if (arrival.getTime() > now.getTime() + CLOCK_SKEW_MS) throw new AppException('INVALID_INTERVAL', 'Arrival time cannot be in the future');

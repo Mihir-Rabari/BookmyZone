@@ -18,7 +18,7 @@ import { DocumentView, KindBadge } from "./DocumentView";
 import { useBookingInvoice, useCollectBookingDue } from "./hooks";
 
 /** Marks the unpaid balance of a finished booking as collected in cash: the whole due, or part of it. */
-function MarkCollected({ bookingId, due }: { bookingId: string; due: Money }) {
+export function MarkCollected({ bookingId, due, onDone }: { bookingId: string; due: Money; onDone?: () => void }) {
   const { toast } = useToast();
   const collect = useCollectBookingDue(bookingId);
   const [amount, setAmount] = useState("");
@@ -34,6 +34,7 @@ function MarkCollected({ bookingId, due }: { bookingId: string; due: Money }) {
       const left = BigInt(r.balance.due.amountMinor);
       toast({ tone: "success", title: left === 0n ? "Marked collected" : "Part payment recorded", description: left === 0n ? "Nothing is due on this booking now." : `Still due: ${formatMoney(r.balance.due)}.` });
       setAmount("");
+      onDone?.();
     } catch (err) {
       setError(err instanceof ApiError && err.fieldErrors?.amountMinor ? err.fieldErrors.amountMinor[0] : describeError(err).message);
     }

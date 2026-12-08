@@ -19,6 +19,7 @@ import { useUrlState } from "@/lib/url-state";
 import { ConfirmPaymentDialog } from "@/features/bookings/ConfirmPaymentDialog";
 import { ConfirmMembershipUpiDialog } from "@/features/memberships/ConfirmMembershipUpiDialog";
 import { ResolveDialog } from "./ResolveDialog";
+import { CollectDueDialog } from "./CollectDueDialog";
 
 const ALL = "all";
 export const KIND_LABEL: Record<AttentionCase["kind"], string> = {
@@ -43,6 +44,7 @@ export function AttentionScreen() {
   const [resolving, setResolving] = useState<AttentionCase | null>(null);
   const items = list.data?.items ?? [];
   const deepLinked = items.find((i) => i.id === f.case) ?? null;
+  const [collecting, setCollecting] = useState<AttentionCase | null>(null);
   const [confirming, setConfirming] = useState<AttentionCase | null>(null);
   const [confirmingUtr, setConfirmingUtr] = useState<string | null>(null);
   const active = resolving ?? null;
@@ -125,6 +127,7 @@ export function AttentionScreen() {
       </div>
       {confirmingUtr ? <ConfirmMembershipUpiDialog membershipId={confirmingUtr} open onOpenChange={(o) => !o && setConfirmingUtr(null)} /> : null}
       {confirming?.bookingId ? <ConfirmPaymentDialog bookingId={confirming.bookingId} open onOpenChange={(o) => !o && setConfirming(null)} /> : null}
+      {collecting?.bookingId ? <CollectDueDialog item={collecting} bookingId={collecting.bookingId} onOpenChange={(o) => !o && setCollecting(null)} /> : null}
       {active ? <ResolveDialog item={active} open onOpenChange={(o) => !o && setResolving(null)} /> : null}
       {!active && deepLinked && deepLinked.state === "open" ? <ResolveDialog item={deepLinked} open onOpenChange={(o) => !o && setF({ case: "" })} /> : null}
     </ScreenFrame>
