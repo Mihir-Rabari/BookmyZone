@@ -25,6 +25,8 @@ import { MembershipEvalService, type ResourceContext } from '../memberships/memb
 
 type BookingRow = typeof bookings.$inferSelect;
 const CLOCK_SKEW_MS = 60_000;
+/** Staff may start a confirmed booking up to this long before its scheduled start, if the station is already free. */
+const EARLY_CHECKIN_MINUTES = 15;
 
 const checkInBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional(), code: z.string().trim().regex(/^\d{6}$/, 'The code has 6 digits').optional() });
 const MAX_CODE_ATTEMPTS = 5;
@@ -136,7 +138,17 @@ export class BookingChangesService {
     const rules = await this.config.effectiveRules(venue.id, b.scheduledStartAt, tx);
 
     if (b.state === 'confirmed') {
-      if (now < b.scheduledStartAt) throw new AppException('INVALID_TRANSITION', 'Check-in opens at the scheduled start time', { details: { opensAt: b.scheduledStartAt.toISOString() } });
+      // Early start is allowed (plus/minus tolerance). The booked end never moves: the session still ends at the allotted time,
+      // and anything past it is recorded as an overrun, so early/late starts show up as a difference rather than shifting the slot.
+      const opensAt = new Date(b.scheduledStartAt.getTime() - EARLY_CHECKIN_MINUTES * 60_000);
+      if (now < opensAt) throw new AppException('INVALID_TRANSITION', `Check-in opens ${EARLY_CHECKIN_MINUTES} minutes before the scheduled start`, { details: { opensAt: opensAt.toISOString() } });
+      if (now < b.scheduledStartAt) {
+        const memberIds = b.bundleId ? (await tx.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, b.bundleId))).map((x) => x.s) : [b.stationId];
+        for (const sid of memberIds) {
+          const busy = await this.ctx.stationBusy(tx, sid, now, b.scheduledStartAt, b.id);
+          if (busy.length) throw new AppException('STATION_CONFLICT', 'The previous session on this station has not ended yet, so this booking cannot start early', { details: { opensAt: b.scheduledStartAt.toISOString() } });
+        }
+      }
       if (now > this.showupDeadline(b, rules.showup.graceMinutes)) {
         throw new AppException('SHOWUP_EXPIRED', 'The show-up deadline has passed; the booking is released to attention', { details: { deadline: this.showupDeadline(b, rules.showup.graceMinutes).toISOString() } });
       }

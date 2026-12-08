@@ -125,8 +125,8 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       const s = await f.createStation('C1');
       const t0 = slot(16);
       const b = await book(s, t0);
-      clock.freeze(plus(t0, -5));
-      const early = await checkIn(b, plus(t0, -5));
+      clock.freeze(plus(t0, -20));
+      const early = await checkIn(b, plus(t0, -20));
       expect(early.status).toBe(422);
       expect(early.json.code).toBe('INVALID_TRANSITION');
       clock.freeze(plus(t0, 5));
