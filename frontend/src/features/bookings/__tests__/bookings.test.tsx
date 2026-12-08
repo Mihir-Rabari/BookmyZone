@@ -150,4 +150,18 @@ describe("HoldCountdown", () => {
       vi.useRealTimers();
     }
   });
+
+  it("restarts from a new deadline after expiry, e.g. when the hold is extended", () => {
+    vi.useFakeTimers();
+    try {
+      const now = new Date("2030-01-01T10:00:00Z").getTime();
+      const { rerender, unmount } = render(<HoldCountdown expiresAt="2030-01-01T10:00:00Z" nowMs={() => now} />);
+      expect(screen.getByTestId("hold-expired")).toBeInTheDocument();
+      rerender(<HoldCountdown expiresAt="2030-01-01T10:05:00Z" nowMs={() => now} />);
+      expect(screen.getByTestId("hold-countdown")).toHaveTextContent("5:00");
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

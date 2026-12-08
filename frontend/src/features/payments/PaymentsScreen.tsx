@@ -85,8 +85,7 @@ export function PaymentsScreen() {
         ),
       },
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [venue.timezone, f.detail],
+    [venue.timezone, setF],
   );
 
   const pageTotals = useMemo(() => {

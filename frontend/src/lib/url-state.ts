@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 /**
  * Filter/search state in the URL (shareable, preserved on back navigation).
@@ -12,28 +12,39 @@ export function useUrlState<T extends Record<string, string>>(defaults: T) {
   const pathname = usePathname();
   const params = useSearchParams();
 
+  // `defaults` is usually an inline literal (new identity each render), so it is compared by value.
+  const defaultsKey = JSON.stringify(defaults);
+  const query = params.toString();
   const state = useMemo(() => {
-    const out: Record<string, string> = { ...defaults };
-    for (const key of Object.keys(defaults)) {
-      const v = params.get(key);
+    const base = JSON.parse(defaultsKey) as Record<string, string>;
+    const out: Record<string, string> = { ...base };
+    const current = new URLSearchParams(query);
+    for (const key of Object.keys(base)) {
+      const v = current.get(key);
       if (v !== null) out[key] = v;
     }
     return out as T;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params]);
+  }, [defaultsKey, query]);
 
+  // The setter reads the latest query and defaults from refs, so its identity is stable. Callers memoize table columns around it,
+  // and a setter that closed over old params would silently drop filters changed since the columns were built.
+  const latest = useRef({ query, defaultsKey });
+  useEffect(() => {
+    latest.current = { query, defaultsKey };
+  });
   const set = useCallback(
     (patch: Partial<T>) => {
-      const next = new URLSearchParams(params.toString());
+      const base = JSON.parse(latest.current.defaultsKey) as Record<string, string>;
+      const next = new URLSearchParams(latest.current.query);
       for (const [k, v] of Object.entries(patch)) {
-        if (v === undefined || v === "" || v === defaults[k]) next.delete(k);
+        if (v === undefined || v === "" || v === base[k]) next.delete(k);
         else next.set(k, String(v));
       }
       const qs = next.toString();
+      latest.current = { ...latest.current, query: qs };
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [params, pathname, router],
+    [pathname, router],
   );
 
   const reset = useCallback(() => router.replace(pathname, { scroll: false }), [pathname, router]);

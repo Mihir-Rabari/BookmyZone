@@ -45,8 +45,7 @@ export function InvoicesScreen() {
         ),
       },
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [venue.timezone],
+    [venue.timezone, setF],
   );
   return (
     <ScreenFrame path="/invoices">

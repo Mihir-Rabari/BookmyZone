@@ -4,6 +4,8 @@ import { useMemo } from "react";
 import { useResourceList } from "@/lib/query/hooks";
 import type { CheckOption } from "./MultiCheck";
 
+const toOptions = (items?: { id: string; name: string }[]): CheckOption[] => (items ?? []).map((i) => ({ value: i.id, label: i.name }));
+
 /** Active stations, station types, games and accessories as options for predicates and previews. */
 export function useRuleOptions() {
   const params = { status: "active", limit: 100 };
@@ -11,7 +13,6 @@ export function useRuleOptions() {
   const stations = useResourceList("stations", params);
   const games = useResourceList("games", params);
   const accessories = useResourceList("accessories", params);
-  const toOptions = (items?: { id: string; name: string }[]): CheckOption[] => (items ?? []).map((i) => ({ value: i.id, label: i.name }));
   const loading = types.isPending || stations.isPending || games.isPending || accessories.isPending;
   const error = types.error ?? stations.error ?? games.error ?? accessories.error;
   return useMemo(
@@ -24,6 +25,7 @@ export function useRuleOptions() {
       games: toOptions(games.data?.items),
       accessories: toOptions(accessories.data?.items),
     }),
+    // refetch is read from the latest query objects through the closure below; the query results themselves are the stable inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [loading, error, types.data, stations.data, games.data, accessories.data],
   );

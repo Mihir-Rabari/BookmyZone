@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatTimer } from "@/lib/formatting";
 
 /**
@@ -8,17 +8,24 @@ import { formatTimer } from "@/lib/formatting";
  * confirms anything: the parent decides what to show and must re-read the booking from the server.
  */
 export function HoldCountdown({ expiresAt, onExpired, nowMs = () => Date.now() }: { expiresAt: string; onExpired?: () => void; nowMs?: () => number }) {
-  const remaining = () => Math.max(0, Math.ceil((new Date(expiresAt).getTime() - nowMs()) / 1000));
-  const [seconds, setSeconds] = useState(remaining);
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((new Date(expiresAt).getTime() - nowMs()) / 1000)));
+  // The latest callbacks are read through refs so the timer restarts only when the deadline changes.
+  const nowRef = useRef(nowMs);
+  const expiredRef = useRef(onExpired);
   useEffect(() => {
-    const t = setInterval(() => setSeconds(remaining()), 1000);
+    nowRef.current = nowMs;
+    expiredRef.current = onExpired;
+  });
+  useEffect(() => {
+    const left = () => Math.max(0, Math.ceil((new Date(expiresAt).getTime() - nowRef.current()) / 1000));
+    setSeconds(left());
+    const t = setInterval(() => setSeconds(left()), 1000);
     return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expiresAt]);
+  const expired = seconds === 0;
   useEffect(() => {
-    if (seconds === 0) onExpired?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seconds === 0]);
+    if (expired) expiredRef.current?.();
+  }, [expired]);
   if (seconds === 0) {
     return (
       <p role="alert" data-testid="hold-expired" className="rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">

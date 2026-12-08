@@ -24,6 +24,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
     set((s) => ({ ...s, loading: true, error: null }));
     fn().then((data) => live && set({ data, error: null, loading: false })).catch((e: Error) => live && set({ data: null, error: e.message, loading: false }));
     return () => { live = false; };
+    // The caller names the inputs of `fn` in `deps`; `fn` itself is a new closure on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return state;

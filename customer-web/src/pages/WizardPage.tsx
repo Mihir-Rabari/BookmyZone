@@ -44,6 +44,8 @@ export default function WizardPage() {
   const types = allTypes; // the sheet also lists types that are coming soon, but they cannot be chosen
   const bookable = allTypes.filter(isBookable);
   const [typeOpen, setTypeOpen] = useState(false);
+  // The effects below list the inputs whose change should re-run them (ids joined into a string for stable comparison); the
+  // eslint-disable markers on them exist because the lint rule would also demand fresh array/function identities.
   useEffect(() => {
     if (!bookable.length || bookable.some((t) => t.id === typeId)) return;
     if (skipSetup && !typeId) return; // nothing chosen yet: the type sheet opens instead

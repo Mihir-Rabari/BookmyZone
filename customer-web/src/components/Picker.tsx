@@ -7,6 +7,7 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
   const ref = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(open);
   const [closing, setClosing] = useState(false);
+  // Runs on `open` only: `mounted` is read to decide whether an exit animation is needed, and must not restart it.
   useEffect(() => {
     if (open) { setMounted(true); setClosing(false); return; }
     if (mounted) { setClosing(true); const t = setTimeout(() => { setMounted(false); setClosing(false); }, 200); return () => clearTimeout(t); }
