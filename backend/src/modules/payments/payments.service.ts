@@ -393,7 +393,13 @@ export class PaymentsService {
    * receipt. Gateway collection goes through the normal order flow, which prices the order at the same balance.
    */
   async collectCashDue(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
-    const b = parseInput(z.strictObject({ amountMinor: z.string().regex(/^\d{1,15}$/).optional() }), raw);
+    const b = parseInput(z.strictObject({
+      amountMinor: z.string().regex(/^\d{1,15}$/).optional(),
+      /** How the money arrived. UPI is a transfer the venue received outside the app; the UTR is optional for staff but unique when given. */
+      method: z.enum(['cash', 'upi']).default('cash'),
+      utr: z.string().trim().min(6).max(40).optional(),
+      note: z.string().trim().max(500).optional(),
+    }), raw);
     const booking = await this.bookings.lockBooking(tx, venue.id, bookingId);
     if (!(COLLECTABLE_STATES as readonly string[]).includes(booking.state)) throw new AppException('INVALID_TRANSITION', `A ${booking.state} booking cannot be paid`);
     const before = await this.dues.balanceOf(tx, venue.id, booking.id);
@@ -402,7 +408,17 @@ export class PaymentsService {
     if (amount <= 0 || amount > before.dueMinor) {
       throw new AppException('INVALID_INPUT', 'The amount must be between 1 and the outstanding balance', { fieldErrors: [{ path: 'amountMinor', message: 'must be positive and at most the outstanding balance', code: 'out_of_range' }], details: { dueMinor: String(before.dueMinor) } });
     }
-    const payment = await this.core.recordCash(tx, venue, actor, { bookingId: booking.id }, amount);
+    let payment;
+    if (b.method === 'upi') {
+      const utr = b.utr?.toUpperCase() ?? null;
+      if (utr) {
+        const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.utr, utr))).limit(1);
+        if (dup) throw new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
+      }
+      payment = await this.core.recordUpi(tx, venue, actor, { bookingId: booking.id }, amount, utr, b.note ?? null);
+    } else {
+      payment = await this.core.recordCash(tx, venue, actor, { bookingId: booking.id }, amount);
+    }
     const after = await this.dues.syncAttention(tx, venue.id, booking.id, actor);
     const [receipt] = await tx.select({ id: invoices.id, number: invoices.number }).from(invoices).where(eq(invoices.paymentId, payment.id)).limit(1);
     return { payment: paymentOut(payment), receiptId: receipt?.id ?? null, receiptNumber: receipt?.number ?? null, balance: { due: moneyOut(after.dueMinor, venue.currency) } };

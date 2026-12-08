@@ -222,6 +222,25 @@ describe('availability, allocation, holds and idempotency (real PostgreSQL)', ()
     expect(retry.status).toBe(201); // the rolled-back attempt stored nothing, so the key is still unused
   });
 
+  it('reaching checkout holds the slot for the quote owner until the 7 minute timer ends', async () => {
+    const clock = h.app.get(ClockService);
+    const s = await f.createStation('HOLD1');
+    const other = await f.createCustomer('Other');
+    const t = slot(40);
+    const mine = await f.quote({ stationId: s, startAt: t });
+    expect(mine.status).toBe(201);
+    expect(new Date(mine.json.expiresAt).getTime() - Date.now()).toBeLessThanOrEqual(7 * 60_000 + 5_000);
+    const blocked = await f.quote({ stationId: s, startAt: t, customerId: other });
+    expect(blocked.status).toBe(409);
+    expect(blocked.json.details.reason).toBe('checkout_hold');
+    // the owner can re-quote (e.g. toggle rewards) without blocking themselves
+    expect((await f.quote({ stationId: s, startAt: t })).status).toBe(201);
+    clock.freeze(plus(new Date(), 8));
+    const freed = await f.quote({ stationId: s, startAt: plus(t, 0), customerId: other });
+    clock.freeze(null);
+    expect(freed.status).toBe(201);
+  });
+
   it('quote expiry and total mismatch are rejected', async () => {
     const clock = h.app.get(ClockService);
     const s = await f.createStation('Q1');

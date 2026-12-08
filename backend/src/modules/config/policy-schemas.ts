@@ -53,7 +53,7 @@ export function durationDetails(rb: BookingRules) {
 export const DEFAULT_GRACE_MINUTES = 10;
 export const showup = z.strictObject({ kind: z.literal('showup'), graceMinutes: z.number().int().min(0).max(240).default(DEFAULT_GRACE_MINUTES) });
 export const NEW_VENUE_GRACE_MINUTES = DEFAULT_GRACE_MINUTES;
-export const hold = z.strictObject({ kind: z.literal('hold'), holdMinutes: z.number().int().min(1).max(60).default(10) });
+export const hold = z.strictObject({ kind: z.literal('hold'), holdMinutes: z.number().int().min(1).max(60).default(7) });
 /**
  * `maxSuccessfulShifts` is the shared shift allowance per booking (FR 3.1, 10.3). The database keeps the hard bound
  * (`bookings.shift_count` CHECK 0..1 and the one-success unique index), so the configurable range is 0..1 until a migration widens both.

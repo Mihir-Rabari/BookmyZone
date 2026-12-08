@@ -917,7 +917,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (due <= 0n) throw err(409, "PAYMENT_STATE_CONFLICT", "Nothing is outstanding on this booking");
     const amount = c.body.amountMinor === undefined ? due : BigInt(reqStr(c, "amountMinor"));
     if (amount <= 0n || amount > due) throw err(400, "INVALID_INPUT", "Invalid input", { amountMinor: ["Must be between 1 and the outstanding balance"] });
-    const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method: "cash", status: "captured", amount: money(amount, bal.due.currency), refunded: money(0), createdAt: iso(now()) };
+    const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method: c.body.method === "upi" ? "upi" : "cash", status: "captured", amount: money(amount, bal.due.currency), refunded: money(0), createdAt: iso(now()) };
     db.payments.push(pay);
     audit("collect-dues", "payment", pay.id);
     return { receiptNumber: null, balance: { due: money(due - amount, bal.due.currency) } };

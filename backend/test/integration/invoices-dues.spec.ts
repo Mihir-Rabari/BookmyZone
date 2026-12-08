@@ -204,6 +204,23 @@ describe('invoices, receipts, credit notes and dues (real PostgreSQL, mock gatew
     await assertGapFree(f.v);
   });
 
+  it('a due can be collected by UPI as well as cash; a reused UTR is rejected; the case clears and no customer code is involved', async () => {
+    const cust = await f.createCustomer('Uma');
+    const b = await cashBooking({ stationId: f.stationIds[2] ?? f.stationIds[0]!, startAt: nextSlot(), paid: '0', customerId: cust });
+    const total = Number(b.total.amountMinor);
+    await runSession(b);
+    const half = Math.floor(total / 2);
+    const upi = await f.post(`/bookings/${b.id}/payments/cash`, { method: 'upi', utr: 'UTR123456789', amountMinor: String(half) }, f.admin, idem());
+    expect(upi.status, JSON.stringify(upi.json)).toBe(201);
+    expect(upi.json.payment).toMatchObject({ method: 'upi', amount: { amountMinor: String(half) } });
+    const reuse = await f.post(`/bookings/${b.id}/payments/cash`, { method: 'upi', utr: 'utr123456789' }, f.admin, idem());
+    expect(reuse.status).toBe(409);
+    expect(reuse.json.code).toBe('DUPLICATE_UTR');
+    const rest = await f.post(`/bookings/${b.id}/payments/cash`, { method: 'cash' }, f.admin, idem());
+    expect(rest.json.balance.due.amountMinor).toBe('0');
+    expect((await q(`select state from attention_cases where booking_id = $1 and kind = 'outstanding_dues'`, [b.id])).map((a) => a.state)).toEqual(['resolved']);
+  });
+
   it('a due can be collected through the gateway; the order is priced at the balance', async () => {
     const cust = await f.createCustomer('Gia');
     const b = await cashBooking({ stationId: f.stationIds[1]!, paid: '0', customerId: cust });

@@ -130,7 +130,7 @@ export interface ApiClient {
     list(v: V, params?: ListParams & { customerId?: string }, o?: ReadOptions): Promise<S.Dues>;
     forCustomer(v: V, customerId: string, params?: ListParams, o?: ReadOptions): Promise<S.Dues>;
     /** Records cash against one booking (the full due when no amount is given). */
-    collectBooking(v: V, bookingId: string, input: { amountMinor?: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.BookingCollection>;
+    collectBooking(v: V, bookingId: string, input: { amountMinor?: string; method?: "cash" | "upi"; utr?: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.BookingCollection>;
     /** Records cash against the customer's dues, oldest first. At most the total outstanding. */
     collectCash(v: V, customerId: string, input: { amountMinor: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.DuesCollection>;
   };

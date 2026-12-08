@@ -25,9 +25,6 @@ import { MembershipEvalService, type ResourceContext } from '../memberships/memb
 
 type BookingRow = typeof bookings.$inferSelect;
 const CLOCK_SKEW_MS = 60_000;
-/** Staff may start a confirmed booking up to this long before its scheduled start, if the station is already free. */
-const EARLY_CHECKIN_MINUTES = 15;
-
 const checkInBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional(), code: z.string().trim().regex(/^\d{6}$/, 'The code has 6 digits').optional() });
 const MAX_CODE_ATTEMPTS = 5;
 const adjustBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) });
@@ -140,8 +137,7 @@ export class BookingChangesService {
     if (b.state === 'confirmed') {
       // Early start is allowed (plus/minus tolerance). The booked end never moves: the session still ends at the allotted time,
       // and anything past it is recorded as an overrun, so early/late starts show up as a difference rather than shifting the slot.
-      const opensAt = new Date(b.scheduledStartAt.getTime() - EARLY_CHECKIN_MINUTES * 60_000);
-      if (now < opensAt) throw new AppException('INVALID_TRANSITION', `Check-in opens ${EARLY_CHECKIN_MINUTES} minutes before the scheduled start`, { details: { opensAt: opensAt.toISOString() } });
+      // No fixed window: staff can start at any time before the booked start, as long as the station is free right now.
       if (now < b.scheduledStartAt) {
         const memberIds = b.bundleId ? (await tx.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, b.bundleId))).map((x) => x.s) : [b.stationId];
         for (const sid of memberIds) {
@@ -161,6 +157,7 @@ export class BookingChangesService {
     }
     await tx.insert(sessions).values({ venueId: venue.id, bookingId: b.id, actualArrivalAt: arrival, actualStartAt: now, state: 'live' });
     const [u] = await tx.update(bookings).set({ state: 'live', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
+    await this.dues.syncAttention(tx, venue.id, b.id, actor); // a session that starts with money owed puts a "collect payment" reminder in Attention
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: b.state === 'released_attention' ? 'booking.checkin_recovered' : 'booking.checked_in', entityType: 'booking', entityId: b.id, reason: body.reason ?? null, after: { actualArrivalAt: arrival, actualStartAt: now } }, tx);
     return this.respond(tx, venue, u!);
   }

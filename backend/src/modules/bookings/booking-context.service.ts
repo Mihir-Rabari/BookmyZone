@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
 import { pgCode, type Tx } from '../../common/db/tx';
@@ -7,7 +7,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { withinOpeningHours } from '../../common/time';
 import type { Database } from '../../db/db.module';
 import {
-  accessories, accessoryAllocations, accessoryStation, bookings, bundleStations, bundles, gameAccessory, gameStation, games, stationAllocations, stationTypes, stations,
+  accessories, accessoryAllocations, accessoryStation, bookings, bundleStations, bundles, gameAccessory, gameStation, games, quotes, stationAllocations, stationTypes, stations,
 } from '../../db/schema';
 import { ConfigService } from '../config/config.service';
 import { durationDetails, isDurationAllowed, type EffectiveRules } from '../config/policy-schemas';
@@ -158,6 +158,26 @@ export class BookingContextService {
       throw new AppException('OUTSIDE_WORKING_HOURS', 'The whole interval must fall within venue opening hours');
     }
     return { ...res, rules, endAt };
+  }
+
+  /**
+   * Checkout holds: a quote that has not expired and has not become a booking keeps its station and slot reserved for its owner while they pay
+   * (the hold window is the `hold` policy, default 7 minutes). Everyone else sees the slot as busy until the timer runs out.
+   */
+  async checkoutHolds(r: Reader, venueId: string, stationIds: string[], from: Date, to: Date, excludeCustomerId?: string) {
+    if (!stationIds.length) return [];
+    return r
+      .select({ quoteId: quotes.id, stationId: quotes.stationId, customerId: quotes.customerId, startAt: quotes.startAt, endAt: sql<Date>`${quotes.startAt} + (${quotes.durationMinutes} * interval '1 minute')`.mapWith((v) => new Date(v as string)), expiresAt: quotes.expiresAt })
+      .from(quotes)
+      .where(and(eq(quotes.venueId, venueId), inArray(quotes.stationId, stationIds), gt(quotes.expiresAt, this.clock.now()), lt(quotes.startAt, to),
+        sql`${quotes.startAt} + (${quotes.durationMinutes} * interval '1 minute') > ${from}`,
+        sql`not exists (select 1 from bookings bk where bk.quote_id = ${quotes.id})`,
+        excludeCustomerId ? sql`${quotes.customerId} <> ${excludeCustomerId}` : undefined));
+  }
+
+  async assertNoCheckoutHold(r: Reader, venueId: string, stationIds: string[], from: Date, to: Date, customerId: string): Promise<void> {
+    const [h] = await this.checkoutHolds(r, venueId, stationIds, from, to, customerId);
+    if (h) throw new AppException('STATION_CONFLICT', 'Another customer is checking out this slot right now. It frees up if they do not finish; try again shortly', { details: { heldUntil: h.expiresAt.toISOString(), reason: 'checkout_hold' } });
   }
 
   /** Active allocations (bookings and maintenance) on a station that overlap [from,to). */

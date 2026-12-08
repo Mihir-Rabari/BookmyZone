@@ -285,7 +285,7 @@ describe('round 2: session and membership lists, audit filters, policy fields (r
       const fut = await f.post('/policies/versions', { expectedVersion: 0, payload: { kind: 'hold', holdMinutes: 5 }, effectiveAt: when.toISOString() }, f.admin, idem());
       expect(fut.status, JSON.stringify(fut.json)).toBe(201);
       expect(fut.json.effectiveAt).toBe(when.toISOString());
-      expect((await f.get('/policies')).json.current.hold.holdMinutes).toBe(10);
+      expect((await f.get('/policies')).json.current.hold.holdMinutes).toBe(7);
       clock.freeze(plus(when, 1));
       expect((await f.get('/policies')).json.current.hold.holdMinutes).toBe(5);
       clock.freeze(null);

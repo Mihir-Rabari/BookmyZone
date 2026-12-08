@@ -121,14 +121,30 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
   });
 
   describe('check-in, sessions, show-up expiry', () => {
-    it('check-in opens at the scheduled start, is idempotent, and completion is idempotent without overtime billing', async () => {
+    it('a session can start before its booked start when the station is free, but not while the previous booking holds it; the booked end never moves', async () => {
+      const s = await f.createStation('Early1');
+      const t0 = slot(17);
+      const prev = await book(s, plus(t0, -60));
+      const b = await book(s, t0);
+      clock.freeze(plus(t0, -30)); // inside the previous booking
+      const busy = await checkIn(b, plus(t0, -30));
+      expect(busy.status).toBe(409);
+      expect(busy.json.code).toBe('STATION_CONFLICT');
+      const s2 = await f.createStation('Early2');
+      const b2 = await book(s2, t0);
+      clock.freeze(plus(t0, -45));
+      const ok = await checkIn(b2, plus(t0, -45));
+      clock.freeze(null);
+      expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+      expect(ok.json.booking.state).toBe('live');
+      expect(ok.json.booking.current.endAt).toBe(plus(t0, 60).toISOString());
+      expect(prev.id).toBeTruthy();
+    });
+
+    it('check-in is idempotent, and completion is idempotent without overtime billing', async () => {
       const s = await f.createStation('C1');
       const t0 = slot(16);
       const b = await book(s, t0);
-      clock.freeze(plus(t0, -20));
-      const early = await checkIn(b, plus(t0, -20));
-      expect(early.status).toBe(422);
-      expect(early.json.code).toBe('INVALID_TRANSITION');
       clock.freeze(plus(t0, 5));
       const key = idem();
       const ok = await checkIn(b, plus(t0, 5), {}, key);

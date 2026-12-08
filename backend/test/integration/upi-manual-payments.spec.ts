@@ -136,7 +136,7 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
     const start = new Date(now.getTime() + 3 * 60_000);
     const r = await f.bookAt({ stationId: f.stationIds[1]!, startAt: start, method: 'upi', walkIn: true });
     expect(r.status, JSON.stringify(r.json)).toBe(201);
-    expect(new Date(r.json.hold.expiresAt).getTime()).toBe(now.getTime() + 10 * 60_000); // default holdMinutes is 10
+    expect(new Date(r.json.hold.expiresAt).getTime()).toBe(now.getTime() + 7 * 60_000); // default holdMinutes is 7
     expect(new Date(r.json.hold.expiresAt).getTime()).toBeGreaterThan(start.getTime());
     clock.freeze(new Date(start.getTime() + 60_000)); // after the start, still inside the hold: it can be confirmed
     const c = await confirm(r.json.booking, { utr: 'WALKIN00001' });
