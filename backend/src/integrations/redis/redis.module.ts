@@ -66,6 +66,17 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
+  /** Best-effort delete. Returns false when Redis is unavailable. */
+  async del(key: string): Promise<boolean> {
+    if (!this.client) return false;
+    try {
+      await this.client.del(key);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
     if (this.client) {
       this.client.disconnect();

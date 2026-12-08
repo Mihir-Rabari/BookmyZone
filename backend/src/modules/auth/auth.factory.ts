@@ -30,14 +30,22 @@ export const RESET_EMAILS_PER_HOUR = 3;
  */
 export const TEMP_PASSWORD_ATTEMPTS = 10;
 export const TEMP_PASSWORD_ATTEMPT_WINDOW_SECONDS = 15 * 60;
+/**
+ * Known trade-offs of this limiter: the budget is spent per email whatever the source, so someone who knows an admin's email can exhaust it
+ * and block that admin until the window ends (an administrator issuing a new temporary password clears it); attempts are counted before the
+ * credential check, so successful and mistyped sign-ins share the budget; and only accounts with a pending temporary password ever
+ * answer 429 instead of 401, which reveals that state. These were accepted because the alternative leaves a short-lived, high-privilege
+ * secret open to distributed guessing.
+ */
+const tempPasswordKey = (normalizedEmail: string) => `temp-pw:${createHash('sha256').update(normalizedEmail).digest('hex')}`;
 const isResetPath = (path: string) => path === '/request-password-reset' || path === '/reset-password' || path.startsWith('/reset-password/');
 
-export function createAuth(db: Database, config: AppConfig, audit?: AuditService, redis?: Pick<RedisService, 'incrWindowWithTtl'>, mail?: MailSender) {
+export function createAuth(db: Database, config: AppConfig, audit?: AuditService, redis?: Pick<RedisService, 'incrWindowWithTtl' | 'del'>, mail?: MailSender) {
   const prod = config.nodeEnv === 'production';
   // U-13: email self-service reset only runs when it is switched on, a provider is configured AND the operator attests it was verified.
   const resetEnabled = config.mail.passwordResetEnabled && config.mail.providerVerified && mail?.kind === 'smtp';
-  const resetLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null });
-  const tempPasswordLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null });
+  const resetLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null, del: async () => false });
+  const tempPasswordLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null, del: async () => false });
   const log = (msg: string) => process.stderr.write(`[auth] ${msg}\n`);
   /** An audit write must not break authentication, but a lost security event is logged, never silent. */
   const auditLost = (action: string) => (err: unknown) => log(`audit event ${action} not recorded: ${err instanceof Error ? err.message : 'unknown error'}`);
@@ -158,7 +166,7 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
             const normalized = email.trim().toLowerCase();
             const [u] = await db.select({ pending: authUser.mustChangePassword }).from(authUser).where(eq(authUser.email, normalized)).limit(1);
             if (u?.pending) {
-              const key = `temp-pw:${createHash('sha256').update(normalized).digest('hex')}`;
+              const key = tempPasswordKey(normalized);
               const r = await tempPasswordLimiter.consume(key, { window: TEMP_PASSWORD_ATTEMPT_WINDOW_SECONDS, max: TEMP_PASSWORD_ATTEMPTS });
               if (!r.allowed) throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many sign-in attempts for this account; try again later or ask an administrator for a new temporary password' });
             }
@@ -242,7 +250,9 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
       }),
     },
   });
-  return auth;
+  /** Called when an administrator issues a new temporary password, so the fresh password is not refused by attempts against the old one. */
+  const clearTempPasswordAttempts = (email: string) => tempPasswordLimiter.reset(tempPasswordKey(email.trim().toLowerCase()));
+  return Object.assign(auth, { clearTempPasswordAttempts });
 }
 
 export type BmzAuth = ReturnType<typeof createAuth>;
@@ -259,9 +269,13 @@ export async function lastStepUpAt(db: Database, sessionId: string): Promise<Dat
 }
 
 /** Fixed-window limiter in Redis so the sign-in limit holds across replicas; falls back to a local window when Redis is down. */
-export function redisRateLimitStorage(redis: Pick<RedisService, 'incrWindowWithTtl'>) {
+export function redisRateLimitStorage(redis: Pick<RedisService, 'incrWindowWithTtl'> & Partial<Pick<RedisService, 'del'>>) {
   const local = new Map<string, { count: number; resetAt: number }>();
   return {
+    async reset(key: string) {
+      local.delete(key);
+      await redis.del?.(`authrl:${key}`);
+    },
     async consume(key: string, rule: { window: number; max: number }) {
       const r = await redis.incrWindowWithTtl(`authrl:${key}`, rule.window);
       let count: number;

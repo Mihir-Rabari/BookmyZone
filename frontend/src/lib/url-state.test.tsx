@@ -30,4 +30,13 @@ describe("useUrlState", () => {
     act(() => firstSetter({ detail: "x" }));
     expect(replace).toHaveBeenLastCalledWith("/invoices?kind=a&number=INV-1&detail=x", { scroll: false });
   });
+
+  it("applies a patch made in the same tick as reset to the cleared query, not to the pre-reset one", () => {
+    const { result } = renderHook(() => useUrlState({ kind: "all", number: "" }));
+    act(() => {
+      result.current[2]();
+      result.current[1]({ number: "INV-2" });
+    });
+    expect(replace).toHaveBeenLastCalledWith("/invoices?number=INV-2", { scroll: false });
+  });
 });

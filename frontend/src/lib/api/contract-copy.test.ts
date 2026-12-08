@@ -8,7 +8,10 @@ import { describe, expect, it } from "vitest";
 const published = resolve(__dirname, "../../../../contracts/openapi.json");
 const vendored = resolve(__dirname, "../../../contracts/openapi.json");
 
-describe.skipIf(!existsSync(published))("vendored OpenAPI contract", () => {
+// A missing published file only skips the guard locally (frontend-only checkout); in CI it fails so the guard cannot go silent.
+const mustExist = Boolean(process.env.CI);
+
+describe.skipIf(!mustExist && !existsSync(published))("vendored OpenAPI contract", () => {
   it("is byte-identical to the published backend contract (copy it and run npm run api:generate)", () => {
     expect(readFileSync(vendored, "utf8") === readFileSync(published, "utf8")).toBe(true);
   });

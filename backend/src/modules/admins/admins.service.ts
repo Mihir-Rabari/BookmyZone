@@ -56,6 +56,11 @@ export class AdminsService {
       orgId: venue.orgId, venueId: venue.id, actorUserId: principal.userId, action: 'admin.password_reset', entityType: 'auth_user', entityId: user.id, reason: b.reason,
       after: { initiatedBy: 'admin', sessionsRevoked: revoked.length, email: user.email, expiresAt: expiresAt.toISOString() },
     }, tx);
-    return { userId: user.id, temporaryPassword: secret.password, sessionsRevoked: revoked.length, expiresAt: expiresAt.toISOString() };
+    return { email: user.email, response: { userId: user.id, temporaryPassword: secret.password, sessionsRevoked: revoked.length, expiresAt: expiresAt.toISOString() } };
+  }
+
+  /** After commit: attempts against the previous temporary password must not lock out the new one. Best effort, the window ends on its own. */
+  async clearSignInAttempts(email: string): Promise<void> {
+    await this.authService.auth.clearTempPasswordAttempts(email).catch(() => undefined);
   }
 }

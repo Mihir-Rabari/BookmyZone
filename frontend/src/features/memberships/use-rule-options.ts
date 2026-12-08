@@ -25,7 +25,7 @@ export function useRuleOptions() {
       games: toOptions(games.data?.items),
       accessories: toOptions(accessories.data?.items),
     }),
-    // refetch is read from the latest query objects through the closure below; the query results themselves are the stable inputs.
+    // The query objects change identity every render; their data, loading and error values are the stable inputs. `refetch` is a stable method of each query.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [loading, error, types.data, stations.data, games.data, accessories.data],
   );

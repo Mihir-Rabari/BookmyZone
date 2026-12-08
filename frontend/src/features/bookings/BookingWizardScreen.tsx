@@ -421,7 +421,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
               <HoldCountdown expiresAt={result.hold.expiresAt} onExpired={openBooking} />
               <p className="text-sm text-foreground-muted">Waiting for the payment provider. This page does not confirm the booking; the status above comes from the server.</p>
               <Button variant="secondary" className="self-start" onClick={openBooking}>
-                Refresh status
+                Open booking to check status
               </Button>
             </>
           ) : null}

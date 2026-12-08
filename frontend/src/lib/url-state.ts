@@ -47,6 +47,9 @@ export function useUrlState<T extends Record<string, string>>(defaults: T) {
     [pathname, router],
   );
 
-  const reset = useCallback(() => router.replace(pathname, { scroll: false }), [pathname, router]);
+  const reset = useCallback(() => {
+    latest.current = { ...latest.current, query: "" };
+    router.replace(pathname, { scroll: false });
+  }, [pathname, router]);
   return [state, set, reset] as const;
 }

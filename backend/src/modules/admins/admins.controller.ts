@@ -14,6 +14,8 @@ export class AdminsController {
   async reset(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('userId', new ParseUUIDPipe()) userId: string, @Body() body: unknown) {
     res.setHeader('Cache-Control', 'no-store');
     const secret = await this.svc.prepare();
-    return this.txs.run((tx) => this.svc.resetPassword(tx, req.venue!, req.principal!, userId, body, secret));
+    const result = await this.txs.run((tx) => this.svc.resetPassword(tx, req.venue!, req.principal!, userId, body, secret));
+    await this.svc.clearSignInAttempts(result.email);
+    return result.response;
   }
 }

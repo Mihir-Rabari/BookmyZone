@@ -86,6 +86,15 @@ describe('admin-issued temporary password: expiry, gate and forced change (real 
     expect((await signIn(t.users[0]!.email, PASSWORD)).r.status).toBe(200);
   });
 
+  it('clears the per-account attempt counter when an administrator issues a new temporary password', async () => {
+    const { t, admin, target, temp } = await issue('tp-reissue');
+    for (let i = 0; i < 10; i++) expect((await signIn(target.email, `wrong-guess-${i}-xxxxxxxx`)).r.status).toBe(401);
+    expect((await signIn(target.email, temp)).r.status).toBe(429);
+    const again = await admin.post(`${ADMIN}/venues/${t.venue1.id}/admins/${target.userId}/password-reset`, { reason: 'Locked out again, verified in person' });
+    expect(again.status, JSON.stringify(again.json)).toBe(201);
+    expect((await signIn(target.email, again.json.temporaryPassword as string)).r.status).toBe(200);
+  });
+
   it('rejects sign-in with an expired temporary password and leaves no usable session', async () => {
     const { target, temp } = await issue('tp-exp');
     await pool.query(`update auth_user set temp_password_expires_at = now() - interval '1 minute' where id = $1`, [target.userId]);
