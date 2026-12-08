@@ -36,6 +36,17 @@ const redisBinary = () => {
   return which.status === 0 ? which.stdout.toString().trim() : null;
 };
 
+// pg_dump/pg_restore 17 for the backup specs: use the tools built by scripts/build-pgtools.sh when PG_BIN_DIR is not set.
+const pgToolsDir = () => {
+  if (process.env.PG_BIN_DIR) return process.env.PG_BIN_DIR;
+  const candidates = [
+    resolve(import.meta.dirname, '../../../.bmz-tools/pg17bin'),
+    resolve(import.meta.dirname, '../../../../.bmz-tools/pg17bin'),
+    '/projects/sandbox/.bmz-tools/pg17bin',
+  ];
+  return candidates.find((c) => existsSync(join(c, 'pg_dump')) && existsSync(join(c, 'pg_restore')));
+};
+
 let pgProc;
 let redis;
 let dataDir;
@@ -103,6 +114,10 @@ try {
   } else {
     console.error('WARNING: no redis-server binary found; REDIS_URL is not set (see BLOCKERS.md)');
   }
+
+  const pgTools = pgToolsDir();
+  if (pgTools) env.PG_BIN_DIR = pgTools;
+  else if (spawnSync('which', ['pg_dump']).status !== 0) console.error('WARNING: no pg_dump/pg_restore found; the backup specs will be skipped (run scripts/build-pgtools.sh, see BLOCKERS.md)');
 
   const child = spawn(cmd[0], cmd.slice(1), { stdio: 'inherit', env });
   exitCode = await new Promise((r) => child.on('exit', (c) => r(c ?? 1)));

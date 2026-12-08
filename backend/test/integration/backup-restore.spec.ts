@@ -1,20 +1,16 @@
 import { execFile } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import { createFixture, slot, type Fixture } from '../helpers/fixture';
+import { haveTools } from '../helpers/pg-tools';
 import { startHarness, type TestHarness } from '../helpers/test-app';
 
 const run = promisify(execFile);
 const scripts = resolve(__dirname, '../../scripts');
-
-/** pg_dump/pg_restore 17 are required (PG_BIN_DIR or PATH). CI sets REQUIRE_PG_TOOLS=1 so a missing tool fails instead of skipping. */
-const binDir = process.env.PG_BIN_DIR ?? '';
-const haveTools = binDir ? existsSync(join(binDir, 'pg_dump')) && existsSync(join(binDir, 'pg_restore')) : ['pg_dump', 'pg_restore'].every((t) => (process.env.PATH ?? '').split(':').some((d) => existsSync(join(d, t))));
-if (!haveTools && process.env.REQUIRE_PG_TOOLS === '1') throw new Error('REQUIRE_PG_TOOLS=1 but pg_dump/pg_restore were not found (set PG_BIN_DIR)');
 
 describe.skipIf(!haveTools)('backup and restore rehearsal against real PostgreSQL', () => {
   let h: TestHarness;

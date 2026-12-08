@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,12 +8,9 @@ import { BackupService } from '../../src/modules/backups/backup.service';
 import { JobSchedulerService } from '../../src/modules/jobs/job-scheduler.service';
 import { JobsService } from '../../src/modules/jobs/jobs.service';
 import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
+import { haveTools } from '../helpers/pg-tools';
 import { S3Stub } from '../helpers/s3-stub';
 import { startHarness, type TestHarness } from '../helpers/test-app';
-
-const binDir = process.env.PG_BIN_DIR ?? '';
-const haveTools = binDir ? existsSync(join(binDir, 'pg_dump')) && existsSync(join(binDir, 'pg_restore')) : ['pg_dump', 'pg_restore'].every((t) => (process.env.PATH ?? '').split(':').some((d) => existsSync(join(d, t))));
-if (!haveTools && process.env.REQUIRE_PG_TOOLS === '1') throw new Error('REQUIRE_PG_TOOLS=1 but pg_dump/pg_restore were not found (set PG_BIN_DIR)');
 
 const KMS = 'arn:aws:kms:us-east-1:111122223333:key/stub-key';
 
