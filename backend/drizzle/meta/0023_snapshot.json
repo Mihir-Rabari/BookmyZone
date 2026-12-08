@@ -1,5 +1,5 @@
 {
-  "id": "5e6f588e-a184-474d-9ffe-c4236b06be86",
+  "id": "013a86d0-6b58-4810-b4a3-dc88167900e2",
   "prevId": "f623cfa9-043b-4b10-923d-1c5e216726f0",
   "version": "7",
   "dialect": "postgresql",
@@ -6024,12 +6024,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "early_start_minutes": {
-          "name": "early_start_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "version": {
           "name": "version",
           "type": "bigint",
@@ -9398,6 +9392,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_by": {
+          "name": "voided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "recorded_by": {
           "name": "recorded_by",
           "type": "uuid",
@@ -9488,6 +9500,19 @@
         }
       },
       "foreignKeys": {
+        "payments_voided_by_auth_user_id_fk": {
+          "name": "payments_voided_by_auth_user_id_fk",
+          "tableFrom": "payments",
+          "tableTo": "auth_user",
+          "columnsFrom": [
+            "voided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "payments_recorded_by_auth_user_id_fk": {
           "name": "payments_recorded_by_auth_user_id_fk",
           "tableFrom": "payments",
@@ -11958,7 +11983,8 @@
         "created",
         "pending",
         "captured",
-        "failed"
+        "failed",
+        "voided"
       ]
     },
     "public.refund_state": {

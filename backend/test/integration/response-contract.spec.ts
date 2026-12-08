@@ -151,7 +151,10 @@ describe('response bodies validate against the declared OpenAPI response schemas
     expect(cal2.events.length).toBeGreaterThan(0);
     expect(cal2.events[0].id).toBe(`booking:${cal2.events[0].entityId}`);
     expectContract('getCalendar', cal2);
-    expectContract('listBookingHolds', ok(await f.get('/holds')));
+    ok(await f.quote({ stationId: f.stationIds[0]!, startAt: slot(33) }), 201); // a checkout hold shows up beside the booking holds
+    const holds = ok(await f.get('/holds'));
+    expectContract('listBookingHolds', holds);
+    expect(holds.items.some((i: any) => i.kind === 'checkout' && i.bookingId === null)).toBe(true);
     const hold = b2.hold?.id as string | undefined;
     if (hold) expectContract('releaseBookingHold', ok(await f.post(`/holds/${hold}/release`, { expectedVersion: b2.hold.version }, f.admin, idem())));
   });
@@ -161,6 +164,10 @@ describe('response bodies validate against the declared OpenAPI response schemas
     expectContract('listPayments', ok(await f.get('/payments')));
     expectContract('listRefunds', ok(await f.get('/refunds')));
     expectContract('listInvoices', ok(await f.get('/invoices')));
+    const bundle = ok(await f.get(`/bookings/${b.booking.id}/invoice`));
+    expectContract('getBookingInvoice', bundle);
+    expect(bundle.payments).toHaveLength(1);
+    expectContract('voidManualPayment', ok(await f.post(`/payments/${bundle.payments[0].id}/void`, { reason: 'contract check' }, f.admin, idem())));
     expectContract('getBookingInvoice', ok(await f.get(`/bookings/${b.booking.id}/invoice`)));
     expectContract('listDues', ok(await f.get('/dues')));
     expectContract('listCustomerDues', ok(await f.get(`/customers/${f.customerId}/dues`)));

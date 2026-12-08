@@ -444,13 +444,37 @@ export type Booking = z.infer<typeof bookingSchema>;
 
 export const holdSchema = z.object({ id: z.string(), expiresAt: isoInstant });
 
+/** One entry of the admin holds list: a pending-payment booking's held slot ("booking") or a customer who reached checkout ("checkout"). */
+export const holdItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["booking", "checkout"]),
+  bookingId: z.string().nullable(),
+  bookingReference: z.string().nullable(),
+  state: z.string(),
+  expiresAt: isoInstant,
+  version: z.number().int(),
+  /** Checkout holds only. */
+  quoteId: z.string().optional(),
+  customerId: z.string().optional(),
+  customerName: z.string().optional(),
+  stationId: z.string().optional(),
+  stationLabel: z.string().optional(),
+  bundleName: z.string().nullable().optional(),
+  startAt: isoInstant.optional(),
+  endAt: isoInstant.optional(),
+  total: moneySchema.optional(),
+});
+export type HoldItem = z.infer<typeof holdItemSchema>;
+export const holdListSchema = z.object({ items: z.array(holdItemSchema), nextCursor: z.string().nullable(), serverNow: isoInstant });
+export type HoldList = z.infer<typeof holdListSchema>;
+
 export const paymentSchema = z.object({
   id: z.string(),
   version: z.number().int(),
   bookingId: z.string().nullable(),
   membershipId: z.string().nullable(),
   method: paymentMethodSchema,
-  status: z.enum(["created", "pending", "captured", "failed", "partial_refund", "refunded"]),
+  status: z.enum(["created", "pending", "captured", "failed", "partial_refund", "refunded", "voided"]),
   amount: moneySchema,
   refunded: moneySchema,
   createdAt: isoInstant,
@@ -863,12 +887,34 @@ export const invoiceDocumentSchema = invoiceSummarySchema.extend({
 });
 export type InvoiceDocument = z.infer<typeof invoiceDocumentSchema>;
 
+/** One payment of a booking, voided ones included. A voided payment keeps its receipt; it just no longer counts as money kept. */
+export const bookingPaymentSchema = z.object({
+  id: z.string(),
+  method: paymentMethodSchema,
+  state: z.enum(["created", "pending", "captured", "failed", "voided"]),
+  amount: moneySchema,
+  utr: z.string().nullable(),
+  note: z.string().nullable(),
+  capturedAt: isoInstant.nullable(),
+  voidedAt: isoInstant.nullable(),
+  voidReason: z.string().nullable(),
+  version: z.number().int(),
+  receiptId: z.string().nullable(),
+  receiptNumber: z.string().nullable(),
+  /** True for a captured cash or UPI payment with no refund. */
+  voidable: z.boolean(),
+});
+export type BookingPayment = z.infer<typeof bookingPaymentSchema>;
+export const voidPaymentResultSchema = z.object({ replayed: z.boolean(), payment: z.object({ id: z.string(), state: z.string(), voidedAt: isoInstant.nullable(), voidReason: z.string().nullable() }), balance: z.object({ due: moneySchema }) });
+export type VoidPaymentResult = z.infer<typeof voidPaymentResultSchema>;
+
 export const balanceSchema = z.object({ billed: moneySchema, paid: moneySchema, credited: moneySchema, due: moneySchema });
 export const bookingInvoiceSchema = z.object({
   bookingId: z.string(),
   invoice: invoiceDocumentSchema.nullable(),
   receipts: z.array(invoiceDocumentSchema),
   creditNotes: z.array(invoiceDocumentSchema),
+  payments: z.array(bookingPaymentSchema),
   balance: balanceSchema,
 });
 export type BookingInvoice = z.infer<typeof bookingInvoiceSchema>;
