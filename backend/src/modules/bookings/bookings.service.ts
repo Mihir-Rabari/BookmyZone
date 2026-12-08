@@ -244,8 +244,11 @@ export class BookingsService {
     const state = (b.paymentMethod === 'cash' && !awaitCash) || total === 0 ? 'confirmed' : 'pending_payment';
     const row = await this.insertBooking(tx, venue, actor, quote, state, v.endAt, b.walkIn ?? false, v.rules.versionIds['booking_rules'] ?? null);
     await this.ctx.allocate(tx, venue.id, row.id, quote.stationId, quote.accessoryId, quote.startAt, v.endAt);
-    // A booking made in the customer app carries a code the customer shows at the desk; staff must enter it to check in.
-    if (opts.awaitStaff) await tx.update(bookings).set({ checkinCode: String(randomInt(100_000, 1_000_000)) }).where(eq(bookings.id, row.id));
+    // Starting a session ALWAYS needs the customer code, whoever made the booking (admin form, customer app, bundle): every booking gets one at
+    // creation, even while pending payment (it only matters from confirmed). The customer sees it in their app under the booking (same phone).
+    // Exceptions: a walk-in (the customer is at the desk, staff start at once) gets none; bookings that predate this rule have a null code and stay
+    // startable without one (no backfill). Completing a session never needs a code.
+    if (!(b.walkIn ?? false)) await tx.update(bookings).set({ checkinCode: String(randomInt(100_000, 1_000_000)) }).where(eq(bookings.id, row.id));
     // Reserve rewards atomically with the booking (and with the pending checkout hold); released on cancel, expiry or hold release.
     if (rewardMinutes > 0) {
       await this.loyalty.reserve(tx, venue, { id: row.id, customerId: row.customerId, stationId: row.stationId, bundleId: row.bundleId, gameId: row.gameId, accessoryId: row.accessoryId, accessoryIds: row.accessoryIds as string[], players: row.players, startAt: row.scheduledStartAt, endAt: row.scheduledEndAt, reservedMinutes: row.reservedMinutes }, rewardMinutes);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { exerciseAllEndpoints } from "@/test/exercise";
 import { createApiClient } from "../client";
 import { ApiError } from "../errors";
-import { MOCK_CREDENTIALS, createMockTransport } from "./index";
+import { MOCK_CHECKIN_CODE, MOCK_CREDENTIALS, createMockTransport } from "./index";
 
 const authed = () => createApiClient(createMockTransport({ authenticated: true }));
 
@@ -68,7 +68,20 @@ describe("mock adapter contract shape", () => {
     expect(err).toMatchObject({ status: 409, code: "STATION_CONFLICT" });
   });
 
-  it("razorpay is refused while disabled, and upi bookings wait for a confirmation with a UTR", async () => {
+  it("a booking made in the New booking form needs the customer code to check in", async () => {
+    const api = authed();
+    const start = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const q = await api.quotes.create("v-1", { customerId: "c-1", stationId: "st-1", players: 2, gameId: "g-2", startAt: start, durationMinutes: 60 });
+    const { booking } = await api.bookings.create("v-1", { quoteId: q.quoteId, paymentMethod: "cash", expectedQuoteTotal: q.total }, { idempotencyKey: "code-1" });
+    expect(booking.requiresCheckinCode).toBe(true);
+    const at = new Date().toISOString();
+    await expect(api.bookings.checkIn("v-1", booking.id, { actualArrivalAt: at }, { idempotencyKey: "ci-0", expectedVersion: booking.version })).rejects.toMatchObject({ status: 400, code: "INVALID_INPUT" });
+    await expect(api.bookings.checkIn("v-1", booking.id, { actualArrivalAt: at, code: "000000" }, { idempotencyKey: "ci-1", expectedVersion: booking.version })).rejects.toMatchObject({ status: 400 });
+    const ok = await api.bookings.checkIn("v-1", booking.id, { actualArrivalAt: at, code: MOCK_CHECKIN_CODE }, { idempotencyKey: "ci-2", expectedVersion: booking.version });
+    expect(ok.booking.state).toBe("live");
+  });
+
+  it("razorpay is refused while disabled,and upi bookings wait for a confirmation with a UTR", async () => {
     const api = authed();
     const start = new Date(Date.now() + 4 * 86_400_000).toISOString();
     const q = await api.quotes.create("v-1", { customerId: "c-1", stationId: "st-1", players: 2, gameId: "g-2", startAt: start, durationMinutes: 60 });

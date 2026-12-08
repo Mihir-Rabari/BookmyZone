@@ -7842,7 +7842,7 @@ export interface operations {
                      * @description UTC instant (ISO 8601)
                      */
                     actualArrivalAt: string;
-                    /** @description The six digit code of a booking made in the customer app (booking.requiresCheckinCode). Five wrong codes lock the check-in. */
+                    /** @description The six digit code the customer sees in their BookMyZone app (booking.requiresCheckinCode; every booking except walk-ins has one). Five wrong codes lock the check-in. */
                     code?: string;
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;

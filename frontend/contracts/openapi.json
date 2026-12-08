@@ -9519,7 +9519,7 @@
                     "type": "string"
                   },
                   "code": {
-                    "description": "The six digit code of a booking made in the customer app (booking.requiresCheckinCode). Five wrong codes lock the check-in.",
+                    "description": "The six digit code the customer sees in their BookMyZone app (booking.requiresCheckinCode; every booking except walk-ins has one). Five wrong codes lock the check-in.",
                     "pattern": "^\\d{6}$",
                     "type": "string"
                   },
