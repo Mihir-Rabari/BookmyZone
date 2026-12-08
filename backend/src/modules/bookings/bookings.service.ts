@@ -248,7 +248,8 @@ export class BookingsService {
     // creation, even while pending payment (it only matters from confirmed). The customer sees it in their app under the booking (same phone).
     // Exceptions: a walk-in (the customer is at the desk, staff start at once) gets none; bookings that predate this rule have a null code and stay
     // startable without one (no backfill). Completing a session never needs a code.
-    if (!(b.walkIn ?? false)) await tx.update(bookings).set({ checkinCode: String(randomInt(100_000, 1_000_000)) }).where(eq(bookings.id, row.id));
+    if (!(b.walkIn ?? false)) row.checkinCode = String(randomInt(100_000, 1_000_000)); // set on the row too, so the response below reports requiresCheckinCode
+    if (row.checkinCode) await tx.update(bookings).set({ checkinCode: row.checkinCode }).where(eq(bookings.id, row.id));
     // Reserve rewards atomically with the booking (and with the pending checkout hold); released on cancel, expiry or hold release.
     if (rewardMinutes > 0) {
       await this.loyalty.reserve(tx, venue, { id: row.id, customerId: row.customerId, stationId: row.stationId, bundleId: row.bundleId, gameId: row.gameId, accessoryId: row.accessoryId, accessoryIds: row.accessoryIds as string[], players: row.players, startAt: row.scheduledStartAt, endAt: row.scheduledEndAt, reservedMinutes: row.reservedMinutes }, rewardMinutes);
