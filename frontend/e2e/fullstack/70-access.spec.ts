@@ -64,16 +64,16 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await diag.idle();
     });
 
-    test(`memberships: renew and cancel renewal (${theme})`, async ({ page, diag }) => {
+    test(`memberships: renewal and autopay controls stay hidden (${theme})`, async ({ page, diag }) => {
       await signIn(page, "owner");
       await setTheme(page, theme);
       await go(page, "/memberships", "Memberships");
       await page.getByRole("tab", { name: "Customer memberships" }).click();
       await page.getByRole("link", { name: `Open Gold ${theme} membership` }).first().click();
-      await page.getByRole("button", { name: "Cancel renewal" }).click();
-      await page.getByRole("alertdialog").getByRole("button", { name: "Cancel renewal" }).click();
-      // The membership DTO has no "renewal cancelled" flag (BLOCKERS B-005), so only the confirmation shows.
-      await expect(page.getByText("Renewal cancelled")).toBeVisible();
+      // UPI memberships are renewed by hand: no renew, cancel renewal or autopay controls (same rule as the mock spec).
+      await expect(page.getByText(`Gold ${theme}`).first()).toBeVisible();
+      await expect(page.getByRole("button", { name: /Renew|Cancel renewal/ })).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Autopay", exact: true })).toHaveCount(0);
       await diag.idle();
       await shot(page, "access-membership-renewal", theme);
     });

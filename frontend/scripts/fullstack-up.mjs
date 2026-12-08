@@ -1,6 +1,6 @@
 // Starts the real backend stack for the Playwright `fullstack` project and stays alive until SIGTERM/SIGINT.
 //
-//   1. copies bmz-backend/backend (no node_modules, no dist) to $FULLSTACK_DIR/backend. The original tree is
+//   1. copies the sibling ../backend (or $BMZ_BACKEND_DIR) (no node_modules, no dist) to $FULLSTACK_DIR/backend. The original tree is
 //      never written to; node_modules is symlinked read-only use and the copy is compiled with `nest build`
 //   2. runs the copy's scripts/with-services.mjs (embedded PostgreSQL + Redis in temp dirs) around
 //      fullstack-inner.mjs, which migrates, seeds, boots the API, builds and serves the frontend
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frontendDir = resolve(here, "..");
-const backendSrc = resolve(process.env.BMZ_BACKEND_DIR ?? "/projects/sandbox/bmz-backend/backend");
+const backendSrc = resolve(process.env.BMZ_BACKEND_DIR ?? join(frontendDir, "..", "backend"));
 const workDir = resolve(process.env.FULLSTACK_DIR ?? join(tmpdir(), "bmz-fullstack"));
 const copy = join(workDir, "backend");
 // pg_dump and friends are only needed by backend backup tests; embedded PostgreSQL serves the run itself.
@@ -36,7 +36,8 @@ const skip = new Set(["node_modules", "dist", "reports", "test", ".git"]);
 cpSync(backendSrc, copy, { recursive: true, filter: (src) => !skip.has(src.slice(backendSrc.length + 1).split("/")[0]) });
 symlinkSync(join(backendSrc, "node_modules"), join(copy, "node_modules"), "dir");
 const git = (...a) => spawnSync("git", ["-C", backendSrc, ...a], { encoding: "utf8" }).stdout?.trim() ?? "";
-writeFileSync(join(workDir, "backend-state.json"), JSON.stringify({ head: git("rev-parse", "HEAD"), dirty: git("status", "--short").split("\n").filter(Boolean) }, null, 2));
+// Only the backend tree counts as "dirty" for the evidence; frontend changes (screenshots of this very run) are not backend state.
+writeFileSync(join(workDir, "backend-state.json"), JSON.stringify({ dir: backendSrc, head: git("rev-parse", "HEAD"), dirty: git("status", "--short", "--", ".").split("\n").filter(Boolean) }, null, 2));
 
 console.log("[fullstack-up] compiling backend copy");
 const build = spawnSync(join(copy, "node_modules/.bin/nest"), ["build"], { cwd: copy, stdio: "inherit" });

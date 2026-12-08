@@ -115,6 +115,8 @@ function attach(page: Page): Diag & { unexpected(): string[] } {
   });
   pending = bodies;
   activeIdle = () => idleNow();
+  // Condition poll, not a fixed sleep: returns once no request has been in flight for four consecutive 100 ms samples
+  // (bounded at 20 s). Playwright has no "network idle" for in-page fetches issued after load.
   const idleNow = async () => {
     let quiet = 0;
     for (let i = 0; i < 200 && quiet < 4; i++) {
@@ -241,7 +243,7 @@ export async function stationChoices(page: Page): Promise<string[]> {
   return names;
 }
 
-/** Drives the two step wizard to "Booking created". Returns the booking date (venue local, YYYY-MM-DD) and the quote text. */
+/** Drives the two step wizard to the booking detail page. Returns the booking date (venue local, YYYY-MM-DD) and the quote text. */
 export async function bookFast(page: Page, o: BookOpts): Promise<{ date: string; quote: string }> {
   await go(page, "/bookings/new", /New booking/);
   await pickCustomer(page, o.customer);
@@ -267,6 +269,8 @@ export async function bookFast(page: Page, o: BookOpts): Promise<{ date: string;
     await expect(page.getByTestId("remaining-due")).toBeVisible();
   }
   await page.getByRole("button", { name: "Book", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
+  // Creating a booking opens its detail page.
+  await expect(page.getByRole("heading", { level: 1, name: `Booking for ${o.customer}` })).toBeVisible();
+  await activeIdle?.();
   return { date, quote: quoteText };
 }

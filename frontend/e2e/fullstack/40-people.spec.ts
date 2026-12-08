@@ -39,16 +39,22 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await signIn(page, "owner");
       await setTheme(page, theme);
       await go(page, "/loyalty", "Loyalty");
-      await page.getByRole("button", { name: "New program" }).click();
-      await page.getByRole("button", { name: "Create program" }).click();
-      await expect(page.getByText("Enter a program name")).toBeVisible();
-      await page.getByLabel(/Program name/).fill(`Play 5 get 1 ${theme}`);
-      await page.getByLabel(/Reward minutes earned/).fill("0");
-      await page.getByRole("button", { name: "Create program" }).click();
-      await expect(page.getByText(/Reward minutes must be a whole number from 1/)).toBeVisible();
-      await page.getByLabel(/Reward minutes earned/).fill("30");
-      await page.getByRole("button", { name: "Create program" }).click();
-      await expect(page.getByRole("table", { name: "Loyalty programs" })).toContainText(`Play 5 get 1 ${theme}`);
+      await page.getByRole("button", { name: "New loyalty" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Next" }).click();
+      await expect(dialog.getByText("Give the loyalty a name")).toBeVisible();
+      await dialog.getByLabel(/^Name/).fill(`Play 5 get 1 ${theme}`);
+      await dialog.getByLabel(/Paid hours needed/).fill("0");
+      await dialog.getByRole("button", { name: "Next" }).click();
+      await expect(dialog.getByText(/Enter hours above 0/).first()).toBeVisible();
+      await dialog.getByLabel(/Paid hours needed/).fill("5");
+      await dialog.getByLabel(/Reward hours/).fill("1");
+      await dialog.getByRole("button", { name: "Next" }).click();
+      await dialog.getByRole("button", { name: "Next" }).click();
+      // Loyalties that cover the same things need different priorities, or the overlap check refuses to save.
+      await dialog.getByRole("textbox", { name: "Priority" }).fill(theme === "dark" ? "120" : "110");
+      await dialog.getByRole("button", { name: "Create loyalty" }).click();
+      await expect(page.getByRole("table", { name: "Loyalties" })).toContainText(`Play 5 get 1 ${theme}`);
       await pick(page, "Customer", n.customer);
       await diag.idle();
       await shot(page, "people-loyalty", theme);
@@ -95,7 +101,9 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await go(page, "/memberships", "Memberships");
       await page.getByRole("tab", { name: "Customer memberships" }).click();
       await page.getByRole("link", { name: `Open Gold ${theme} membership` }).first().click();
-      await expect(page.getByRole("region", { name: "Autopay", exact: true })).toBeVisible();
+      // Autopay and renewal controls are hidden (UPI memberships are renewed by hand), see DECISIONS.md.
+      await expect(page.getByRole("region", { name: "Autopay", exact: true })).toHaveCount(0);
+      await expect(page.getByText(`Gold ${theme}`).first()).toBeVisible();
       await diag.idle();
       await shot(page, "people-membership-detail", theme);
     });

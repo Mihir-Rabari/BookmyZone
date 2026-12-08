@@ -21,6 +21,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
         await page.getByLabel("Name").fill(name);
         await pick(page, /Station type/, n.type);
         await page.getByLabel(/Player capacity/).fill("4");
+        await page.getByLabel("Price per hour").fill("100");
         await page.getByRole("button", { name: "Create station" }).click();
         await expect(page.getByRole("table", { name: "Station list" })).toContainText(name);
       }
@@ -33,7 +34,9 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await go(page, "/games", "Games");
       await page.getByRole("button", { name: "New game" }).click();
       await page.getByLabel("Name").fill(n.game);
-      await page.getByLabel(n.type).check();
+      await page.getByRole("checkbox", { name: n.type, exact: true }).check();
+      // A game is priced in its own dialog (add-on is the default mode); the hour price is required.
+      await page.getByLabel("Price per hour").fill("10");
       await page.getByRole("button", { name: "Create game" }).click();
       await expect(page.getByRole("table", { name: "Game list" })).toContainText(n.game);
 
@@ -42,10 +45,9 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await page.getByLabel("Name").fill(n.accessory);
       await page.getByLabel(/Total stock/).fill("3");
       // Without a compatible station type the backend offers no slot with this accessory (found by the round 3 run).
-      await page.getByLabel(n.type).check();
-      // Included free: the pricing screen edits station type tariffs only, so an add-on or own price would have no tariff line and
-      // every quote with the accessory answers 422 PRICE_MISSING (found by the round 3 run, see BLOCKERS.md).
-      await pick(page, /Pricing mode/, "Included free");
+      await page.getByRole("checkbox", { name: n.type, exact: true }).check();
+      // An add-on needs its hour price; the dialog publishes it to the pricing tariff (otherwise quotes answer 422 PRICE_MISSING).
+      await page.getByLabel("Price per hour").fill("10");
       await page.getByRole("button", { name: "Create accessory" }).click();
       await expect(page.getByRole("table", { name: "Accessory list" })).toContainText(n.accessory);
       void diag;

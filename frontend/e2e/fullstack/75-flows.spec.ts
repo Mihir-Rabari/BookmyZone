@@ -22,14 +22,12 @@ async function setGrace(page: Page, minutes: string) {
 /** Opens /attention until a case for the station shows (the backend sweeps missed show-ups every 30 seconds). */
 async function waitForCase(page: Page, station: string) {
   const card = page.getByRole("list", { name: "Attention cases" }).getByRole("listitem").filter({ hasText: station });
-  for (let i = 0; i < 24; i++) {
+  // Reload until the case shows, up to four minutes; each round waits for the list or its empty state, not for a fixed time.
+  await expect(async () => {
     await go(page, "/attention", "Attention");
-    // Wait for the list or its empty state: isVisible() does not wait for the query to finish.
     await expect(page.getByRole("list", { name: "Attention cases" }).or(page.getByRole("heading", { name: "Nothing needs attention" }))).toBeVisible();
-    if (await card.first().isVisible()) return card.first();
-    await page.waitForTimeout(10_000);
-  }
-  await expect(card.first()).toBeVisible();
+    await expect(card.first()).toBeVisible({ timeout: 1_000 });
+  }).toPass({ intervals: [10_000], timeout: 240_000 });
   return card.first();
 }
 
@@ -50,13 +48,19 @@ for (const theme of ["light", "dark"] as Theme[]) {
         await page.getByLabel("Name").fill(name);
         await pick(page, /Station type/, n.type);
         await page.getByLabel(/Player capacity/).fill("4");
+        await page.getByLabel("Price per hour").fill("100");
         await page.getByRole("button", { name: "Create station" }).click();
         await expect(page.getByRole("table", { name: "Station list" })).toContainText(name);
       }
       // The backend stores game compatibility per station; the UI edits it per station type. A new station is not compatible
-      // until the game is saved again (found by this run: availability answered no slots). Saving expands the type to its stations.
+      // until the type is ticked again on the game (found by this run: availability answered no slots).
       await go(page, "/games", "Games");
       await page.getByRole("button", { name: `Edit ${n.game}` }).click();
+      // The dialog reads the stored list back: the type is no longer "whole" (its new stations are missing), so it shows unticked.
+      // Ticking it again adds every station of the type.
+      const wholeType = page.getByRole("checkbox", { name: n.type, exact: true });
+      await expect(wholeType).not.toBeChecked();
+      await wholeType.check();
       await page.getByRole("button", { name: "Save changes" }).click();
       await expect(page.getByRole("table", { name: "Game list" })).toContainText(n.game);
     });
@@ -69,8 +73,8 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await setGrace(page, "2");
       // The backend applies the show-up policy in force at the booking's scheduled start (found by a run: a walk-in that started at
       // 18:45:00 kept the 11 minute grace published before 18:45:31). Wait for the next minute so the next walk-ins start after it.
-      const ms = Date.now();
-      await page.waitForTimeout(60_000 - (ms % 60_000) + 1_000);
+      const minute = Math.floor(Date.now() / 60_000);
+      await expect.poll(() => Math.floor((Date.now() - 1_000) / 60_000), { intervals: [500], timeout: 70_000 }).toBeGreaterThan(minute);
     });
 
     test(`missed check-ins reach attention: resolve one as no-show, correct the arrival of the other (${theme})`, async ({ page, diag }) => {
@@ -165,6 +169,8 @@ for (const theme of ["light", "dark"] as Theme[]) {
       const confirmOne = async (code: string) => {
         await cases.first().getByRole("button", { name: "Confirm payment" }).click();
         const dialog = page.getByRole("dialog", { name: "Confirm payment" });
+        // The UTR is optional, but a typed one must be well formed.
+        await dialog.getByLabel(/UTR number/).fill("12");
         await dialog.getByRole("button", { name: "Confirm payment" }).click();
         await expect(dialog.getByText(/Enter the UTR/)).toBeVisible();
         await dialog.getByLabel(/UTR number/).fill(code);
@@ -198,9 +204,8 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await setTheme(page, theme);
       const { date, quote } = await book(page, { customer: n.customer, station: n.s1, game: n.game, method: /Cash/, days: 2, accessory: n.accessory, paidNow: "1" });
       expect(quote).toContain("Total");
-      await page.getByRole("link", { name: "Open booking" }).click();
-      // The booking holds one unit of the (included free) accessory.
-      await expect(page.getByText("1 unit")).toBeVisible();
+      // The booking detail page lists the accessory it holds.
+      await expect(page.getByRole("definition").filter({ hasText: n.accessory })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Invoice and dues" })).toBeVisible();
       await expect(page.getByText("This booking has an unpaid balance.")).toBeVisible();
       await diag.idle();
@@ -247,17 +252,18 @@ for (const theme of ["light", "dark"] as Theme[]) {
       await expect(page.getByRole("heading", { level: 1, name: loyal })).toBeVisible();
 
       await go(page, "/loyalty", "Loyalty");
-      await page.getByRole("button", { name: "New program" }).click();
-      await page.getByLabel(/Program name/).fill(`Flow earn ${theme}`);
-      await page.getByLabel(/Paid minutes needed/).fill("60");
-      await page.getByLabel(/Reward minutes earned/).fill("30");
-      await page.getByLabel(/Accumulation window/).fill("30");
-      await page.getByLabel(/Reward expiry/).fill("30");
-      await page.getByRole("button", { name: "Create program" }).click();
-      await expect(page.getByRole("table", { name: "Loyalty programs" })).toContainText(`Flow earn ${theme}`);
+      await page.getByRole("button", { name: "New loyalty" }).click();
+      const wizard = page.getByRole("dialog");
+      await wizard.getByLabel(/^Name/).fill(`Flow earn ${theme}`);
+      await wizard.getByLabel(/Paid hours needed/).fill("1");
+      await wizard.getByLabel(/Reward hours/).fill("1");
+      await wizard.getByRole("button", { name: "Next" }).click();
+      await wizard.getByRole("button", { name: "Next" }).click();
+      await wizard.getByRole("textbox", { name: "Priority" }).fill(theme === "dark" ? "140" : "130");
+      await wizard.getByRole("button", { name: "Create loyalty" }).click();
+      await expect(page.getByRole("table", { name: "Loyalties" })).toContainText(`Flow earn ${theme}`);
 
       await book(page, { customer: loyal, station: s5, game: n.game, method: /Cash/, walkIn: true });
-      await page.getByRole("link", { name: "Open booking" }).click();
       await page.getByRole("button", { name: "Check in", exact: true }).click();
       await page.getByRole("dialog", { name: "Check in" }).getByRole("button", { name: "Check in", exact: true }).click();
       await expect(page.getByRole("dialog", { name: "Check in" })).toBeHidden();

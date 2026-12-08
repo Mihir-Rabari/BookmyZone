@@ -20,6 +20,8 @@ const env = {
   BETTER_AUTH_URL: appOrigin, BETTER_AUTH_SECRET: "fullstack-secret-fullstack-secret-123456", LOG_LEVEL: "warn",
   REQUIRE_ADMIN_MFA: "true", PAYMENT_PROVIDER: "mock", RAZORPAY_KEY_SECRET: "fs-key-secret", RAZORPAY_WEBHOOK_SECRET: "fs-webhook-secret",
   JOBS_ENABLED: "true", JOB_TICK_SECONDS: "1", EXPORT_DIR: exportDir, AUTH_RATE_LIMIT_ENABLED: "false", API_RATE_LIMIT_PER_MINUTE: "100000",
+  // customer-web spec: no SMS provider, the OTP is echoed back (development only).
+  CUSTOMER_OTP_DEV_ECHO: "true",
 };
 
 const children = [];

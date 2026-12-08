@@ -1,4 +1,4 @@
-import { chooseKeepIfAsked, expect, go, setTheme, shot, signIn, test, type Theme } from "./support";
+import { chooseKeepIfAsked, expect, go, names, pick, setTheme, shot, signIn, test, type Theme } from "./support";
 
 test.setTimeout(90_000);
 
@@ -6,13 +6,17 @@ const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"
 
 for (const theme of ["light", "dark"] as Theme[]) {
   const first = theme === "light";
+  const n = names(theme);
   test.describe.serial(`configuration ${theme}`, () => {
     test(`pricing: validate, preview, publish, history (${theme})`, async ({ page, diag }) => {
       await signIn(page, "owner");
       await setTheme(page, theme);
       await go(page, "/pricing", "Pricing");
       if (first) {
-        await page.getByLabel(/Hourly rate/).fill("200");
+        // Prices are set per station in the grid; other durations and party sizes live in a collapsed block below it.
+        await pick(page, "Prices for", n.s1);
+        await page.getByLabel(`${n.s1} 1 player hour price`, { exact: true }).fill("200");
+        await page.getByText("Advanced: other durations and party sizes").click();
         await page.getByRole("button", { name: "Add duration tariff" }).click();
         await page.getByLabel("Duration 1 (minutes)").fill("120");
         await page.getByLabel("Total price 1").fill("350");
@@ -25,9 +29,11 @@ for (const theme of ["light", "dark"] as Theme[]) {
         await page.getByRole("button", { name: "Add player price" }).click();
         await page.getByLabel("Players 1", { exact: true }).fill("4");
         await page.getByLabel("Player price duration 1 (minutes)").fill("120");
-        await page.getByLabel("Player price total 1").fill("300");
+        // A larger party can never cost less than the normal (1 player) price for the same duration (350).
+        await page.getByLabel("Player price total 1").fill("400");
       } else {
-        await page.getByLabel(/Hourly rate/).fill("220");
+        await pick(page, "Prices for", n.s1);
+        await page.getByLabel(`${n.s1} 1 player hour price`, { exact: true }).fill("220");
       }
       await page.getByRole("button", { name: "Preview impact" }).click();
       await expect(page.getByTestId("impact-preview")).toBeVisible();
@@ -111,10 +117,10 @@ for (const theme of ["light", "dark"] as Theme[]) {
 test("pricing page: grid price persists after publish (real backend)", async ({ page, diag }) => {
   await signIn(page, "owner");
   await go(page, "/pricing", "Pricing");
-  await page.getByRole("combobox", { name: "Add a party size" }).click();
-  await page.getByRole("option", { name: "3 players", exact: true }).click();
-  await page.getByLabel("Hour price for 3", { exact: true }).fill("450");
-  await page.getByLabel("30 minute price for 3", { exact: true }).fill("260");
+  const station = names("light").s1;
+  await pick(page, "Prices for", station);
+  await page.getByLabel(`${station} 3 players hour price`, { exact: true }).fill("450");
+  await page.getByLabel(`${station} 3 players 30 minute price`, { exact: true }).fill("260");
   await page.getByRole("button", { name: "Preview impact" }).click();
   await expect(page.getByTestId("impact-preview")).toBeVisible();
   await chooseKeepIfAsked(page);
@@ -122,6 +128,7 @@ test("pricing page: grid price persists after publish (real backend)", async ({ 
   await expect(page.getByText(/Version \d+ published/)).toBeVisible();
   await diag.idle();
   await page.reload();
-  await expect(page.getByLabel("Hour price for 3", { exact: true })).toHaveValue("450.00");
-  await expect(page.getByLabel("30 minute price for 3", { exact: true })).toHaveValue("260.00");
+  await pick(page, "Prices for", station);
+  await expect(page.getByLabel(`${station} 3 players hour price`, { exact: true })).toHaveValue("450.00");
+  await expect(page.getByLabel(`${station} 3 players 30 minute price`, { exact: true })).toHaveValue("260.00");
 });
