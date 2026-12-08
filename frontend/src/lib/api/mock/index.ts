@@ -13,6 +13,7 @@ import { emptyScope, scopeOverlap, type PoolScope } from "@/lib/loyalty-scope";
 import type * as S from "../schemas";
 import { RESOURCE_KINDS } from "../schemas";
 import { createSeed, type MockDb } from "./seed";
+import { registerBarRoutes } from "./bar";
 import { previewPlan, validatePlanInput } from "./membership-eval";
 
 /** A second administrator the mock lets you reset (the backend refuses a reset of your own account). */
@@ -981,6 +982,9 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     });
   }
 
+  // The admin bar routes are called straight in the backend shape, which takes no Idempotency-Key.
+  registerBarRoutes({ now, nextId: id, bookings: () => db.bookings, route: (m, p, h) => r(m, p, h) });
+  const NO_BAR_KEY = /^\/api\/v1\/admin\/venues\/[^/]+\/(bar\/|bookings\/[^/]+\/bar\/)/;
   const NO_KEY = /\/(availability\/search|stations\/free-search|quotes|shift-search|cancel-preview|preview|password-reset)$/;
 
   let latencyMs = opts.latencyMs ?? 0;
@@ -1010,7 +1014,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       if (!isAuth && session.mustChangePassword) throw err(403, "PASSWORD_CHANGE_REQUIRED", "Change the temporary password before using the admin");
       if (!isAuth && params.venueId && params.venueId !== "v-1") throw err(404, "NOT_FOUND", "Not found");
 
-      const mutating = req.method !== "GET" && !isAuth && !NO_KEY.test(url);
+      const mutating = req.method !== "GET" && !isAuth && !NO_KEY.test(url) && !NO_BAR_KEY.test(url);
       let replayKey: string | null = null;
       if (mutating) {
         if (!req.idempotencyKey) throw err(400, "INVALID_INPUT", "Idempotency-Key header is required");

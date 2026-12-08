@@ -1,4 +1,5 @@
-import { createHttpTransport, type Transport } from "./transport";
+import { getRawTransport } from "./index";
+import type { Transport } from "./transport";
 
 /**
  * Bar (menu, stock, orders and the per-session tab). These routes are admin only and are called straight against the backend; the
@@ -55,7 +56,7 @@ export interface BarTab {
 
 export type BarOrderState = "open" | "served" | "cancelled" | "all";
 
-export function createBarApi(venueId: string, t: Transport = createHttpTransport()) {
+export function createBarApi(venueId: string, t: Transport = getRawTransport()) {
   const base = `/api/v1/admin/venues/${encodeURIComponent(venueId)}`;
   const id = encodeURIComponent;
   return {

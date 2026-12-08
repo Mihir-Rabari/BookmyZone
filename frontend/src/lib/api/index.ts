@@ -17,18 +17,23 @@ export type * from "./schemas";
  */
 const mockAllowed = () => process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_BMZ_E2E === "1";
 
-/** Lazily loads the mock transport. */
+/** Lazily loads the mock transport. One instance is shared so every client (including the bar) sees the same in-memory data. */
+let sharedMock: Promise<Transport> | null = null;
 function createMockBackedTransport(): Transport {
-  let loaded: Promise<Transport> | null = null;
   return {
     async request(req: TransportRequest) {
       if (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_BMZ_E2E === "1") {
-        loaded ??= import("./mock").then((m) => m.createMockTransport());
-        return (await loaded).request(req);
+        sharedMock ??= import("./mock").then((m) => m.createMockTransport());
+        return (await sharedMock).request(req);
       }
       throw new Error("Mock API adapter is disabled in production builds.");
     },
   };
+}
+
+/** Transport for routes that are called in the backend's own shape (no wire translation): the mock in mock mode, plain HTTP otherwise. */
+export function getRawTransport(): Transport {
+  return isMockMode() ? createMockBackedTransport() : withStepUp(createHttpTransport());
 }
 
 /**

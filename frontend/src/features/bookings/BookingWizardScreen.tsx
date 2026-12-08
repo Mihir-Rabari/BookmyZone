@@ -260,7 +260,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
   const freeStations = free.data?.stations ?? [];
   const bundle = v.bundleId ? (free.data?.bundles ?? []).find((b) => b.id === v.bundleId) : undefined;
   const station = freeStations.find((s) => s.id === v.stationId) ?? stations.data?.items.find((s) => s.id === v.stationId);
-  const memberStations = bundle ? bundle.stationIds.map((id) => stations.data?.items.find((s) => s.id === id)) : [];
+  const memberStations = useMemo(() => (bundle ? bundle.stationIds.map((id) => stations.data?.items.find((s) => s.id === id)) : []), [bundle, stations.data]);
   const stationCapacity = bundle ? bundle.playerCount : station?.capacity;
   const chosenName = bundle?.name ?? station?.name;
 
@@ -278,14 +278,18 @@ function Wizard({ onNew }: { onNew: () => void }) {
   }, [step, free.data, v.stationId, v.bundleId, stationStillFree, form]);
 
   // A bundle is compatible with a game or accessory only when every station of it is.
-  const usedStations = (bundle ? memberStations : [station]).filter((x): x is NonNullable<typeof x> => Boolean(x));
+  const usedStations = useMemo(() => (bundle ? memberStations : [station]).filter((x): x is NonNullable<typeof x> => Boolean(x)), [bundle, memberStations, station]);
   const compatibleGames = (games.data?.items ?? []).filter((g) => g.status === "active" && usedStations.every((st) => fitsStation(g, st)));
   const bundleAllowsAccessory = bundle ? (bundleDefs.data?.items.find((b) => b.id === bundle.id)?.allowAccessory ?? bundle.allowAccessory !== false) : true;
   const accessoriesAllowed = maxAccessories > 0 && bundleAllowsAccessory;
   const chosenGame = compatibleGames.find((g) => g.id === v.gameId);
-  const compatibleAccessories = accessoriesAllowed
-    ? (accessories.data?.items ?? []).filter((a) => a.status === "active" && a.stockTotal > 0 && usedStations.every((st) => fitsStation(a, st)) && gameAcceptsAccessory(chosenGame, a.id))
-    : [];
+  const compatibleAccessories = useMemo(
+    () =>
+      accessoriesAllowed
+        ? (accessories.data?.items ?? []).filter((a) => a.status === "active" && a.stockTotal > 0 && usedStations.every((st) => fitsStation(a, st)) && gameAcceptsAccessory(chosenGame, a.id))
+        : [],
+    [accessoriesAllowed, accessories.data, usedStations, chosenGame],
+  );
   // Changing the game drops any chosen accessory it does not work with.
   useEffect(() => {
     const chosen = v.accessoryIds ?? [];
