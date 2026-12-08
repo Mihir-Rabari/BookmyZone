@@ -72,7 +72,7 @@ function CollectDuesForm({ customerId, total }: { customerId: string; total: Mon
       <FormField label="Cash collected" help={`Applied to the oldest dues first. Up to ${formatMoney(total)}.`} error={error ?? undefined}>
         <Input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={minorToMajorInput(total)} />
       </FormField>
-      <Button type="submit" size="sm" className="self-start" loading={collect.isPending}>Collect cash</Button>
+      <Button icon="collect" type="submit" size="sm" className="self-start" loading={collect.isPending}>Collect cash</Button>
     </form>
   );
 }

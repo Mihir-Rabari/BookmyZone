@@ -79,7 +79,7 @@ export function AdminPasswordResetPanel() {
               <Input value={reason} onChange={(e) => setReason(e.target.value)} />
             </FormField>
           </div>
-          <Button type="submit" className="self-start" loading={busy} disabled={!mfaOk}>Reset password</Button>
+          <Button icon="key" type="submit" className="self-start" loading={busy} disabled={!mfaOk}>Reset password</Button>
           {result ? (
             <div role="status" className="flex flex-col gap-2 rounded-md border border-tone-success-border bg-tone-success-bg p-3 text-sm text-tone-success-fg">
               <p>
@@ -93,7 +93,7 @@ export function AdminPasswordResetPanel() {
               <p data-testid="temp-password-warning" className="text-tone-warning-fg">
                 The administrator must choose their own password at first sign-in. After the expiry time this password stops working and you must issue a new one.
               </p>
-              <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => void navigator.clipboard?.writeText(result.temporaryPassword).then(() => setCopied(true), () => setCopied(false))}>
+              <Button icon="key" type="button" variant="secondary" size="sm" className="self-start" onClick={() => void navigator.clipboard?.writeText(result.temporaryPassword).then(() => setCopied(true), () => setCopied(false))}>
                 {copied ? "Copied" : "Copy password"}
               </Button>
             </div>

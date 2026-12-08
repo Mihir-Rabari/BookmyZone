@@ -54,8 +54,8 @@ export function ErrorState({
         <p className="text-xs">Reference: {error.correlationId}</p>
       ) : null}
       {onRetry && info.retryable ? (
-        <Button variant="secondary" onClick={onRetry}>
-          <Icon name="refresh" /> Try again
+        <Button icon="refresh" variant="secondary" onClick={onRetry}>
+          Try again
         </Button>
       ) : null}
     </div>

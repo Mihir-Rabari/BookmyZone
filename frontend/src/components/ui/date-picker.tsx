@@ -2,7 +2,6 @@
 
 import { format, isValid, parseISO } from "date-fns";
 import { useState } from "react";
-import { Icon } from "@/design-system/icons";
 import { Button } from "./button";
 import { Calendar } from "./calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
@@ -34,7 +33,7 @@ export function DatePicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
+        <Button icon="calendar"
           id={id}
           variant="secondary"
           disabled={disabled}
@@ -43,7 +42,7 @@ export function DatePicker({
           className="w-full justify-between font-normal"
         >
           {selected ? format(selected, "d MMM yyyy") : <span className="text-foreground-subtle">{placeholder}</span>}
-          <Icon name="calendar" />
+          
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0">

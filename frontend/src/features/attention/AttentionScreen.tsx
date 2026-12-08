@@ -83,19 +83,19 @@ export function AttentionScreen() {
               ) : null}
               <div className="flex flex-wrap gap-2">
                 {c.state === "open" && c.kind === "membership_upi_unconfirmed" && c.membershipId ? (
-                  <Button size="sm" onClick={() => setConfirmingUtr(c.membershipId!)}>
+                  <Button icon="confirm" size="sm" onClick={() => setConfirmingUtr(c.membershipId!)}>
                     Confirm UTR
                   </Button>
                 ) : c.state === "open" && c.kind === "membership_expiring" ? null : c.state === "open" && c.kind === "payment_confirmation" && c.bookingId ? (
-                  <Button size="sm" onClick={() => setConfirming(c)}>
+                  <Button icon="confirm" size="sm" onClick={() => setConfirming(c)}>
                     Confirm payment
                   </Button>
                 ) : c.state === "open" && c.kind === "dues" && c.bookingId ? (
-                  <Button size="sm" onClick={() => setCollecting(c)}>
+                  <Button icon="collect" size="sm" onClick={() => setCollecting(c)}>
                     Mark collected
                   </Button>
                 ) : c.state === "open" ? (
-                  <Button size="sm" onClick={() => setResolving(c)}>
+                  <Button icon="confirm" size="sm" onClick={() => setResolving(c)}>
                     Resolve
                   </Button>
                 ) : null}

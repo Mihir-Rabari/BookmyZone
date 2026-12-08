@@ -53,7 +53,7 @@ export function SessionsScreen() {
               Booking
             </Link>
             {row.original.state === "live" ? (
-              <Button size="sm" onClick={() => setCompleting(row.original)}>
+              <Button icon="complete" size="sm" onClick={() => setCompleting(row.original)}>
                 Complete
               </Button>
             ) : null}

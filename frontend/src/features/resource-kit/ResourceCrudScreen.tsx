@@ -139,11 +139,11 @@ function Inner<K extends ResourceKind, L>(cfg: ResourceCrudConfig<K, L>) {
           <div className="flex justify-end gap-2">
             {r.status === "active" ? (
               <>
-                <Button size="sm" variant="secondary" onClick={() => setEditing(row.original)} aria-label={`Edit ${r.name}`}>Edit</Button>
-                <Button size="sm" variant="ghost" onClick={() => setArchiving(row.original)} aria-label={`Archive ${r.name}`}>Archive</Button>
+                <Button icon="edit" size="sm" variant="secondary" onClick={() => setEditing(row.original)} aria-label={`Edit ${r.name}`}>Edit</Button>
+                <Button icon="archive" size="sm" variant="ghost" onClick={() => setArchiving(row.original)} aria-label={`Archive ${r.name}`}>Archive</Button>
               </>
             ) : (
-              <Button size="sm" variant="secondary" loading={m.restore.isPending && m.restore.variables?.id === r.id} onClick={() => restore(r)} aria-label={`Restore ${r.name}`}>Restore</Button>
+              <Button icon="restore" size="sm" variant="secondary" loading={m.restore.isPending && m.restore.variables?.id === r.id} onClick={() => restore(r)} aria-label={`Restore ${r.name}`}>Restore</Button>
             )}
           </div>
         );
@@ -153,8 +153,8 @@ function Inner<K extends ResourceKind, L>(cfg: ResourceCrudConfig<K, L>) {
 
   const title = cfg.listLabel ?? `${noun[0].toUpperCase()}${noun.slice(1)}`;
   const newButton = (
-    <Button onClick={() => setEditing("new")} disabled={lookups.loading || Boolean(lookups.error)}>
-      <Icon name="add" /> New {noun}
+    <Button icon="add" onClick={() => setEditing("new")} disabled={lookups.loading || Boolean(lookups.error)}>
+      New {noun}
     </Button>
   );
   const frame = (children: ReactNode) =>
@@ -311,8 +311,8 @@ function ArchiveDialog({
           </div>
         )}
         <DialogFooter>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" loading={loading} disabled={q.isPending || Boolean(q.error) || blocked} onClick={onConfirm}>
+          <Button icon="close" variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button icon="archive" variant="destructive" loading={loading} disabled={q.isPending || Boolean(q.error) || blocked} onClick={onConfirm}>
             Archive {noun}
           </Button>
         </DialogFooter>

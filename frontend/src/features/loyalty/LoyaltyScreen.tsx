@@ -94,9 +94,9 @@ export function LoyaltyScreen() {
         const p = row.original;
         return (
           <span className="flex justify-end gap-1">
-            <Button variant="ghost" size="sm" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>Edit</Button>
-            <Button variant="ghost" size="sm" onClick={() => void toggle(p)} aria-label={`${p.active ? "Turn off" : "Turn on"} ${p.name}`}>{p.active ? "Turn off" : "Turn on"}</Button>
-            <Button variant="ghost" size="sm" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`}><Icon name="archive" /> Remove</Button>
+            <Button icon="edit" variant="ghost" size="sm" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>Edit</Button>
+            <Button icon={p.active ? "pause" : "play"} variant="ghost" size="sm" onClick={() => void toggle(p)} aria-label={`${p.active ? "Turn off" : "Turn on"} ${p.name}`}>{p.active ? "Turn off" : "Turn on"}</Button>
+            <Button icon="archive" variant="ghost" size="sm" onClick={() => setRemoving(p)} aria-label={`Remove ${p.name}`}>Remove</Button>
           </span>
         );
       },
@@ -104,7 +104,7 @@ export function LoyaltyScreen() {
   ];
 
   return (
-    <ScreenFrame path="/loyalty" actions={<Button onClick={() => setEditing("new")}><Icon name="add" /> New loyalty</Button>}>
+    <ScreenFrame path="/loyalty" actions={<Button icon="add" onClick={() => setEditing("new")}>New loyalty</Button>}>
       <div className="flex flex-col gap-6">
         {actionError ? <p role="alert" className="text-sm text-tone-danger-fg">{actionError}</p> : null}
 
@@ -187,7 +187,7 @@ function RemoveDialog({ pool, onCancel, onConfirm, loading }: { pool: LoyaltyPoo
       onOpenChange={(o) => !o && onCancel()}
       title={`Remove ${pool?.name ?? "loyalty"}?`}
       description="It stops earning and leaves this list. To pause it and keep its settings, turn it off instead."
-      confirmLabel="Remove loyalty"
+      confirmLabel="Remove loyalty" confirmIcon="archive"
       destructive
       loading={loading}
       onConfirm={() => pool && onConfirm(pool)}

@@ -30,7 +30,7 @@ export function ActionError({ error }: { error: unknown }) {
         : null}
       {error instanceof ApiError && error.correlationId ? <p className="text-xs">Reference: {error.correlationId}</p> : null}
       {conflict ? (
-        <Button size="sm" variant="secondary" className="self-start" onClick={() => void qc.invalidateQueries({ queryKey: queryKeys.venue(venueId).all })}>
+        <Button icon="refresh" size="sm" variant="secondary" className="self-start" onClick={() => void qc.invalidateQueries({ queryKey: queryKeys.venue(venueId).all })}>
           Refresh latest data
         </Button>
       ) : null}

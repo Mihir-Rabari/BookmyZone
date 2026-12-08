@@ -95,8 +95,8 @@ export function ExpenseFormDialog({ open, onOpenChange, today }: { open: boolean
             <Textarea rows={2} {...form.register("note")} />
           </FormField>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={create.isPending}>Save expense</Button>
+            <Button icon="close" variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button icon="save" type="submit" loading={create.isPending}>Save expense</Button>
           </div>
         </form>
       </DialogContent>

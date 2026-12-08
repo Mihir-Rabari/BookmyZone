@@ -2,6 +2,7 @@
 
 import { AlertDialog as RAlert } from "radix-ui";
 import type { ReactNode } from "react";
+import type { IconName } from "@/design-system/icons";
 import { Button, type ButtonProps } from "./button";
 
 export const AlertDialog = RAlert.Root;
@@ -14,6 +15,8 @@ export interface AlertDialogContentProps {
   cancelLabel?: string;
   confirmLabel: string;
   confirmVariant?: ButtonProps["variant"];
+  /** Icon on the confirm button; defaults to a check (or a warning for destructive). */
+  confirmIcon?: IconName;
   confirmLoading?: boolean;
   confirmDisabled?: boolean;
   onConfirm: () => void;
@@ -27,6 +30,7 @@ export function AlertDialogContent({
   cancelLabel = "Cancel",
   confirmLabel,
   confirmVariant = "primary",
+  confirmIcon,
   confirmLoading,
   confirmDisabled,
   onConfirm,
@@ -44,9 +48,10 @@ export function AlertDialogContent({
         {children}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <RAlert.Cancel asChild>
-            <Button variant="secondary">{cancelLabel}</Button>
+            <Button icon="close" variant="secondary">{cancelLabel}</Button>
           </RAlert.Cancel>
           <Button
+            icon={confirmIcon ?? (confirmVariant === "destructive" ? "warning" : "confirm")}
             variant={confirmVariant}
             loading={confirmLoading}
             disabled={confirmDisabled}

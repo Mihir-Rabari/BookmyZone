@@ -134,7 +134,7 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
                   <Input type="datetime-local" {...form.register("to")} />
                 </FormField>
               </div>
-              <Button variant="secondary" className="self-start" loading={shiftSearch.isPending} onClick={search}>
+              <Button icon="search" variant="secondary" className="self-start" loading={shiftSearch.isPending} onClick={search}>
                 Find available slots
               </Button>
               <ActionError error={shiftSearch.error} />
@@ -161,7 +161,7 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
 
           {action === "cancel_refund" && item.bookingId ? (
             <div className="flex flex-col gap-2">
-              <Button
+              <Button icon="refunds"
                 variant="secondary"
                 className="self-start"
                 loading={cancelPreview.isPending}
@@ -184,10 +184,10 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
           </FormField>
           <ActionError error={resolve.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button icon="close" variant="secondary" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button type="submit" loading={resolve.isPending} variant={action === "no_show" || action === "cancel_refund" ? "destructive" : "primary"}>
+            <Button icon="confirm" type="submit" loading={resolve.isPending} variant={action === "no_show" || action === "cancel_refund" ? "destructive" : "primary"}>
               Resolve case
             </Button>
           </DialogFooter>

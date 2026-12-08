@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
+import { Icon } from "@/design-system/icons";
 import { ErrorState, ForbiddenState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useSession, useVenue } from "@/lib/auth/session";
@@ -209,7 +210,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
       description="Original and current interval, shift history, payments and actions."
       actions={
         <Link href="/bookings" className={buttonVariants({ variant: "secondary" })}>
-          All bookings
+          <Icon name="chevronLeft" /> All bookings
         </Link>
       }
     >
