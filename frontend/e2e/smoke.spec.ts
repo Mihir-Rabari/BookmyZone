@@ -3,9 +3,9 @@ import { CREDS, login, setTheme, watch, settledAxe } from "./helpers";
 
 const SIDEBAR_ROUTES: [string, string][] = [
   ["Overview", "/overview"], ["Live Floor", "/live-floor"], ["Calendar", "/calendar"], ["Attention Needed", "/attention"],
-  ["Bookings", "/bookings"], ["Sessions", "/sessions"], ["Customers", "/customers"], ["Memberships", "/memberships"], ["Loyalty", "/loyalty"],
+  ["Bookings", "/bookings"], ["Bar", "/bar"], ["Sessions", "/sessions"], ["Customers", "/customers"], ["Memberships", "/memberships"], ["Loyalty", "/loyalty"],
   ["Stations", "/stations"], ["Station Types", "/station-types"], ["Games", "/games"], ["Accessories", "/accessories"], ["Inventory", "/inventory"], ["Maintenance", "/maintenance"],
-  ["Payments", "/payments"], ["Refunds", "/refunds"], ["Expenses", "/expenses"], ["Daily Closing", "/daily-closing"], ["Analytics and Reports", "/reports"],
+  ["Payments", "/payments"], ["Refunds", "/refunds"], ["Invoices", "/invoices"], ["Dues", "/dues"], ["Expenses", "/expenses"], ["Daily Closing", "/daily-closing"], ["Analytics and Reports", "/reports"],
   ["Pricing", "/pricing"], ["Working Hours", "/working-hours"], ["Settings", "/settings"], ["Audit Log", "/audit"],
 ];
 const EXTRA_ROUTES = ["/bookings/new", "/bookings/bk-1", "/customers/c-1", "/memberships/cm-1"];
@@ -70,11 +70,13 @@ test.describe("navigation", () => {
   test("every sidebar route is reachable, renders its heading and logs no errors", async ({ page }) => {
     const d = watch(page);
     await login(page);
+    // The Attention Needed link also announces its open-case badge ("Attention Needed 1 open").
+    const named = (label: string) => new RegExp(`^${label}( \\d+ open)?$`);
     for (const [label, path] of SIDEBAR_ROUTES) {
-      await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: label, exact: true }).click();
+      await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: named(label) }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(page.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: named(label) })).toHaveAttribute("aria-current", "page");
     }
     expect(d.consoleErrors).toEqual([]);
     expect(d.failedRequests).toEqual([]);

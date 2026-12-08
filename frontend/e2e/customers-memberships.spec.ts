@@ -169,22 +169,28 @@ test.describe("memberships", () => {
 });
 
 test.describe("loyalty", () => {
-  test("creates a program and shows customer progress", async ({ page }) => {
+  test("creates a loyalty and shows customer progress", async ({ page }) => {
     const d = watch(page);
     await login(page);
     await nav(page, "Loyalty");
-    await expect(page.getByRole("table", { name: "Loyalty programs" })).toContainText("Play 10 get 1");
-    await expect(page.getByTestId("pending-policy-notice")).toBeVisible();
-    await page.getByRole("button", { name: "New program" }).click();
-    await page.getByRole("button", { name: "Create program" }).click();
-    await expect(page.getByText("Enter a program name")).toBeVisible();
-    await page.getByLabel(/Program name/).fill("Weekend 5 get 1");
-    await page.getByLabel(/Reward minutes earned/).fill("0");
-    await page.getByRole("button", { name: "Create program" }).click();
-    await expect(page.getByText(/Reward minutes must be a whole number from 1/)).toBeVisible();
-    await page.getByLabel(/Reward minutes earned/).fill("30");
-    await page.getByRole("button", { name: "Create program" }).click();
-    await expect(page.getByRole("table", { name: "Loyalty programs" })).toContainText("Weekend 5 get 1");
+    // Accumulation-window programs are retired: the seeded one is listed read only, and nothing is created from it.
+    await expect(page.getByTestId("retired-programs")).toContainText("Play 10 get 1");
+    await expect(page.getByText("No loyalties yet")).toBeVisible();
+    await page.getByRole("button", { name: "New loyalty" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Next" }).click();
+    await expect(dialog.getByText("Give the loyalty a name")).toBeVisible();
+    await dialog.getByLabel(/Paid hours needed/).fill("0");
+    await dialog.getByLabel(/^Name/).fill("Weekend 5 get 1");
+    await dialog.getByRole("button", { name: "Next" }).click();
+    await expect(dialog.getByText(/Enter hours above 0/).first()).toBeVisible();
+    await dialog.getByLabel(/^Name/).fill("Weekend 5 get 1");
+    await dialog.getByLabel(/Paid hours needed/).fill("5");
+    await dialog.getByLabel(/Reward hours/).fill("1");
+    await dialog.getByRole("button", { name: "Next" }).click();
+    await dialog.getByRole("button", { name: "Next" }).click();
+    await dialog.getByRole("button", { name: "Create loyalty" }).click();
+    await expect(page.getByRole("table", { name: "Loyalties" })).toContainText("Weekend 5 get 1");
 
     await pick(page, "Customer", "Asha Kulkarni");
     await expect(page.getByRole("progressbar", { name: "Progress to next reward" })).toBeVisible();
