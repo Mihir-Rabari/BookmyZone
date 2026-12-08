@@ -39,6 +39,8 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
   const resetLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null });
   const tempPasswordLimiter = redisRateLimitStorage(redis ?? { incrWindowWithTtl: async () => null });
   const log = (msg: string) => process.stderr.write(`[auth] ${msg}\n`);
+  /** An audit write must not break authentication, but a lost security event is logged, never silent. */
+  const auditLost = (action: string) => (err: unknown) => log(`audit event ${action} not recorded: ${err instanceof Error ? err.message : 'unknown error'}`);
   /**
    * Password reset events for a known admin are recorded once per venue the user can access (org grants fan out to the org's venues),
    * so they appear in the venue audit list. Unknown users get one unscoped event.
@@ -51,10 +53,10 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
       : [];
     const base = { actorUserId: action === 'auth.password_reset_requested' ? null : userId, action, entityType: 'auth_user', entityId: userId, after: extra };
     if (scopes.length === 0) {
-      await audit.record(base).catch(() => undefined);
+      await audit.record(base).catch(auditLost(action));
       return;
     }
-    for (const sc of scopes) await audit.record({ ...base, orgId: sc.orgId, venueId: sc.venueId }).catch(() => undefined);
+    for (const sc of scopes) await audit.record({ ...base, orgId: sc.orgId, venueId: sc.venueId }).catch(auditLost(action));
   };
   const auth = betterAuth({
     appName: 'BookMyZone',
@@ -154,7 +156,7 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
           const email = (ctx.body as { email?: unknown } | undefined)?.email;
           if (typeof email === 'string') {
             const normalized = email.trim().toLowerCase();
-            const [u] = await db.select({ pending: authUser.mustChangePassword }).from(authUser).where(eq(authUser.email, normalized)).limit(1).catch(() => []);
+            const [u] = await db.select({ pending: authUser.mustChangePassword }).from(authUser).where(eq(authUser.email, normalized)).limit(1);
             if (u?.pending) {
               const key = `temp-pw:${createHash('sha256').update(normalized).digest('hex')}`;
               const r = await tempPasswordLimiter.consume(key, { window: TEMP_PASSWORD_ATTEMPT_WINDOW_SECONDS, max: TEMP_PASSWORD_ATTEMPTS });
@@ -195,7 +197,7 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
           const u = (ctx.context.newSession?.user ?? (ctx.context.returned as { user?: unknown } | undefined)?.user) as { id?: string; mustChangePassword?: boolean | null; tempPasswordExpiresAt?: Date | string | null } | undefined;
           if (u?.id && u.mustChangePassword && u.tempPasswordExpiresAt && new Date(u.tempPasswordExpiresAt).getTime() <= Date.now()) {
             await db.delete(authSession).where(eq(authSession.userId, u.id));
-            await audit?.record({ actorUserId: u.id, action: 'auth.sign_in_failed', entityType: 'auth_session', entityId: null, after: { reason: 'temp_password_expired' } }).catch(() => undefined);
+            await audit?.record({ actorUserId: u.id, action: 'auth.sign_in_failed', entityType: 'auth_session', entityId: null, after: { reason: 'temp_password_expired' } }).catch(auditLost('auth.sign_in_failed'));
             throw new APIError('FORBIDDEN', { message: 'The temporary password has expired; ask an administrator for a new one', code: 'TEMP_PASSWORD_EXPIRED' });
           }
         }
@@ -236,7 +238,7 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
             entityId: session?.session.id ?? null,
             after: email && !session ? { emailHash: createHash('sha256').update(email.toLowerCase()).digest('hex').slice(0, 16) } : undefined,
           })
-          .catch(() => undefined);
+          .catch(auditLost(action));
       }),
     },
   });
