@@ -84,9 +84,9 @@ export default function WizardPage() {
   const freeStations = times.find((e) => e.t === startAt)?.free ?? [];
   const station = type?.stations.find((s) => s.id === stationId);
   const kind = type ? kindOf(type.name) : 'other';
-  /** A game tied to an accessory (a VR title, a wheel title) belongs to that category only: VR lists just the VR titles, the others never list them. */
+  /** A game tied to an accessory (a VR title, a wheel title) belongs to that category only: VR lists just the VR titles, the wheel category just the wheel titles, and the others never list them. */
   const catAccIds = kind === 'vr' || kind === 'racing' ? (cat.data?.accessories ?? []).filter((a) => kindOf(a.name) === kind).map((a) => a.id) : [];
-  const games = gamesOfType.filter((g) => (kind === 'vr' ? g.accessoryIds.some((id) => catAccIds.includes(id)) : g.accessoryIds.length === 0 || g.accessoryIds.some((id) => catAccIds.includes(id))));
+  const games = gamesOfType.filter((g) => (catAccIds.length ? g.accessoryIds.some((id) => catAccIds.includes(id)) : g.accessoryIds.length === 0));
   const special = games.filter((g) => g.pricingMode !== 'free');
   /** PCs are handed out automatically: the customer never picks "PC-01" or "PC-02". */
   const hideStations = kind === 'pc';
