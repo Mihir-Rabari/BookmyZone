@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
+import { Pool } from 'pg';
 import { startHarness, type TestHarness } from '../helpers/test-app';
 
 /** Customer app API (/api/v1/customer): OTP sign-up and login, booking flow, my bookings, loyalty and memberships. */
@@ -31,10 +32,30 @@ describe('customer app API (real PostgreSQL)', () => {
     expect(asAdmin.status).toBe(401);
   });
 
-  it('login for an unknown number is refused; sign up needs a name and the right code', async () => {
-    const login = await call('POST', '/auth/otp/request', { phone: PHONE, mode: 'login' });
-    expect(login.status).toBe(400);
-    expect(login.json.error?.fieldErrors?.[0]?.code ?? JSON.stringify(login.json)).toContain('account_not_found');
+  it('OTP requests answer the same for registered and unregistered numbers (no account enumeration)', async () => {
+    const strip = (j: any) => ({ ...j, devCode: j.devCode === undefined ? undefined : 'x' });
+    const unknown = await call('POST', '/auth/otp/request', { phone: '9123456790', mode: 'login' });
+    expect(unknown.status, JSON.stringify(unknown.json)).toBe(200);
+    // Same cooldown behaviour as a real request.
+    expect((await call('POST', '/auth/otp/request', { phone: '9123456790', mode: 'login' })).status).toBe(429);
+    // The unsent code cannot be used to sign in.
+    expect((await call('POST', '/auth/otp/verify', { phone: '9123456790', code: unknown.json.devCode ?? '123456', name: 'Ghost Person' })).status).toBe(400);
+    // Register a number, then ask to sign up with it again: same reply shape as a fresh sign-up request.
+    const fresh = await call('POST', '/auth/otp/request', { phone: '9123456791', mode: 'signup' });
+    expect(fresh.status).toBe(200);
+    const v = await call('POST', '/auth/otp/verify', { phone: '9123456791', code: fresh.json.devCode, name: 'Real Person' });
+    expect(v.status, JSON.stringify(v.json)).toBe(200);
+    const pool = new Pool({ connectionString: h.databaseUrl, max: 1 });
+    await pool.query(`update customer_otps set created_at = now() - interval '1 hour' where phone = '+919123456791'`);
+    await pool.end();
+    const existing = await call('POST', '/auth/otp/request', { phone: '9123456791', mode: 'signup' });
+    expect(existing.status).toBe(200);
+    expect(strip(existing.json)).toEqual(strip(fresh.json));
+    expect(strip(unknown.json)).toEqual(strip(fresh.json));
+    expect((await call('POST', '/auth/otp/request', { phone: '9123456791', mode: 'signup' })).status).toBe(429);
+  });
+
+  it('sign up needs a name and the right code', async () => {
 
     const req = await call('POST', '/auth/otp/request', { phone: PHONE, mode: 'signup' });
     expect(req.status, JSON.stringify(req.json)).toBe(200);
@@ -51,7 +72,8 @@ describe('customer app API (real PostgreSQL)', () => {
     token = ok.json.token;
     // single use
     expect((await call('POST', '/auth/otp/verify', { phone: PHONE, code: req.json.devCode, name: 'Asha K' })).status).toBe(400);
-    expect((await call('POST', '/auth/otp/request', { phone: PHONE, mode: 'signup' })).status).toBe(400); // already exists
+    // an existing number is not told so: the answer is the same as for a new one (here the resend cooldown applies)
+    expect((await call('POST', '/auth/otp/request', { phone: PHONE, mode: 'signup' })).status).toBe(429);
   });
 
   it('profile read and update', async () => {
