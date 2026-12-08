@@ -71,7 +71,7 @@ describe("mock adapter contract shape", () => {
   it("a booking made in the New booking form needs the customer code to check in", async () => {
     const api = authed();
     const start = new Date(Date.now() + 5 * 86_400_000).toISOString();
-    const q = await api.quotes.create("v-1", { customerId: "c-1", stationId: "st-1", players: 2, gameId: "g-2", startAt: start, durationMinutes: 60 });
+    const q = await api.quotes.create("v-1", { customerId: "c-1", stationId: "st-2", players: 2, gameId: "g-2", startAt: start, durationMinutes: 60 });
     const { booking } = await api.bookings.create("v-1", { quoteId: q.quoteId, paymentMethod: "cash", expectedQuoteTotal: q.total }, { idempotencyKey: "code-1" });
     expect(booking.requiresCheckinCode).toBe(true);
     const at = new Date().toISOString();

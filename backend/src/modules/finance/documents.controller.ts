@@ -44,6 +44,11 @@ export class DocumentsController {
     return this.idem.respond(req, res, body, 201, (tx) => this.payments.collectCashDue(tx, req.venue!, req.principal!.userId, id, body));
   }
 
+  @Post('payments/:id/void') @HttpCode(200) @Doc('voidManualPayment')
+  voidPayment(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+    return this.idem.respond(req, res, body, 200, (tx) => this.payments.voidManualPayment(tx, req.venue!, req.principal!.userId, id, body));
+  }
+
   @Post('customers/:id/dues/collect') @HttpCode(201) @Doc('collectCustomerDuesCash')
   collectCustomerDues(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
     return this.idem.respond(req, res, body, 201, (tx) => this.payments.collectCustomerDuesCash(tx, req.venue!, req.principal!.userId, id, body));

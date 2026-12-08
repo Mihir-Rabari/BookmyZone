@@ -2952,6 +2952,8 @@ export interface components {
             actualEndAt: string | null;
             /** Format: date-time */
             actualStartAt: string | null;
+            /** @description Minutes the session started before its booked start; the booking moved to start then. Null for on-time and late starts */
+            earlyStartMinutes: number | null;
             /** Format: uuid */
             id: string;
             /** @enum {string} */

@@ -162,6 +162,20 @@
       "when": 1796600000002,
       "tag": "0022_bar_and_checkin_code",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796731505477,
+      "tag": "0023_payment_void",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796733601006,
+      "tag": "0024_early_start_minutes",
+      "breakpoints": true
     }
   ]
 }

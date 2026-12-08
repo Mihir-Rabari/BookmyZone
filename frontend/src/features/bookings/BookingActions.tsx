@@ -43,6 +43,11 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
   });
   const { errors } = form.formState;
   const needsCode = Boolean(booking.requiresCheckinCode) && !released;
+  // Starting before the booked start moves the booking to [now, now + duration]; the server needs the station free for that window.
+  const [openedAt] = useState(() => new Date());
+  const early = !released && openedAt.getTime() < new Date(booking.currentStartAt).getTime();
+  const earlyEnd = new Date(openedAt.getTime() + booking.durationMinutes * 60_000);
+  const clock = (d: Date | string) => formatInstant(typeof d === "string" ? d : d.toISOString(), venue.timezone, { timeStyle: "short" });
 
   const submit = form.handleSubmit((v) => {
     if (needsCode && !/^\d{6}$/.test(v.code.trim())) return form.setError("code", { message: "Ask the customer for the 6 digit code shown in their BookMyZone app" });
@@ -76,6 +81,11 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
             <FormField label="Customer code" error={errors.code?.message} help="Ask the customer for the 6 digit code shown in their BookMyZone app." required>
               <Input autoFocus inputMode="numeric" autoComplete="off" maxLength={6} {...form.register("code")} />
             </FormField>
+          ) : null}
+          {early ? (
+            <p role="note" className="rounded-md border bg-muted p-3 text-sm">
+              This booking starts at {clock(booking.currentStartAt)}. Starting now moves it to {clock(openedAt)} to {clock(earlyEnd)} ({booking.durationMinutes} min). Needs the station free until then.
+            </p>
           ) : null}
           <FormField label="Actual arrival" error={errors.arrival?.message} required>
             <Input type="datetime-local" {...form.register("arrival")} />

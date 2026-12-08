@@ -113,7 +113,7 @@ export class BookingsController {
   }
 
   @Get('holds') @Doc('listBookingHolds')
-  holds(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.bookings.listHolds(req.venue!, { cursor: q['cursor'], limit: q['limit'] }); }
+  holds(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.bookings.listHolds(req.venue!, { cursor: q['cursor'], limit: q['limit'], kind: q['kind'] }); }
 
   @Post('holds/:id/release') @HttpCode(200) @Doc('releaseBookingHold')
   releaseHold(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {

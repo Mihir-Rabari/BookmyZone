@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/states";
-import type { InvoiceDocument } from "@/lib/api/schemas";
+import type { BookingPayment, InvoiceDocument } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
 import { FormField } from "@/components/ui/form-field";
@@ -16,6 +16,8 @@ import type { Money } from "@/lib/api/schemas";
 import { minorToMajorInput, parseMajorToMinor } from "@/features/payments/lib";
 import { DocumentView, KindBadge } from "./DocumentView";
 import { useBookingInvoice, useCollectBookingDue } from "./hooks";
+import { MarkUnpaidDialog } from "./MarkUnpaidDialog";
+import { PaymentLines } from "./PaymentLines";
 
 /** Marks the unpaid balance of a booking as collected, in cash or by UPI: the whole due, or part of it. */
 export function MarkCollected({ bookingId, due, onDone }: { bookingId: string; due: Money; onDone?: () => void }) {
@@ -69,6 +71,7 @@ export function BookingBillingPanel({ bookingId, state }: { bookingId: string; s
   const venue = useVenue();
   const q = useBookingInvoice(bookingId);
   const [open, setOpen] = useState<InvoiceDocument | null>(null);
+  const [unpaying, setUnpaying] = useState<BookingPayment | null>(null);
   return (
     <Card>
       <CardHeader>
@@ -91,6 +94,10 @@ export function BookingBillingPanel({ bookingId, state }: { bookingId: string; s
             </dl>
             {BigInt(q.data.balance.due.amountMinor) > 0n ? <p role="status" className="text-tone-warning-fg">This booking has an unpaid balance.</p> : null}
             {BigInt(q.data.balance.due.amountMinor) > 0n && (!state || COLLECTABLE.includes(state)) ? <MarkCollected bookingId={bookingId} due={q.data.balance.due} /> : null}
+            <div className="flex flex-col gap-1">
+              <p className="font-medium">Payments</p>
+              <PaymentLines payments={q.data.payments} onMarkUnpaid={!state || COLLECTABLE.includes(state) ? setUnpaying : undefined} />
+            </div>
             <ul aria-label="Documents" className="flex flex-col gap-1">
               {[...(q.data.invoice ? [q.data.invoice] : []), ...q.data.receipts, ...q.data.creditNotes].map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-2">
@@ -103,6 +110,7 @@ export function BookingBillingPanel({ bookingId, state }: { bookingId: string; s
           </>
         ) : null}
       </CardContent>
+      {unpaying ? <MarkUnpaidDialog bookingId={bookingId} payment={unpaying} open onOpenChange={(o) => !o && setUnpaying(null)} /> : null}
       <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
         <DialogContent title={open?.number ?? "Document"} description="Issued documents are immutable.">{open ? <DocumentView doc={open} /> : null}</DialogContent>
       </Dialog>

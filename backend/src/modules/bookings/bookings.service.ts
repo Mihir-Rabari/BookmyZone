@@ -11,7 +11,7 @@ import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import {
-  attentionCases, auditEvents, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, payments, quoteLines, quotes, refunds, sessions,
+  attentionCases, auditEvents, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, customers, payments, quoteLines, quotes, refunds, sessions, stations,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
@@ -27,6 +27,8 @@ import { cancelRefundBlock, PaymentsCoreService } from '../payments/payments-cor
 import { moneyOut } from './money';
 
 type BookingRow = typeof bookings.$inferSelect;
+/** Upper bound on checkout holds listed at once; every one lapses within the hold window. */
+const CHECKOUT_HOLDS_MAX = 100;
 
 export const confirmPaymentBody = z.strictObject({
   expectedVersion: z.number().int().min(1),
@@ -119,7 +121,7 @@ export class BookingsService {
       payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: PAYMENT_CONFIRMED_STATES.includes(b.state), utr: upi?.utr ?? null, note: upi?.note ?? null, claimedUtr, method: requestedMethod },
       shifts: shifts.map((x) => ({ id: x.id, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
-      session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null } : null,
+      session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null, earlyStartMinutes: s.earlyStartMinutes } : null,
       hold: h ? { id: h.id, state: h.state, expiresAt: h.expiresAt.toISOString(), version: Number(h.version) } : null,
       permittedActions: permittedActions(b, maxShifts),
       createdAt: b.createdAt.toISOString(), updatedAt: b.updatedAt.toISOString(),
@@ -157,7 +159,44 @@ export class BookingsService {
     return due.length;
   }
 
-  async listHolds(venue: VenueScope, q: { cursor?: string; limit?: unknown }) {
+  /**
+   * Checkout holds: unexpired quotes that have not become a booking. Reaching checkout holds the station and slot for the quote's owner
+   * until `expiresAt` (the hold policy, default 7 minutes). Soonest to expire first; bounded, since each lapses within minutes.
+   */
+  private async checkoutHoldItems(venue: VenueScope) {
+    const now = this.clock.now();
+    const rows = await this.db
+      .select({ q: quotes, customerName: customers.displayName, stationLabel: stations.label })
+      .from(quotes)
+      .innerJoin(customers, and(eq(customers.venueId, quotes.venueId), eq(customers.id, quotes.customerId)))
+      .innerJoin(stations, eq(stations.id, quotes.stationId))
+      .where(and(eq(quotes.venueId, venue.id), gt(quotes.expiresAt, now), sql`not exists (select 1 from bookings bk where bk.quote_id = ${quotes.id})`))
+      .orderBy(asc(quotes.expiresAt), asc(quotes.id))
+      .limit(CHECKOUT_HOLDS_MAX);
+    return rows.map(({ q, customerName, stationLabel }) => {
+      const snap = (q.resourceSnapshot ?? {}) as { bundle?: { name?: string } | null };
+      return {
+        id: q.id, kind: 'checkout' as const, bookingId: null, bookingReference: null, state: 'active', expiresAt: q.expiresAt.toISOString(), version: 1,
+        quoteId: q.id, customerId: q.customerId, customerName, stationId: q.stationId, stationLabel, bundleName: snap.bundle?.name ?? null,
+        startAt: q.startAt.toISOString(), endAt: new Date(q.startAt.getTime() + q.durationMinutes * 60_000).toISOString(), total: moneyOut(Number(q.totalMinor), q.currency.trim()),
+      };
+    });
+  }
+
+  /**
+   * Active holds of the venue. `kind` narrows the list: `booking` (the held slot of a pending-payment booking, paginated) or `checkout`
+   * (a customer who reached checkout, no booking yet). Without it the first page (no cursor) lists the checkout holds, soonest to expire,
+   * followed by the booking holds; later pages continue the booking holds.
+   */
+  async listHolds(venue: VenueScope, q: { cursor?: string; limit?: unknown; kind?: string }) {
+    if (q.kind !== undefined && q.kind !== 'booking' && q.kind !== 'checkout') throw new AppException('INVALID_INPUT', 'kind must be booking or checkout', { fieldErrors: [{ path: 'kind', message: 'must be booking or checkout', code: 'invalid_enum_value' }] });
+    if (q.kind === 'checkout') return { items: await this.checkoutHoldItems(venue), nextCursor: null, serverNow: this.clock.now().toISOString() };
+    const checkout = !q.kind && !q.cursor ? await this.checkoutHoldItems(venue) : [];
+    const booking = await this.bookingHolds(venue, q);
+    return { items: [...checkout, ...booking.items], nextCursor: booking.nextCursor, serverNow: this.clock.now().toISOString() };
+  }
+
+  private async bookingHolds(venue: VenueScope, q: { cursor?: string; limit?: unknown }) {
     const limit = parseLimit(q.limit);
     const cursor = decodeCursor(q.cursor);
     const now = this.clock.now();
@@ -172,7 +211,7 @@ export class BookingsService {
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
     return {
-      items: items.map(({ h, ref }) => ({ id: h.id, bookingId: h.bookingId, bookingReference: ref, state: h.state, expiresAt: h.expiresAt.toISOString(), version: Number(h.version) })),
+      items: items.map(({ h, ref }) => ({ id: h.id, kind: 'booking' as const, bookingId: h.bookingId, bookingReference: ref, state: h.state, expiresAt: h.expiresAt.toISOString(), version: Number(h.version) })),
       nextCursor: rows.length > limit && last ? encodeCursor({ t: last.h.createdAt.toISOString(), id: last.h.id }) : null,
     };
   }

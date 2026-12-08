@@ -132,8 +132,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       (m) => m.status === "active" && m.stationId === stationId && new Date(m.startAt) < end && new Date(m.endAt) > start,
     );
 
-  const startSession = (b: S.Booking, at: Date) => {
-    db.sessions.push({
+  const startSession = (b: S.Booking, at: Date, earlyStartMinutes: number | null = null) => {
+    db.sessions.push({ earlyStartMinutes,
       id: id("se"), version: 1, bookingId: b.id, stationId: b.stationId, stationName: b.stationName,
       customerName: b.customerName, state: "live", startedAt: iso(at), endedAt: null, reservedMinutes: b.durationMinutes, actualMinutes: null,
     });
@@ -524,8 +524,17 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       if (!given) throw err(400, "INVALID_INPUT", "The customer code is wrong", { code: ["the customer code is required"] });
       if (given !== expectedCode) throw err(400, "INVALID_INPUT", "The customer code is wrong", { code: ["does not match the customer code"] });
     }
+    const nowAt = now();
+    let early: number | null = null;
+    if (nowAt < new Date(b.currentStartAt)) {
+      // An early start moves the booking to [now, now + duration], like the server.
+      const end = addMin(nowAt, b.durationMinutes);
+      if (overlaps(b.stationId, nowAt, end, b.id)) throw err(409, "STATION_CONFLICT", "The previous session on this station has not ended yet, so this booking cannot start early");
+      early = Math.max(1, Math.round((new Date(b.currentStartAt).getTime() - nowAt.getTime()) / 60_000));
+      b.currentStartAt = iso(nowAt); b.currentEndAt = iso(end);
+    }
     b.state = "live";
-    startSession(b, new Date(String(c.body.actualArrivalAt)));
+    startSession(b, new Date(String(c.body.actualArrivalAt)), early);
     return bookingResult(b);
   });
   r("POST", `${V}/bookings/:id/shift-search`, (c) => {
@@ -845,7 +854,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   const taxWarningsOf = (s: Omit<S.InvoiceSettings, "taxWarnings">): string[] =>
     s.taxRateBps === null ? [] : [...(s.taxRegistrationNumber ? [] : ["GSTIN is not set"]), ...(s.taxPlaceOfSupply ? [] : ["Place of supply is not set"]), ...(s.taxHsnSac ? [] : ["HSN or SAC code is not set"])];
   const docNo = (prefix: string, n: number) => `${prefix}-2025-${String(n).padStart(6, "0")}`;
-  const paidFor = (bookingId: string) => db.payments.filter((p) => p.bookingId === bookingId && p.status !== "failed" && p.status !== "created" && p.status !== "pending").reduce((a, p) => a + BigInt(p.amount.amountMinor), 0n);
+  const paidFor = (bookingId: string) => db.payments.filter((p) => p.bookingId === bookingId && p.status !== "failed" && p.status !== "created" && p.status !== "pending" && p.status !== "voided").reduce((a, p) => a + BigInt(p.amount.amountMinor), 0n);
   const creditedFor = (bookingId: string) => db.refunds.filter((rf) => rf.status !== "failed" && db.payments.find((p) => p.id === rf.paymentId)?.bookingId === bookingId).reduce((a, rf) => a + BigInt(rf.amount.amountMinor), 0n);
   const billable = () => db.bookings.filter((b) => b.total && ["live", "completed", "confirmed", "no_show"].includes(b.state));
   const makeDoc = (kind: S.InvoiceSummary["kind"], n: number, o: { bookingId: string | null; paymentId?: string | null; refundId?: string | null; amount: S.Money; customerId: string; customerName: string; line: string; issuedAt: string; corrects?: string | null }): S.InvoiceDocument => {
@@ -889,10 +898,53 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (!d) throw err(404, "NOT_FOUND", "No receipt exists for this payment");
     return d;
   });
+  /** Why and when a payment was marked unpaid. The payment itself stays in the list, like on the server. */
+  const voids = new Map<string, { at: string; reason: string }>();
   r("GET", `${V}/bookings/:id/invoice`, (c) => {
     const b = find(db.bookings, c.params.id);
     const docs = allDocs().filter((d) => d.bookingId === b.id);
-    return { bookingId: b.id, invoice: docs.find((d) => d.kind === "invoice") ?? null, receipts: docs.filter((d) => d.kind === "receipt"), creditNotes: docs.filter((d) => d.kind === "credit_note"), balance: balanceOf(b) };
+    const receipts = docs.filter((d) => d.kind === "receipt");
+    const payments: S.BookingPayment[] = db.payments
+      .filter((p) => p.bookingId === b.id && ["captured", "partial_refund", "refunded", "voided"].includes(p.status))
+      .map((p) => {
+        const rc = receipts.find((d) => d.paymentId === p.id);
+        const v = voids.get(p.id);
+        return {
+          id: p.id, method: p.method, state: p.status === "voided" ? "voided" : "captured", amount: p.amount, utr: p.utr ?? null, note: p.note ?? null, capturedAt: p.capturedAt ?? p.createdAt,
+          voidedAt: v?.at ?? null, voidReason: v?.reason ?? null, version: p.version, receiptId: rc?.id ?? null, receiptNumber: rc?.number ?? null,
+          voidable: p.status === "captured" && p.method !== "razorpay",
+        };
+      });
+    return { bookingId: b.id, invoice: docs.find((d) => d.kind === "invoice") ?? null, receipts, creditNotes: docs.filter((d) => d.kind === "credit_note"), payments, balance: balanceOf(b) };
+  });
+  r("POST", `${V}/payments/:id/void`, (c) => {
+    const p = find(db.payments, c.params.id);
+    const reason = typeof c.body.reason === "string" ? c.body.reason.trim() : "";
+    if (!reason) throw err(400, "INVALID_INPUT", "Invalid input", { reason: ["Enter a reason"] });
+    const b = db.bookings.find((x) => x.id === p.bookingId);
+    const result = () => ({ replayed: false, payment: { id: p.id, state: p.status, voidedAt: voids.get(p.id)?.at ?? null, voidReason: voids.get(p.id)?.reason ?? null }, balance: { due: balanceOf(b!).due } });
+    if (p.status === "voided") return { ...result(), replayed: true };
+    if (!b || p.method === "razorpay") throw err(409, "PAYMENT_STATE_CONFLICT", "A gateway payment cannot be marked unpaid; refund it instead");
+    if (p.status !== "captured") throw err(409, "PAYMENT_STATE_CONFLICT", "This payment was already refunded and cannot be marked unpaid");
+    p.status = "voided";
+    voids.set(p.id, { at: iso(now()), reason });
+    bump(p);
+    audit("void", "payment", p.id, reason);
+    return result();
+  });
+  /** Customers who reached checkout. Each holds a slot for seven minutes from the moment the mock started. */
+  const checkoutHolds = [{ id: "q-1", customerId: "c-2", stationId: "st-2", startsInMin: 180 }];
+  const bootedAt = now().getTime();
+  r("GET", `${V}/holds`, (c) => {
+    const nowMs = now().getTime();
+    const checkout: S.HoldItem[] = c.query.kind === "booking" ? [] : checkoutHolds.map((h) => {
+      const cust = db.collections.customers.find((x) => x.id === h.customerId)!;
+      const st = db.collections.stations.find((x) => x.id === h.stationId)!;
+      const startAt = new Date(bootedAt + h.startsInMin * 60_000);
+      return { id: h.id, kind: "checkout" as const, bookingId: null, bookingReference: null, state: "active", expiresAt: iso(new Date(bootedAt + 7 * 60_000)), version: 1, quoteId: h.id, customerId: cust.id, customerName: cust.name, stationId: st.id, stationLabel: st.name, bundleName: null, startAt: iso(startAt), endAt: iso(new Date(startAt.getTime() + 3_600_000)), total: money(15000) };
+    }).filter((h) => new Date(h.expiresAt).getTime() > nowMs);
+    const held: S.HoldItem[] = c.query.kind === "checkout" ? [] : db.bookings.filter((b) => b.state === "pending_payment").map((b) => ({ id: `hold-${b.id}`, kind: "booking" as const, bookingId: b.id, bookingReference: b.id.toUpperCase(), state: "active", expiresAt: b.currentStartAt, version: 1 }));
+    return { items: [...checkout, ...held], nextCursor: null, serverNow: iso(now()) };
   });
   const duesOf = (customerId: string | undefined, c: Ctx): S.Dues => {
     const items = billable().filter((b) => ["live", "completed"].includes(b.state) && (!customerId || b.customerId === customerId)).map((b) => ({ b, bal: balanceOf(b) })).filter((x) => BigInt(x.bal.due.amountMinor) > 0n);

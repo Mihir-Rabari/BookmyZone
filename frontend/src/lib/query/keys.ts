@@ -21,6 +21,7 @@ export const queryKeys = {
       list: (params?: object) => [...root(venueId), "bookings", "list", params ?? {}] as const,
       detail: (id: string) => [...root(venueId), "bookings", "detail", id] as const,
     },
+    holds: (kind: string) => [...root(venueId), "holds", kind] as const,
     sessions: { all: [...root(venueId), "sessions"] as const, list: (params?: object) => [...root(venueId), "sessions", "list", params ?? {}] as const },
     attention: { all: [...root(venueId), "attention"] as const, list: (params?: object) => [...root(venueId), "attention", "list", params ?? {}] as const },
     liveFloor: (at?: string) => [...root(venueId), "live-floor", at ?? "now"] as const,
