@@ -502,6 +502,8 @@ export const sessionRecordSchema = z.object({
   endedAt: isoInstant.nullable(),
   reservedMinutes: z.number().int(),
   actualMinutes: z.number().int().nullable(),
+  /** Minutes the session started before its booked start (the booking moved). Absent or null otherwise. */
+  earlyStartMinutes: z.number().int().nullable().optional(),
 });
 export type SessionRecord = z.infer<typeof sessionRecordSchema>;
 
