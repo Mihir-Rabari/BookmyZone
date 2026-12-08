@@ -27,6 +27,7 @@ import { assertGatewayUsable, PAYMENT_PROVIDER, type PaymentProvider, type Provi
 const orderBody = z.strictObject({ bookingId: z.uuid().optional(), membershipId: z.uuid().optional() })
   .refine((v) => (v.bookingId ? 1 : 0) + (v.membershipId ? 1 : 0) === 1, { message: 'exactly one of bookingId or membershipId is required' });
 const verifyBody = z.strictObject({ providerOrderId: z.string().min(1).max(200), providerPaymentId: z.string().min(1).max(200), signature: z.string().min(1).max(256) });
+const voidBody = z.strictObject({ reason: z.string().trim().min(1).max(500) });
 const refundBody = z.strictObject({ amountMinor: z.string().regex(/^\d{1,15}$/), reason: z.string().trim().min(1).max(500), expectedVersion: z.number().int().min(1) });
 
 const entity = z.looseObject({ notes: z.unknown().optional(), id: z.string(), order_id: z.string().optional(), payment_id: z.string().optional(), amount: z.number().int().optional(), currency: z.string().optional(), status: z.string().optional(), method: z.string().optional() });
@@ -422,6 +423,36 @@ export class PaymentsService {
     const after = await this.dues.syncAttention(tx, venue.id, booking.id, actor);
     const [receipt] = await tx.select({ id: invoices.id, number: invoices.number }).from(invoices).where(eq(invoices.paymentId, payment.id)).limit(1);
     return { payment: paymentOut(payment), receiptId: receipt?.id ?? null, receiptNumber: receipt?.number ?? null, balance: { due: moneyOut(after.dueMinor, venue.currency) } };
+  }
+
+  /**
+   * Mark unpaid: reverses a MANUAL payment (cash or UPI) recorded by mistake. The ledger stays append-only: the payment row is kept with
+   * state `voided` (plus who, when and why), so every balance, spend and cash figure that counts captured payments stops counting it, the
+   * invoice and the receipt already issued stay untouched, and the booking owes the money again (the collect-payment case returns).
+   * Gateway payments and payments with a refund are refused: those are corrected with a refund. Idempotent per payment.
+   */
+  async voidManualPayment(tx: Tx, venue: VenueScope, actor: string, paymentId: string, raw: unknown) {
+    const b = parseInput(voidBody, raw);
+    const [seen] = await tx.select({ bookingId: payments.bookingId }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.id, paymentId))).limit(1);
+    if (!seen) throw new AppException('NOT_FOUND', 'Payment not found');
+    if (!seen.bookingId) throw new AppException('PAYMENT_STATE_CONFLICT', 'Only payments recorded against a booking can be marked unpaid');
+    // Lock order is booking, then payment (the same order the collection paths use).
+    const booking = await this.bookings.lockBooking(tx, venue.id, seen.bookingId);
+    const [p] = await tx.select().from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.id, paymentId))).limit(1).for('no key update');
+    if (!p) throw new AppException('NOT_FOUND', 'Payment not found');
+    if (p.state === 'voided') return { payment: paymentOut(p), replayed: true, balance: { due: moneyOut((await this.dues.balanceOf(tx, venue.id, booking.id)).dueMinor, venue.currency) } };
+    if (p.method === 'razorpay' || p.providerPaymentId) throw new AppException('PAYMENT_STATE_CONFLICT', 'A gateway payment cannot be marked unpaid; refund it instead');
+    if (p.state !== 'captured') throw new AppException('PAYMENT_STATE_CONFLICT', `Payment is ${p.state}; only a captured cash or UPI payment can be marked unpaid`);
+    if (await this.core.refundedMinor(tx, venue.id, p.id) > 0) throw new AppException('PAYMENT_STATE_CONFLICT', 'This payment was already refunded and cannot be marked unpaid');
+    if (!(COLLECTABLE_STATES as readonly string[]).includes(booking.state)) throw new AppException('INVALID_TRANSITION', `A ${booking.state} booking cannot have a payment marked unpaid; refund it instead`);
+    const now = this.clock.now();
+    const [u] = await tx.update(payments).set({ state: 'voided', voidedAt: now, voidedBy: actor, voidReason: b.reason, version: sql`${payments.version} + 1`, updatedAt: now }).where(and(eq(payments.id, p.id), eq(payments.state, 'captured'))).returning();
+    await this.audit.record({
+      orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment.voided', entityType: 'payment', entityId: p.id, reason: b.reason,
+      before: { state: 'captured', amountMinor: String(p.amountMinor), method: p.method, utr: p.utr, bookingId: p.bookingId }, after: { state: 'voided', bookingId: p.bookingId },
+    }, tx);
+    const after = await this.dues.syncAttention(tx, venue.id, booking.id, actor);
+    return { payment: paymentOut(u!), replayed: false, balance: { due: moneyOut(after.dueMinor, venue.currency) } };
   }
 
   /**
