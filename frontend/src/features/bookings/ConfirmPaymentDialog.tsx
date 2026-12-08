@@ -13,7 +13,7 @@ import { useBooking, useVenueMutation } from "@/lib/query/hooks";
 import { ActionError } from "./action-error";
 
 /**
- * Admin confirms a UPI payment. The UTR is mandatory (same rule as the backend), the note is optional.
+ * Admin confirms a UPI payment. The UTR is optional for staff but must be 6 to 30 letters or digits when given (same rule as the backend). The note is optional too.
  * It loads the booking itself so the version sent is always the latest one.
  */
 export function ConfirmPaymentDialog({ bookingId, open, onOpenChange, onDone }: { bookingId: string; open: boolean; onOpenChange: (o: boolean) => void; onDone?: () => void }) {

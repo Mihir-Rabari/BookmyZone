@@ -29,10 +29,12 @@ test.describe("fast daily operations (mock API)", () => {
     await pick(page, "Game", "Tactical Squad");
     await expect(page.getByRole("group", { name: "Itemized quote" })).toContainText("Total");
     await page.getByRole("button", { name: "Book", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
+    // Creating a booking opens its detail page.
+    await expect(page.getByRole("heading", { level: 1, name: "Booking for Asha Kulkarni" })).toBeVisible();
     await expect(page.getByText("Confirmed", { exact: true }).first()).toBeVisible();
 
-    await page.getByRole("button", { name: "New booking" }).click();
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Bookings" }).click();
+    await page.getByRole("link", { name: "New booking" }).click();
     await pickCustomer(page, "Rohan Mehta");
     const after = await stationOptions(page);
     expect(after.some((n) => n.startsWith("PC 3"))).toBe(false);
@@ -46,7 +48,7 @@ test.describe("fast daily operations (mock API)", () => {
     await expect(page.getByRole("combobox", { name: /^Accessory/ })).toContainText("Racing wheel");
   });
 
-  test("UPI confirmation needs a UTR, then the booking is confirmed and leaves Attention Needed", async ({ page }) => {
+  test("UPI confirmation takes a valid UTR (or none), then the booking is confirmed and leaves Attention Needed", async ({ page }) => {
     const d = watch(page);
     await login(page, "/bookings/new");
     await pickCustomer(page, "Priya Nair");
@@ -62,6 +64,8 @@ test.describe("fast daily operations (mock API)", () => {
     await expect(card).toBeVisible();
     await card.getByRole("button", { name: "Confirm payment" }).click();
     const dialog = page.getByRole("dialog", { name: "Confirm payment" });
+    // The UTR is optional for staff, but a malformed one is refused (6 to 30 letters or digits).
+    await dialog.getByLabel(/UTR number/).fill("12 34");
     await dialog.getByRole("button", { name: "Confirm payment" }).click();
     await expect(dialog.getByText(/Enter the UTR/)).toBeVisible();
     await dialog.getByLabel(/UTR number/).fill("UTR20240001");
@@ -82,7 +86,7 @@ test.describe("fast daily operations (mock API)", () => {
     await card.getByRole("button", { name: "Complete session" }).click();
     await page.getByRole("dialog", { name: "Complete session" }).getByRole("button", { name: "Complete session" }).click();
     await expect(card).toContainText("Free now");
-    await card.getByRole("link", { name: "New booking" }).click();
+    await card.getByRole("link", { name: "Book a session" }).click();
     await pickCustomer(page, "Asha Kulkarni");
     expect((await stationOptions(page)).some((n) => n.startsWith("Console 1"))).toBe(true);
   });
