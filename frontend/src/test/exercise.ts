@@ -78,6 +78,10 @@ export async function exerciseAllEndpoints(api: ApiClient): Promise<void> {
   await api.documents.get(v, docs.items[0].id);
   await api.documents.forBooking(v, "bk-1");
   await api.documents.receipt(v, pay.id);
+  const manual = payments.items.find((p) => p.status === "captured" && p.method !== "razorpay" && p.id !== pay.id)!;
+  const inv1 = await api.documents.forBooking(v, manual.bookingId!);
+  await api.documents.voidPayment(v, inv1.payments.find((p) => p.voidable)!.id, { reason: "Entered against the wrong booking" }, { idempotencyKey: key() });
+  await api.bookings.holds(v);
   const invSettings = await api.documents.settings(v);
   await api.documents.updateSettings(v, { taxRateBps: 500 }, { idempotencyKey: key(), expectedVersion: invSettings.version });
   await api.dues.list(v);

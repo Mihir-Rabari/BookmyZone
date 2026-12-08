@@ -17,6 +17,7 @@ import { formatInstant, formatMoneyOrNone } from "@/lib/formatting";
 import type { Booking } from "@/lib/api/schemas";
 import { useBookings, useResourceList } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
+import { CheckoutHolds } from "./CheckoutHolds";
 import { ConfirmPaymentDialog } from "./ConfirmPaymentDialog";
 import { addDays, zonedDateStartIso } from "./time";
 import { ForbiddenState } from "@/components/ui/states";
@@ -139,6 +140,7 @@ export function BookingsListScreen() {
       }
     >
       <div className="flex flex-col gap-4">
+        <CheckoutHolds />
         <div role="group" aria-label="Payment confirmation" className="flex gap-2">
           {TABS.map((t) => (
             <Button key={t.value} size="sm" variant={f.state === t.value ? "primary" : "secondary"} aria-pressed={f.state === t.value} onClick={() => changeFilter({ state: t.value })}>
