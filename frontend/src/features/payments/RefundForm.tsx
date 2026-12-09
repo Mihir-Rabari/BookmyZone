@@ -36,7 +36,7 @@ export function RefundForm({ payment, remaining }: { payment: Payment; remaining
 
   const refund = useVenueMutation({
     intent: `payment.refund.${payment.id}`,
-    mutationFn: (c, v: { amountMinor: string; reason: string }) =>
+    mutationFn: (c, v: { amountMinor: string; reason?: string }) =>
       c.api.payments.refund(c.venueId, payment.id, v, { idempotencyKey: c.idempotencyKey, expectedVersion: payment.version }),
     invalidate: (venueId) => [queryKeys.venue(venueId).payments.all, queryKeys.venue(venueId).refunds.all],
   });

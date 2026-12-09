@@ -18,22 +18,22 @@ export function useBookingMutations() {
   });
   const adjustArrival = useVenueMutation({
     intent: "booking.adjust-arrival",
-    mutationFn: (c, v: Vars & { actualArrivalAt: string; reason: string }) =>
+    mutationFn: (c, v: Vars & { actualArrivalAt: string; reason?: string }) =>
       c.api.bookings.adjustArrival(c.venueId, v.booking.id, { actualArrivalAt: v.actualArrivalAt, reason: v.reason }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.booking.version }),
   });
   const shift = useVenueMutation({
     intent: "booking.shift",
-    mutationFn: (c, v: Vars & { startAt: string; reason: string }) =>
+    mutationFn: (c, v: Vars & { startAt: string; reason?: string }) =>
       c.api.bookings.shift(c.venueId, v.booking.id, { startAt: v.startAt, reason: v.reason }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.booking.version }),
   });
   const cancel = useVenueMutation({
     intent: "booking.cancel",
-    mutationFn: (c, v: Vars & { previewId: string; reason: string }) =>
+    mutationFn: (c, v: Vars & { previewId: string; reason?: string }) =>
       c.api.bookings.cancel(c.venueId, v.booking.id, { previewId: v.previewId, reason: v.reason }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.booking.version }),
   });
   const noShow = useVenueMutation({
     intent: "booking.no-show",
-    mutationFn: (c, v: Vars & { reason: string }) =>
+    mutationFn: (c, v: Vars & { reason?: string }) =>
       c.api.bookings.noShow(c.venueId, v.booking.id, { reason: v.reason }, { idempotencyKey: c.idempotencyKey, expectedVersion: v.booking.version }),
   });
   return { checkIn, adjustArrival, shift, cancel, noShow };
@@ -48,7 +48,7 @@ export function useBookingQueries() {
       api.bookings.shiftSearch(venueId, v.bookingId, { from: v.from, to: v.to }),
   });
   const cancelPreview = useMutation({
-    mutationFn: (v: { bookingId: string; reason: string }) => api.bookings.cancelPreview(venueId, v.bookingId, { reason: v.reason }),
+    mutationFn: (v: { bookingId: string; reason?: string }) => api.bookings.cancelPreview(venueId, v.bookingId, { reason: v.reason }),
   });
   return { shiftSearch, cancelPreview };
 }

@@ -60,7 +60,7 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
   const { errors } = form.formState;
   const resolve = useVenueMutation({
     intent: "attention.resolve",
-    mutationFn: (c, v: { action: AttentionAction; reason: string; actionPayload?: Record<string, unknown> }) =>
+    mutationFn: (c, v: { action: AttentionAction; reason?: string; actionPayload?: Record<string, unknown> }) =>
       c.api.attention.resolve(c.venueId, item.id, v, { idempotencyKey: c.idempotencyKey, expectedVersion: item.version }),
   });
   const b = booking.data?.booking;
