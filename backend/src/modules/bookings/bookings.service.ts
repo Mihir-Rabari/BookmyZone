@@ -48,6 +48,9 @@ export const createBookingBody = z.strictObject({
   walkIn: z.boolean().optional(),
   /** Cash only: amount taken at the desk now (0..total). Omitted means the full total. The rest becomes a due (U-9). */
   amountPaidMinor: z.string().regex(/^\d{1,15}$/).optional(),
+  /** Desk bookings only, UPI: the bank reference staff read off the transfer. The payment is then confirmed at create (no payment_confirmation case). */
+  utr: z.string().trim().regex(/^[A-Za-z0-9]{6,30}$/, 'UTR must be 6 to 30 letters or digits').optional(),
+  note: z.string().trim().max(500).optional(),
 });
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -114,6 +117,7 @@ export class BookingsService {
     const shifts = await r.select().from(bookingShifts).where(eq(bookingShifts.bookingId, b.id));
     const maxShifts = (await this.config.effectiveRules(venue.id, this.clock.now(), r)).shift.maxSuccessfulShifts;
     const adjustments = await r.select().from(bookingAdjustments).where(eq(bookingAdjustments.bookingId, b.id)).orderBy(asc(bookingAdjustments.createdAt));
+    const liveDueMinor = b.state === 'live' ? (await this.dues.balanceOf(r as Reader & Pick<Database, 'execute'>, venue.id, b.id)).dueMinor : 0;
     return {
       id: b.id, reference: b.reference, state: b.state, version: Number(b.version), walkIn: b.walkIn,
       customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players,
@@ -126,7 +130,8 @@ export class BookingsService {
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null, earlyStartMinutes: s.earlyStartMinutes } : null,
       hold: h ? { id: h.id, state: h.state, expiresAt: h.expiresAt.toISOString(), version: Number(h.version) } : null,
-      permittedActions: permittedActions(b, maxShifts, b.state === 'live' ? (await this.dues.balanceOf(r as Reader & Pick<Database, 'execute'>, venue.id, b.id)).dueMinor : 0),
+      due: b.state === 'live' && liveDueMinor > 0 ? moneyOut(liveDueMinor, venue.currency) : null,
+      permittedActions: permittedActions(b, maxShifts, liveDueMinor),
       createdAt: b.createdAt.toISOString(), updatedAt: b.updatedAt.toISOString(),
     };
   }
@@ -264,13 +269,16 @@ export class BookingsService {
     const [used] = await tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.quoteId, quote.id)).limit(1);
     if (used) throw new AppException('INVALID_TRANSITION', 'This quote was already used for a booking', { details: { bookingId: used.id } });
 
+    if (b.utr && (opts.awaitStaff || b.paymentMethod !== 'upi')) throw new AppException('INVALID_INPUT', 'A UTR at booking time is only for UPI bookings made by staff', { fieldErrors: [{ path: 'utr', message: 'upi desk bookings only', code: 'invalid' }] });
+    // A walk-in starts when the desk creates it: a start the form stamped earlier (the wizard stamps it on step 2) is replaced by the server time.
+    const startAt = b.walkIn && quote.startAt.getTime() <= now.getTime() ? now : quote.startAt;
     // Whole-interval revalidation at write time (quotes are display + price only).
     const v = await this.ctx.validate(tx, venue, {
-      stationId: quote.stationId, bundleId: quote.bundleId, gameId: quote.gameId, accessoryId: quote.accessoryId, accessoryIds: quote.accessoryIds as string[], players: quote.players, startAt: quote.startAt, durationMinutes: quote.durationMinutes,
+      stationId: quote.stationId, bundleId: quote.bundleId, gameId: quote.gameId, accessoryId: quote.accessoryId, accessoryIds: quote.accessoryIds as string[], players: quote.players, startAt, durationMinutes: quote.durationMinutes,
     }, { walkIn: b.walkIn });
 
     // Another customer's live checkout hold on this slot blocks the booking (this customer's own hold is the one being converted).
-    await this.ctx.assertNoCheckoutHold(tx, venue.id, v.members.map((m) => m.id), quote.startAt, v.endAt, quote.customerId);
+    await this.ctx.assertNoCheckoutHold(tx, venue.id, v.members.map((m) => m.id), startAt, v.endAt, quote.customerId);
 
     // Access gate and benefit stability at write time: the quote price is preserved, never silently recomputed.
     const rc: ResourceContext = { stationId: quote.stationId, stationTypeId: v.station.typeId, gameId: quote.gameId, accessoryId: quote.accessoryId, players: quote.players, startAt: quote.startAt, durationMinutes: quote.durationMinutes };
@@ -285,9 +293,11 @@ export class BookingsService {
 
     const total = Number(quote.totalMinor);
     const awaitCash = opts.awaitStaff === true && b.paymentMethod === 'cash' && total > 0;
-    const state = (b.paymentMethod === 'cash' && !awaitCash) || total === 0 ? 'confirmed' : 'pending_payment';
-    const row = await this.insertBooking(tx, venue, actor, quote, state, v.endAt, b.walkIn ?? false, v.rules.versionIds['booking_rules'] ?? null);
-    await this.ctx.allocate(tx, venue.id, row.id, quote.stationId, quote.accessoryId, quote.startAt, v.endAt);
+    // Staff entered the UTR at the desk: the transfer is already seen, so the booking is confirmed now and nothing waits in Attention.
+    const upiPaidAtDesk = b.paymentMethod === 'upi' && !!b.utr && !opts.awaitStaff && total > 0;
+    const state = (b.paymentMethod === 'cash' && !awaitCash) || total === 0 || upiPaidAtDesk ? 'confirmed' : 'pending_payment';
+    const row = await this.insertBooking(tx, venue, actor, quote, startAt, state, v.endAt, b.walkIn ?? false, v.rules.versionIds['booking_rules'] ?? null);
+    await this.ctx.allocate(tx, venue.id, row.id, quote.stationId, quote.accessoryId, startAt, v.endAt);
     await this.ctx.releaseCheckoutHolds(tx, venue.id, { quoteId: quote.id }); // the booking's own allocation replaces the checkout hold
     // Starting a session ALWAYS needs the customer code, whoever made the booking (admin form, customer app, bundle): every booking gets one at
     // creation, even while pending payment (it only matters from confirmed). The customer sees it in their app under the booking (same phone).
@@ -307,6 +317,16 @@ export class BookingsService {
     if (state === 'confirmed' && total > 0) {
       const paidNow = b.paymentMethod === 'cash' ? (b.amountPaidMinor === undefined ? total : Number(b.amountPaidMinor)) : 0;
       if (paidNow > 0) await this.paymentsCore.recordCash(tx, venue, actor, { bookingId: row.id }, paidNow);
+      if (upiPaidAtDesk) {
+        const utr = b.utr!.toUpperCase();
+        const [dup] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.utr, utr))).limit(1);
+        const duplicate = () => new AppException('DUPLICATE_UTR', 'This UTR was already used for another payment', { fieldErrors: [{ path: 'utr', message: 'already used', code: 'duplicate_utr' }] });
+        if (dup) throw duplicate();
+        try { await tx.transaction((sp) => this.paymentsCore.recordUpi(sp, venue, actor, { bookingId: row.id }, total, utr, b.note ?? null)); } catch (e) {
+          if (pgCode(e) === '23505' && pgConstraint(e) === 'payments_venue_utr_uq') throw duplicate();
+          throw e;
+        }
+      }
       await this.invoices.ensureInvoice(tx, venue, actor, { bookingId: row.id }); // billed from confirmation on; any unpaid rest is a due
     }
 
@@ -318,7 +338,9 @@ export class BookingsService {
         ? Math.max(quote.startAt.getTime(), now.getTime() + v.rules.hold.holdMinutes * 60_000)
         : Math.min(now.getTime() + v.rules.hold.holdMinutes * 60_000, quote.startAt.getTime());
       [hold = null] = await tx.insert(bookingHolds).values({ venueId: venue.id, bookingId: row.id, expiresAt: new Date(holdEnd) }).returning();
-      if (b.paymentMethod === 'upi' || awaitCash) {
+      // A walk-in at the desk is confirmed by the person standing there (UTR entered in the same step), so it never becomes a to-do. What waits in
+      // Attention is a customer's own UPI/cash booking, or a staff-made advance UPI booking whose transfer has not been confirmed yet.
+      if (awaitCash || (b.paymentMethod === 'upi' && (opts.awaitStaff || !b.walkIn))) {
         const reason = awaitCash ? 'Cash booking is waiting for admin confirmation (the customer pays at the venue)' : 'UPI payment is waiting for admin confirmation (enter the UTR)';
         await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: row.id, kind: 'payment_confirmation', dedupeKey: `payment_confirmation:${row.id}`, reason }).onConflictDoNothing();
       }
@@ -327,14 +349,14 @@ export class BookingsService {
     return { booking: await this.serialize(tx, venue, row), hold: hold ? this.holdOut(hold) : null, paymentOrder: null };
   }
 
-  private async insertBooking(tx: Tx, venue: VenueScope, actor: string, quote: typeof quotes.$inferSelect, state: BookingRow['state'], endAt: Date, walkIn: boolean, policyVersionId: string | null): Promise<BookingRow> {
+  private async insertBooking(tx: Tx, venue: VenueScope, actor: string, quote: typeof quotes.$inferSelect, startAt: Date, state: BookingRow['state'], endAt: Date, walkIn: boolean, policyVersionId: string | null): Promise<BookingRow> {
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         // A savepoint keeps the outer transaction usable if the (very unlikely) reference collides.
         return await tx.transaction(async (sp) => {
           const [row] = await sp.insert(bookings).values({
             orgId: venue.orgId, venueId: venue.id, reference: newReference(), customerId: quote.customerId, stationId: quote.stationId, gameId: quote.gameId, accessoryId: quote.accessoryId, bundleId: quote.bundleId, accessoryIds: quote.accessoryIds as string[],
-            players: quote.players, originalStartAt: quote.startAt, originalEndAt: endAt, scheduledStartAt: quote.startAt, scheduledEndAt: endAt, reservedMinutes: quote.durationMinutes,
+            players: quote.players, originalStartAt: startAt, originalEndAt: endAt, scheduledStartAt: startAt, scheduledEndAt: endAt, reservedMinutes: quote.durationMinutes,
             state, quoteId: quote.id, policyVersionId, walkIn, createdBy: actor,
           }).returning();
           return row!;

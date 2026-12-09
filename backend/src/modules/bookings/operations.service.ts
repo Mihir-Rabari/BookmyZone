@@ -14,6 +14,8 @@ import { attentionCases, bookings, sessions, stationAllocations, stations } from
 import { MembershipReminderService } from '../memberships/membership-reminder.service';
 import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
+import { DuesService } from '../billing/dues.service';
+import { moneyOut } from './money';
 import { BookingChangesService } from './booking-changes.service';
 import { BookingsService } from './bookings.service';
 
@@ -34,6 +36,7 @@ export class OperationsService {
     private readonly changes: BookingChangesService,
     private readonly membershipReminders: MembershipReminderService,
     private readonly config: ConfigService,
+    private readonly dues: DuesService,
   ) {}
 
   private caseOut(c: typeof attentionCases.$inferSelect) {
@@ -49,6 +52,8 @@ export class OperationsService {
     await this.membershipReminders.sync(venue.id); // renewal reminders are on-read as well as daily
     const rows = await this.db.select().from(attentionCases).where(and(
       eq(attentionCases.venueId, venue.id), q.state ? eq(attentionCases.state, q.state as 'open' | 'resolved') : undefined, q.kind ? eq(attentionCases.kind, q.kind as never) : undefined,
+      // Dues of a running session are a badge on the session; a leftover case from the old reminder is not an exception yet.
+      sql`not (${attentionCases.kind} = 'outstanding_dues' and exists (select 1 from bookings lb where lb.id = ${attentionCases.bookingId} and lb.state = 'live'))`,
       cursor ? or(lt(attentionCases.createdAt, new Date(cursor.t)), and(eq(attentionCases.createdAt, new Date(cursor.t)), lt(attentionCases.id, cursor.id))) : undefined,
     )).orderBy(desc(attentionCases.createdAt), desc(attentionCases.id)).limit(limit + 1);
     const items = rows.slice(0, limit);
@@ -90,11 +95,14 @@ export class OperationsService {
       .limit(limit + 1);
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
+    const dueOf = new Map<string, number>();
+    for (const { s, b } of items) if (s.state === 'live') dueOf.set(s.id, (await this.dues.balanceOf(this.db, venue.id, b.id)).dueMinor);
     return {
       items: items.map(({ s, b, label }) => ({
         id: s.id, state: s.state, version: Number(s.version), bookingId: b.id, bookingReference: b.reference, customerId: b.customerId, stationId: b.stationId, stationLabel: label,
         scheduled: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },
         actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null,
+        due: (dueOf.get(s.id) ?? 0) > 0 ? moneyOut(dueOf.get(s.id)!, venue.currency) : null,
         createdAt: s.createdAt.toISOString(), updatedAt: s.updatedAt.toISOString(),
       })),
       nextCursor: rows.length > limit && last ? encodeCursor({ t: last.s.createdAt.toISOString(), id: last.s.id }) : null,

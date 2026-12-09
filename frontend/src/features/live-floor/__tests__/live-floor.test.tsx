@@ -147,3 +147,26 @@ describe("live floor timers", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 });
+
+describe("unpaid money while a session runs", () => {
+  it("shows an Unpaid badge with Mark collected on the running station, and no attention flag", async () => {
+    const user = userEvent.setup();
+    await renderScreen(<LiveFloorScreen />, {
+      wrap: withConsole1((s) => {
+        s.attention = false;
+        if (s.currentBooking) s.currentBooking = { ...s.currentBooking, due: { amountMinor: "15000", currency: "INR" }, permittedActions: ["complete_session", "add_bar_order", "collect_payment"] };
+      }),
+    });
+    const c1 = await screen.findByRole("group", { name: "Console 1" });
+    expect(within(c1).getByText(/^Unpaid/)).toHaveTextContent(/150/);
+    expect(within(c1).queryByText("Needs attention")).not.toBeInTheDocument();
+    await user.click(within(c1).getByRole("button", { name: "Mark collected" }));
+    expect(await screen.findByRole("dialog", { name: "Collect the due" })).toBeInTheDocument();
+  });
+
+  it("shows no Unpaid badge when nothing is owed", async () => {
+    await renderScreen(<LiveFloorScreen />, { wrap: withConsole1((s) => { if (s.currentBooking) s.currentBooking = { ...s.currentBooking, due: null }; }) });
+    const c1 = await screen.findByRole("group", { name: "Console 1" });
+    expect(within(c1).queryByText(/^Unpaid/)).not.toBeInTheDocument();
+  });
+});

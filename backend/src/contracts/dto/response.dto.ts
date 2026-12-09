@@ -88,6 +88,7 @@ export class BookingDto {
   @ApiProperty({ type: Boolean, description: 'True when staff must enter the six digit customer code to check this booking in (bookings made in the customer app)' }) requiresCheckinCode!: boolean;
   @ApiProperty({ type: Number, description: 'Minutes covered by included membership minutes or sessions (reserved or consumed; U-5 default pending owner confirmation)' }) includedMinutes!: number;
   @ApiProperty({ type: () => BookingPaymentSummaryDto }) payment!: BookingPaymentSummaryDto;
+  @ApiProperty({ type: () => MoneyDto, nullable: true, description: 'Unpaid balance while the session is live (shown as an Unpaid badge, not as an attention case); null when nothing is owed or the booking is not live' }) due!: MoneyDto | null;
   @ApiProperty({ type: () => [BookingShiftDto] }) shifts!: BookingShiftDto[];
   @ApiProperty({ type: () => [BookingAdjustmentDto] }) adjustments!: BookingAdjustmentDto[];
   @ApiProperty({ type: () => BookingSessionSummaryDto, nullable: true }) session!: BookingSessionSummaryDto | null;
@@ -169,6 +170,7 @@ export class SessionDto {
   @ApiProperty(isoNull) actualArrivalAt!: string | null;
   @ApiProperty(isoNull) actualStartAt!: string | null;
   @ApiProperty(isoNull) actualEndAt!: string | null;
+  @ApiProperty({ type: () => MoneyDto, nullable: true, description: 'Unpaid balance of a live session; null when nothing is owed or the session is completed' }) due!: MoneyDto | null;
   @ApiProperty(iso) createdAt!: string;
   @ApiProperty(iso) updatedAt!: string;
 }
