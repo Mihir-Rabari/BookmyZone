@@ -121,7 +121,7 @@ export class BookingsService {
       payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: PAYMENT_CONFIRMED_STATES.includes(b.state), utr: upi?.utr ?? null, note: upi?.note ?? null, claimedUtr, method: requestedMethod },
       shifts: shifts.map((x) => ({ id: x.id, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
-      session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null } : null,
+      session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null, earlyStartMinutes: s.earlyStartMinutes } : null,
       hold: h ? { id: h.id, state: h.state, expiresAt: h.expiresAt.toISOString(), version: Number(h.version) } : null,
       permittedActions: permittedActions(b, maxShifts),
       createdAt: b.createdAt.toISOString(), updatedAt: b.updatedAt.toISOString(),
@@ -160,23 +160,24 @@ export class BookingsService {
   }
 
   /**
-   * Checkout holds: unexpired quotes that have not become a booking. Reaching checkout holds the station and slot for the quote's owner
-   * until `expiresAt` (the hold policy, default 7 minutes). Soonest to expire first; bounded, since each lapses within minutes.
+   * Checkout holds: a customer on the checkout screen holds the station and slot of their quote until `expiresAt` (the hold policy, default 7
+   * minutes), unless they released it or booked. A quote on its own is not listed. Soonest to expire first; bounded, since each lapses within minutes.
    */
   private async checkoutHoldItems(venue: VenueScope) {
     const now = this.clock.now();
     const rows = await this.db
-      .select({ q: quotes, customerName: customers.displayName, stationLabel: stations.label })
-      .from(quotes)
+      .select({ q: quotes, holdExpiresAt: checkoutHolds.expiresAt, customerName: customers.displayName, stationLabel: stations.label })
+      .from(checkoutHolds)
+      .innerJoin(quotes, and(eq(quotes.venueId, checkoutHolds.venueId), eq(quotes.id, checkoutHolds.quoteId)))
       .innerJoin(customers, and(eq(customers.venueId, quotes.venueId), eq(customers.id, quotes.customerId)))
       .innerJoin(stations, eq(stations.id, quotes.stationId))
-      .where(and(eq(quotes.venueId, venue.id), gt(quotes.expiresAt, now), sql`not exists (select 1 from bookings bk where bk.quote_id = ${quotes.id})`))
-      .orderBy(asc(quotes.expiresAt), asc(quotes.id))
+      .where(and(eq(checkoutHolds.venueId, venue.id), isNull(checkoutHolds.releasedAt), gt(checkoutHolds.expiresAt, now), sql`not exists (select 1 from bookings bk where bk.quote_id = ${quotes.id})`))
+      .orderBy(asc(checkoutHolds.expiresAt), asc(quotes.id))
       .limit(CHECKOUT_HOLDS_MAX);
-    return rows.map(({ q, customerName, stationLabel }) => {
+    return rows.map(({ q, holdExpiresAt, customerName, stationLabel }) => {
       const snap = (q.resourceSnapshot ?? {}) as { bundle?: { name?: string } | null };
       return {
-        id: q.id, kind: 'checkout' as const, bookingId: null, bookingReference: null, state: 'active', expiresAt: q.expiresAt.toISOString(), version: 1,
+        id: q.id, kind: 'checkout' as const, bookingId: null, bookingReference: null, state: 'active', expiresAt: holdExpiresAt.toISOString(), version: 1,
         quoteId: q.id, customerId: q.customerId, customerName, stationId: q.stationId, stationLabel, bundleName: snap.bundle?.name ?? null,
         startAt: q.startAt.toISOString(), endAt: new Date(q.startAt.getTime() + q.durationMinutes * 60_000).toISOString(), total: moneyOut(Number(q.totalMinor), q.currency.trim()),
       };

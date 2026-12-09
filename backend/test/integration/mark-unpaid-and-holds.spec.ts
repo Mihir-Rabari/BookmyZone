@@ -194,11 +194,14 @@ describe('admin view of checkout holds (issue #19)', () => {
     const who = await f.createCustomer('Checkout Chitra');
     const quote = await f.quote({ stationId: s, startAt: t, customerId: who });
     expect(quote.status, JSON.stringify(quote.json)).toBe(201);
+    expect((await checkoutItems()).some((i) => i.quoteId === quote.json.quoteId)).toBe(false); // a price check is not a hold
+    const held = await f.post(`/quotes/${quote.json.quoteId}/hold`);
+    expect(held.status, JSON.stringify(held.json)).toBe(200);
 
     const items = await checkoutItems();
     const mine = items.find((i) => i.quoteId === quote.json.quoteId);
     expect(mine, JSON.stringify(items)).toBeTruthy();
-    expect(mine).toMatchObject({ kind: 'checkout', bookingId: null, bookingReference: null, state: 'active', customerId: who, customerName: 'Checkout Chitra', stationId: s, stationLabel: 'CHK1', startAt: t.toISOString(), endAt: plus(t, 60).toISOString(), expiresAt: quote.json.expiresAt, total: quote.json.total });
+    expect(mine).toMatchObject({ kind: 'checkout', bookingId: null, bookingReference: null, state: 'active', customerId: who, customerName: 'Checkout Chitra', stationId: s, stationLabel: 'CHK1', startAt: t.toISOString(), endAt: plus(t, 60).toISOString(), expiresAt: held.json.expiresAt, total: quote.json.total });
     const read = (await f.get('/holds?kind=checkout')).json;
     expect(Math.abs(new Date(read.serverNow).getTime() - Date.now())).toBeLessThan(10_000); // the UI counts down against this instant
     const remaining = new Date(mine.expiresAt).getTime() - Date.now();
@@ -224,6 +227,7 @@ describe('admin view of checkout holds (issue #19)', () => {
     const t = slot(61);
     const mine = await f.quote({ stationId: s, startAt: t });
     expect(mine.status).toBe(201);
+    expect((await f.post(`/quotes/${mine.json.quoteId}/hold`)).status).toBe(200);
     const other = await f.createCustomer('Other Omar');
     const blocked = await f.quote({ stationId: s, startAt: t, customerId: other });
     expect(blocked.status).toBe(409);

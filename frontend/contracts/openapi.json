@@ -701,6 +701,13 @@
               "null"
             ]
           },
+          "earlyStartMinutes": {
+            "description": "Minutes the session started before its booked start; the booking moved to start then. Null for on-time and late starts",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -722,7 +729,8 @@
           "version",
           "actualArrivalAt",
           "actualStartAt",
-          "actualEndAt"
+          "actualEndAt",
+          "earlyStartMinutes"
         ],
         "type": "object"
       },

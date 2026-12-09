@@ -1,5 +1,5 @@
 {
-  "id": "62e0f9e3-be62-4ae5-ae4c-33ac151c1868",
+  "id": "2e4d300f-794f-4cad-b347-23e564055131",
   "prevId": "013a86d0-6b58-4810-b4a3-dc88167900e2",
   "version": "7",
   "dialect": "postgresql",
@@ -5630,153 +5630,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.checkout_holds": {
-      "name": "checkout_holds",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "venue_id": {
-          "name": "venue_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quote_id": {
-          "name": "quote_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "released_at": {
-          "name": "released_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "checkout_holds_one_active_uq": {
-          "name": "checkout_holds_one_active_uq",
-          "columns": [
-            {
-              "expression": "venue_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "customer_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"checkout_holds\".\"released_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "checkout_holds_quote_idx": {
-          "name": "checkout_holds_quote_idx",
-          "columns": [
-            {
-              "expression": "quote_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "checkout_holds_venue_fk": {
-          "name": "checkout_holds_venue_fk",
-          "tableFrom": "checkout_holds",
-          "tableTo": "venues",
-          "columnsFrom": [
-            "org_id",
-            "venue_id"
-          ],
-          "columnsTo": [
-            "org_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "checkout_holds_quote_fk": {
-          "name": "checkout_holds_quote_fk",
-          "tableFrom": "checkout_holds",
-          "tableTo": "quotes",
-          "columnsFrom": [
-            "venue_id",
-            "quote_id"
-          ],
-          "columnsTo": [
-            "venue_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "checkout_holds_customer_fk": {
-          "name": "checkout_holds_customer_fk",
-          "tableFrom": "checkout_holds",
-          "tableTo": "customers",
-          "columnsFrom": [
-            "venue_id",
-            "customer_id"
-          ],
-          "columnsTo": [
-            "venue_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.quote_lines": {
       "name": "quote_lines",
       "schema": "",
@@ -6168,6 +6021,12 @@
         "completion_key": {
           "name": "completion_key",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "early_start_minutes": {
+          "name": "early_start_minutes",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },

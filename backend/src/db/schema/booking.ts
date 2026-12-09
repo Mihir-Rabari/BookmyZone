@@ -257,6 +257,8 @@ export const sessions = pgTable(
     actualEndAt: tz('actual_end_at'),
     state: sessionState('state').notNull().default('live'),
     completionKey: text('completion_key'),
+    /** Minutes the session started before its booked start (the booking moved to start now); null for on-time and late starts. */
+    earlyStartMinutes: integer('early_start_minutes'),
     version: versionCol(),
     ...timestamps(),
   },

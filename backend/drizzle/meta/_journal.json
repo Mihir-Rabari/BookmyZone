@@ -173,8 +173,15 @@
     {
       "idx": 24,
       "version": "7",
-      "when": 1796740422429,
-      "tag": "0024_checkout_holds",
+      "when": 1796733601006,
+      "tag": "0024_early_start_minutes",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796740964698,
+      "tag": "0025_checkout_holds",
       "breakpoints": true
     }
   ]
