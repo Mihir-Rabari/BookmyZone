@@ -220,13 +220,12 @@ describe("Settings", () => {
     expect(await screen.findByText(/Enter whole minutes from 0/)).toBeInTheDocument();
   });
 
-  it("resets an administrator password with a reason and shows the temporary password once (U-13)", async () => {
+  it("resets an administrator password (reason optional) and shows the temporary password once (U-13)", async () => {
     const user = userEvent.setup();
     renderWithMock(<SettingsScreen />);
     await screen.findByLabelText(/Show-up grace/);
     await user.click(screen.getByRole("button", { name: "Reset password" }));
     expect(await screen.findByText(/Enter the administrator's user id/)).toBeInTheDocument();
-    expect(screen.getByText("Enter a reason for the audit log")).toBeInTheDocument();
     await user.type(screen.getByLabelText(/Administrator user id/), "00000000-0000-4000-8000-0000000000a2");
     await user.type(screen.getByLabelText(/^Reason/), "Forgot password");
     await user.click(screen.getByRole("button", { name: "Reset password" }));

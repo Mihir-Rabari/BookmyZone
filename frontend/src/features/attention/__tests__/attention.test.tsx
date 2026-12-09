@@ -37,7 +37,7 @@ describe("AttentionScreen", () => {
 describe("ResolveDialog", () => {
   it("resolves without a reason (a reason is never mandatory)", async () => {
     const user = userEvent.setup();
-    const resolve = vi.fn();
+    const resolve = vi.fn().mockResolvedValue({});
     await renderScreen(<ResolveDialog item={CASE} open onOpenChange={() => {}} initialAction="no_show" />, {
       wrap: (api) => ({ ...api, attention: { ...api.attention, resolve } }),
     });
