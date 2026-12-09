@@ -50,7 +50,7 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
   const clock = (d: Date | string) => formatInstant(typeof d === "string" ? d : d.toISOString(), venue.timezone, { timeStyle: "short" });
 
   const submit = form.handleSubmit((v) => {
-    if (needsCode && !/^\d{6}$/.test(v.code.trim())) return form.setError("code", { message: "Enter the 6 digit code the customer shows in their app" });
+    if (needsCode && !/^\d{6}$/.test(v.code.trim())) return form.setError("code", { message: "Ask the customer for the 6 digit code shown in their BookMyZone app" });
     const actualArrivalAt = zonedLocalToIso(v.arrival, venue.timezone);
     if (!actualArrivalAt) return form.setError("arrival", { message: "Enter a valid date and time" });
     if (released && v.reason.trim().length < 3) return form.setError("reason", { message: "A reason of at least 3 characters is required to correct a missed check-in" });
@@ -78,7 +78,7 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           {needsCode ? (
-            <FormField label="Customer code" error={errors.code?.message} help="Ask the customer for the 6 digit code shown on their booking in the app." required>
+            <FormField label="Customer code" error={errors.code?.message} help="Ask the customer for the 6 digit code shown in their BookMyZone app." required>
               <Input autoFocus inputMode="numeric" autoComplete="off" maxLength={6} {...form.register("code")} />
             </FormField>
           ) : null}
