@@ -38,8 +38,8 @@ describe('extend a session racing a booking for the slot after it', () => {
         const quote = await f.quote({ stationId, startAt: t0 });
         const booked = await f.book(quote.json.quoteId, quote.json.total.amountMinor);
         expect(booked.status, JSON.stringify(booked.json)).toBe(201);
-        clock.freeze(plus(t0, 1));
-        const ci = await f.post(`/bookings/${booked.json.booking.id}/check-in`, { actualArrivalAt: plus(t0, 1).toISOString(), expectedVersion: booked.json.booking.version }, f.admin, idem());
+        clock.freeze(t0);
+        const ci = await f.post(`/bookings/${booked.json.booking.id}/check-in`, { actualArrivalAt: t0.toISOString(), expectedVersion: booked.json.booking.version }, f.admin, idem());
         expect(ci.status, JSON.stringify(ci.json)).toBe(200);
         // the competing booking asks for the hour right after the session (priced while the clock is frozen so the quote is fresh)
         const rivals = await Promise.all([0, 1].map(async (k) => f.quote({ stationId, startAt: plus(t0, 60), customerId: await f.createCustomer(`Rival${round}-${k}`), walkIn: true })));

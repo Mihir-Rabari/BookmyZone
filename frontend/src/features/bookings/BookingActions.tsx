@@ -45,6 +45,8 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
   // Starting before the booked start moves the booking to [now, now + duration]; the server needs the station free for that window.
   const [openedAt] = useState(() => new Date());
   const early = !released && openedAt.getTime() < new Date(booking.currentStartAt).getTime();
+  // A late start does not eat into the paid time: the session runs the full purchased minutes from the actual start.
+  const late = !released && openedAt.getTime() > new Date(booking.currentStartAt).getTime();
   const earlyEnd = new Date(openedAt.getTime() + booking.durationMinutes * 60_000);
   const clock = (d: Date | string) => formatInstant(typeof d === "string" ? d : d.toISOString(), venue.timezone, { timeStyle: "short" });
 
@@ -56,8 +58,13 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
     mutation.mutate(
       { booking, actualArrivalAt, reason: v.reason.trim(), ...(needsCode ? { code: v.code.trim() } : {}) },
       {
-        onSuccess: () => {
-          toast({ title: released ? "Arrival corrected" : "Checked in", description: `${booking.customerName} on ${booking.stationName}`, tone: "success" });
+        onSuccess: (r) => {
+          const lost = !released && "lostMinutes" in r ? (r.lostMinutes ?? 0) : 0;
+          toast({
+            title: released ? "Arrival corrected" : "Checked in",
+            description: lost > 0 ? `Next booking starts at ${clock(r.booking.currentEndAt)}, so this session ends at ${clock(r.booking.currentEndAt)} (${lost} min short).` : `${booking.customerName} on ${booking.stationName}`,
+            tone: lost > 0 ? "warning" : "success",
+          });
           onOpenChange(false);
           onDone?.();
         },
@@ -84,6 +91,11 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
           {early ? (
             <p role="note" className="rounded-md border bg-muted p-3 text-sm">
               This booking starts at {clock(booking.currentStartAt)}. Starting now moves it to {clock(openedAt)} to {clock(earlyEnd)} ({booking.durationMinutes} min). Needs the station free until then.
+            </p>
+          ) : null}
+          {late ? (
+            <p role="note" className="rounded-md border bg-muted p-3 text-sm">
+              Starting now runs the full {booking.durationMinutes} min: {clock(openedAt)} to {clock(earlyEnd)}. If another booking starts before then, the session ends at that time and you are told how many minutes were cut.
             </p>
           ) : null}
           <FormField label="Actual arrival" error={errors.arrival?.message} required>

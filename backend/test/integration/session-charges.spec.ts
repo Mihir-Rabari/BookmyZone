@@ -46,8 +46,8 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
     expect(quote.status, JSON.stringify(quote.json)).toBe(201);
     const booked = await f.post('/bookings', { quoteId: quote.json.quoteId, paymentMethod: 'cash', expectedQuoteTotal: quote.json.total, ...(o.paid !== undefined ? { amountPaidMinor: o.paid } : {}) }, f.admin, idem());
     expect(booked.status, JSON.stringify(booked.json)).toBe(201);
-    clock.freeze(plus(t0, 1));
-    const ci = await f.post(`/bookings/${booked.json.booking.id}/check-in`, { actualArrivalAt: plus(t0, 1).toISOString(), expectedVersion: booked.json.booking.version }, f.admin, idem());
+    clock.freeze(t0);
+    const ci = await f.post(`/bookings/${booked.json.booking.id}/check-in`, { actualArrivalAt: t0.toISOString(), expectedVersion: booked.json.booking.version }, f.admin, idem());
     expect(ci.status, JSON.stringify(ci.json)).toBe(200);
     return { t0, stationId, booking: ci.json.booking, session: ci.json.session };
   };
@@ -89,7 +89,9 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
     const dues = await f.get('/dues');
     expect(dues.json.items.find((x: any) => x.bookingId === booking.id)).toMatchObject({ billed: { amountMinor: '22500' }, due: { amountMinor: '7500' } });
     const attn = await q(`select state from attention_cases where booking_id = $1 and kind = 'outstanding_dues'`, [booking.id]);
-    expect(attn.map((a) => a.state)).toContain('open');
+    expect(attn).toHaveLength(0); // a live session's unpaid time is not an exception: the case opens when the session completes
+    const liveB = await f.get(`/bookings/${booking.id}`);
+    expect(liveB.json.due).toMatchObject({ amountMinor: '7500' });
     const audit = await q(`select action, after_redacted from audit_events where entity_id = $1 and action = 'booking.session_extended'`, [booking.id]);
     expect(audit).toHaveLength(1);
 

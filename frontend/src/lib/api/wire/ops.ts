@@ -31,6 +31,7 @@ export function sessionToUi(w: Json, customerName: string): Json {
     endedAt,
     reservedMinutes: minutesBetween(str(scheduled.startAt), str(scheduled.endAt)),
     actualMinutes: endedAt && typeof w.actualStartAt === "string" ? minutesBetween(w.actualStartAt, endedAt) : null,
+    due: isObj(w.due) ? w.due : null,
   };
 }
 
