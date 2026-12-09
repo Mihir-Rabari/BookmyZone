@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { AdminRequest } from '../../common/auth/principal';
 import { IdempotencyService, readIdempotencyKey, type IdempotentResult } from '../../common/db/idempotency.service';
 import { TxService, type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { Doc } from '../../common/http/doc';
+import { APP_CONFIG, type AppConfig } from '../../config/configuration';
+import { AuthService } from '../auth/auth.service';
 import { cancelRefundBlock } from '../payments/payments-core.service';
 import { PaymentIntentsService } from '../payments/payment-intents.service';
 import { AvailabilityService } from './availability.service';
@@ -13,6 +15,7 @@ import { BookingsService } from './bookings.service';
 import { OperationsService } from './operations.service';
 import { CheckoutHoldsService } from './checkout-holds.service';
 import { QuotesService } from './quotes.service';
+import { SessionChargesService } from './session-charges.service';
 
 const uuid = () => new ParseUUIDPipe();
 
@@ -28,6 +31,9 @@ export class BookingsController {
     private readonly changes: BookingChangesService,
     private readonly ops: OperationsService,
     private readonly intents: PaymentIntentsService,
+    private readonly sessionCharges: SessionChargesService,
+    private readonly auth: AuthService,
+    @Inject(APP_CONFIG) private readonly appConfig: AppConfig,
   ) {}
 
   /** Runs an idempotent mutation; the HTTP status of the first execution is replayed. */
@@ -115,9 +121,35 @@ export class BookingsController {
   }
 
   @Post('sessions/:id/complete') @HttpCode(200) @Doc('completeSession')
-  complete(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+  async complete(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
     const key = readIdempotencyKey(req);
-    return this.idempotent(req, res, body, 200, (tx) => this.changes.completeSession(tx, req.venue!, req.principal!.userId, id, key, body));
+    // Refunding the unused time is a refund: it needs the refund permission and a recent two-factor check, exactly like a refund of a payment.
+    if ((body as { settlement?: unknown } | null)?.settlement === 'refund_unused') await this.assertRefundAuthority(req);
+    const out = await this.idempotent(req, res, body, 200, (tx) => this.changes.completeSession(tx, req.venue!, req.principal!.userId, id, key, body));
+    // A gateway refund committed as `requested`; the gateway is called now, outside any transaction.
+    const refundIds = out.settlement?.refundIds ?? [];
+    if (refundIds.length === 0) return out;
+    const rows = await this.intents.settleRefunds(refundIds);
+    return { ...out, settlement: { ...out.settlement!, refundState: rows.every((x) => x.state === 'processed') ? 'processed' : rows.some((x) => x.state === 'failed') ? 'failed' : 'processing' } };
+  }
+
+  private async assertRefundAuthority(req: AdminRequest): Promise<void> {
+    if (!req.permissions?.has('refund:create')) throw new AppException('FORBIDDEN', 'Refunding the unused time needs the refund permission');
+    if (this.appConfig.mfaRequired && !(await this.auth.hasRecentStepUp(req.principal!.sessionId))) {
+      throw new AppException('MFA_REQUIRED', 'Recent two-factor verification is required for this action', { details: { reason: 'step_up_required', verifyEndpoint: '/api/auth/two-factor/verify-totp' } });
+    }
+  }
+
+  @Post('sessions/:id/end-preview') @HttpCode(200) @Doc('previewSessionEnd')
+  endPreview(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.sessionCharges.previewEnd(req.venue!, id, body); }
+
+  @Post('sessions/:id/extend-preview') @HttpCode(200) @Doc('previewSessionExtension')
+  extendPreview(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.sessionCharges.previewExtension(req.venue!, id, body); }
+
+  @Post('sessions/:id/extend') @HttpCode(200) @Doc('extendSession')
+  extend(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+    const key = readIdempotencyKey(req);
+    return this.idempotent(req, res, body, 200, (tx) => this.sessionCharges.extend(tx, req.venue!, req.principal!.userId, id, key, body));
   }
 
   @Get('holds') @Doc('listBookingHolds')

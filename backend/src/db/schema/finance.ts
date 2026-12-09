@@ -158,6 +158,42 @@ export const paymentIntents = pgTable(
   ],
 );
 
+/**
+ * Append-only ledger of everything that changes what a booking costs AFTER its quote was accepted: extending a live session, ending it early,
+ * overtime, a later game change, a manual adjustment. The quote stays immutable; the amount owed for a booking is
+ * quote total + SUM(amount_minor) here (DuesService.balanceOf is the one place that adds them up). Negative rows are credits.
+ * `idempotency_key` is unique per venue, so a replayed request can never charge twice.
+ */
+export const bookingCharges = pgTable(
+  'booking_charges',
+  {
+    id: pk(),
+    ...scopeCols(),
+    bookingId: uuid('booking_id').notNull(),
+    kind: text('kind').notNull(),
+    /** Signed: minutes added (extension, overtime) or given back (early_end_credit). */
+    minutes: integer('minutes').notNull(),
+    /** Signed minor units (paise), tax inclusive like every price. */
+    amountMinor: minor('amount_minor').notNull(),
+    currency: char('currency', { length: 3 }).notNull(),
+    /** What the amount was derived from: tariff version, priced lines, game, the interval. */
+    provenance: jsonb('provenance').notNull(),
+    reason: text('reason'),
+    createdBy: uuid('created_by').references(() => authUser.id),
+    idempotencyKey: text('idempotency_key').notNull(),
+    createdAt: tz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('booking_charges_venue_id_uq').on(t.venueId, t.id),
+    tenantFk('booking_charges_venue_fk', [t.orgId, t.venueId], [venues.orgId, venues.id]),
+    tenantFk('booking_charges_booking_fk', [t.venueId, t.bookingId], [bookings.venueId, bookings.id]),
+    uniqueIndex('booking_charges_idem_uq').on(t.venueId, t.idempotencyKey),
+    index('booking_charges_booking_idx').on(t.venueId, t.bookingId),
+    check('booking_charges_kind_chk', sql`${t.kind} in ('extension','overtime','early_end_credit','game_change','adjustment')`),
+    check('booking_charges_sign_chk', sql`(${t.kind} in ('extension','overtime') and ${t.amountMinor} >= 0 and ${t.minutes} >= 0) or (${t.kind} = 'early_end_credit' and ${t.amountMinor} <= 0 and ${t.minutes} <= 0) or ${t.kind} in ('game_change','adjustment')`),
+  ],
+);
+
 export const invoices = pgTable(
   'invoices',
   {
@@ -176,6 +212,8 @@ export const invoices = pgTable(
     /** Receipts point at the captured payment, credit notes at the processed refund (each at most once). */
     paymentId: uuid('payment_id'),
     refundId: uuid('refund_id').references(() => refunds.id),
+    /** Supplementary invoices and the credit notes of a charge point at the booking charge they document (each at most once). */
+    chargeId: uuid('charge_id'),
     amountMinor: minor('amount_minor').notNull(),
     currency: char('currency', { length: 3 }).notNull(),
     issuedSnapshot: jsonb('issued_snapshot').notNull(),
@@ -186,18 +224,20 @@ export const invoices = pgTable(
     tenantFk('invoices_customer_fk', [t.venueId, t.customerId], [customers.venueId, customers.id]),
     tenantFk('invoices_booking_fk', [t.venueId, t.bookingId], [bookings.venueId, bookings.id]),
     tenantFk('invoices_membership_fk', [t.venueId, t.membershipId], [customerMemberships.venueId, customerMemberships.id]),
+    tenantFk('invoices_charge_fk', [t.venueId, t.chargeId], [bookingCharges.venueId, bookingCharges.id]),
     tenantFk('invoices_payment_fk', [t.venueId, t.paymentId], [payments.venueId, payments.id]),
     tenantFk('invoices_corrects_fk', [t.venueId, t.correctsInvoiceId], [t.venueId, t.id]),
     uniqueIndex('invoices_number_uq').on(t.venueId, t.number),
     uniqueIndex('invoices_series_seq_uq').on(t.venueId, t.series, t.period, t.seq),
     uniqueIndex('invoices_payment_uq').on(t.paymentId).where(sql`${t.paymentId} is not null`),
+    uniqueIndex('invoices_charge_uq').on(t.chargeId).where(sql`${t.chargeId} is not null`),
     uniqueIndex('invoices_refund_uq').on(t.refundId).where(sql`${t.refundId} is not null`),
     uniqueIndex('invoices_booking_doc_uq').on(t.bookingId).where(sql`${t.kind} = 'invoice' and ${t.bookingId} is not null`),
     uniqueIndex('invoices_membership_doc_uq').on(t.membershipId).where(sql`${t.kind} = 'invoice' and ${t.membershipId} is not null`),
     index('invoices_issued_idx').on(t.venueId, t.issuedAt, t.id),
     index('invoices_customer_idx').on(t.venueId, t.customerId),
-    check('invoices_link_chk', sql`(${t.kind} <> 'receipt' or ${t.paymentId} is not null) and (${t.kind} <> 'credit_note' or ${t.refundId} is not null)`),
-    check('invoices_kind_chk', sql`${t.kind} in ('invoice','credit_note','receipt')`),
+    check('invoices_link_chk', sql`(${t.kind} <> 'receipt' or ${t.paymentId} is not null) and (${t.kind} <> 'credit_note' or ${t.refundId} is not null or ${t.chargeId} is not null) and (${t.kind} <> 'supplementary_invoice' or ${t.chargeId} is not null)`),
+    check('invoices_kind_chk', sql`${t.kind} in ('invoice','credit_note','receipt','supplementary_invoice')`),
     check('invoices_amount_chk', sql`${t.amountMinor} >= 0`),
   ],
 );

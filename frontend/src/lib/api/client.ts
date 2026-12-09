@@ -76,7 +76,12 @@ export interface ApiClient {
   venuePayments: { methods(v: V, o?: ReadOptions): Promise<S.PaymentMethod[]> };
   sessions: {
     list(v: V, params?: ListParams & { state?: string }, o?: ReadOptions): Promise<Page<S.SessionRecord>>;
-    complete(v: V, id: string, input: { actualEndAt: string }, m: MutationOptions): Promise<z.infer<typeof S.sessionCompleteResultSchema>>;
+    complete(v: V, id: string, input: { actualEndAt: string; settlement?: S.Settlement; reason?: string }, m: MutationOptions): Promise<z.infer<typeof S.sessionCompleteResultSchema>>;
+    /** Price and availability of extending a running session; changes nothing. `minutes` omitted: only the limits. */
+    extendPreview(v: V, id: string, input: { minutes?: number }, o?: ReadOptions): Promise<S.ExtendPreview>;
+    extend(v: V, id: string, input: { minutes: number; reason?: string }, m: MutationOptions): Promise<z.infer<typeof S.sessionExtendResultSchema>>;
+    /** Played and unused minutes and the credit / refund of each settlement, for ending the session at `actualEndAt`. */
+    endPreview(v: V, id: string, input: { actualEndAt: string }, o?: ReadOptions): Promise<S.EndPreview>;
   };
   attention: {
     list(v: V, params?: ListParams & { state?: string; kind?: string }, o?: ReadOptions): Promise<Page<S.AttentionCase>>;
@@ -249,6 +254,9 @@ export function createApiClient(t: Transport): ApiClient {
     sessions: {
       list: (venue, params, o) => get(S.pageOf(S.sessionRecordSchema), `${v(venue)}/sessions`, params, o),
       complete: (venue, sid, input, m) => mutate(S.sessionCompleteResultSchema, `${v(venue)}/sessions/${id(sid)}/complete`, input, m),
+      extendPreview: (venue, sid, input, o) => call(S.extendPreviewSchema, { method: "POST", path: `${v(venue)}/sessions/${id(sid)}/extend-preview`, body: input, signal: o?.signal }),
+      extend: (venue, sid, input, m) => mutate(S.sessionExtendResultSchema, `${v(venue)}/sessions/${id(sid)}/extend`, input, m),
+      endPreview: (venue, sid, input, o) => call(S.endPreviewSchema, { method: "POST", path: `${v(venue)}/sessions/${id(sid)}/end-preview`, body: input, signal: o?.signal }),
     },
     attention: {
       list: (venue, params, o) => get(S.pageOf(S.attentionCaseSchema), `${v(venue)}/attention`, params, o),

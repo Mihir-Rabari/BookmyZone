@@ -25,11 +25,23 @@ export interface BookingBalance {
   dueMinor: number;
 }
 
+/**
+ * The ONE definition of the money columns of a booking (alias `b` = bookings, `q` = quotes). Every reader of a balance (dues list, invoice bundle,
+ * payment status, collection, attention) goes through it:
+ *  - billed   = the quote total + SUM(booking_charges.amount_minor) (extensions are positive, an early-end credit is negative),
+ *  - credited = credit notes issued as corrections (refunds, cancellations). A credit note that documents a booking charge (`charge_id`) is NOT counted
+ *               again: its amount is already inside `billed`.
+ */
+const BALANCE_COLUMNS = sql`q.total_minor + coalesce((select sum(c.amount_minor) from booking_charges c where c.venue_id = b.venue_id and c.booking_id = b.id), 0) as billed,
+        coalesce((select sum(i.amount_minor) from invoices i where i.venue_id = b.venue_id and i.booking_id = b.id and i.kind = 'credit_note' and i.charge_id is null), 0) as credited,
+        coalesce((select sum(p.amount_minor) from payments p where p.venue_id = b.venue_id and p.booking_id = b.id and p.state = 'captured'), 0) as captured,
+        coalesce((select sum(rf.amount_minor) from refunds rf join payments p on p.id = rf.payment_id where p.venue_id = b.venue_id and p.booking_id = b.id and rf.state = 'processed'), 0) as refunded`;
+
 const toDate = (v: unknown): Date => (v instanceof Date ? v : new Date(String(v)));
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Outstanding dues (U-9, pending owner confirmation): billed amount (the booking quote total, which is also the invoice total)
+ * Outstanding dues (U-9, pending owner confirmation): billed amount (the booking quote total plus every booking charge: extensions, early-end credits; see BALANCE_COLUMNS)
  * less credit notes, less money kept (captured payments minus PROCESSED refunds). Derived from append-only records, never stored,
  * so a payment or refund can never be counted twice.
  */
@@ -39,11 +51,7 @@ export class DuesService {
 
   /** Balance of one booking, regardless of its state. Pass a transaction to read inside it (after locking the booking). */
   async balanceOf(r: Reader & Pick<Database, 'execute'>, venueId: string, bookingId: string): Promise<BookingBalance> {
-    const res = await r.execute(sql`select b.id, q.total_minor::text as billed,
-        coalesce((select sum(i.amount_minor) from invoices i where i.venue_id = b.venue_id and i.booking_id = b.id and i.kind = 'credit_note'), 0)::text as credited,
-        coalesce((select sum(p.amount_minor) from payments p where p.venue_id = b.venue_id and p.booking_id = b.id and p.state = 'captured'), 0)::text as captured,
-        coalesce((select sum(rf.amount_minor) from refunds rf join payments p on p.id = rf.payment_id where p.venue_id = b.venue_id and p.booking_id = b.id and rf.state = 'processed'), 0)::text as refunded
-      from bookings b join quotes q on q.id = b.quote_id where b.venue_id = ${venueId} and b.id = ${bookingId}`);
+    const res = await r.execute(sql`select b.id, ${BALANCE_COLUMNS} from bookings b join quotes q on q.id = b.quote_id where b.venue_id = ${venueId} and b.id = ${bookingId}`);
     const x = res.rows[0] as Record<string, string> | undefined;
     if (!x) throw new AppException('NOT_FOUND', 'Booking not found');
     const p = { billedMinor: Number(x['billed']), creditedMinor: Number(x['credited']), capturedMinor: Number(x['captured']), refundedMinor: Number(x['refunded']) };
@@ -78,10 +86,7 @@ export class DuesService {
 
   private rowsSql(venueId: string, customerId: string | undefined, cursor: { t: string; id: string } | null, limit: number | null) {
     return sql`select * from (
-        select b.id as booking_id, b.reference, b.customer_id, c.display_name as customer_name, b.state::text as state, b.scheduled_start_at, q.total_minor as billed,
-          coalesce((select sum(i.amount_minor) from invoices i where i.venue_id = b.venue_id and i.booking_id = b.id and i.kind = 'credit_note'), 0) as credited,
-          coalesce((select sum(p.amount_minor) from payments p where p.venue_id = b.venue_id and p.booking_id = b.id and p.state = 'captured'), 0) as captured,
-          coalesce((select sum(rf.amount_minor) from refunds rf join payments p on p.id = rf.payment_id where p.venue_id = b.venue_id and p.booking_id = b.id and rf.state = 'processed'), 0) as refunded
+        select b.id as booking_id, b.reference, b.customer_id, c.display_name as customer_name, b.state::text as state, b.scheduled_start_at, ${BALANCE_COLUMNS}
         from bookings b join quotes q on q.id = b.quote_id join customers c on c.venue_id = b.venue_id and c.id = b.customer_id
         where b.venue_id = ${venueId} and b.state in ('live', 'completed') ${customerId ? sql`and b.customer_id = ${customerId}` : sql``}
       ) d where d.billed - d.credited - (d.captured - d.refunded) > 0

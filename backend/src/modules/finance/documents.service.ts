@@ -27,7 +27,7 @@ interface Snapshot {
 
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), 'not a real calendar date');
 const listQuery = z.object({
-  kind: z.enum(['invoice', 'receipt', 'credit_note']).optional(), customerId: z.uuid().optional(), bookingId: z.uuid().optional(), number: z.string().trim().min(1).max(40).optional(),
+  kind: z.enum(['invoice', 'supplementary_invoice', 'receipt', 'credit_note']).optional(), customerId: z.uuid().optional(), bookingId: z.uuid().optional(), number: z.string().trim().min(1).max(40).optional(),
   from: localDate.optional(), to: localDate.optional(),
 });
 const settingsBody = z.strictObject({
@@ -41,7 +41,7 @@ const settingsBody = z.strictObject({
   yearStartMonth: z.number().int().min(1).max(12).optional(),
 });
 
-const KIND_TITLE: Record<string, string> = { invoice: 'TAX INVOICE', receipt: 'RECEIPT', credit_note: 'CREDIT NOTE' };
+const KIND_TITLE: Record<string, string> = { invoice: 'TAX INVOICE', receipt: 'RECEIPT', credit_note: 'CREDIT NOTE', supplementary_invoice: 'SUPPLEMENTARY TAX INVOICE' };
 
 /** Plain-text amount for printing (two decimals, as the venue currency is a 2-decimal currency in v1). */
 export function formatMinor(minor: string | number, currency: string): string {
@@ -128,6 +128,7 @@ export class DocumentsService {
         voidable: p.state === 'captured' && p.method !== 'razorpay' && !p.providerPaymentId && !refundedIds.has(p.id),
       })),
       invoice: docs.filter((d) => d.kind === 'invoice').map((d) => this.detail(d))[0] ?? null,
+      supplementaryInvoices: docs.filter((d) => d.kind === 'supplementary_invoice').map((d) => this.detail(d)),
       receipts: docs.filter((d) => d.kind === 'receipt').map((d) => this.detail(d)),
       creditNotes: docs.filter((d) => d.kind === 'credit_note').map((d) => this.detail(d)),
       balance: { billed: cur(bal.billedMinor), credited: cur(bal.creditedMinor), paid: cur(bal.capturedMinor - bal.refundedMinor), due: cur(bal.dueMinor) },

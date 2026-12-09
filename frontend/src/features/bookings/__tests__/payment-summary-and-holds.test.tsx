@@ -14,7 +14,7 @@ const pay = (o: Partial<BookingPayment>): BookingPayment => ({
   id: "p-1", method: "cash", state: "captured", amount: inr(10000), utr: null, note: null, capturedAt: T, voidedAt: null, voidReason: null, version: 1, receiptId: null, receiptNumber: null, voidable: true, ...o,
 });
 const bundle = (payments: BookingPayment[], billed: number, paid: number): BookingInvoice => ({
-  bookingId: "bk-2", invoice: null, receipts: [], creditNotes: [], payments,
+  bookingId: "bk-2", invoice: null, supplementaryInvoices: [], receipts: [], creditNotes: [], payments,
   balance: { billed: inr(billed), paid: inr(paid), credited: inr(0), due: inr(billed - paid) },
 });
 /** Replaces the booking's invoice bundle, so the summary is driven by the balance and payments given. */

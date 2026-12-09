@@ -439,6 +439,8 @@ export const bookingSchema = z.object({
     method: z.enum(["cash", "upi"]).nullable().optional(),
   }).optional(),
   permittedActions: z.array(z.string()),
+  /** The quote total plus every booking charge (extensions, early-end credit): what the booking costs now. `total` is the immutable quote. */
+  billed: moneySchema.nullable().optional(),
 });
 export type Booking = z.infer<typeof bookingSchema>;
 
@@ -569,10 +571,61 @@ export const bookingActionResultSchema = z.object({
   outcome: z.enum(["confirmed", "recorded_released"]).optional(),
 });
 
+/** How the unused time of an early end was settled (absent or null for keep_full). */
+export const sessionSettlementSchema = z.object({
+  settlement: z.enum(["keep_full", "credit_unused", "refund_unused"]),
+  unusedMinutes: z.number().int(),
+  playedMinutes: z.number().int().nullable().optional(),
+  credit: moneySchema,
+  refund: moneySchema.optional(),
+  documentNumber: z.string().nullable().optional(),
+  refundState: z.enum(["processed", "processing", "failed"]).optional(),
+});
+export type SessionSettlement = z.infer<typeof sessionSettlementSchema>;
+export const SETTLEMENTS = ["keep_full", "credit_unused", "refund_unused"] as const;
+export type Settlement = (typeof SETTLEMENTS)[number];
+
 export const sessionCompleteResultSchema = z.object({
   session: sessionRecordSchema,
   ledgerOutcome: z.string(),
+  settlement: sessionSettlementSchema.nullable().optional(),
 });
+
+/** What extending a running session would cost and where it stops: price, the time the station is free until and the longest possible extension. */
+export const extendPreviewSchema = z.object({
+  sessionId: z.string(),
+  currentEndAt: isoInstant,
+  newEndAt: isoInstant.nullable(),
+  minutes: z.number().int().nullable(),
+  stepMinutes: z.number().int(),
+  minMinutes: z.number().int(),
+  maxMinutes: z.number().int(),
+  /** Lengths (in minutes) that can be priced and are free right now. */
+  allowedMinutes: z.array(z.number().int()),
+  freeUntil: isoInstant.nullable(),
+  price: moneySchema.nullable(),
+  available: z.boolean(),
+  conflict: z.object({ code: z.string(), message: z.string() }).passthrough().nullable(),
+});
+export type ExtendPreview = z.infer<typeof extendPreviewSchema>;
+
+export const sessionExtendResultSchema = z.object({
+  charge: z.object({ id: z.string(), minutes: z.number().int(), amount: moneySchema, newEndAt: isoInstant, documentNumber: z.string().nullable().optional() }),
+  replayed: z.boolean().optional(),
+});
+
+/** Played and unused minutes of an early end and the credit / refund of each settlement option. */
+export const endPreviewSchema = z.object({
+  sessionId: z.string(),
+  actualEndAt: isoInstant,
+  reservedMinutes: z.number().int(),
+  playedMinutes: z.number().int(),
+  unusedMinutes: z.number().int(),
+  billed: moneySchema,
+  paid: moneySchema,
+  options: z.array(z.object({ settlement: z.enum(SETTLEMENTS), credit: moneySchema, refund: moneySchema, billedAfter: moneySchema })),
+});
+export type EndPreview = z.infer<typeof endPreviewSchema>;
 
 /** Same rule as the backend: 6 to 30 letters or digits (stored upper case). */
 export const UTR_PATTERN = /^[A-Za-z0-9]{6,30}$/;
@@ -857,7 +910,7 @@ export const configPreviewSchema = z.object({
 });
 
 // ---------- invoices, receipts, dues, invoice settings, report runs, autopay (published DTOs) ----------
-export const invoiceKindSchema = z.enum(["invoice", "receipt", "credit_note"]);
+export const invoiceKindSchema = z.enum(["invoice", "supplementary_invoice", "receipt", "credit_note"]);
 export const invoiceSummarySchema = z.object({
   id: z.string(),
   number: z.string(),
@@ -919,6 +972,8 @@ export const balanceSchema = z.object({ billed: moneySchema, paid: moneySchema, 
 export const bookingInvoiceSchema = z.object({
   bookingId: z.string(),
   invoice: invoiceDocumentSchema.nullable(),
+  /** Invoices of extra time added to a running session. Absent on older servers. */
+  supplementaryInvoices: z.array(invoiceDocumentSchema).default([]),
   receipts: z.array(invoiceDocumentSchema),
   creditNotes: z.array(invoiceDocumentSchema),
   payments: z.array(bookingPaymentSchema),

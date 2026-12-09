@@ -11,7 +11,7 @@ import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import {
-  attentionCases, auditEvents, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, checkoutHolds, customers, payments, quoteLines, quotes, refunds, sessions, stations,
+  attentionCases, auditEvents, bookingAdjustments, bookingCharges, bookingHolds, bookingShifts, bookings, cancellationPreviews, checkoutHolds, customers, payments, quoteLines, quotes, refunds, sessions, stations,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
@@ -60,12 +60,13 @@ export function newReference(): string {
 const PAYMENT_CONFIRMED_STATES: string[] = ['confirmed', 'live', 'completed', 'released_attention', 'no_show'];
 
 /** `dueMinor` is the unpaid balance of the booking; only a booking with money owed offers `collect_payment`. */
-export function permittedActions(b: Pick<BookingRow, 'state' | 'shiftCount'>, maxShifts = 1, dueMinor = 0): string[] {
+export function permittedActions(b: Pick<BookingRow, 'state' | 'shiftCount'> & { scheduledEndAt?: Date }, maxShifts = 1, dueMinor = 0, nowMs?: number): string[] {
   switch (b.state) {
     case 'pending_payment': return ['confirm_payment', 'release_hold', 'cancel'];
     case 'confirmed': return ['check_in', 'adjust_arrival', ...(b.shiftCount < maxShifts ? ['shift'] : []), 'cancel', 'no_show'];
     case 'released_attention': return ['check_in_recovery', 'adjust_arrival', ...(b.shiftCount < maxShifts ? ['shift'] : []), 'cancel', 'no_show'];
-    case 'live': return ['complete_session', 'add_bar_order', ...(dueMinor > 0 ? ['collect_payment'] : [])];
+    // extend_session: any running session (also one past its end). end_early: only while time is left in the booked window, since that is what an early end settles.
+    case 'live': return ['complete_session', ...(b.scheduledEndAt && nowMs !== undefined && b.scheduledEndAt.getTime() > nowMs ? ['end_early'] : []), 'extend_session', 'add_bar_order', ...(dueMinor > 0 ? ['collect_payment'] : [])];
     default: return [];
   }
 }
@@ -92,6 +93,8 @@ export class BookingsService {
   async serialize(r: Reader, venue: VenueScope, b: BookingRow) {
     const [q] = await r.select({ totalMinor: quotes.totalMinor, currency: quotes.currency }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
     const [s] = await r.select().from(sessions).where(eq(sessions.bookingId, b.id)).limit(1);
+    const [chg] = await r.select({ n: sql<string>`coalesce(sum(${bookingCharges.amountMinor}), 0)::text` }).from(bookingCharges).where(and(eq(bookingCharges.venueId, venue.id), eq(bookingCharges.bookingId, b.id)));
+    const charged = Number(chg?.n ?? 0);
     const [h] = await r.select().from(bookingHolds).where(and(eq(bookingHolds.bookingId, b.id))).orderBy(desc(bookingHolds.createdAt)).limit(1);
     const rewardMinutes = await this.loyalty.reservedMinutes(r, venue.id, b.id);
     const includedMinutes = (await this.included.forBooking(r, venue.id, b.id)).includedMinutes;
@@ -120,13 +123,15 @@ export class BookingsService {
       original: { startAt: b.originalStartAt.toISOString(), endAt: b.originalEndAt.toISOString() },
       current: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },
       reservedMinutes: b.reservedMinutes, quoteId: b.quoteId, total: q ? moneyOut(Number(q.totalMinor), q.currency.trim()) : null,
+      // The quote total plus every booking charge (extensions, early-end credit): what the booking costs now. `total` stays the immutable quote.
+      billed: q ? moneyOut(Number(q.totalMinor) + charged, q.currency.trim()) : null,
       shiftCount: b.shiftCount, rewardMinutes, includedMinutes, requiresCheckinCode: b.checkinCode !== null,
       payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: PAYMENT_CONFIRMED_STATES.includes(b.state), utr: upi?.utr ?? null, note: upi?.note ?? null, claimedUtr, method: requestedMethod },
       shifts: shifts.map((x) => ({ id: x.id, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null, earlyStartMinutes: s.earlyStartMinutes } : null,
       hold: h ? { id: h.id, state: h.state, expiresAt: h.expiresAt.toISOString(), version: Number(h.version) } : null,
-      permittedActions: permittedActions(b, maxShifts, b.state === 'live' ? (await this.dues.balanceOf(r as Reader & Pick<Database, 'execute'>, venue.id, b.id)).dueMinor : 0),
+      permittedActions: permittedActions(b, maxShifts, b.state === 'live' ? (await this.dues.balanceOf(r as Reader & Pick<Database, 'execute'>, venue.id, b.id)).dueMinor : 0, this.clock.now().getTime()),
       createdAt: b.createdAt.toISOString(), updatedAt: b.updatedAt.toISOString(),
     };
   }

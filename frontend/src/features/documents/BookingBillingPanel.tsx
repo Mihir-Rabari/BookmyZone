@@ -99,7 +99,7 @@ export function BookingBillingPanel({ bookingId, state }: { bookingId: string; s
               <PaymentLines payments={q.data.payments} onMarkUnpaid={!state || COLLECTABLE.includes(state) ? setUnpaying : undefined} />
             </div>
             <ul aria-label="Documents" className="flex flex-col gap-1">
-              {[...(q.data.invoice ? [q.data.invoice] : []), ...q.data.receipts, ...q.data.creditNotes].map((d) => (
+              {[...(q.data.invoice ? [q.data.invoice] : []), ...q.data.supplementaryInvoices, ...q.data.receipts, ...q.data.creditNotes].map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2"><KindBadge kind={d.kind} /> {d.number} <span className="text-foreground-muted">{formatInstant(d.issuedAt, venue.timezone)}</span></span>
                   <Button variant="link" size="sm" aria-label={`View ${d.number}`} onClick={() => setOpen(d)}>View</Button>

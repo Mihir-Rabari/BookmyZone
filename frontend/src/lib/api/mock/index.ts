@@ -109,7 +109,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     ({
       pending_payment: b.paymentMethod === "upi" ? ["cancel", "confirm_payment"] : ["cancel"],
       confirmed: ["check_in", "shift", "cancel", "no_show"],
-      live: ["complete_session", "add_bar_order"],
+      live: ["complete_session", ...(new Date(b.currentEndAt).getTime() > now().getTime() ? ["end_early"] : []), "extend_session", "add_bar_order"],
       released_attention: ["adjust_arrival", "shift", "cancel", "no_show"],
       completed: [],
       cancelled: [],
@@ -600,11 +600,116 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
 
   // ---- sessions ----
   r("GET", `${V}/sessions`, (c) => page(db.sessions.filter((s) => !c.query.state || s.state === c.query.state), c));
+  // Booking charges: extensions add to what the booking costs, an early-end credit takes away (signed minor units per booking).
+  const charges = new Map<string, bigint>();
+  const syncBilled = (b: S.Booking) => { if (b.total) b.billed = money(BigInt(b.total.amountMinor) + (charges.get(b.id) ?? 0n), b.total.currency); };
+  const STEP = 15;
+  /** The mock prices whole half hours only (like a tariff with 30 and 60 minute lines): that is what "allowed" lists. */
+  const extensionPlan = (b: S.Booking) => {
+    const end = new Date(b.currentEndAt);
+    const next = [...db.bookings.filter((x) => x.id !== b.id && x.stationId === b.stationId && ["confirmed", "live", "pending_payment"].includes(x.state) && new Date(x.currentStartAt) >= end).map((x) => new Date(x.currentStartAt)),
+      ...db.collections.maintenance.filter((m) => m.status === "active" && m.stationId === b.stationId && new Date(m.startAt) >= end).map((m) => new Date(m.startAt))].sort((x, y) => x.getTime() - y.getTime())[0] ?? null;
+    const max = next ? Math.floor((next.getTime() - end.getTime()) / 60_000 / STEP) * STEP : 240;
+    const over = now().getTime() - end.getTime();
+    const min = over > 0 ? Math.ceil(over / 60_000 / STEP) * STEP : STEP;
+    const allowed: number[] = [];
+    for (let m = min; m <= Math.min(max, 240); m += STEP) if (m % 30 === 0) allowed.push(m);
+    const origMinutes = Math.max(1, Math.round((new Date(b.originalEndAt).getTime() - new Date(b.originalStartAt).getTime()) / 60_000));
+    const priceOf = (m: number) => money((BigInt(b.total?.amountMinor ?? "0") * BigInt(m)) / BigInt(origMinutes), b.total?.currency ?? "INR");
+    return { end, next, max: Math.min(max, 240), min, allowed, priceOf };
+  };
+  const extensionProblem = (p: ReturnType<typeof extensionPlan>, minutes: number) => {
+    if (minutes % STEP !== 0) return err(400, "INVALID_INPUT", `Extend in steps of ${STEP} minutes`, { minutes: ["Not a multiple of 15"] });
+    if (minutes < p.min) return err(400, "INVALID_INPUT", `The session is already past its end: extend by at least ${p.min} minutes`, { minutes: ["Too small"] });
+    if (minutes > p.max) return err(409, "STATION_CONFLICT", "The station is booked right after this session, so it cannot be extended that far");
+    if (!p.allowed.includes(minutes)) return err(400, "INVALID_INPUT", `${minutes} minutes cannot be priced`, { minutes: ["Not priced"] });
+    return null;
+  };
+  const liveSessionAndBooking = (id_: string) => {
+    const s = find(db.sessions, id_);
+    if (s.state !== "live") throw err(422, "INVALID_TRANSITION", "Only a running session can be extended");
+    return { s, b: find(db.bookings, s.bookingId) };
+  };
+  r("POST", `${V}/sessions/:id/extend-preview`, (c) => {
+    const { s, b } = liveSessionAndBooking(c.params.id);
+    const p = extensionPlan(b);
+    const minutes = typeof c.body.minutes === "number" ? c.body.minutes : null;
+    const problem = minutes === null ? null : extensionProblem(p, minutes);
+    return {
+      sessionId: s.id, currentEndAt: iso(p.end), newEndAt: minutes !== null && !problem ? iso(addMin(p.end, minutes)) : null, minutes, stepMinutes: STEP, minMinutes: p.min, maxMinutes: p.max, allowedMinutes: p.allowed,
+      freeUntil: p.next ? iso(p.next) : null, price: minutes !== null && !problem ? p.priceOf(minutes) : null, available: minutes !== null && !problem, conflict: problem ? { code: problem.code, message: problem.message } : null,
+    };
+  });
+  r("POST", `${V}/sessions/:id/extend`, (c) => {
+    const { s, b } = liveSessionAndBooking(c.params.id);
+    checkVersion(c, s);
+    const minutes = Number(c.body.minutes);
+    const p = extensionPlan(b);
+    const problem = extensionProblem(p, minutes);
+    if (problem) throw problem;
+    const amount = p.priceOf(minutes);
+    const newEnd = addMin(p.end, minutes);
+    b.currentEndAt = iso(newEnd);
+    b.durationMinutes += minutes;
+    s.reservedMinutes = b.durationMinutes;
+    charges.set(b.id, (charges.get(b.id) ?? 0n) + BigInt(amount.amountMinor));
+    syncBilled(b);
+    bump(s); bump(b); refreshActions(b);
+    audit("extend", "session", s.id);
+    return { session: s, booking: b, replayed: false, charge: { id: id("chg"), minutes, amount, newEndAt: iso(newEnd), documentNumber: null } };
+  });
+  /** Played and unused minutes, and the credit / refund of each option (floor of the proportional share, like the server). */
+  const endPlan = (b: S.Booking, end: Date) => {
+    const reserved = b.durationMinutes;
+    const unused = Math.max(0, Math.min(reserved, Math.floor((new Date(b.currentEndAt).getTime() - end.getTime()) / 60_000)));
+    const billed = BigInt(b.total?.amountMinor ?? "0") + (charges.get(b.id) ?? 0n);
+    const credit = unused > 0 && billed > 0n ? (billed * BigInt(unused)) / BigInt(reserved) : 0n;
+    const kept = paidFor(b.id) - creditedFor(b.id);
+    const over = kept - (billed - credit);
+    const refund = over < 0n ? 0n : over > credit ? credit : over;
+    return { reserved, unused, played: reserved - unused, billed, credit, kept: kept < 0n ? 0n : kept, refund, cur: b.total?.currency ?? "INR" };
+  };
+  r("POST", `${V}/sessions/:id/end-preview`, (c) => {
+    const s = find(db.sessions, c.params.id);
+    if (s.state !== "live") throw err(422, "INVALID_TRANSITION", "Only a running session can be ended");
+    const b = find(db.bookings, s.bookingId);
+    const end = new Date(reqStr(c, "actualEndAt"));
+    const p = endPlan(b, end);
+    return {
+      sessionId: s.id, actualEndAt: iso(end), reservedMinutes: p.reserved, playedMinutes: p.played, unusedMinutes: p.unused, billed: money(p.billed, p.cur), paid: money(p.kept, p.cur),
+      options: [
+        { settlement: "keep_full", credit: money(0n, p.cur), refund: money(0n, p.cur), billedAfter: money(p.billed, p.cur) },
+        { settlement: "credit_unused", credit: money(p.credit, p.cur), refund: money(0n, p.cur), billedAfter: money(p.billed - p.credit, p.cur) },
+        { settlement: "refund_unused", credit: money(p.credit, p.cur), refund: money(p.refund, p.cur), billedAfter: money(p.billed - p.credit, p.cur) },
+      ],
+    };
+  });
   r("POST", `${V}/sessions/:id/complete`, (c) => {
     const s = find(db.sessions, c.params.id);
     checkVersion(c, s);
     if (s.state !== "live") throw err(422, "INVALID_TRANSITION", "Session is already completed");
     const end = new Date(reqStr(c, "actualEndAt"));
+    const settlement = typeof c.body.settlement === "string" ? c.body.settlement : "keep_full";
+    let settled: Record<string, unknown> | null = null;
+    const sb = db.bookings.find((x) => x.id === s.bookingId);
+    if (sb && settlement !== "keep_full") {
+      if (settlement === "refund_unused" && !session.mfaVerified) throw err(403, "MFA_REQUIRED", "Confirm your authenticator code before refunding");
+      const p = endPlan(sb, end);
+      if (p.credit > 0n) {
+        charges.set(sb.id, (charges.get(sb.id) ?? 0n) - p.credit);
+        syncBilled(sb);
+        let refunded = 0n;
+        const pay = db.payments.find((x) => x.bookingId === sb.id && x.status === "captured");
+        if (settlement === "refund_unused" && p.refund > 0n && pay) {
+          refunded = p.refund;
+          db.refunds.push({ id: id("rf"), version: 1, paymentId: pay.id, status: "processed", amount: money(refunded, p.cur), reason: "Session ended early: unused time refunded", createdAt: iso(now()) });
+          pay.refunded = money(BigInt(pay.refunded.amountMinor) + refunded, pay.amount.currency);
+          pay.status = BigInt(pay.refunded.amountMinor) === BigInt(pay.amount.amountMinor) ? "refunded" : "partial_refund";
+          bump(pay);
+        }
+        settled = { settlement, unusedMinutes: p.unused, playedMinutes: p.played, credit: money(p.credit, p.cur), refund: money(refunded, p.cur), documentNumber: null };
+      }
+    }
     s.state = "completed";
     s.endedAt = iso(end);
     s.actualMinutes = Math.max(0, Math.round((end.getTime() - new Date(s.startedAt ?? end).getTime()) / 60_000));
@@ -612,7 +717,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const b = db.bookings.find((x) => x.id === s.bookingId);
     if (b) { b.state = "completed"; bump(b); }
     audit("complete", "session", s.id);
-    return { session: s, ledgerOutcome: "No overtime charge applied" };
+    return { session: s, ledgerOutcome: "No overtime charge applied", settlement: settled };
   });
 
   // ---- attention ----
@@ -885,7 +990,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   };
   const summaryOf = (d: S.InvoiceDocument): S.InvoiceSummary => ({ id: d.id, number: d.number, kind: d.kind, amount: d.amount, issuedAt: d.issuedAt, customerId: d.customerId, bookingId: d.bookingId, membershipId: d.membershipId, paymentId: d.paymentId, refundId: d.refundId, correctsInvoiceId: d.correctsInvoiceId });
   const balanceOf = (b: S.Booking): S.BookingInvoice["balance"] => {
-    const billed = BigInt(b.total?.amountMinor ?? "0"), paid = paidFor(b.id), credited = creditedFor(b.id);
+    const billed = BigInt(b.total?.amountMinor ?? "0") + (charges.get(b.id) ?? 0n), paid = paidFor(b.id), credited = creditedFor(b.id);
     const due = billed - paid + credited;
     const cur = b.total?.currency ?? "INR";
     return { billed: money(billed, cur), paid: money(paid, cur), credited: money(credited, cur), due: money(due > 0n ? due : 0n, cur) };
@@ -1059,7 +1164,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     });
   }
 
-  const NO_KEY = /\/(availability\/search|stations\/free-search|quotes|shift-search|cancel-preview|preview|password-reset)$/;
+  const NO_KEY = /\/(availability\/search|stations\/free-search|quotes|shift-search|cancel-preview|extend-preview|end-preview|preview|password-reset)$/;
 
   let latencyMs = opts.latencyMs ?? 0;
   // Browser test hook (dev/test only: this module is never part of a production bundle).

@@ -20,7 +20,7 @@ const EXPECTED_TABLES = [
   'membership_rules', 'customer_memberships', 'renewal_consents', 'loyalty_programs', 'loyalty_versions', 'benefit_progress',
   'reward_grants', 'reward_reservations', 'benefit_ledger', 'payment_orders', 'payments', 'refunds', 'invoices',
   'invoice_lines', 'expenses', 'daily_closings', 'webhook_events', 'idempotency_keys', 'audit_events', 'outbox', 'job_runs',
-  'report_runs', 'backup_runs', 'export_runs', 'payment_intents', 'document_sequences',
+  'report_runs', 'backup_runs', 'export_runs', 'payment_intents', 'document_sequences', 'booking_charges',
 ];
 
 describe('migrations on real PostgreSQL', () => {

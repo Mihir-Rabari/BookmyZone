@@ -2547,10 +2547,70 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Complete session (idempotent, no overtime charge)
-         * @description Requires permission `session:write`.
+         * Complete session (idempotent; the booked amount is kept unless an early-end settlement is chosen; no overtime charge)
+         * @description Requires permission `session:write`. settlement: keep_full (default, the full amount stays), credit_unused (the unused minutes are credited: a negative booking charge and a credit note, the amount owed shrinks) or refund_unused (the credit plus a refund of what was paid, through the normal refund path; needs the refund permission and a recent two-factor check). The unused minutes are the whole minutes left in the booked window when the session ends; the credit is the proportional share of what was billed for the booked time, rounded down to the paisa. Reward and included-membership minutes stay consumed (gap).
          */
         post: operations["completeSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/end-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview ending a running session at a time: played and unused minutes and the credit and refund of each settlement option (no state change)
+         * @description Requires permission `booking:read`.
+         */
+        post: operations["previewSessionEnd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extend a running session (idempotent): the extra minutes are priced at the current tariff and added to the booking as a charge with a supplementary invoice
+         * @description Requires permission `session:write`. Live sessions only. Every station of a bundle, accessory stock, other customers' checkout holds, opening hours and the venue maximum duration are checked from the current end; a blocked extension answers 409 STATION_CONFLICT (details.freeUntil, details.maxMinutes) and changes nothing. If the session is already past its end, minutes must cover the time up to now. Membership benefits are not applied to extensions.
+         */
+        post: operations["extendSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/extend-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview extending a running session: price, the time the station is free until and the longest possible extension (no state change)
+         * @description Requires permission `booking:read`.
+         */
+        post: operations["previewSessionExtension"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2931,6 +2991,8 @@ export interface components {
             /** Format: uuid */
             accessoryId: string | null;
             adjustments: components["schemas"]["BookingAdjustmentDto"][];
+            /** @description The quote total plus every booking charge (extensions, early-end credit): what the booking costs now. `total` is the immutable quote. */
+            billed: components["schemas"]["MoneyDto"] | null;
             /** Format: date-time */
             createdAt: string;
             /** @description Current interval after shifts and arrival adjustments */
@@ -2947,7 +3009,7 @@ export interface components {
             /** @description Interval at creation */
             original: components["schemas"]["IntervalDto"];
             payment: components["schemas"]["BookingPaymentSummaryDto"];
-            /** @description Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, add_bar_order and (while money is owed) collect_payment */
+            /** @description Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, end_early (time is left in the booked window), extend_session, add_bar_order and (while money is owed) collect_payment */
             permittedActions: string[];
             players: number;
             /** Format: uuid */
@@ -8180,7 +8242,7 @@ export interface operations {
                              */
                             issuedAt: string;
                             /** @enum {string} */
-                            kind: "invoice" | "receipt" | "credit_note";
+                            kind: "invoice" | "supplementary_invoice" | "receipt" | "credit_note";
                             lines: {
                                 amount: {
                                     /** @description Integer minor units (paise) as a decimal string */
@@ -8282,7 +8344,7 @@ export interface operations {
                              */
                             issuedAt: string;
                             /** @enum {string} */
-                            kind: "invoice" | "receipt" | "credit_note";
+                            kind: "invoice" | "supplementary_invoice" | "receipt" | "credit_note";
                             lines: {
                                 amount: {
                                     /** @description Integer minor units (paise) as a decimal string */
@@ -8417,7 +8479,109 @@ export interface operations {
                              */
                             issuedAt: string;
                             /** @enum {string} */
-                            kind: "invoice" | "receipt" | "credit_note";
+                            kind: "invoice" | "supplementary_invoice" | "receipt" | "credit_note";
+                            lines: {
+                                amount: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                description: string;
+                                /** @description HSN/SAC code in force when the document was issued */
+                                hsnSac?: string | null;
+                                lineNo: number;
+                                net?: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                } | null;
+                                tax?: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                } | null;
+                                /** @description Rate in force when the document was issued (venue configuration) */
+                                taxRateBps?: number | null;
+                            }[];
+                            /** Format: uuid */
+                            membershipId: string | null;
+                            number: string;
+                            /** Format: uuid */
+                            paymentId: string | null;
+                            printable: {
+                                /** @enum {string} */
+                                contentType: "text/plain";
+                                text: string;
+                            };
+                            /** @description Credit notes only */
+                            reason: string | null;
+                            /** @description Booking reference or membership plan name */
+                            reference: string | null;
+                            /** Format: uuid */
+                            refundId: string | null;
+                            relatedInvoiceNumber: string | null;
+                            tax: {
+                                gstin?: string | null;
+                                net: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                /** @description GST state code from venue configuration */
+                                placeOfSupply?: string | null;
+                                rateBps: number;
+                                registrationNumber?: string | null;
+                                tax: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                            } | null;
+                            taxInclusive: boolean;
+                            total: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            venue: {
+                                name: string;
+                                placeOfSupply?: string | null;
+                                taxRegistrationNumber: string | null;
+                            };
+                        }[];
+                        supplementaryInvoices: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId: string | null;
+                            /** Format: uuid */
+                            correctsInvoiceId: string | null;
+                            customer: {
+                                displayName: string;
+                                /** Format: uuid */
+                                id: string;
+                            };
+                            /** Format: uuid */
+                            customerId: string;
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            issuedAt: string;
+                            /** @enum {string} */
+                            kind: "invoice" | "supplementary_invoice" | "receipt" | "credit_note";
                             lines: {
                                 amount: {
                                     /** @description Integer minor units (paise) as a decimal string */
@@ -13684,7 +13848,7 @@ export interface operations {
     listInvoices: {
         parameters: {
             query?: {
-                kind?: "invoice" | "receipt" | "credit_note";
+                kind?: "invoice" | "supplementary_invoice" | "receipt" | "credit_note";
                 customerId?: string;
                 bookingId?: string;
                 /** @description Exact document number */
@@ -13732,7 +13896,7 @@ export interface operations {
                              */
                             issuedAt: string;
                             /** @enum {string} */
-                            kind: "invoice" | "receipt" | "credit_note";
+                            kind: "invoice" | "supplementary_invoice" | "receipt" | "credit_note";
                             /** Format: uuid */
                             membershipId: string | null;
                             /** @example INV-2026-000001 */
@@ -13855,7 +14019,7 @@ export interface operations {
                          */
                         issuedAt: string;
                         /** @enum {string} */
-                        kind: "invoice" | "receipt" | "credit_note";
+                        kind: "invoice" | "supplementary_invoice" | "receipt" | "credit_note";
                         lines: {
                             amount: {
                                 /** @description Integer minor units (paise) as a decimal string */
@@ -18126,7 +18290,7 @@ export interface operations {
                          */
                         issuedAt: string;
                         /** @enum {string} */
-                        kind: "invoice" | "receipt" | "credit_note";
+                        kind: "invoice" | "supplementary_invoice" | "receipt" | "credit_note";
                         lines: {
                             amount: {
                                 /** @description Integer minor units (paise) as a decimal string */
@@ -20416,6 +20580,12 @@ export interface operations {
                     actualEndAt: string;
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;
+                    reason?: string;
+                    /**
+                     * @default keep_full
+                     * @enum {string}
+                     */
+                    settlement?: "keep_full" | "credit_unused" | "refund_unused";
                 };
             };
         };
@@ -20428,6 +20598,382 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    previewSessionEnd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: date-time
+                     * @description UTC instant (ISO 8601)
+                     */
+                    actualEndAt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        actualEndAt: string;
+                        billed: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        /** Format: uuid */
+                        bookingId: string;
+                        options: {
+                            billedAfter: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            credit: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            refund: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** @enum {string} */
+                            settlement: "keep_full" | "credit_unused" | "refund_unused";
+                        }[];
+                        paid: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        playedMinutes: number;
+                        /** @description Duration in whole minutes */
+                        reservedMinutes: number;
+                        /** Format: uuid */
+                        sessionId: string;
+                        unusedMinutes: number;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    extendSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Optimistic concurrency token from the last read */
+                    expectedVersion: number;
+                    minutes: number;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    previewSessionExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    minutes?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        allowedMinutes: number[];
+                        available: boolean;
+                        /** Format: uuid */
+                        bookingId: string;
+                        /** @description Why the requested minutes cannot be extended (code, message, details) */
+                        conflict: {
+                            [key: string]: unknown;
+                        } | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        currentEndAt: string;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        freeUntil: string | null;
+                        limitedBy?: string;
+                        lines?: {
+                            [key: string]: unknown;
+                        }[];
+                        maxMinutes: number;
+                        minMinutes: number;
+                        minutes?: number | null;
+                        /**
+                         * Format: date-time
+                         * @description UTC instant (ISO 8601)
+                         */
+                        newEndAt?: string | null;
+                        price: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        } | null;
+                        /** Format: uuid */
+                        sessionId: string;
+                        stepMinutes: number;
                     };
                 };
             };

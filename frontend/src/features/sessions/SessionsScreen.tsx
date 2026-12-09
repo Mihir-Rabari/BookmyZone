@@ -17,6 +17,7 @@ import type { SessionRecord } from "@/lib/api/schemas";
 import { useSessions } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
 import { CompleteSessionDialog } from "./CompleteSessionDialog";
+import { ExtendSessionDialog } from "./ExtendSessionDialog";
 
 const ALL = "all";
 
@@ -26,6 +27,8 @@ export function SessionsScreen() {
   const [f, setF, reset] = useUrlState({ state: ALL });
   const [cursors, setCursors] = useState<string[]>([]);
   const [completing, setCompleting] = useState<SessionRecord | null>(null);
+  const [extending, setExtending] = useState<SessionRecord | null>(null);
+  const [endingEarly, setEndingEarly] = useState<SessionRecord | null>(null);
   const cursor = cursors[cursors.length - 1];
   const list = useSessions({ limit: 20, cursor, state: f.state === ALL ? undefined : f.state });
 
@@ -53,9 +56,17 @@ export function SessionsScreen() {
               Booking
             </Link>
             {row.original.state === "live" ? (
-              <Button icon="complete" size="sm" onClick={() => setCompleting(row.original)}>
-                Complete
-              </Button>
+              <>
+                <Button icon="add" size="sm" variant="secondary" onClick={() => setExtending(row.original)}>
+                  Extend
+                </Button>
+                <Button icon="complete" size="sm" variant="secondary" onClick={() => setEndingEarly(row.original)}>
+                  End early
+                </Button>
+                <Button icon="complete" size="sm" onClick={() => setCompleting(row.original)}>
+                  Complete
+                </Button>
+              </>
             ) : null}
           </div>
         ),
@@ -106,6 +117,8 @@ export function SessionsScreen() {
         />
       </div>
       {completing ? <CompleteSessionDialog session={completing} open onOpenChange={(o) => !o && setCompleting(null)} /> : null}
+      {endingEarly ? <CompleteSessionDialog early session={endingEarly} open onOpenChange={(o) => !o && setEndingEarly(null)} /> : null}
+      {extending ? <ExtendSessionDialog session={extending} open onOpenChange={(o) => !o && setExtending(null)} /> : null}
     </ScreenFrame>
   );
 }
