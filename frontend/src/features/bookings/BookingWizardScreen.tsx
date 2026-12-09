@@ -9,6 +9,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Icon } from "@/design-system/icons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormField } from "@/components/ui/form-field";
@@ -118,7 +119,7 @@ export function BookingWizardScreen() {
       description="Admin walk-in or phone booking. Price and availability always come from the server."
       actions={
         <Link href="/bookings" className={buttonVariants({ variant: "secondary" })}>
-          Back to bookings
+          <Icon name="chevronLeft" /> Back to bookings
         </Link>
       }
     >
@@ -181,7 +182,7 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
         ))}
       </ul>
       {q.trim() && customers.data && results.length === 0 ? <p className="text-sm text-foreground-muted">No customers match.</p> : null}
-      <Button variant="secondary" className="self-start" onClick={() => setCreating(true)}>
+      <Button icon="add" variant="secondary" className="self-start" onClick={() => setCreating(true)}>
         New customer
       </Button>
       {creating ? (
@@ -401,7 +402,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
                 The UPI payment is not confirmed yet. Confirm it with the UTR from the bank app, here or later from Attention Needed.
                 {result.hold ? ` The station is held until ${formatInstant(result.hold.expiresAt, venue.timezone)}.` : ""}
               </p>
-              <Button className="self-start" onClick={() => setConfirming(true)}>
+              <Button icon="confirm" className="self-start" onClick={() => setConfirming(true)}>
                 Confirm payment
               </Button>
               {confirming ? <ConfirmPaymentDialog bookingId={result.booking.id} open onOpenChange={setConfirming} onDone={() => void created.refetch()} /> : null}
@@ -411,7 +412,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
             <>
               <HoldCountdown expiresAt={result.hold.expiresAt} onExpired={() => void created.refetch()} />
               <p className="text-sm text-foreground-muted">Waiting for the payment provider. This page does not confirm the booking; the status above comes from the server.</p>
-              <Button variant="secondary" className="self-start" onClick={() => void created.refetch()} loading={created.isFetching}>
+              <Button icon="refresh" variant="secondary" className="self-start" onClick={() => void created.refetch()} loading={created.isFetching}>
                 Refresh status
               </Button>
             </>
@@ -419,9 +420,9 @@ function Wizard({ onNew }: { onNew: () => void }) {
           {liveState === "expired" ? <p role="alert" className="text-sm text-tone-danger-fg">The hold expired and the booking was not confirmed.</p> : null}
           <div className="flex flex-wrap gap-2">
             <Link className={buttonVariants({ variant: "secondary" })} href={`/bookings/${result.booking.id}`}>
-              Open booking
+              <Icon name="bookings" /> Open booking
             </Link>
-            <Button variant="secondary" onClick={onNew}>
+            <Button icon="calendarAdd" variant="secondary" onClick={onNew}>
               New booking
             </Button>
           </div>
@@ -452,10 +453,10 @@ function Wizard({ onNew }: { onNew: () => void }) {
             <>
               <CustomerPicker onPick={pickCustomer} error={errors.customerId?.message} />
               <div className="flex gap-2">
-                <Button variant="secondary" disabled>
+                <Button icon="chevronLeft" variant="secondary" disabled>
                   Back
                 </Button>
-                <Button onClick={() => void next()}>Next</Button>
+                <Button icon="chevronRight" onClick={() => void next()}>Next</Button>
               </div>
             </>
           ) : null}
@@ -591,7 +592,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
                   <p className="text-sm text-foreground-muted">The price appears once the station, game and time are chosen.</p>
                 ) : null}
                 {quoteExpired ? (
-                  <Button variant="secondary" className="self-start" loading={quoteMutation.isPending} onClick={() => askQuote(key)}>
+                  <Button icon="refresh" variant="secondary" className="self-start" loading={quoteMutation.isPending} onClick={() => askQuote(key)}>
                     Refresh quote
                   </Button>
                 ) : null}
@@ -632,10 +633,10 @@ function Wizard({ onNew }: { onNew: () => void }) {
                 </p>
               ) : null}
               <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => goTo(0)}>
+                <Button icon="chevronLeft" variant="secondary" onClick={() => goTo(0)}>
                   Back
                 </Button>
-                <Button type="submit" loading={create.isPending} disabled={!quote || quoteExpired}>
+                <Button icon="calendarAdd" type="submit" loading={create.isPending} disabled={!quote || quoteExpired}>
                   Book
                 </Button>
               </div>

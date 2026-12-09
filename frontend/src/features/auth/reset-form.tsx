@@ -50,7 +50,7 @@ function RequestForm() {
       <FormField label="Email" error={form.formState.errors.email?.message} required>
         <Input type="email" autoComplete="username" {...form.register("email")} />
       </FormField>
-      <Button type="submit" loading={form.formState.isSubmitting}>Send reset link</Button>
+      <Button icon="send" type="submit" loading={form.formState.isSubmitting}>Send reset link</Button>
     </form>
   );
 }
@@ -87,7 +87,7 @@ function ConfirmForm({ token }: { token: string }) {
       <FormField label="Confirm password" error={errors.confirm?.message} required>
         <Input type="password" autoComplete="new-password" {...form.register("confirm")} />
       </FormField>
-      <Button type="submit" loading={form.formState.isSubmitting}>Update password</Button>
+      <Button icon="save" type="submit" loading={form.formState.isSubmitting}>Update password</Button>
     </form>
   );
 }

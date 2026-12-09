@@ -113,17 +113,17 @@ export function CalendarScreen() {
               </>
             ) : (
               <div className="flex flex-wrap items-end gap-2">
-                <Button variant="secondary" aria-label="Previous period" onClick={() => setF({ date: stepAnchor(kind, range.fromDate, -1) })}>
+                <Button icon="chevronLeft" variant="secondary" aria-label="Previous period" onClick={() => setF({ date: stepAnchor(kind, range.fromDate, -1) })}>
                   Previous
                 </Button>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="cal-date">Date</Label>
                   <DatePicker id="cal-date" value={f.date || today} onChange={(v) => setF({ date: v })} />
                 </div>
-                <Button variant="secondary" aria-label="Next period" onClick={() => setF({ date: stepAnchor(kind, range.fromDate, 1) })}>
+                <Button icon="chevronRight" variant="secondary" aria-label="Next period" onClick={() => setF({ date: stepAnchor(kind, range.fromDate, 1) })}>
                   Next
                 </Button>
-                <Button variant="ghost" onClick={() => setF({ date: today })}>
+                <Button icon="calendar" variant="ghost" onClick={() => setF({ date: today })}>
                   Today
                 </Button>
               </div>

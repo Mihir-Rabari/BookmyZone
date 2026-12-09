@@ -58,15 +58,15 @@ function StartSessionDialog({ s, open, onOpenChange }: { s: FloorStation; open: 
                       {b.gameName ? `, ${b.gameName}` : ""}
                     </p>
                   </div>
-                  <Button size="sm" disabled={!b.permittedActions.includes("check_in")} onClick={() => setStarting(b)}>
-                    <Icon name="play" /> Start
+                  <Button icon="play" size="sm" disabled={!b.permittedActions.includes("check_in")} onClick={() => setStarting(b)}>
+                    Start
                   </Button>
                 </li>
               ))}
             </ul>
           )}
           <DialogFooter>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>Close</Button>
+            <Button icon="close" variant="secondary" onClick={() => onOpenChange(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -82,14 +82,14 @@ function StationActions({ s, sessionFor, onComplete }: { s: FloorStation; sessio
   if (cur) {
     return (
       <div className="flex flex-wrap gap-2">
-        {cur.permittedActions.includes("complete_session") && sessionFor ? <Button size="sm" onClick={() => onComplete(sessionFor)}><Icon name="check" /> Complete session</Button> : null}
+        {cur.permittedActions.includes("complete_session") && sessionFor ? <Button icon="check" size="sm" onClick={() => onComplete(sessionFor)}>Complete session</Button> : null}
         <Link href={`/bookings/${cur.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}><Icon name="bookings" /> Open booking</Link>
       </div>
     );
   }
   return (
     <div className="flex flex-wrap gap-2">
-      <Button size="sm" onClick={() => setPicking(true)}><Icon name="play" /> Start session</Button>
+      <Button icon="play" size="sm" onClick={() => setPicking(true)}>Start session</Button>
       <Link href={`/bookings/new?station=${encodeURIComponent(s.stationId)}`} className={buttonVariants({ variant: "secondary", size: "sm" })}><Icon name="calendar" /> Book a session</Link>
       {picking ? <StartSessionDialog s={s} open onOpenChange={(o) => !o && setPicking(false)} /> : null}
     </div>
@@ -158,7 +158,7 @@ export function LiveFloorScreen() {
   if (!can("operations.manage")) body = <ForbiddenState />;
   else if (floor.isPending) body = <LoadingState label="Loading live floor" rows={6} />;
   else if (floor.error) body = <ErrorState error={floor.error} onRetry={() => void floor.refetch()} />;
-  else if (floor.data.stations.length === 0) body = <EmptyState icon="stations" title="No stations configured" description="Add stations to see the floor." action={<Link href="/stations" className={buttonVariants({ variant: "secondary" })}>Go to Stations</Link>} />;
+  else if (floor.data.stations.length === 0) body = <EmptyState icon="stations" title="No stations configured" description="Add stations to see the floor." action={<Link href="/stations" className={buttonVariants({ variant: "secondary" })}><Icon name="stations" /> Go to Stations</Link>} />;
   else if (stations.length === 0) body = <EmptyState icon="filter" title="No stations with this status" description="Change the status filter." />;
   else if (f.view === "list")
     body = (
@@ -212,11 +212,11 @@ export function LiveFloorScreen() {
       path="/live-floor"
       actions={
         <>
-          <Button variant="secondary" onClick={() => { void floor.refetch(); void live.refetch(); }} loading={floor.isFetching && !floor.isPending}>
-            <Icon name="refresh" /> Refresh
+          <Button icon="refresh" variant="secondary" onClick={() => { void floor.refetch(); void live.refetch(); }} loading={floor.isFetching && !floor.isPending}>
+            Refresh
           </Button>
           <Link href="/bookings/new" className={buttonVariants()}>
-            New booking
+            <Icon name="add" /> New booking
           </Link>
         </>
       }

@@ -57,7 +57,7 @@ export function ReportsScreen() {
       <div className="flex flex-col gap-4">
         <div role="group" aria-label="Report type" className="flex flex-wrap gap-2">
           {REPORT_TYPES.map((t) => (
-            <Button key={t.value} size="sm" variant={t.value === type ? "primary" : "secondary"} aria-pressed={t.value === type} onClick={() => setF({ type: t.value })}>
+            <Button iconless key={t.value} size="sm" variant={t.value === type ? "primary" : "secondary"} aria-pressed={t.value === type} onClick={() => setF({ type: t.value })}>
               {t.label}
             </Button>
           ))}

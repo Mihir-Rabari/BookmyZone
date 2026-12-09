@@ -23,7 +23,7 @@ function NoVenueAccess() {
         <h2 className="text-base font-semibold">No venue access</h2>
         <p className="text-sm text-foreground-muted">Your account is signed in but has no venue assigned. Ask a venue owner to grant you access, then sign in again.</p>
         {error ? <p role="alert" className="text-sm text-tone-danger-fg">{error}</p> : null}
-        <Button
+        <Button icon="logout"
           variant="secondary"
           loading={signingOut}
           onClick={async () => {

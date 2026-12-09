@@ -98,13 +98,13 @@ export function ExportPanel({ type, from, to, disabled }: { type: string; from: 
         <div className="w-32">
           <Select aria-label="Export format" options={FORMATS} value={format} onValueChange={(v) => setFormat(v as "csv" | "xlsx")} />
         </div>
-        <Button
+        <Button icon="export"
           variant="secondary"
           disabled={disabled || busy}
           loading={create.isPending}
           onClick={() => create.mutate({ type, format, filters: { from, to } })}
         >
-          <Icon name="export" /> Start export
+          Start export
         </Button>
       </div>
       <div aria-live="polite" className="text-sm">
@@ -115,8 +115,8 @@ export function ExportPanel({ type, from, to, disabled }: { type: string; from: 
             <Badge tone={JOB_LABEL[data.status].tone}><Icon name={JOB_LABEL[data.status].icon} className="h-3.5 w-3.5" /> {JOB_LABEL[data.status].label}</Badge>
             <span>{data.type} as {data.format.toUpperCase()}</span>
             {data.status === "succeeded" ? (
-              <Button size="sm" variant="secondary" loading={downloading} onClick={() => void download()}>
-                <Icon name="export" /> Download file
+              <Button icon="export" size="sm" variant="secondary" loading={downloading} onClick={() => void download()}>
+                Download file
               </Button>
             ) : null}
             {downloadError ? <span role="alert" className="text-tone-danger-fg">Could not download the file: {downloadError}</span> : null}
@@ -125,7 +125,7 @@ export function ExportPanel({ type, from, to, disabled }: { type: string; from: 
             {gaveUp && data.status !== "succeeded" && data.status !== "failed" ? (
               <>
                 <span>Still working. Automatic checks stopped.</span>
-                <Button size="sm" variant="secondary" onClick={() => { polls.current = 0; setGaveUp(false); void job.refetch(); }}>Check again</Button>
+                <Button icon="refresh" size="sm" variant="secondary" onClick={() => { polls.current = 0; setGaveUp(false); void job.refetch(); }}>Check again</Button>
               </>
             ) : null}
           </p>

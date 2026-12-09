@@ -68,7 +68,7 @@ export function LoginForm() {
       <FormField label="Password" error={errors.password?.message} required>
         <Input type="password" autoComplete="current-password" {...form.register("password")} />
       </FormField>
-      <Button type="submit" loading={isSubmitting}>Sign in</Button>
+      <Button icon="signIn" type="submit" loading={isSubmitting}>Sign in</Button>
       <a href="/reset-password" className="text-center text-sm text-primary-text underline-offset-4 hover:underline">
         Forgot your password?
       </a>

@@ -13,7 +13,6 @@ import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { Icon } from "@/design-system/icons";
 import { describeError } from "@/lib/api";
 import type { Booking, CustomerMembership } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
@@ -60,16 +59,16 @@ export function CustomerProfileScreen({ id }: { id: string }) {
       actions={
         c ? (
           <div className="flex gap-2">
-            <Button variant="secondary" disabled={archived} onClick={() => setEditing(true)}>
+            <Button icon="edit" variant="secondary" disabled={archived} onClick={() => setEditing(true)}>
               Edit
             </Button>
             {archived ? (
-              <Button variant="secondary" loading={mutations.restore.isPending} onClick={() => void toggleArchive()}>
+              <Button icon="restore" variant="secondary" loading={mutations.restore.isPending} onClick={() => void toggleArchive()}>
                 Restore customer
               </Button>
             ) : (
-              <Button variant="secondary" onClick={() => setArchiving(true)}>
-                <Icon name="archive" /> Archive
+              <Button icon="archive" variant="secondary" onClick={() => setArchiving(true)}>
+                Archive
               </Button>
             )}
           </div>
@@ -115,7 +114,7 @@ export function CustomerProfileScreen({ id }: { id: string }) {
             onOpenChange={setArchiving}
             title={`Archive ${c.name}?`}
             description="Archived customers stay in history and reports but cannot take new bookings. You can restore them later."
-            confirmLabel="Archive customer"
+            confirmLabel="Archive customer" confirmIcon="archive"
             destructive
             loading={mutations.archive.isPending}
             onConfirm={() => void toggleArchive()}
@@ -169,7 +168,7 @@ function MembershipsSection({ customerId, disabled }: { customerId: string; disa
     {
       id: "utr",
       header: () => <span className="sr-only">Confirm payment</span>,
-      cell: ({ row }) => (awaitingUtr(row.original) ? <Button size="sm" onClick={() => setConfirming(row.original.id)}>Confirm UTR</Button> : null),
+      cell: ({ row }) => (awaitingUtr(row.original) ? <Button icon="confirm" size="sm" onClick={() => setConfirming(row.original.id)}>Confirm UTR</Button> : null),
     },
     {
       id: "open",
@@ -185,8 +184,8 @@ function MembershipsSection({ customerId, disabled }: { customerId: string; disa
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-foreground-muted">The default free plan always applies. Paid memberships below add benefits.</p>
-        <Button variant="secondary" size="sm" disabled={disabled} onClick={() => setAdding(true)}>
-          <Icon name="add" /> Add membership
+        <Button icon="add" variant="secondary" size="sm" disabled={disabled} onClick={() => setAdding(true)}>
+          Add membership
         </Button>
       </div>
       {expiring.length > 0 ? (

@@ -74,7 +74,7 @@ export function AddMembershipDialog({
             <Select options={methodOptions} value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} />
           </FormField>
           <DialogFooter>
-            <Button type="submit" loading={add.isPending}>Add membership</Button>
+            <Button icon="add" type="submit" loading={add.isPending}>Add membership</Button>
           </DialogFooter>
         </form>
       </DialogContent>

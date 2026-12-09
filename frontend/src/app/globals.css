@@ -142,27 +142,11 @@
   }
   .bmz-card-static:hover { transform: none; }
 
-  /* Primary button: glow + sheen sweep */
+  /* Primary button: flat, calm; colour change only (no glow, sheen or movement) */
   .bmz-btn-primary {
-    position: relative;
-    overflow: hidden;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.15), 0 4px 14px -4px color-mix(in srgb, var(--c-primary) 60%, transparent);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
   }
-  .bmz-btn-primary::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(110deg, transparent 30%, color-mix(in srgb, var(--c-primary-foreground) 28%, transparent) 50%, transparent 70%);
-    transform: translateX(-120%);
-    transition: transform 700ms var(--ease-out-expo);
-  }
-  .bmz-btn-primary:hover:not(:disabled)::after { transform: translateX(120%); }
-  .bmz-btn-primary:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.15), 0 8px 22px -4px color-mix(in srgb, var(--c-primary) 70%, transparent);
-  }
-  .bmz-btn-primary:active:not(:disabled) { transform: scale(0.97); }
+  .bmz-btn-primary:active:not(:disabled) { transform: none; filter: brightness(0.94); }
 
   /* Inputs glow on focus */
   .bmz-field:focus,
@@ -219,15 +203,4 @@
   .bmz-aurora::after { width: 24rem; height: 24rem; bottom: -8rem; right: -4rem; background: color-mix(in srgb, var(--c-chart-2) 22%, transparent); animation-delay: -7s; }
 
   .bmz-logo { background: linear-gradient(135deg, var(--c-primary), var(--c-chart-2)); animation: bmz-glow 2.8s ease-in-out infinite; }
-  .bmz-nav-active::before {
-    content: "";
-    position: absolute;
-    left: -0.5rem;
-    top: 22%;
-    bottom: 22%;
-    width: 3px;
-    border-radius: 9999px;
-    background: var(--c-primary);
-    animation: bmz-pop-in 300ms var(--ease-spring);
-  }
 }

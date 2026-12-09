@@ -39,7 +39,7 @@ export function PaymentLines({ payments, onMarkUnpaid }: { payments: BookingPaym
               ) : null}
             </span>
             {onMarkUnpaid && p.voidable ? (
-              <Button size="sm" variant="secondary" aria-label={`Mark ${METHOD_LABEL[p.method] ?? p.method} payment of ${formatMoney(p.amount)} unpaid`} onClick={() => onMarkUnpaid(p)}>
+              <Button icon="restore" size="sm" variant="secondary" aria-label={`Mark ${METHOD_LABEL[p.method] ?? p.method} payment of ${formatMoney(p.amount)} unpaid`} onClick={() => onMarkUnpaid(p)}>
                 Mark unpaid
               </Button>
             ) : null}

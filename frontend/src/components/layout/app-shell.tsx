@@ -62,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="hidden text-sm text-foreground-muted sm:inline">{venue.name}</span>
           ) : null}
           <ThemeToggle />
-          <Button
+          <Button icon="logout"
             variant="ghost"
             size="sm"
             loading={loggingOut}
@@ -77,7 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               }
             }}
           >
-            <Icon name="logout" /> <span className="hidden sm:inline">Sign out</span>
+            <span className="hidden sm:inline">Sign out</span>
             <span className="sr-only sm:hidden">Sign out</span>
           </Button>
         </header>

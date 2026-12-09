@@ -81,7 +81,7 @@ function CustomerForm({ customer, onSaved }: { customer?: Customer; onSaved: (c:
         <Input type="email" autoComplete="off" {...form.register("email")} />
       </FormField>
       <DialogFooter>
-        <Button type="submit" loading={pending}>
+        <Button icon="save" type="submit" loading={pending}>
           {customer ? "Save changes" : "Create customer"}
         </Button>
       </DialogFooter>

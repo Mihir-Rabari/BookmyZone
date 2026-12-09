@@ -47,8 +47,8 @@ export function MarkCollected({ bookingId, due, onDone }: { bookingId: string; d
   return (
     <form onSubmit={submit} noValidate aria-label="Mark due as collected" className="flex flex-col gap-2 rounded-md border p-3">
       <div role="group" aria-label="Collected by" className="flex gap-2">
-        <Button type="button" size="sm" variant={method === "cash" ? "primary" : "secondary"} aria-pressed={method === "cash"} onClick={() => setMethod("cash")}>Cash</Button>
-        <Button type="button" size="sm" variant={method === "upi" ? "primary" : "secondary"} aria-pressed={method === "upi"} onClick={() => setMethod("upi")}>UPI</Button>
+        <Button iconless type="button" size="sm" variant={method === "cash" ? "primary" : "secondary"} aria-pressed={method === "cash"} onClick={() => setMethod("cash")}>Cash</Button>
+        <Button iconless type="button" size="sm" variant={method === "upi" ? "primary" : "secondary"} aria-pressed={method === "upi"} onClick={() => setMethod("upi")}>UPI</Button>
       </div>
       <FormField label="Amount collected" help={`Leave empty to collect the full ${formatMoney(due)}, or enter a part payment.`} error={error ?? undefined}>
         <Input inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={minorToMajorInput(due)} />
@@ -58,7 +58,7 @@ export function MarkCollected({ bookingId, due, onDone }: { bookingId: string; d
           <Input autoComplete="off" value={utr} onChange={(e) => setUtr(e.target.value)} />
         </FormField>
       ) : null}
-      <Button type="submit" size="sm" className="self-start" loading={collect.isPending}>Mark collected</Button>
+      <Button icon="collect" type="submit" size="sm" className="self-start" loading={collect.isPending}>Mark collected</Button>
     </form>
   );
 }

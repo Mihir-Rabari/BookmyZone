@@ -77,7 +77,7 @@ export function MembershipDetailScreen({ id }: { id: string }) {
           {awaitingUtr(m) ? (
             <div className="flex flex-col gap-2 rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm">
               <p>This membership is waiting for the UPI payment to be confirmed. Its benefits cannot be used until you enter the UTR.</p>
-              <Button className="self-start" onClick={() => setUtrOpen(true)}>Confirm UTR</Button>
+              <Button icon="confirm" className="self-start" onClick={() => setUtrOpen(true)}>Confirm UTR</Button>
             </div>
           ) : null}
           {m.autopayEnabled === true ? (

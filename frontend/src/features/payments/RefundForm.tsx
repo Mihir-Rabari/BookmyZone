@@ -76,7 +76,7 @@ export function RefundForm({ payment, remaining }: { payment: Payment; remaining
         A manual refund is an override of the automatic cancellation refund. It is for authorized administrators only, needs a verified authenticator code (MFA step-up) and a reason of at least {OVERRIDE_REASON_MIN} characters. The reason, your account and the source admin override are recorded in the audit log.
       </p>
       {!mfaOk ? <p role="alert" className="text-sm text-tone-warning-fg">Set up multi-factor authentication for your own account before refunding.</p> : null}
-      <Button type="submit" variant="destructive" loading={refund.isPending} disabled={!mfaOk}>Request refund</Button>
+      <Button icon="refunds" type="submit" variant="destructive" loading={refund.isPending} disabled={!mfaOk}>Request refund</Button>
     </form>
   );
 }

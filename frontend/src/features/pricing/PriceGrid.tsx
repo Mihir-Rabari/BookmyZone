@@ -103,7 +103,7 @@ export function PriceGrid({ draft, edit, errors }: { draft: PricingDraft; edit: 
                     </td>
                     <td className="p-1 align-top">
                       {n > 1 && (read(n, HOUR) || read(n, HALF)) ? (
-                        <Button type="button" variant="ghost" size="sm" aria-label={`Clear ${who} ${label(n)} prices`} onClick={() => clearRow(n)}>Clear</Button>
+                        <Button icon="delete" type="button" variant="ghost" size="sm" aria-label={`Clear ${who} ${label(n)} prices`} onClick={() => clearRow(n)}>Clear</Button>
                       ) : null}
                     </td>
                   </tr>
@@ -115,7 +115,7 @@ export function PriceGrid({ draft, edit, errors }: { draft: PricingDraft; edit: 
         {stale > 0 ? (
           <div role="status" data-testid="stale-player-prices" className="flex flex-wrap items-center gap-3 rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm text-tone-warning-fg">
             <span>{stale} saved {stale === 1 ? "price" : "prices"} can never be used (more players than a station seats, or a separate 1 player price).</span>
-            <Button type="button" variant="secondary" size="sm" onClick={clearStale}>Remove them</Button>
+            <Button icon="delete" type="button" variant="secondary" size="sm" onClick={clearStale}>Remove them</Button>
           </div>
         ) : null}
         <p className="text-xs text-foreground-muted">

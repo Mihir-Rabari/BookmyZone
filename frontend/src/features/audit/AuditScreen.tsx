@@ -10,7 +10,6 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Icon } from "@/design-system/icons";
 import type { AuditEntry } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
 import { formatInstant } from "@/lib/formatting";
@@ -80,7 +79,7 @@ export function AuditScreen() {
           <FormField label="To" error={invalidRange ? "The end date is before the start date" : undefined}>
             <DatePicker value={f.to} onChange={(v) => { pager.reset(); setF({ to: v }); }} placeholder="Any date" invalid={invalidRange} />
           </FormField>
-          <Button variant="secondary" size="sm" onClick={() => query.refetch()}><Icon name="refresh" /> Refresh</Button>
+          <Button icon="refresh" variant="secondary" size="sm" onClick={() => query.refetch()}>Refresh</Button>
         </FilterBar>
         <p className="text-xs text-foreground-muted">The audit log is read only. Emails, phone numbers and tokens in free text are redacted.</p>
         <DataTable
