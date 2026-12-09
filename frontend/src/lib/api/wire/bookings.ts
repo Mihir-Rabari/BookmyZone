@@ -95,6 +95,7 @@ export function bookingSessionToUi(w: Json, L: Lookups): Json | null {
     endedAt,
     reservedMinutes: num(w.reservedMinutes),
     actualMinutes: endedAt && typeof s.actualStartAt === "string" ? minutesBetween(s.actualStartAt, endedAt) : null,
+    earlyStartMinutes: typeof s.earlyStartMinutes === "number" ? s.earlyStartMinutes : null,
   };
 }
 

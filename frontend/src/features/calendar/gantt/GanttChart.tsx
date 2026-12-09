@@ -50,7 +50,7 @@ function ShiftRequest({ bookingId, startAt, onClose }: { bookingId: string; star
       <Dialog open onOpenChange={(o) => !o && onClose()}>
         <DialogContent title="Cannot shift this booking" description="The server does not allow a shift in the current state (for example the one shift allowance is used or the session started).">
           <DialogFooter>
-            <Button onClick={onClose}>Close</Button>
+            <Button icon="close" onClick={onClose}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

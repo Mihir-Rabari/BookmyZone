@@ -11,7 +11,6 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Icon } from "@/design-system/icons";
 import type { Refund } from "@/lib/api/schemas";
 import { useVenue, useVenueId } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
@@ -102,7 +101,7 @@ export function RefundsScreen() {
               }}
             />
           </FormField>
-          <Button
+          <Button icon="refresh"
             variant="secondary"
             size="sm"
             onClick={() => {
@@ -112,7 +111,7 @@ export function RefundsScreen() {
             }}
             loading={query.isFetching && !query.isPending}
           >
-            <Icon name="refresh" /> Refresh
+            Refresh
           </Button>
         </FilterBar>
         {inFlight || gaveUp ? (

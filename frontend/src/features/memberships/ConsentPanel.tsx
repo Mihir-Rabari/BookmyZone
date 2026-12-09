@@ -94,12 +94,12 @@ export function ConsentPanel({
       {mode === null ? (
         <div className="flex gap-2">
           {membership.planRenewable !== false && (membership.autopayConsent !== "granted" || fresh) ? (
-            <Button variant="secondary" size="sm" loading={busy} onClick={() => open("grant")}>
+            <Button icon="shield" variant="secondary" size="sm" loading={busy} onClick={() => open("grant")}>
               {fresh ? "Record fresh consent" : "Record consent"}
             </Button>
           ) : null}
           {membership.autopayConsent === "granted" ? (
-            <Button variant="secondary" size="sm" loading={busy} onClick={() => open("revoke")}>
+            <Button icon="shield" variant="secondary" size="sm" loading={busy} onClick={() => open("revoke")}>
               Revoke consent
             </Button>
           ) : null}
@@ -139,10 +139,10 @@ export function ConsentPanel({
             </div>
           ) : null}
           <div className="flex gap-2">
-            <Button type="submit" size="sm" variant={mode === "grant" ? "primary" : "destructive"} loading={busy}>
+            <Button icon="shield" type="submit" size="sm" variant={mode === "grant" ? "primary" : "destructive"} loading={busy}>
               {mode === "grant" ? "Record consent" : "Revoke consent"}
             </Button>
-            <Button type="button" size="sm" variant="secondary" onClick={() => setMode(null)}>
+            <Button icon="close" type="button" size="sm" variant="secondary" onClick={() => setMode(null)}>
               Cancel
             </Button>
           </div>

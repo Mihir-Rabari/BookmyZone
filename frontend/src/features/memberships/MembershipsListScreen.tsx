@@ -16,7 +16,6 @@ import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Icon } from "@/design-system/icons";
 import { describeError } from "@/lib/api";
 import type { CustomerMembership, MembershipPlan } from "@/lib/api/schemas";
 import { formatDuration, formatMoney } from "@/lib/formatting";
@@ -114,15 +113,15 @@ function PlansTab({
         const p = row.original;
         return (
           <span className="flex justify-end gap-1">
-            <Button variant="ghost" size="sm" onClick={() => setEditing(p)} aria-label={`${p.status === "active" ? "Edit and preview" : "View"} ${p.name}`}>
+            <Button icon="view" variant="ghost" size="sm" onClick={() => setEditing(p)} aria-label={`${p.status === "active" ? "Edit and preview" : "View"} ${p.name}`}>
               {p.status === "active" ? "Edit and preview" : "View"}
             </Button>
             {p.status === "active" ? (
-              <Button variant="ghost" size="sm" onClick={() => setArchiving(p)} aria-label={`Archive ${p.name}`}>
-                <Icon name="archive" /> Archive
+              <Button icon="archive" variant="ghost" size="sm" onClick={() => setArchiving(p)} aria-label={`Archive ${p.name}`}>
+                Archive
               </Button>
             ) : (
-              <Button variant="ghost" size="sm" onClick={() => void restore(p)} aria-label={`Restore ${p.name}`}>
+              <Button icon="restore" variant="ghost" size="sm" onClick={() => void restore(p)} aria-label={`Restore ${p.name}`}>
                 Restore
               </Button>
             )}
@@ -143,8 +142,8 @@ function PlansTab({
             <Select options={STATUS_OPTIONS} value={status} onValueChange={(v) => { pages.reset(); onFilter({ status: v }); }} />
           </FormField>
         </FilterBar>
-        <Button onClick={() => setEditing("new")}>
-          <Icon name="add" /> New plan
+        <Button icon="add" onClick={() => setEditing("new")}>
+          New plan
         </Button>
       </div>
       {actionError ? <p role="alert" className="text-sm text-tone-danger-fg">{actionError}</p> : null}
@@ -186,7 +185,7 @@ function PlansTab({
         onOpenChange={(o) => !o && setArchiving(null)}
         title={`Archive ${archiving?.name ?? "plan"}?`}
         description="The plan can no longer be sold. Existing customer terms keep running. You can restore it later."
-        confirmLabel="Archive plan"
+        confirmLabel="Archive plan" confirmIcon="archive"
         destructive
         loading={mutations.archive.isPending}
         onConfirm={async () => {
@@ -249,7 +248,7 @@ function TermsTab() {
     {
       id: "utr",
       header: () => <span className="sr-only">Confirm payment</span>,
-      cell: ({ row }) => (awaitingUtr(row.original) ? <Button size="sm" onClick={() => setConfirming(row.original.id)}>Confirm UTR</Button> : null),
+      cell: ({ row }) => (awaitingUtr(row.original) ? <Button icon="confirm" size="sm" onClick={() => setConfirming(row.original.id)}>Confirm UTR</Button> : null),
     },
     {
       id: "open",
@@ -264,7 +263,7 @@ function TermsTab() {
   return (
     <>
     <div className="flex items-center gap-2">
-      <Button variant={onlyExpiring ? "primary" : "secondary"} size="sm" aria-pressed={onlyExpiring} onClick={() => { pages.reset(); setOnlyExpiring((v) => !v); }}>
+      <Button iconless variant={onlyExpiring ? "primary" : "secondary"} size="sm" aria-pressed={onlyExpiring} onClick={() => { pages.reset(); setOnlyExpiring((v) => !v); }}>
         Expiring today
       </Button>
     </div>

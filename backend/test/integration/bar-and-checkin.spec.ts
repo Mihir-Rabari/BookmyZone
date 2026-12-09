@@ -1,3 +1,4 @@
+import { Client as PgClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ClockService } from '../../src/common/clock';
 import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
@@ -45,7 +46,8 @@ describe('check-in code and bar (real PostgreSQL)', () => {
 
   const checkIn = async (id: string, at: Date, extra: object = {}) => {
     const b = await f.get(`/bookings/${id}`);
-    return f.post(`/bookings/${id}/check-in`, { actualArrivalAt: at.toISOString(), expectedVersion: b.json.version, ...extra }, f.admin, idem());
+    // rawPost sends exactly what the test gives (the shared f.post would add the booking's real code)
+    return f.rawPost(`/bookings/${id}/check-in`, { actualArrivalAt: at.toISOString(), expectedVersion: b.json.version, ...extra }, f.admin, idem());
   };
 
   it('the customer sees a code once confirmed; staff cannot check in without it and it is never in the admin payload', async () => {
@@ -82,11 +84,89 @@ describe('check-in code and bar (real PostgreSQL)', () => {
     clock.freeze(null);
   });
 
-  it('a desk booking made by staff needs no code', async () => {
-    const q = await f.quote({ stationId: f.stationIds[2]!, startAt: slot(32) });
-    const b = await f.book(q.json.quoteId, q.json.total.amountMinor, 'cash');
+  /** A booking made by staff in the admin New booking form (not a walk-in unless asked): the customer is not at the desk yet. */
+  async function staffBooking(station: number, hoursAhead: number, walkIn = false) {
+    const start = walkIn ? new Date(Math.floor(Date.now() / 60_000) * 60_000) : slot(hoursAhead);
+    const q = await f.quote({ stationId: f.stationIds[station]!, startAt: start, walkIn });
+    expect(q.status, JSON.stringify(q.json)).toBe(201);
+    const b = await f.book(q.json.quoteId, q.json.total.amountMinor, 'cash', walkIn);
     expect(b.status, JSON.stringify(b.json)).toBe(201);
-    expect(b.json.booking?.requiresCheckinCode ?? b.json.requiresCheckinCode).toBe(false);
+    return { id: b.json.booking.id as string, start, booking: b.json.booking };
+  }
+  const sql = async (text: string, params: unknown[] = []) => {
+    const pg = new PgClient({ connectionString: h.databaseUrl });
+    await pg.connect();
+    try { return (await pg.query(text, params)).rows; } finally { await pg.end(); }
+  };
+
+  it('a booking made by staff also gets a code: check-in needs it, a wrong one is counted, the right one starts, and the admin payload never shows it', async () => {
+    const { id, start, booking } = await staffBooking(2, 32);
+    expect(booking.requiresCheckinCode).toBe(true);
+    const code = (await f.checkinCodeOf(id))!;
+    expect(code).toMatch(/^\d{6}$/);
+    expect(JSON.stringify((await f.get(`/bookings/${id}`)).json)).not.toContain(code);
+    clock.freeze(start);
+    const none = await checkIn(id, start);
+    expect(none.status).toBe(400);
+    expect(JSON.stringify(none.json)).toContain('code_required');
+    const wrong = await checkIn(id, start, { code: code === '000000' ? '111111' : '000000' });
+    expect(wrong.status).toBe(400);
+    expect(JSON.stringify(wrong.json)).toContain('code_invalid');
+    expect((await sql('select checkin_attempts n from bookings where id = $1', [id]))[0].n).toBe(1);
+    const right = await checkIn(id, start, { code });
+    expect(right.status, JSON.stringify(right.json)).toBe(200);
+    expect(right.json.booking.state).toBe('live');
+    clock.freeze(null);
+  });
+
+  it('completing a session never needs a code', async () => {
+    const { id, start } = await staffBooking(0, 33);
+    clock.freeze(start);
+    const ci = await checkIn(id, start, { code: (await f.checkinCodeOf(id))! });
+    expect(ci.status, JSON.stringify(ci.json)).toBe(200);
+    const end = new Date(start.getTime() + 30 * 60_000);
+    clock.freeze(end);
+    const done = await f.rawPost(`/sessions/${ci.json.session.id}/complete`, { actualEndAt: end.toISOString(), expectedVersion: ci.json.session.version }, f.admin, idem());
+    expect(done.status, JSON.stringify(done.json)).toBe(200);
+    expect(done.json.session.state).toBe('completed');
+    clock.freeze(null);
+  });
+
+  it('a walk-in booking has no code and starts at once', async () => {
+    const { id, start, booking } = await staffBooking(1, 0, true);
+    expect(booking.requiresCheckinCode).toBe(false);
+    expect(await f.checkinCodeOf(id)).toBeNull();
+    const at = new Date(start.getTime() + 1000);
+    clock.freeze(at);
+    const ci = await checkIn(id, at);
+    expect(ci.status, JSON.stringify(ci.json)).toBe(200);
+    expect(ci.json.booking.state).toBe('live');
+    clock.freeze(null);
+  });
+
+  it('an audited staff correction from an attention case needs no code; an old booking with a null code stays startable', async () => {
+    const { id, start } = await staffBooking(2, 34);
+    const lateAt = new Date(start.getTime() + 16 * 60_000); // past the show-up grace
+    clock.freeze(lateAt);
+    const late = await checkIn(id, lateAt, { code: (await f.checkinCodeOf(id))! });
+    expect(late.status).toBe(422);
+    const cases = await f.get('/attention?state=open&kind=missed_checkin');
+    const c = cases.json.items.find((x: any) => x.bookingId === id);
+    expect(c).toBeTruthy();
+    const bk = (await f.get(`/bookings/${id}`)).json;
+    expect(bk.state).toBe('released_attention');
+    const fix = await f.rawPost(`/attention/${c.id}/resolve`, { action: 'correct_checkin', reason: 'customer was at the desk', expectedVersion: c.version, actionPayload: { bookingVersion: bk.version, actualArrivalAt: new Date(start.getTime() + 5 * 60_000).toISOString() } }, f.admin, idem());
+    expect(fix.status, JSON.stringify(fix.json)).toBe(200);
+    expect((await f.get(`/bookings/${id}`)).json.state).toBe('live');
+    clock.freeze(null);
+
+    // Bookings made before this rule have no code and are not backfilled: they start without one.
+    const old = await staffBooking(0, 35);
+    await sql('update bookings set checkin_code = null where id = $1', [old.id]);
+    clock.freeze(old.start);
+    const ci = await checkIn(old.id, old.start);
+    expect(ci.status, JSON.stringify(ci.json)).toBe(200);
+    clock.freeze(null);
   });
 
   it('the bar opens after check-in: menu and stock, customer and staff orders, serving, and the tab must be paid before the session ends', async () => {

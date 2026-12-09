@@ -50,7 +50,7 @@ export class BookingChangesService {
   ) {}
 
   /**
-   * A booking made in the customer app has a six digit code the customer shows at the desk. It is checked before anything is locked, on its own
+   * Every booking that is not a walk-in has a six digit code (see BookingsService.create; older bookings with a null code need none) the customer shows at the desk. It is checked before anything is locked, on its own
    * connection, so a wrong guess is counted even though the check-in itself fails; after five wrong guesses the booking refuses more.
    */
   private async verifyCheckinCode(venueId: string, bookingId: string, given: string | undefined): Promise<void> {
@@ -134,16 +134,32 @@ export class BookingChangesService {
     assertVersion(Number(b.version), body.expectedVersion, 'booking');
     const rules = await this.config.effectiveRules(venue.id, b.scheduledStartAt, tx);
 
+    let earlyStartMinutes: number | null = null;
+    let moved: { startAt: Date; endAt: Date } | null = null;
     if (b.state === 'confirmed') {
-      // Early start is allowed (plus/minus tolerance). The booked end never moves: the session still ends at the allotted time,
-      // and anything past it is recorded as an overrun, so early/late starts show up as a difference rather than shifting the slot.
-      // No fixed window: staff can start at any time before the booked start, as long as the station is free right now.
+      // An early start MOVES the booking: the window becomes [now, now + reservedMinutes] (the paid duration), so the station is not blocked
+      // until the booked end. The new window is checked first (stations of a bundle, accessory stock, other customers' checkout holds), and
+      // nothing changes when it is not free. The price is never recomputed. A late start keeps the booked end (overrun is reported at completion).
       if (now < b.scheduledStartAt) {
+        const newEnd = new Date(now.getTime() + b.reservedMinutes * 60_000);
         const memberIds = b.bundleId ? (await tx.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, b.bundleId))).map((x) => x.s) : [b.stationId];
         for (const sid of memberIds) {
-          const busy = await this.ctx.stationBusy(tx, sid, now, b.scheduledStartAt, b.id);
-          if (busy.length) throw new AppException('STATION_CONFLICT', 'The previous session on this station has not ended yet, so this booking cannot start early', { details: { opensAt: b.scheduledStartAt.toISOString() } });
+          const busy = (await this.ctx.stationBusy(tx, sid, now, newEnd, b.id)).sort((x, y) => x.startAt.getTime() - y.startAt.getTime());
+          if (busy.length) {
+            const freeAt = busy.reduce((m, x) => (x.endAt > m ? x.endAt : m), busy[0]!.endAt);
+            const startsAt = busy[0]!.startAt > now ? busy[0]!.startAt : null;
+            const msg = startsAt
+              ? `The station is booked from ${startsAt.toISOString()}, which is inside the ${b.reservedMinutes} minutes this early start needs, so the booking cannot start early`
+              : `The previous session on this station has not ended yet (it frees up at ${freeAt.toISOString()}), so this booking cannot start early`;
+            throw new AppException('STATION_CONFLICT', msg, { details: { opensAt: b.scheduledStartAt.toISOString(), stationFreeAt: freeAt.toISOString(), earlyStartEndsAt: newEnd.toISOString() } });
+          }
         }
+        await this.ctx.assertNoCheckoutHold(tx, venue.id, memberIds, now, newEnd, b.customerId);
+        if (b.accessoryId) await this.ctx.lockAndCheckStock(tx, venue.id, b.accessoryId, now, newEnd, 1, b.id);
+        await this.ctx.releaseAllocations(tx, b.id);
+        await this.ctx.allocate(tx, venue.id, b.id, b.stationId, b.accessoryId, now, newEnd);
+        earlyStartMinutes = Math.max(1, Math.round((b.scheduledStartAt.getTime() - now.getTime()) / 60_000));
+        moved = { startAt: now, endAt: newEnd };
       }
       if (now > this.showupDeadline(b, rules.showup.graceMinutes)) {
         throw new AppException('SHOWUP_EXPIRED', 'The show-up deadline has passed; the booking is released to attention', { details: { deadline: this.showupDeadline(b, rules.showup.graceMinutes).toISOString() } });
@@ -155,10 +171,11 @@ export class BookingChangesService {
       await this.ctx.allocate(tx, venue.id, b.id, b.stationId, b.accessoryId, b.scheduledStartAt, b.scheduledEndAt);
       await this.bookingsSvc.resolveCases(tx, b.id, actor, 'correct_checkin');
     }
-    await tx.insert(sessions).values({ venueId: venue.id, bookingId: b.id, actualArrivalAt: arrival, actualStartAt: now, state: 'live' });
-    const [u] = await tx.update(bookings).set({ state: 'live', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
+    await tx.insert(sessions).values({ venueId: venue.id, bookingId: b.id, actualArrivalAt: arrival, actualStartAt: now, state: 'live', earlyStartMinutes });
+    const [u] = await tx.update(bookings).set({ ...(moved ? { scheduledStartAt: moved.startAt, scheduledEndAt: moved.endAt } : {}), state: 'live', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
     await this.dues.syncAttention(tx, venue.id, b.id, actor); // a session that starts with money owed puts a "collect payment" reminder in Attention
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: b.state === 'released_attention' ? 'booking.checkin_recovered' : 'booking.checked_in', entityType: 'booking', entityId: b.id, reason: body.reason ?? null, after: { actualArrivalAt: arrival, actualStartAt: now } }, tx);
+    if (moved) await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.early_start', entityType: 'booking', entityId: b.id, reason: 'early start', before: { startAt: b.scheduledStartAt, endAt: b.scheduledEndAt }, after: { startAt: moved.startAt, endAt: moved.endAt, earlyStartMinutes } }, tx);
     return this.respond(tx, venue, u!);
   }
 
@@ -301,7 +318,11 @@ export class BookingChangesService {
     const includedConsumed = await this.included.consume(tx, venue.id, b.id);
     const [q] = await tx.select({ pv: quotes.policyVersions }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
     const pv = (q?.pv ?? {}) as { loyaltyVersionIds?: string[]; membershipVersionIds?: string[] };
-    const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: b.scheduledStartAt, endAt: b.scheduledEndAt, reservedMinutes: b.reservedMinutes }, consumedMinutes + includedConsumed.coveredMinutes,
+    // Earn rules look at the interval that was booked and paid for, so an early start does not change what is earned.
+    const shiftMs = (s.earlyStartMinutes ?? 0) * 60_000;
+    const paidStart = new Date(b.scheduledStartAt.getTime() + shiftMs);
+    const paidEnd = new Date(b.scheduledEndAt.getTime() + shiftMs);
+    const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: paidStart, endAt: paidEnd, reservedMinutes: b.reservedMinutes }, consumedMinutes + includedConsumed.coveredMinutes,
       { loyaltyVersionIds: pv.loyaltyVersionIds ?? [], membershipVersions: await this.memberships.loadVersions(tx, venue.id, pv.membershipVersionIds ?? []) }, end);
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'session.completed', entityType: 'session', entityId: s.id, after: { actualEndAt: end, consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, earnedGrants: earned.grants } }, tx);
     return { session: this.sessionOut(us!), booking: await this.bookingsSvc.serialize(tx, venue, ub!), ledger: { consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, creditedPaidMinutes: earned.credited, earnedGrants: earned.grants } };
@@ -312,6 +333,6 @@ export class BookingChangesService {
   }
 
   private sessionOut(s: typeof sessions.$inferSelect) {
-    return { id: s.id, bookingId: s.bookingId, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null };
+    return { id: s.id, bookingId: s.bookingId, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null, earlyStartMinutes: s.earlyStartMinutes };
   }
 }

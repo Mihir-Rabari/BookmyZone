@@ -27,8 +27,8 @@ export function DuesScreen() {
           </div>
           <DuesList dues={q.data} showCustomer />
           <nav aria-label="Dues pagination" className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" disabled={!pager.hasPrevious} onClick={pager.previous}>Previous</Button>
-            <Button variant="secondary" size="sm" disabled={!q.data.nextCursor} onClick={() => q.data.nextCursor && pager.next(q.data.nextCursor)}>Next</Button>
+            <Button icon="chevronLeft" variant="secondary" size="sm" disabled={!pager.hasPrevious} onClick={pager.previous}>Previous</Button>
+            <Button icon="chevronRight" variant="secondary" size="sm" disabled={!q.data.nextCursor} onClick={() => q.data.nextCursor && pager.next(q.data.nextCursor)}>Next</Button>
           </nav>
         </div>
       )}

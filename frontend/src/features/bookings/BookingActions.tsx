@@ -42,9 +42,14 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
   });
   const { errors } = form.formState;
   const needsCode = Boolean(booking.requiresCheckinCode) && !released;
+  // Starting before the booked start moves the booking to [now, now + duration]; the server needs the station free for that window.
+  const [openedAt] = useState(() => new Date());
+  const early = !released && openedAt.getTime() < new Date(booking.currentStartAt).getTime();
+  const earlyEnd = new Date(openedAt.getTime() + booking.durationMinutes * 60_000);
+  const clock = (d: Date | string) => formatInstant(typeof d === "string" ? d : d.toISOString(), venue.timezone, { timeStyle: "short" });
 
   const submit = form.handleSubmit((v) => {
-    if (needsCode && !/^\d{6}$/.test(v.code.trim())) return form.setError("code", { message: "Enter the 6 digit code the customer shows in their app" });
+    if (needsCode && !/^\d{6}$/.test(v.code.trim())) return form.setError("code", { message: "Ask the customer for the 6 digit code shown in their BookMyZone app" });
     const actualArrivalAt = zonedLocalToIso(v.arrival, venue.timezone);
     if (!actualArrivalAt) return form.setError("arrival", { message: "Enter a valid date and time" });
     if (released && v.reason.trim().length < 3) return form.setError("reason", { message: "A reason of at least 3 characters is required to correct a missed check-in" });
@@ -72,9 +77,14 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           {needsCode ? (
-            <FormField label="Customer code" error={errors.code?.message} help="Ask the customer for the 6 digit code shown on their booking in the app." required>
+            <FormField label="Customer code" error={errors.code?.message} help="Ask the customer for the 6 digit code shown in their BookMyZone app." required>
               <Input autoFocus inputMode="numeric" autoComplete="off" maxLength={6} {...form.register("code")} />
             </FormField>
+          ) : null}
+          {early ? (
+            <p role="note" className="rounded-md border bg-muted p-3 text-sm">
+              This booking starts at {clock(booking.currentStartAt)}. Starting now moves it to {clock(openedAt)} to {clock(earlyEnd)} ({booking.durationMinutes} min). Needs the station free until then.
+            </p>
           ) : null}
           <FormField label="Actual arrival" error={errors.arrival?.message} required>
             <Input type="datetime-local" {...form.register("arrival")} />
@@ -84,10 +94,10 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
           </FormField>
           <ActionError error={mutation.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button icon="close" variant="secondary" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button type="submit" loading={mutation.isPending}>
+            <Button icon={released ? "clock" : "checkIn"} type="submit" loading={mutation.isPending}>
               {released ? "Correct arrival" : "Check in"}
             </Button>
           </DialogFooter>
@@ -159,7 +169,7 @@ export function ShiftDialog({ booking, open, onOpenChange, onDone, initialStartA
               <Input type="datetime-local" {...form.register("to")} />
             </FormField>
             <div className="sm:col-span-2">
-              <Button type="submit" variant="secondary" loading={shiftSearch.isPending} disabled={allowanceUsed}>
+              <Button icon="search" type="submit" variant="secondary" loading={shiftSearch.isPending} disabled={allowanceUsed}>
                 Find available slots
               </Button>
             </div>
@@ -207,10 +217,10 @@ export function ShiftDialog({ booking, open, onOpenChange, onDone, initialStartA
           ) : null}
           <ActionError error={shift.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button icon="close" variant="secondary" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button disabled={!selected || allowanceUsed} onClick={() => setConfirming(true)}>
+            <Button icon="shift" disabled={!selected || allowanceUsed} onClick={() => setConfirming(true)}>
               Review shift
             </Button>
           </DialogFooter>
@@ -225,7 +235,7 @@ export function ShiftDialog({ booking, open, onOpenChange, onDone, initialStartA
             ? `Move ${booking.customerName} on ${booking.stationName} from ${fmt(booking.currentStartAt)} to ${fmt(selected)} for the full ${booking.durationMinutes} minutes. This uses the booking's one shift allowance and creates a shift UID.`
             : ""
         }
-        confirmLabel="Shift booking"
+        confirmLabel="Shift booking" confirmIcon="shift"
         requireReason
         loading={shift.isPending}
         onConfirm={(reason) => {
@@ -275,7 +285,7 @@ export function CancelDialog({ booking, open, onOpenChange, onDone }: DialogProp
             <Textarea rows={3} {...form.register("reason", { onChange: () => cancelPreview.reset() })} />
           </FormField>
           <div>
-            <Button type="submit" variant="secondary" loading={cancelPreview.isPending}>
+            <Button icon="refunds" type="submit" variant="secondary" loading={cancelPreview.isPending}>
               Preview refund
             </Button>
           </div>
@@ -293,10 +303,10 @@ export function CancelDialog({ booking, open, onOpenChange, onDone }: DialogProp
         ) : null}
         <ActionError error={cancel.error} />
         <DialogFooter>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button icon="chevronLeft" variant="secondary" onClick={() => onOpenChange(false)}>
             Keep booking
           </Button>
-          <Button
+          <Button icon="close"
             variant="destructive"
             disabled={!preview}
             loading={cancel.isPending}
@@ -333,7 +343,7 @@ export function NoShowDialog({ booking, open, onOpenChange, onDone }: DialogProp
         onOpenChange={onOpenChange}
         title="Mark as no-show"
         description={`${booking.customerName} did not arrive for ${booking.stationName}. The payment of ${formatMoneyOrNone(booking.total)} is forfeited and the allocation is released.`}
-        confirmLabel="Mark no-show"
+        confirmLabel="Mark no-show" confirmIcon="noShow"
         destructive
         requireReason
         loading={noShow.isPending}

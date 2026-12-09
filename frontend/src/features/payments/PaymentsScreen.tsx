@@ -13,7 +13,6 @@ import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Icon } from "@/design-system/icons";
 import type { Payment } from "@/lib/api/schemas";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
@@ -147,8 +146,8 @@ export function PaymentsScreen() {
               }}
             />
           </FormField>
-          <Button variant="secondary" size="sm" onClick={() => query.refetch()} loading={query.isFetching && !query.isPending}>
-            <Icon name="refresh" /> Refresh
+          <Button icon="refresh" variant="secondary" size="sm" onClick={() => query.refetch()} loading={query.isFetching && !query.isPending}>
+            Refresh
           </Button>
         </FilterBar>
         <DataTable
@@ -231,8 +230,8 @@ function ReceiptSection({ paymentId }: { paymentId: string }) {
   const receipt = usePaymentReceipt(open ? paymentId : undefined);
   return (
     <section aria-label="Receipt" className="flex flex-col gap-2">
-      <Button variant="secondary" size="sm" onClick={() => setOpen((o) => !o)}>
-        <Icon name="invoices" /> {open ? "Hide receipt" : "View receipt"}
+      <Button icon="invoices" variant="secondary" size="sm" onClick={() => setOpen((o) => !o)}>
+        {open ? "Hide receipt" : "View receipt"}
       </Button>
       {open && receipt.isPending ? <LoadingState label="Loading receipt" rows={2} /> : null}
       {open && receipt.error ? <ErrorState error={receipt.error} onRetry={() => void receipt.refetch()} /> : null}

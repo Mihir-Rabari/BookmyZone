@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import type { IconName } from "@/design-system/icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { ErrorState, LoadingState } from "@/components/ui/states";
@@ -29,6 +30,7 @@ export interface ActionContext {
 
 export interface ActionDef {
   label: string;
+  icon: IconName;
   variant: "primary" | "secondary" | "destructive";
   /** Left to right order of the buttons. */
   order: number;
@@ -45,7 +47,7 @@ function CompleteSessionAction({ ctx }: { ctx: ActionContext }) {
       <DialogContent title="Complete session" description={`${ctx.booking.customerName} on ${ctx.booking.stationName}.`}>
         {lookup.isPending ? <LoadingState label="Finding the running session" rows={1} /> : lookup.error ? <ErrorState error={lookup.error} onRetry={() => void lookup.refetch()} /> : <p className="text-sm text-foreground-muted">No running session was found for this booking. It may already be completed.</p>}
         <DialogFooter>
-          <Button variant="secondary" onClick={() => ctx.close(false)}>Close</Button>
+          <Button icon="close" variant="secondary" onClick={() => ctx.close(false)}>Close</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -53,15 +55,15 @@ function CompleteSessionAction({ ctx }: { ctx: ActionContext }) {
 }
 
 export const ACTION_REGISTRY: Record<string, ActionDef> = {
-  confirm_payment: { label: "Confirm payment", variant: "primary", order: 10, dialog: (c) => <ConfirmPaymentDialog bookingId={c.booking.id} open onOpenChange={c.close} onDone={c.onDone} /> },
-  check_in: { label: "Check in", variant: "primary", order: 20, dialog: (c) => <CheckInDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} /> },
-  complete_session: { label: "Complete session", variant: "primary", order: 30, dialog: (c) => <CompleteSessionAction ctx={c} /> },
-  add_bar_order: { label: "Add bar order", variant: "secondary", order: 40, dialog: (c) => <NewOrderDialog bookingId={c.booking.id} onClose={() => c.close(false)} /> },
-  collect_payment: { label: "Mark collected", variant: "primary", order: 50, dialog: (c) => <CollectDueDialog item={c.booking} bookingId={c.booking.id} onOpenChange={c.close} /> },
-  adjust_arrival: { label: "Correct arrival", variant: "primary", order: 60, dialog: (c) => <CheckInDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} /> },
-  shift: { label: "Shift", variant: "secondary", order: 70, dialog: (c) => <ShiftDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} initialStartAt={c.initialShiftStartAt} /> },
-  cancel: { label: "Cancel", variant: "secondary", order: 80, dialog: (c) => <CancelDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} /> },
-  no_show: { label: "No-show", variant: "destructive", order: 90, dialog: (c) => <NoShowDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} /> },
+  confirm_payment: { label: "Confirm payment", icon: "confirm", variant: "primary", order: 10, dialog: (c) => <ConfirmPaymentDialog bookingId={c.booking.id} open onOpenChange={c.close} onDone={c.onDone} /> },
+  check_in: { label: "Check in", icon: "checkIn", variant: "primary", order: 20, dialog: (c) => <CheckInDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} /> },
+  complete_session: { label: "Complete session", icon: "check", variant: "primary", order: 30, dialog: (c) => <CompleteSessionAction ctx={c} /> },
+  add_bar_order: { label: "Add bar order", icon: "add", variant: "secondary", order: 40, dialog: (c) => <NewOrderDialog bookingId={c.booking.id} onClose={() => c.close(false)} /> },
+  collect_payment: { label: "Mark collected", icon: "payments", variant: "primary", order: 50, dialog: (c) => <CollectDueDialog item={c.booking} bookingId={c.booking.id} onOpenChange={c.close} /> },
+  adjust_arrival: { label: "Correct arrival", icon: "clock", variant: "primary", order: 60, dialog: (c) => <CheckInDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} /> },
+  shift: { label: "Shift", icon: "shift", variant: "secondary", order: 70, dialog: (c) => <ShiftDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} initialStartAt={c.initialShiftStartAt} /> },
+  cancel: { label: "Cancel", icon: "close", variant: "secondary", order: 80, dialog: (c) => <CancelDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} /> },
+  no_show: { label: "No-show", icon: "noShow", variant: "destructive", order: 90, dialog: (c) => <NoShowDialog booking={c.booking} open onOpenChange={c.close} onDone={c.onDone} /> },
 };
 
 /**
@@ -117,7 +119,7 @@ export function BookingActions({
   return (
     <div className="flex flex-wrap gap-2">
       {keys.map((k) => (
-        <Button key={k} size={size} variant={ACTION_REGISTRY[k]!.variant} onClick={() => setWhich(k)}>
+        <Button key={k} icon={ACTION_REGISTRY[k]!.icon} size={size} variant={ACTION_REGISTRY[k]!.variant} onClick={() => setWhich(k)}>
           {ACTION_REGISTRY[k]!.label}
         </Button>
       ))}

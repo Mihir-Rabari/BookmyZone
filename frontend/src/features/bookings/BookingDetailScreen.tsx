@@ -5,12 +5,14 @@ import type { ReactNode } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
+import { Icon } from "@/design-system/icons";
 import { ErrorState, ForbiddenState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { formatDuration, formatInstant, formatMoney, formatMoneyOrNone } from "@/lib/formatting";
 import { useBooking, useLiveFloor } from "@/lib/query/hooks";
 import { BookingBillingPanel } from "@/features/documents/BookingBillingPanel";
+import { BookingPaymentSummary } from "./BookingPaymentSummary";
 import { BookingBarPanel } from "@/features/bar/BookingBarPanel";
 import { SessionClock } from "@/features/live-floor/FloorTimers";
 import { useFloorClock } from "@/features/live-floor/use-floor-clock";
@@ -63,8 +65,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
               <Row label="Players">{b.players}</Row>
               <Row label="Accessory">{b.accessoryNames?.length ? b.accessoryNames.join(", ") : b.accessoryId ? "1 unit" : "None"}</Row>
               <Row label="Payment mode">{({ upi: "UPI", cash: "Cash", razorpay: "Razorpay" } as Record<string, string>)[b.payment?.method ?? b.paymentMethod ?? ""] ?? ((b.total && Number(b.total.amountMinor) === 0) ? "Nothing to pay" : "Not recorded yet")}</Row>
-              {b.payment ? <Row label="Payment">{b.payment.confirmed ? "Confirmed" : "Awaiting payment confirmation"}</Row> : null}
-              {b.payment?.utr ? <Row label="UTR">{b.payment.utr}</Row> : null}
+              {b.payment && !b.payment.confirmed ? <Row label="Payment">Awaiting payment confirmation</Row> : <BookingPaymentSummary bookingId={b.id} Row={Row} />}
               {!b.payment?.utr && b.payment?.claimedUtr ? <Row label="UTR from customer">{b.payment.claimedUtr}</Row> : null}
               {b.payment?.note ? <Row label="Payment note">{b.payment.note}</Row> : null}
               {b.includedMinutes ? <Row label="Included membership minutes">{formatDuration(b.includedMinutes)}</Row> : null}
@@ -220,7 +221,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
       description="Original and current interval, shift history, payments and actions."
       actions={
         <Link href="/bookings" className={buttonVariants({ variant: "secondary" })}>
-          All bookings
+          <Icon name="chevronLeft" /> All bookings
         </Link>
       }
     >

@@ -46,8 +46,8 @@ export function ConfirmMembershipUpiDialog({ membershipId, open, onOpenChange, o
           </FormField>
           <ActionError error={confirmUpi.error ?? q.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>Close</Button>
-            <Button type="submit" loading={confirmUpi.isPending} disabled={!m}>Confirm payment</Button>
+            <Button icon="close" variant="secondary" onClick={() => onOpenChange(false)}>Close</Button>
+            <Button icon="confirm" type="submit" loading={confirmUpi.isPending} disabled={!m}>Confirm payment</Button>
           </DialogFooter>
         </form>
       </DialogContent>

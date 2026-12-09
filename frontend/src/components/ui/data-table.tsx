@@ -177,10 +177,10 @@ export function DataTable<T>({
       )}
       {pagination ? (
         <nav aria-label={`${caption} pagination`} className="flex justify-end gap-2">
-          <Button variant="secondary" size="sm" disabled={!pagination.hasPrevious} onClick={pagination.onPrevious}>
+          <Button icon="chevronLeft" variant="secondary" size="sm" disabled={!pagination.hasPrevious} onClick={pagination.onPrevious}>
             Previous
           </Button>
-          <Button variant="secondary" size="sm" disabled={!pagination.hasNext} onClick={pagination.onNext}>
+          <Button icon="chevronRight" variant="secondary" size="sm" disabled={!pagination.hasNext} onClick={pagination.onNext}>
             Next
           </Button>
         </nav>

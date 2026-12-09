@@ -22,6 +22,7 @@ export function ActionError({ error }: { error: unknown }) {
     <div role="alert" className="flex flex-col gap-2 rounded-md border border-tone-danger-border bg-tone-danger-bg p-3 text-sm text-tone-danger-fg">
       <p className="font-medium">{barUnpaid ? "Bar tab is unpaid" : info.title}</p>
       <p>{barUnpaid ? "The bar tab must be paid before the session can end. Mark the bar tab paid, then complete the session." : info.message}</p>
+      {error instanceof ApiError && error.code === "STATION_CONFLICT" && error.message && error.message !== info.message ? <p>{error.message}</p> : null}
       {error instanceof ApiError && error.fieldErrors
         ? Object.entries(error.fieldErrors).map(([f, msgs]) => (
             <p key={f}>
@@ -31,7 +32,7 @@ export function ActionError({ error }: { error: unknown }) {
         : null}
       {error instanceof ApiError && error.correlationId ? <p className="text-xs">Reference: {error.correlationId}</p> : null}
       {conflict ? (
-        <Button size="sm" variant="secondary" className="self-start" onClick={() => void qc.invalidateQueries({ queryKey: queryKeys.venue(venueId).all })}>
+        <Button icon="refresh" size="sm" variant="secondary" className="self-start" onClick={() => void qc.invalidateQueries({ queryKey: queryKeys.venue(venueId).all })}>
           Refresh latest data
         </Button>
       ) : null}

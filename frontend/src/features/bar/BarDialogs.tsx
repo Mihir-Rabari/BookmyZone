@@ -48,8 +48,8 @@ export function ItemDialog({ item, onClose }: { item: BarItem | null; onClose: (
           {err ? <p role="alert" className="text-sm text-tone-danger-fg">{err}</p> : null}
           <ActionError error={save.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={onClose}>Close</Button>
-            <Button type="submit" loading={save.isPending}>{item ? "Save" : "Add item"}</Button>
+            <Button icon="close" variant="secondary" onClick={onClose}>Close</Button>
+            <Button icon="save" type="submit" loading={save.isPending}>{item ? "Save" : "Add item"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -85,8 +85,8 @@ export function StockDialog({ item, onClose }: { item: BarItem; onClose: () => v
           {err ? <p role="alert" className="text-sm text-tone-danger-fg">{err}</p> : null}
           <ActionError error={save.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={onClose}>Close</Button>
-            <Button type="submit" loading={save.isPending}>Update stock</Button>
+            <Button icon="close" variant="secondary" onClick={onClose}>Close</Button>
+            <Button icon="save" type="submit" loading={save.isPending}>Update stock</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -127,9 +127,9 @@ export function NewOrderDialog({ bookingId, onClose }: { bookingId?: string; onC
                 <li key={i.id} className="flex items-center justify-between gap-3 rounded-md border p-2 text-sm">
                   <span>{i.name} <span className="text-foreground-muted">{formatMoney(i.price)}, {i.stockQty} left</span></span>
                   <span className="flex items-center gap-2">
-                    <Button type="button" size="sm" variant="secondary" aria-label={`Less ${i.name}`} onClick={() => bump(i, -1)}>-</Button>
+                    <Button iconless type="button" size="sm" variant="secondary" aria-label={`Less ${i.name}`} onClick={() => bump(i, -1)}>-</Button>
                     <span className="w-6 text-center tabular-nums" aria-label={`${i.name} quantity`}>{qty[i.id] ?? 0}</span>
-                    <Button type="button" size="sm" variant="secondary" aria-label={`More ${i.name}`} onClick={() => bump(i, 1)}>+</Button>
+                    <Button iconless type="button" size="sm" variant="secondary" aria-label={`More ${i.name}`} onClick={() => bump(i, 1)}>+</Button>
                   </span>
                 </li>
               ))}
@@ -138,8 +138,8 @@ export function NewOrderDialog({ bookingId, onClose }: { bookingId?: string; onC
           <p className="text-sm font-medium">Total {formatMoney({ amountMinor: String(total), currency: "INR" })}</p>
           <ActionError error={save.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={onClose}>Close</Button>
-            <Button type="submit" loading={save.isPending} disabled={!booking || lines.length === 0}>Place order</Button>
+            <Button icon="close" variant="secondary" onClick={onClose}>Close</Button>
+            <Button icon="cart" type="submit" loading={save.isPending} disabled={!booking || lines.length === 0}>Place order</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -176,8 +176,8 @@ export function SettleDialog({ bookingId, tab, onClose }: { bookingId: string; t
           {err ? <p role="alert" className="text-sm text-tone-danger-fg">{err}</p> : null}
           <ActionError error={save.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={onClose}>Close</Button>
-            <Button type="submit" loading={save.isPending}>Mark paid</Button>
+            <Button icon="close" variant="secondary" onClick={onClose}>Close</Button>
+            <Button icon="collect" type="submit" loading={save.isPending}>Mark paid</Button>
           </DialogFooter>
         </form>
       </DialogContent>

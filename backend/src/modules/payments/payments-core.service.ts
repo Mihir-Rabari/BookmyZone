@@ -18,7 +18,7 @@ export const refundOut = (r: RefundRow, currency: string) => ({
 });
 export const paymentOut = (p: PaymentRow) => ({
   id: p.id, orderId: p.orderId, bookingId: p.bookingId, membershipId: p.membershipId, amount: { amountMinor: String(p.amountMinor), currency: p.currency.trim() },
-  method: p.method, state: p.state, providerPaymentId: p.providerPaymentId, utr: p.utr, note: p.note, capturedAt: p.capturedAt?.toISOString() ?? null, version: Number(p.version), createdAt: p.createdAt.toISOString(),
+  method: p.method, state: p.state, providerPaymentId: p.providerPaymentId, utr: p.utr, note: p.note, capturedAt: p.capturedAt?.toISOString() ?? null, voidedAt: p.voidedAt?.toISOString() ?? null, voidReason: p.voidReason, version: Number(p.version), createdAt: p.createdAt.toISOString(),
 });
 
 /** The `refund` block of a cancellation response. `requested` and `processing` both read as processing. */

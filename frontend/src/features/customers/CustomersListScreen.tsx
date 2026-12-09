@@ -13,7 +13,6 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
-import { Icon } from "@/design-system/icons";
 import type { Customer } from "@/lib/api/schemas";
 import { useResourceList } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
@@ -64,8 +63,8 @@ export function CustomersListScreen() {
     <ScreenFrame
       path="/customers"
       actions={
-        <Button onClick={() => setCreating(true)}>
-          <Icon name="add" /> New customer
+        <Button icon="add" onClick={() => setCreating(true)}>
+          New customer
         </Button>
       }
     >

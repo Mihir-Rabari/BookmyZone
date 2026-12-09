@@ -31,11 +31,11 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group relative flex h-9 items-center gap-2 rounded-md px-2 text-sm text-foreground-muted hover:translate-x-0.5 hover:bg-surface-muted hover:text-foreground",
-                        active && "bmz-nav-active bg-primary-subtle font-medium text-foreground",
+                        "flex h-9 items-center gap-2 rounded-md px-2 text-sm text-foreground-muted transition-colors duration-150 hover:bg-surface-muted hover:text-foreground motion-reduce:transition-none",
+                        active && "bg-primary-subtle font-medium text-primary-text hover:bg-primary-subtle hover:text-primary-text",
                       )}
                     >
-                      <Icon name={r.icon} className={cn("transition-transform duration-300 group-hover:scale-110", active && "text-primary-text")} />
+                      <Icon name={r.icon} />
                       {r.title}
                       {r.path === "/attention" && open.data ? (
                         <span aria-label={`${open.data} open`} className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full border border-tone-danger-border bg-tone-danger-bg px-1.5 text-xs font-medium text-tone-danger-fg">

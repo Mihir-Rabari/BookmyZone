@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Client as PgClient } from 'pg';
 import { expect } from 'vitest';
 import { Client, PASSWORD, seedTenant, type TestHarness } from './test-app';
 
@@ -17,7 +18,11 @@ export interface Fixture {
   stationIds: string[];
   customerId: string;
   /** helpers */
+  /** Admin POST. A check-in (`/bookings/:id/check-in`) sent without a `code` gets the booking's real code from the database, because starting a session always needs it. Use `rawPost` to send exactly what you give. */
   post: (path: string, body?: unknown, c?: Client, headers?: Record<string, string>) => ReturnType<Client['post']>;
+  rawPost: (path: string, body?: unknown, c?: Client, headers?: Record<string, string>) => ReturnType<Client['post']>;
+  /** The booking's check-in code straight from the database (null for walk-ins and old bookings). */
+  checkinCodeOf: (bookingId: string) => Promise<string | null>;
   get: (path: string, c?: Client) => ReturnType<Client['get']>;
   patch: (path: string, body: unknown, c?: Client) => ReturnType<Client['request']>;
   createStation: (label: string, maxPlayers?: number) => Promise<string>;
@@ -46,7 +51,23 @@ export async function createFixture(h: TestHarness, label: string, opts: { stati
   const venueAdmin = await login(h, tenant.users[1]!.email);
   const v = tenant.venue1.id;
   const base = `${ADMIN}/venues/${v}`;
-  const post: Fixture['post'] = (path, body, c = admin, headers) => c.post(`${base}${path}`, body ?? {}, headers);
+  const rawPost: Fixture['rawPost'] = (path, body, c = admin, headers) => c.post(`${base}${path}`, body ?? {}, headers);
+  const checkinCodeOf: Fixture['checkinCodeOf'] = async (bookingId) => {
+    const pg = new PgClient({ connectionString: h.databaseUrl });
+    await pg.connect();
+    try {
+      const r = await pg.query('select checkin_code from bookings where id = $1', [bookingId]);
+      return (r.rows[0]?.checkin_code as string | null | undefined) ?? null;
+    } finally { await pg.end(); }
+  };
+  const post: Fixture['post'] = async (path, body, c = admin, headers) => {
+    const m = /^\/bookings\/([0-9a-f-]{36})\/check-in$/.exec(path);
+    if (m && body && typeof body === 'object' && !('code' in body)) {
+      const code = await checkinCodeOf(m[1]!);
+      if (code) return rawPost(path, { ...body, code }, c, headers);
+    }
+    return rawPost(path, body, c, headers);
+  };
   const get: Fixture['get'] = (path, c = admin) => c.get(`${base}${path}`);
   const patch: Fixture['patch'] = (path, body, c = admin) => c.request('PATCH', `${base}${path}`, body);
 
@@ -82,5 +103,5 @@ export async function createFixture(h: TestHarness, label: string, opts: { stati
     if (q.status !== 201) return q;
     return book(q.json.quoteId, q.json.total.amountMinor, o.method ?? 'cash', o.walkIn);
   };
-  return { h, tenant, admin, venueAdmin, v, base, typeId, stationIds, customerId, post, get, patch, createStation, createCustomer, quote, book, bookAt };
+  return { h, tenant, admin, venueAdmin, v, base, typeId, stationIds, customerId, post, rawPost, checkinCodeOf, get, patch, createStation, createCustomer, quote, book, bookAt };
 }

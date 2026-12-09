@@ -85,7 +85,7 @@ export function ExpensesScreen() {
   return (
     <ScreenFrame
       path="/expenses"
-      actions={canManage ? <Button onClick={() => setAdding(true)}><Icon name="add" /> Record expense</Button> : undefined}
+      actions={canManage ? <Button icon="add" onClick={() => setAdding(true)}>Record expense</Button> : undefined}
     >
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -121,7 +121,7 @@ export function ExpensesScreen() {
         onOpenChange={(o) => !o && setReversing(null)}
         title="Reverse this expense?"
         description={reversing ? `${reversing.category} (${formatMoney(reversing.amount)}) stays in history marked as reversed. It is excluded from totals and the action is audited.` : ""}
-        confirmLabel="Reverse expense"
+        confirmLabel="Reverse expense" confirmIcon="restore"
         destructive
         loading={archive.isPending}
         onConfirm={async () => {

@@ -164,7 +164,7 @@ export function ConfigPublishPanel({
             <p className="font-medium">Someone else published version {stale.version} while you were editing</p>
             <p>Your changes were not published. Load the latest version and apply your changes again.</p>
             <div className="flex gap-2">
-              <Button
+              <Button icon="close"
                 size="sm"
                 onClick={() => {
                   setStale(null);
@@ -174,7 +174,7 @@ export function ConfigPublishPanel({
               >
                 Discard my edits and load version {stale.version}
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => setStale(null)}>Keep editing</Button>
+              <Button icon="close" size="sm" variant="secondary" onClick={() => setStale(null)}>Keep editing</Button>
             </div>
           </div>
         ) : null}
@@ -219,10 +219,10 @@ export function ConfigPublishPanel({
         {publishError ? <p role="alert" className="text-sm text-tone-danger-fg">{publishError}</p> : null}
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" loading={previewing} disabled={!draft || !dirty} onClick={runPreview}>
+          <Button icon="view" variant="secondary" loading={previewing} disabled={!draft || !dirty} onClick={runPreview}>
             Preview impact
           </Button>
-          <Button loading={publish.isPending} disabled={!canPublish} onClick={doPublish}>
+          <Button icon="save" loading={publish.isPending} disabled={!canPublish} onClick={doPublish}>
             Publish version {doc.version + 1}
           </Button>
         </div>
@@ -252,7 +252,7 @@ export function ConfigPublishPanel({
                       ))}
                     </dl>
                     {v.version !== doc.version && Object.keys(v.values).length > 0 ? (
-                      <Button size="sm" variant="ghost" className="self-start" onClick={() => onUseAsDraft(v.values)}>
+                      <Button icon="edit" size="sm" variant="ghost" className="self-start" onClick={() => onUseAsDraft(v.values)}>
                         Use as draft
                       </Button>
                     ) : null}

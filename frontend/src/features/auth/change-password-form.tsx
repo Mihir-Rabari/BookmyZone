@@ -79,8 +79,8 @@ export function ChangePasswordForm() {
       <FormField label="Confirm new password" error={errors.confirm?.message} required>
         <Input type="password" autoComplete="new-password" {...form.register("confirm")} />
       </FormField>
-      <Button type="submit" loading={isSubmitting}>Change password</Button>
-      <Button type="button" variant="secondary" onClick={() => void logout().catch(() => undefined)}>Sign out</Button>
+      <Button icon="key" type="submit" loading={isSubmitting}>Change password</Button>
+      <Button icon="logout" type="button" variant="secondary" onClick={() => void logout().catch(() => undefined)}>Sign out</Button>
     </form>
   );
 }

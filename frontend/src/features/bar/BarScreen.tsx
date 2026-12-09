@@ -9,7 +9,6 @@ import { EmptyState, ErrorState, ForbiddenState, LoadingState } from "@/componen
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { Icon } from "@/design-system/icons";
 import { ActionError } from "@/features/bookings/action-error";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
@@ -38,8 +37,8 @@ export function OrderCard({ o }: { o: BarOrder }) {
       <ActionError error={serve.error ?? cancel.error} />
       {o.state === "placed" ? (
         <div className="flex gap-2">
-          <Button size="sm" loading={serve.isPending} onClick={() => serve.mutate(o, { onSuccess: () => toast({ title: "Served", description: o.customerName ?? "", tone: "success" }) })}><Icon name="check" /> Serve</Button>
-          <Button size="sm" variant="secondary" loading={cancel.isPending} onClick={() => cancel.mutate(o)}>Cancel order</Button>
+          <Button icon="check" size="sm" loading={serve.isPending} onClick={() => serve.mutate(o, { onSuccess: () => toast({ title: "Served", description: o.customerName ?? "", tone: "success" }) })}>Serve</Button>
+          <Button icon="close" size="sm" variant="secondary" loading={cancel.isPending} onClick={() => cancel.mutate(o)}>Cancel order</Button>
         </div>
       ) : null}
     </Card>
@@ -52,7 +51,7 @@ function OrdersPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end">
-        <Button onClick={() => setAdding(true)}><Icon name="add" /> New order</Button>
+        <Button icon="add" onClick={() => setAdding(true)}>New order</Button>
       </div>
       {orders.isPending ? <LoadingState label="Loading orders" rows={3} /> : orders.error ? <ErrorState error={orders.error} onRetry={() => void orders.refetch()} /> : orders.data.items.length === 0 ? (
         <EmptyState icon="success" title="No orders waiting" description="Orders from customers in the app and orders you add show here until they are served." />
@@ -73,7 +72,7 @@ function MenuPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end">
-        <Button onClick={() => setEditing("new")}><Icon name="add" /> Add item</Button>
+        <Button icon="add" onClick={() => setEditing("new")}>Add item</Button>
       </div>
       {items.isPending ? <LoadingState label="Loading the menu" rows={3} /> : items.error ? <ErrorState error={items.error} onRetry={() => void items.refetch()} /> : items.data.length === 0 ? (
         <EmptyState icon="inventory" title="The menu is empty" description="Add what the bar sells. Customers see items that are in stock." />
@@ -91,8 +90,8 @@ function MenuPanel() {
                 <TableCell>{i.active ? "On" : "Off"}</TableCell>
                 <TableCell>
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => setStocking(i)} aria-label={`Add stock for ${i.name}`}>Add stock</Button>
-                    <Button size="sm" variant="secondary" onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`}>Edit</Button>
+                    <Button icon="add" size="sm" onClick={() => setStocking(i)} aria-label={`Add stock for ${i.name}`}>Add stock</Button>
+                    <Button icon="edit" size="sm" variant="secondary" onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`}>Edit</Button>
                   </div>
                 </TableCell>
               </TableRow>

@@ -54,6 +54,7 @@ export const STATUS_MAP = {
     failed: { label: "Failed", tone: "danger", icon: "error" },
     partial_refund: { label: "Partly refunded", tone: "info", icon: "refresh" },
     refunded: { label: "Refunded", tone: "neutral", icon: "refresh" },
+    voided: { label: "Marked unpaid", tone: "neutral", icon: "close" },
   },
   refund: {
     requested: { label: "Requested", tone: "warning", icon: "clock" },

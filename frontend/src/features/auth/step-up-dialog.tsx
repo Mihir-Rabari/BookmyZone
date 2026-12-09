@@ -71,10 +71,10 @@ export function StepUpDialog() {
             <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(ev) => setCode(ev.target.value.replace(/\D/g, ""))} autoFocus />
           </FormField>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => finish(false)}>
+            <Button icon="close" type="button" variant="secondary" onClick={() => finish(false)}>
               Cancel
             </Button>
-            <Button type="submit" loading={busy}>
+            <Button icon="shield" type="submit" loading={busy}>
               Verify and continue
             </Button>
           </div>

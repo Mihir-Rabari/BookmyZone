@@ -55,6 +55,7 @@ export class BookingSessionSummaryDto {
   @ApiProperty(isoNull) actualArrivalAt!: string | null;
   @ApiProperty(isoNull) actualStartAt!: string | null;
   @ApiProperty(isoNull) actualEndAt!: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Minutes the session started before its booked start; the booking moved to start then. Null for on-time and late starts' }) earlyStartMinutes!: number | null;
 }
 
 export class BookingHoldSummaryDto {

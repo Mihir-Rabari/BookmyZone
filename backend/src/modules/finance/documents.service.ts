@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gte, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
@@ -10,7 +10,7 @@ import { addDays, localParts, zonedToUtc } from '../../common/time';
 import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
-import { bookings, customers, invoices, payments, venues } from '../../db/schema';
+import { bookings, customers, invoices, payments, refunds, venues } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { DuesService } from '../billing/dues.service';
 import { GSTIN_RE, HSN_SAC_RE, PLACE_OF_SUPPLY_RE } from '../billing/invoice-math';
@@ -115,8 +115,18 @@ export class DocumentsService {
     const docs = await this.db.select().from(invoices).where(and(eq(invoices.venueId, venue.id), eq(invoices.bookingId, bookingId))).orderBy(asc(invoices.issuedAt), asc(invoices.id));
     const bal = await this.dues.balanceOf(this.db, venue.id, bookingId);
     const cur = (n: number) => moneyOut(n, venue.currency);
+    // Every payment of the booking, voided ones too, oldest first; `voidable` tells the UI whether Mark unpaid is offered.
+    const pays = await this.db.select().from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, bookingId))).orderBy(asc(payments.createdAt), asc(payments.id));
+    const refunded = pays.length ? (await this.db.select({ paymentId: refunds.paymentId, n: sql<string>`sum(${refunds.amountMinor})::text` }).from(refunds).where(and(eq(refunds.venueId, venue.id), inArray(refunds.paymentId, pays.map((p) => p.id)), ne(refunds.state, 'failed'))).groupBy(refunds.paymentId)) : [];
+    const refundedIds = new Set(refunded.filter((r) => Number(r.n) > 0).map((r) => r.paymentId));
+    const receiptOf = new Map(docs.filter((d) => d.kind === 'receipt' && d.paymentId).map((d) => [d.paymentId!, d]));
     return {
       bookingId,
+      payments: pays.map((p) => ({
+        id: p.id, method: p.method, state: p.state, amount: cur(Number(p.amountMinor)), utr: p.utr, note: p.note, capturedAt: p.capturedAt?.toISOString() ?? null,
+        voidedAt: p.voidedAt?.toISOString() ?? null, voidReason: p.voidReason, version: Number(p.version), receiptId: receiptOf.get(p.id)?.id ?? null, receiptNumber: receiptOf.get(p.id)?.number ?? null,
+        voidable: p.state === 'captured' && p.method !== 'razorpay' && !p.providerPaymentId && !refundedIds.has(p.id),
+      })),
       invoice: docs.filter((d) => d.kind === 'invoice').map((d) => this.detail(d))[0] ?? null,
       receipts: docs.filter((d) => d.kind === 'receipt').map((d) => this.detail(d)),
       creditNotes: docs.filter((d) => d.kind === 'credit_note').map((d) => this.detail(d)),
