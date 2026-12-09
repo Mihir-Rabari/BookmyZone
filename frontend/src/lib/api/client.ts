@@ -36,7 +36,7 @@ export interface ApiClient {
     requestPasswordReset(input: { email: string }): Promise<void>;
     confirmPasswordReset(input: { token: string; password: string }): Promise<void>;
     /** U-13: an administrator resets another administrator's password. Needs MFA step-up and a reason. Not idempotency-replayed. */
-    adminResetPassword(venue: V, input: { userId: string; reason: string }): Promise<S.AdminPasswordReset>;
+    adminResetPassword(venue: V, input: { userId: string; reason?: string }): Promise<S.AdminPasswordReset>;
   };
   resources: {
     list<K extends ResourceKind>(v: V, kind: K, params?: ListParams, o?: ReadOptions): Promise<Page<ResourceOf<K>>>;
@@ -58,11 +58,11 @@ export interface ApiClient {
     create(v: V, input: S.BookingCreateInput, m: MutationOptions): Promise<z.infer<typeof S.bookingCreateResultSchema>>;
     checkIn(v: V, id: string, input: { actualArrivalAt: string; reason?: string; code?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
     shiftSearch(v: V, id: string, input: { from: string; to: string }): Promise<z.infer<typeof S.shiftSearchResultSchema>>;
-    shift(v: V, id: string, input: { startAt: string; reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
-    adjustArrival(v: V, id: string, input: { actualArrivalAt: string; reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
-    cancelPreview(v: V, id: string, input: { reason: string }): Promise<z.infer<typeof S.cancelPreviewSchema>>;
-    cancel(v: V, id: string, input: { previewId: string; reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
-    noShow(v: V, id: string, input: { reason: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
+    shift(v: V, id: string, input: { startAt: string; reason?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
+    adjustArrival(v: V, id: string, input: { actualArrivalAt: string; reason?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
+    cancelPreview(v: V, id: string, input: { reason?: string }): Promise<z.infer<typeof S.cancelPreviewSchema>>;
+    cancel(v: V, id: string, input: { previewId: string; reason?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
+    noShow(v: V, id: string, input: { reason?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
     confirmPayment(v: V, id: string, input: S.ConfirmPaymentInput | { method: "cash"; note?: string; amountPaidMinor?: string }, m: MutationOptions): Promise<z.infer<typeof S.bookingActionResultSchema>>;
   };
   stations: { freeSearch(v: V, input: S.FreeStationSearchInput, o?: ReadOptions): Promise<S.FreeStationSearchResult> };
@@ -80,7 +80,7 @@ export interface ApiClient {
   };
   attention: {
     list(v: V, params?: ListParams & { state?: string; kind?: string }, o?: ReadOptions): Promise<Page<S.AttentionCase>>;
-    resolve(v: V, id: string, input: { action: S.AttentionAction; reason: string; actionPayload?: Record<string, unknown> }, m: MutationOptions): Promise<z.infer<typeof S.attentionResolveResultSchema>>;
+    resolve(v: V, id: string, input: { action: S.AttentionAction; reason?: string; actionPayload?: Record<string, unknown> }, m: MutationOptions): Promise<z.infer<typeof S.attentionResolveResultSchema>>;
   };
   liveFloor: { get(v: V, at?: string, o?: ReadOptions): Promise<S.LiveFloor> };
   calendar: {
@@ -106,7 +106,7 @@ export interface ApiClient {
     list(v: V, params?: ListParams, o?: ReadOptions): Promise<Page<S.Payment>>;
     createOrder(v: V, input: { bookingId?: string; membershipId?: string }, m: MutationOptions): Promise<z.infer<typeof S.paymentOrderSchema>>;
     verify(v: V, id: string, input: { providerOrderId: string; providerPaymentId: string; signature: string }, m: MutationOptions): Promise<S.Payment>;
-    refund(v: V, id: string, input: { amountMinor: string; reason: string }, m: MutationOptions): Promise<S.Refund>;
+    refund(v: V, id: string, input: { amountMinor: string; reason?: string }, m: MutationOptions): Promise<S.Refund>;
   };
   refunds: { list(v: V, params?: ListParams, o?: ReadOptions): Promise<Page<S.Refund>> };
   dailyClosing: {
@@ -124,8 +124,8 @@ export interface ApiClient {
     list(v: V, params?: ListParams & { kind?: string; customerId?: string; bookingId?: string; number?: string; from?: string; to?: string }, o?: ReadOptions): Promise<Page<S.InvoiceSummary>>;
     get(v: V, id: string, o?: ReadOptions): Promise<S.InvoiceDocument>;
     forBooking(v: V, bookingId: string, o?: ReadOptions): Promise<S.BookingInvoice>;
-    /** Mark unpaid: reverses a manual (cash or UPI) payment. The payment stays on record as voided; the due returns. A reason is required. */
-    voidPayment(v: V, paymentId: string, input: { reason: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.VoidPaymentResult>;
+    /** Mark unpaid: reverses a manual (cash or UPI) payment. The payment stays on record as voided; the due returns. A reason is optional. */
+    voidPayment(v: V, paymentId: string, input: { reason?: string }, m: Pick<MutationOptions, "idempotencyKey">): Promise<S.VoidPaymentResult>;
     receipt(v: V, paymentId: string, o?: ReadOptions): Promise<S.InvoiceDocument>;
     settings(v: V, o?: ReadOptions): Promise<S.InvoiceSettings>;
     updateSettings(v: V, input: { taxRateBps?: number | null; taxRegistrationNumber?: string | null; yearStartMonth?: number; taxPlaceOfSupply?: string | null; taxHsnSac?: string | null; taxHsnSacMembership?: string | null; taxInclusive?: true }, m: MutationOptions): Promise<S.InvoiceSettings>;

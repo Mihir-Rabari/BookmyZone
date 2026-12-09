@@ -115,10 +115,10 @@ describe('mark unpaid: reversing a manual payment keeps the ledger append-only (
     expect(reuse.json.code).toBe('DUPLICATE_UTR');
   });
 
-  it('requires a reason, and refuses unknown payments', async () => {
+  it('rejects unknown fields and over-long reasons, and refuses unknown payments', async () => {
     const b = await partPaidBooking('2000');
     const pay = (await q(`select id from payments where booking_id = $1`, [b.id]))[0];
-    for (const body of [{}, { reason: '' }, { reason: '   ' }, { reason: 'ok', extra: 1 }]) {
+    for (const body of [{ reason: 'ok', extra: 1 }, { reason: 'x'.repeat(501) }]) {
       const r = await f.post(`/payments/${pay.id}/void`, body, f.admin, idem());
       expect(r.status, JSON.stringify(body)).toBe(400);
       expect(r.json.code).toBe('INVALID_INPUT');

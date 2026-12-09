@@ -8,7 +8,7 @@ import { pgCode, pgConstraint, type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
 import { assertVersion } from '../../common/version';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import {
   attentionCases, auditEvents, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, checkoutHolds, customers, payments, quoteLines, quotes, refunds, sessions, stations,
@@ -96,7 +96,7 @@ export class BookingsService {
 
   async serialize(r: Reader, venue: VenueScope, b: BookingRow, facts?: MoneyFacts) {
     const mf = facts ?? (await moneyFactsFor(r, venue.id, [b.id])).get(b.id) ?? ZERO_FACTS;
-    const [q] = await r.select({ totalMinor: quotes.totalMinor, currency: quotes.currency }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
+    const [q] = await r.select({ totalMinor: quotes.totalMinor, currency: quotes.currency, snapshot: quotes.resourceSnapshot }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
     const [s] = await r.select().from(sessions).where(eq(sessions.bookingId, b.id)).limit(1);
     const [h] = await r.select().from(bookingHolds).where(and(eq(bookingHolds.bookingId, b.id))).orderBy(desc(bookingHolds.createdAt)).limit(1);
     const rewardMinutes = await this.loyalty.reservedMinutes(r, venue.id, b.id);
@@ -123,7 +123,10 @@ export class BookingsService {
     const liveDueMinor = b.state === 'live' ? outstandingMinor(mf) : 0;
     return {
       id: b.id, reference: b.reference, state: b.state, version: Number(b.version), walkIn: b.walkIn,
-      customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players,
+      customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId,
+      // 'other' = the customer chose "Other / switch during session" (no specific game). null with no gameId = no game was chosen (staff booking or legacy).
+      gameChoice: ((q?.snapshot ?? {}) as { gameChoice?: string | null }).gameChoice === 'other' ? 'other' as const : null,
+      accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players,
       original: { startAt: b.originalStartAt.toISOString(), endAt: b.originalEndAt.toISOString() },
       current: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },
       reservedMinutes: b.reservedMinutes, quoteId: b.quoteId, total: q ? moneyOut(Number(q.totalMinor), q.currency.trim()) : null,
@@ -277,7 +280,7 @@ export class BookingsService {
     const startAt = b.walkIn && quote.startAt.getTime() <= now.getTime() ? now : quote.startAt;
     // Whole-interval revalidation at write time (quotes are display + price only).
     const v = await this.ctx.validate(tx, venue, {
-      stationId: quote.stationId, bundleId: quote.bundleId, gameId: quote.gameId, accessoryId: quote.accessoryId, accessoryIds: quote.accessoryIds as string[], players: quote.players, startAt, durationMinutes: quote.durationMinutes,
+      stationId: quote.stationId, bundleId: quote.bundleId, gameId: quote.gameId, gameChoice: (quote.resourceSnapshot as { gameChoice?: string | null }).gameChoice === 'other' ? 'other' : null, accessoryId: quote.accessoryId, accessoryIds: quote.accessoryIds as string[], players: quote.players, startAt, durationMinutes: quote.durationMinutes,
     }, { walkIn: b.walkIn });
 
     // Another customer's live checkout hold on this slot blocks the booking (this customer's own hold is the one being converted).
@@ -562,7 +565,7 @@ export class BookingsService {
   }
 
   async cancel(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
-    const body = parseInput(z.strictObject({ expectedVersion: z.number().int().min(1), previewId: z.uuid(), reason: z.string().trim().min(1).max(500) }), raw);
+    const body = parseInput(z.strictObject({ expectedVersion: z.number().int().min(1), previewId: z.uuid(), reason: optionalReason }), raw);
     const b = await this.lockBooking(tx, venue.id, bookingId);
     if (b.state === 'cancelled') return { booking: await this.serialize(tx, venue, b), refund: null };
     if (!BookingsService.CANCELLABLE.includes(b.state)) throw new AppException('INVALID_TRANSITION', `A ${b.state} booking cannot be cancelled`);
@@ -578,8 +581,8 @@ export class BookingsService {
     const rewards = await this.loyalty.release(tx, venue, b.customerId, b.id, 'booking cancelled');
     const includedReleased = await this.included.release(tx, venue.id, b.id);
     // Fee and refund come from the preview computed against CAPTURED payments (fixed or percentage, never both); the refund is executed here.
-    const refundRows = Number(p.refundMinor) > 0 ? await this.paymentsCore.refundBooking(tx, venue, actor, b.id, Number(p.refundMinor), body.reason, { feeMinor: Number(p.feeMinor), capturedMinor: Number(p.capturedMinor), previewId: p.id, policyVersionId: p.policyVersionId }) : [];
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.cancelled', entityType: 'booking', entityId: b.id, reason: body.reason, after: { feeMinor: Number(p.feeMinor), refundMinor: Number(p.refundMinor), rewards, includedReleased } }, tx);
+    const refundRows = Number(p.refundMinor) > 0 ? await this.paymentsCore.refundBooking(tx, venue, actor, b.id, Number(p.refundMinor), body.reason ?? null, { feeMinor: Number(p.feeMinor), capturedMinor: Number(p.capturedMinor), previewId: p.id, policyVersionId: p.policyVersionId }) : [];
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.cancelled', entityType: 'booking', entityId: b.id, reason: body.reason ?? null, after: { feeMinor: Number(p.feeMinor), refundMinor: Number(p.refundMinor), rewards, includedReleased } }, tx);
     return {
       booking: await this.serialize(tx, venue, u!),
       refund: cancelRefundBlock(refundRows, String(p.refundMinor), String(p.feeMinor), venue.currency),
@@ -589,7 +592,7 @@ export class BookingsService {
   }
 
   async confirmNoShow(tx: Tx, venue: VenueScope, actor: string, bookingId: string, raw: unknown) {
-    const body = parseInput(z.strictObject({ expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) }), raw);
+    const body = parseInput(z.strictObject({ expectedVersion: z.number().int().min(1), reason: optionalReason }), raw);
     const b = await this.lockBooking(tx, venue.id, bookingId);
     if (b.state === 'no_show') return { booking: await this.serialize(tx, venue, b), forfeiture: { payment: 'forfeited', reward: 'forfeited' } };
     if (b.state !== 'confirmed' && b.state !== 'released_attention') throw new AppException('INVALID_TRANSITION', `A ${b.state} booking cannot be marked no-show`);
@@ -603,7 +606,7 @@ export class BookingsService {
     const includedForfeited = await this.included.forfeit(tx, venue.id, b.id);
     const [u] = await tx.update(bookings).set({ state: 'no_show', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
     await this.resolveCases(tx, b.id, actor, 'no_show');
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.no_show', entityType: 'booking', entityId: b.id, reason: body.reason, after: { forfeitedRewardMinutes: forfeitedMinutes, includedForfeited } }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.no_show', entityType: 'booking', entityId: b.id, reason: body.reason ?? null, after: { forfeitedRewardMinutes: forfeitedMinutes, includedForfeited } }, tx);
     return { booking: await this.serialize(tx, venue, u!), forfeiture: { payment: 'forfeited', reward: 'forfeited', forfeitedRewardMinutes: forfeitedMinutes, includedForfeited } };
   }
 

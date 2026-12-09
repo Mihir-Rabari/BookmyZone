@@ -24,6 +24,8 @@ export const quoteBody = z.strictObject({
   bundleId: z.uuid().optional(),
   players: z.number().int().min(1),
   gameId: z.uuid().optional(),
+  /** 'other' = no specific game (the game can change at the venue). Never together with gameId. */
+  gameChoice: z.literal('other').optional(),
   accessoryId: z.uuid().optional(),
   /** Several accessories (at most the venue's maxAccessoriesPerBooking). Takes precedence over accessoryId. */
   accessoryIds: z.array(z.uuid()).max(20).optional(),
@@ -31,7 +33,8 @@ export const quoteBody = z.strictObject({
   durationMinutes: z.number().int().min(1),
   walkIn: z.boolean().optional(),
   rewardSelection: z.strictObject({ minutes: z.number().int().min(1) }).optional(),
-}).refine((b) => Boolean(b.stationId) !== Boolean(b.bundleId), { path: ['stationId'], message: 'provide exactly one of stationId or bundleId' });
+}).refine((b) => Boolean(b.stationId) !== Boolean(b.bundleId), { path: ['stationId'], message: 'provide exactly one of stationId or bundleId' })
+  .refine((b) => !(b.gameId && b.gameChoice), { path: ['gameChoice'], message: 'choose a game or Other, not both' });
 
 import { moneyOut } from './money';
 export { moneyOut };
@@ -57,7 +60,7 @@ export class QuotesService {
     // A walk-in starts the moment the desk asks (the form may carry a start stamped minutes ago).
     const startAt = b.walkIn && new Date(b.startAt).getTime() <= now.getTime() ? now : new Date(b.startAt);
     const accessoryIds = b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []);
-    const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryIds, players: b.players, startAt, durationMinutes: b.durationMinutes }, { walkIn: b.walkIn });
+    const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, gameChoice: b.gameChoice, accessoryIds, players: b.players, startAt, durationMinutes: b.durationMinutes }, { walkIn: b.walkIn });
     await this.bookings.expireDueHolds(tx, venue.id); // a lapsed pending-payment hold frees its slot before we look at availability
     // A quote only prices and holds nothing (the checkout hold is a separate step), but a slot that is already booked or that someone else holds is refused early.
     const memberIds = v.members.map((m) => m.id);
@@ -112,7 +115,7 @@ export class QuotesService {
       orgId: venue.orgId, venueId: venue.id, customerId: b.customerId, stationId: v.station.id, bundleId: v.bundle?.id ?? null, gameId: b.gameId ?? null, accessoryId: accessoryIds[0] ?? null, accessoryIds,
       players: b.players, startAt, durationMinutes: b.durationMinutes, currency: venue.currency, totalMinor,
       resourceSnapshot: {
-        station: { id: v.station.id, label: v.station.label, typeId: v.station.typeId }, bundle: v.bundle && { id: v.bundle.id, name: v.bundle.name, stationIds: v.members.map((m) => m.id) }, accessories: v.accessories.map((a) => ({ id: a.id, name: a.name, pricingMode: a.pricingMode })), game: v.game && { id: v.game.id, name: v.game.name, pricingMode: v.game.pricingMode }, accessory: v.accessory && { id: v.accessory.id, name: v.accessory.name, pricingMode: v.accessory.pricingMode },
+        station: { id: v.station.id, label: v.station.label, typeId: v.station.typeId }, bundle: v.bundle && { id: v.bundle.id, name: v.bundle.name, stationIds: v.members.map((m) => m.id) }, accessories: v.accessories.map((a) => ({ id: a.id, name: a.name, pricingMode: a.pricingMode })), game: v.game && { id: v.game.id, name: v.game.name, pricingMode: v.game.pricingMode }, gameChoice: b.gameChoice ?? null, accessory: v.accessory && { id: v.accessory.id, name: v.accessory.name, pricingMode: v.accessory.pricingMode },
         rewardMinutes, includedMinutes, includedAllocations: inc.allocations.map(serializeAllocation), benefitPayableMinor,
       },
       policyVersions: {

@@ -322,7 +322,7 @@ export class LoyaltyLedgerService {
 
   // ------------------------------------------------------------ adjust / read
 
-  async adjust(tx: Tx, venue: VenueScope, customerId: string, grantId: string, minutesDelta: number, reason: string, idemKey: string): Promise<{ applied: boolean; balance: number }> {
+  async adjust(tx: Tx, venue: VenueScope, customerId: string, grantId: string, minutesDelta: number, reason: string | null, idemKey: string): Promise<{ applied: boolean; balance: number }> {
     if (!Number.isInteger(minutesDelta) || minutesDelta === 0) throw new AppException('INVALID_INPUT', 'minutesDelta must be a non-zero integer', { fieldErrors: [{ path: 'minutesDelta', message: 'must be a non-zero integer' }] });
     const grants = await this.lockGrants(tx, venue.id, customerId);
     if (!grants.some((g) => g.id === grantId)) throw new AppException('NOT_FOUND', 'Reward grant not found');

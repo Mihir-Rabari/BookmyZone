@@ -348,7 +348,9 @@ export const quoteInputSchema = z.object({
   stationId: z.string().optional(),
   bundleId: z.string().optional(),
   players: z.number().int().min(1),
-  gameId: z.string(),
+  /** A game, or `gameChoice: "other"` ("Other / switch during session": no specific game, plain station rate). */
+  gameId: z.string().optional(),
+  gameChoice: z.literal("other").optional(),
   accessoryId: z.string().optional(),
   /** Up to the venue's max accessories per booking. */
   accessoryIds: z.array(z.string()).optional(),
@@ -412,6 +414,8 @@ export const bookingSchema = z.object({
   /** Null when the booking has no game (the contract allows it). */
   gameId: z.string().nullable(),
   gameName: z.string().nullable(),
+  /** "other" when staff or the customer chose Other / switch during session (gameName is then "Other"). */
+  gameChoice: z.literal("other").nullable().optional(),
   accessoryId: z.string().nullable(),
   /** Names of every accessory on the booking, in order. */
   accessoryNames: z.array(z.string()).optional(),

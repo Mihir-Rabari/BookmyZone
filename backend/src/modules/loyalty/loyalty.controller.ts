@@ -6,7 +6,7 @@ import { IdempotencyService, readIdempotencyKey } from '../../common/db/idempote
 import { TxService } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { Doc } from '../../common/http/doc';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason } from '../../common/zod-body';
 import { customers } from '../../db/schema';
 import { Inject } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
@@ -17,7 +17,7 @@ import { LoyaltyPoolsService } from './loyalty-pools.service';
 import { LoyaltyProgramsService } from './loyalty-programs.service';
 
 const uuid = () => new ParseUUIDPipe();
-const adjustBody = z.strictObject({ grantId: z.uuid(), minutesDelta: z.number().int(), reason: z.string().trim().min(1).max(500) });
+const adjustBody = z.strictObject({ grantId: z.uuid(), minutesDelta: z.number().int(), reason: optionalReason });
 
 @Controller('venues/:venueId')
 export class LoyaltyController {
@@ -83,8 +83,8 @@ export class LoyaltyController {
     const key = readIdempotencyKey(req);
     const b = parseInput(adjustBody, body);
     return this.idem.respond(req, res, body, 201, async (tx) => {
-      const r = await this.ledger.adjust(tx, req.venue!, id, b.grantId, b.minutesDelta, b.reason, key);
-      if (r.applied) await this.audit.record({ orgId: req.venue!.orgId, venueId: req.venue!.id, actorUserId: req.principal!.userId, action: 'loyalty.adjusted', entityType: 'reward_grant', entityId: b.grantId, reason: b.reason, after: { customerId: id, minutesDelta: b.minutesDelta, balance: r.balance } }, tx);
+      const r = await this.ledger.adjust(tx, req.venue!, id, b.grantId, b.minutesDelta, b.reason ?? null, key);
+      if (r.applied) await this.audit.record({ orgId: req.venue!.orgId, venueId: req.venue!.id, actorUserId: req.principal!.userId, action: 'loyalty.adjusted', entityType: 'reward_grant', entityId: b.grantId, reason: b.reason ?? null, after: { customerId: id, minutesDelta: b.minutesDelta, balance: r.balance } }, tx);
       return { grantId: b.grantId, ...r };
     });
   }

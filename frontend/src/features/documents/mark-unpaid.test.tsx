@@ -24,7 +24,7 @@ async function voidableBooking() {
 }
 
 describe("Mark unpaid on the booking page (issue #18)", () => {
-  it("asks only for a reason (no customer code), refuses an empty one and reverses the payment", async () => {
+  it("asks only for an optional reason (no customer code) and reverses the payment even with none", async () => {
     const user = userEvent.setup();
     const { bookingId, paymentId, before } = await voidableBooking();
     const { real } = renderWithMock(<BookingBillingPanel bookingId={bookingId} />);
@@ -41,26 +41,38 @@ describe("Mark unpaid on the booking page (issue #18)", () => {
     expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
     expect(within(dialog).getByText(/receipt already issued is not changed/i)).toBeInTheDocument();
 
-    await user.click(within(dialog).getByRole("button", { name: "Mark unpaid" }));
-    expect(await within(dialog).findByText("Enter a reason")).toBeInTheDocument();
-    expect(voidPayment).not.toHaveBeenCalled();
+    expect(within(dialog).getByLabelText("Reason (optional)")).toBeInTheDocument();
 
-    await user.type(within(dialog).getByLabelText("Reason"), "  Typed against the wrong booking  ");
+    // a reason is never mandatory: submitting with it empty works
     await user.click(within(dialog).getByRole("button", { name: "Mark unpaid" }));
     await waitFor(() => expect(voidPayment).toHaveBeenCalledTimes(1));
     expect(voidPayment.mock.calls[0][1]).toBe(before.payments.find((p) => p.voidable)!.id);
-    expect(voidPayment.mock.calls[0][2]).toEqual({ reason: "Typed against the wrong booking" });
+    expect(voidPayment.mock.calls[0][2]).toEqual({});
     expect(voidPayment.mock.calls[0][3]).toMatchObject({ idempotencyKey: expect.any(String) });
 
     // the payment stays in the list as marked unpaid, with the reason, and the due went up
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Mark payment unpaid" })).not.toBeInTheDocument());
     const voided = (await screen.findAllByTestId("payment-line")).find((l) => l.getAttribute("data-state") === "voided");
     expect(voided).toBeTruthy();
-    expect(voided).toHaveTextContent("Typed against the wrong booking");
     const after = await real.documents.forBooking("v-1", bookingId);
-    expect(after.payments.find((p) => p.id === paymentId)).toMatchObject({ state: "voided", voidable: false, voidReason: "Typed against the wrong booking" });
+    expect(after.payments.find((p) => p.id === paymentId)).toMatchObject({ state: "voided", voidable: false, voidReason: null });
     expect(BigInt(after.balance.due.amountMinor)).toBeGreaterThan(BigInt(before.balance.due.amountMinor));
     expect(after.receipts.map((r) => r.id)).toEqual(before.receipts.map((r) => r.id)); // receipts stay as issued
+  });
+
+  it("keeps a typed reason, trimmed, on the voided payment", async () => {
+    const user = userEvent.setup();
+    const { bookingId } = await voidableBooking();
+    const { real } = renderWithMock(<BookingBillingPanel bookingId={bookingId} />);
+    const voidPayment = vi.spyOn(real.documents, "voidPayment");
+    await user.click((await screen.findAllByRole("button", { name: /unpaid$/ }))[0]);
+    const dialog = await screen.findByRole("dialog", { name: "Mark payment unpaid" });
+    await user.type(within(dialog).getByLabelText(/^Reason/), "  Typed against the wrong booking  ");
+    await user.click(within(dialog).getByRole("button", { name: "Mark unpaid" }));
+    await waitFor(() => expect(voidPayment).toHaveBeenCalledTimes(1));
+    expect(voidPayment.mock.calls[0][2]).toEqual({ reason: "Typed against the wrong booking" });
+    const voided = (await screen.findAllByTestId("payment-line")).find((l) => l.getAttribute("data-state") === "voided");
+    expect(voided).toHaveTextContent("Typed against the wrong booking");
   });
 
   it("shows the server's refusal and keeps the dialog open", async () => {
@@ -71,7 +83,7 @@ describe("Mark unpaid on the booking page (issue #18)", () => {
     vi.spyOn(real.documents, "voidPayment").mockRejectedValue(new ApiError({ status: 409, code: "PAYMENT_STATE_CONFLICT", message: "This payment was already refunded and cannot be marked unpaid" }));
     await user.click((await screen.findAllByRole("button", { name: /unpaid$/ }))[0]);
     const dialog = await screen.findByRole("dialog", { name: "Mark payment unpaid" });
-    await user.type(within(dialog).getByLabelText("Reason"), "mistake");
+    await user.type(within(dialog).getByLabelText(/^Reason/), "mistake");
     await user.click(within(dialog).getByRole("button", { name: "Mark unpaid" }));
     expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Mark payment unpaid" })).toBeInTheDocument();

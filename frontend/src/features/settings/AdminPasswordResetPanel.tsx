@@ -14,8 +14,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validateAdminReset(userId: string, reason: string): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!UUID.test(userId.trim())) errors.userId = "Enter the administrator's user id (a UUID)";
-  if (reason.trim().length < 3) errors.reason = "Enter a reason for the audit log";
-  else if (reason.trim().length > 500) errors.reason = "Use at most 500 characters";
+  if (reason.trim().length > 500) errors.reason = "Use at most 500 characters";
   return errors;
 }
 
@@ -75,7 +74,7 @@ export function AdminPasswordResetPanel() {
             <FormField label="Administrator user id" error={touched ? errors.userId ?? fieldErrors.userId : fieldErrors.userId} help="The backend has no administrator list yet, so enter the user id." required>
               <Input value={userId} onChange={(e) => setUserId(e.target.value)} autoComplete="off" />
             </FormField>
-            <FormField label="Reason" error={touched ? errors.reason ?? fieldErrors.reason : fieldErrors.reason} required>
+            <FormField label="Reason (optional)" error={touched ? errors.reason ?? fieldErrors.reason : fieldErrors.reason}>
               <Input value={reason} onChange={(e) => setReason(e.target.value)} />
             </FormField>
           </div>

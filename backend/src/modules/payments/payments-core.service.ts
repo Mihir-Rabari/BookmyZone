@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { NO_REASON } from '../../common/zod-body';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
@@ -86,7 +87,7 @@ export class PaymentsCoreService {
    * Creates one refund against a payment the caller has LOCKED (FOR NO KEY UPDATE). The refundable amount is
    * captured minus every non-failed refund, so concurrent refunds (serialized by that lock) can never exceed the capture.
    */
-  async refundLocked(tx: Tx, venue: VenueScope, actor: string | null, p: PaymentRow, amountMinor: number, reason: string, idemKey: string, feeSnapshot?: unknown): Promise<RefundRow> {
+  async refundLocked(tx: Tx, venue: VenueScope, actor: string | null, p: PaymentRow, amountMinor: number, reason: string | null, idemKey: string, feeSnapshot?: unknown): Promise<RefundRow> {
     if (p.state !== 'captured') throw new AppException('PAYMENT_STATE_CONFLICT', `Payment is ${p.state}; only captured payments can be refunded`);
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new AppException('INVALID_INPUT', 'Refund amount must be a positive integer', { fieldErrors: [{ path: 'amountMinor', message: 'must be positive' }] });
     const refundable = Number(p.amountMinor) - (await this.refundedMinor(tx, venue.id, p.id));
@@ -96,13 +97,13 @@ export class PaymentsCoreService {
     // (PaymentIntentsService), never inside it.
     const state: RefundRow['state'] = p.providerPaymentId ? 'requested' : 'processed';
     const [row] = await tx.insert(refunds).values({
-      venueId: venue.id, paymentId: p.id, amountMinor, feeSnapshot: (feeSnapshot ?? null) as never, providerRefundId: null, state, reason, idempotencyKey: idemKey, requestedBy: actor,
+      venueId: venue.id, paymentId: p.id, amountMinor, feeSnapshot: (feeSnapshot ?? null) as never, providerRefundId: null, state, reason: reason ?? NO_REASON, idempotencyKey: idemKey, requestedBy: actor,
     }).returning();
     if (p.providerPaymentId) {
       await tx.insert(paymentIntents).values({ venueId: venue.id, kind: 'refund', idempotencyKey: `refund:${row!.id}`, refundId: row!.id, providerPaymentId: p.providerPaymentId, amountMinor, currency: p.currency });
     }
     await tx.update(payments).set({ version: sql`${payments.version} + 1`, updatedAt: this.clock.now() }).where(eq(payments.id, p.id));
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'refund.created', entityType: 'refund', entityId: row!.id, reason, after: { paymentId: p.id, amountMinor, state, source: (feeSnapshot as { source?: string } | null | undefined)?.source ?? 'cancellation' } }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'refund.created', entityType: 'refund', entityId: row!.id, reason: reason ?? null, after: { paymentId: p.id, amountMinor, state, source: (feeSnapshot as { source?: string } | null | undefined)?.source ?? 'cancellation' } }, tx);
     // Money handed back at the desk is final now: correct the invoice with a credit note. Gateway refunds get theirs when they are processed.
     if (state === 'processed') await this.invoices.issueCreditNoteForRefund(tx, venue, actor, row!, p);
     return row!;
@@ -114,7 +115,7 @@ export class PaymentsCoreService {
   }
 
   /** Cancellation refund: spreads `amountMinor` over the booking's captured payments (oldest id first). Idempotent per payment. */
-  async refundBooking(tx: Tx, venue: VenueScope, actor: string, bookingId: string, amountMinor: number, reason: string, feeSnapshot: unknown): Promise<RefundRow[]> {
+  async refundBooking(tx: Tx, venue: VenueScope, actor: string, bookingId: string, amountMinor: number, reason: string | null, feeSnapshot: unknown): Promise<RefundRow[]> {
     const out: RefundRow[] = [];
     let left = amountMinor;
     for (const p of await this.lockBookingPayments(tx, venue.id, bookingId)) {
