@@ -101,7 +101,7 @@ export class BookingChangesService {
   async expireShowupIfDue(venueId: string, bookingId: string): Promise<boolean> {
     return this.txs.run(async (tx) => {
       const [b] = await tx.select().from(bookings).where(and(eq(bookings.venueId, venueId), eq(bookings.id, bookingId))).limit(1).for('update');
-      if (!b || b.state !== 'confirmed') return false;
+      if (!b || b.state !== 'confirmed' || b.walkIn) return false; // a walk-in is started by the desk (create + start); old unstarted ones are never auto-released
       const rules = await this.config.effectiveRules(venueId, b.scheduledStartAt, tx);
       if (this.clock.now() <= this.showupDeadline(b, rules.showup.graceMinutes)) return false;
       await this.expireShowupLocked(tx, b);
@@ -136,10 +136,33 @@ export class BookingChangesService {
 
     let earlyStartMinutes: number | null = null;
     let moved: { startAt: Date; endAt: Date } | null = null;
+    let lateStart: { lateMinutes: number; lostMinutes: number; fullEndAt: Date } | null = null;
     if (b.state === 'confirmed') {
       // An early start MOVES the booking: the window becomes [now, now + reservedMinutes] (the paid duration), so the station is not blocked
       // until the booked end. The new window is checked first (stations of a bundle, accessory stock, other customers' checkout holds), and
-      // nothing changes when it is not free. The price is never recomputed. A late start keeps the booked end (overrun is reported at completion).
+      // nothing changes when it is not free. The price is never recomputed. A LATE start moves the booking the same way (a session always runs the
+      // purchased minutes from its actual start); its tail is checked too but never refuses the start: it is cut at the next collision instead.
+      const memberIdsAll = b.bundleId ? (await tx.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, b.bundleId))).map((x) => x.s) : [b.stationId];
+      if (now > b.scheduledStartAt) {
+        const fullEnd = new Date(now.getTime() + b.reservedMinutes * 60_000);
+        let end = fullEnd;
+        const cut = (t: Date) => { if (t > now && t < end) end = t; };
+        for (const sid of memberIdsAll) for (const x of await this.ctx.stationBusy(tx, sid, now, fullEnd, b.id)) cut(x.startAt);
+        for (const h of await this.ctx.checkoutHolds(tx, venue.id, memberIdsAll, now, fullEnd, b.customerId)) cut(h.startAt);
+        if (end < b.scheduledEndAt && b.scheduledEndAt > now) end = b.scheduledEndAt; // never shorter than what was already booked
+        const accIds = [...new Set((b.accessoryIds as string[] | null)?.length ? (b.accessoryIds as string[]) : b.accessoryId ? [b.accessoryId] : [])];
+        for (const a of accIds) {
+          try { await this.ctx.lockAndCheckStock(tx, venue.id, a, now, end, 1, b.id); } catch (e) {
+            if (!(e instanceof AppException) || e.code !== 'ACCESSORY_STOCK_EXHAUSTED') throw e;
+            if (b.scheduledEndAt > now) end = b.scheduledEndAt; // the accessory is taken after the booked end: keep what was held
+          }
+        }
+        if (end <= now) throw new AppException('STATION_CONFLICT', 'The station is already taken by the next booking, so this booking cannot start now');
+        await this.ctx.releaseAllocations(tx, b.id);
+        await this.ctx.allocate(tx, venue.id, b.id, b.stationId, b.accessoryId, now, end);
+        moved = { startAt: now, endAt: end };
+        lateStart = { lateMinutes: Math.max(1, Math.round((now.getTime() - b.scheduledStartAt.getTime()) / 60_000)), lostMinutes: Math.round((fullEnd.getTime() - end.getTime()) / 60_000), fullEndAt: fullEnd };
+      }
       if (now < b.scheduledStartAt) {
         const newEnd = new Date(now.getTime() + b.reservedMinutes * 60_000);
         const memberIds = b.bundleId ? (await tx.select({ s: bundleStations.stationId }).from(bundleStations).where(eq(bundleStations.bundleId, b.bundleId))).map((x) => x.s) : [b.stationId];
@@ -161,7 +184,7 @@ export class BookingChangesService {
         earlyStartMinutes = Math.max(1, Math.round((b.scheduledStartAt.getTime() - now.getTime()) / 60_000));
         moved = { startAt: now, endAt: newEnd };
       }
-      if (now > this.showupDeadline(b, rules.showup.graceMinutes)) {
+      if (!b.walkIn && now > this.showupDeadline(b, rules.showup.graceMinutes)) { // a walk-in is at the desk: staff starting it is never refused for lateness
         throw new AppException('SHOWUP_EXPIRED', 'The show-up deadline has passed; the booking is released to attention', { details: { deadline: this.showupDeadline(b, rules.showup.graceMinutes).toISOString() } });
       }
     } else {
@@ -173,10 +196,11 @@ export class BookingChangesService {
     }
     await tx.insert(sessions).values({ venueId: venue.id, bookingId: b.id, actualArrivalAt: arrival, actualStartAt: now, state: 'live', earlyStartMinutes });
     const [u] = await tx.update(bookings).set({ ...(moved ? { scheduledStartAt: moved.startAt, scheduledEndAt: moved.endAt } : {}), state: 'live', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
-    await this.dues.syncAttention(tx, venue.id, b.id, actor); // a session that starts with money owed puts a "collect payment" reminder in Attention
+    // Unpaid money while the session runs is shown as a badge, not as an Attention case: Attention opens only when the session completes with dues.
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: b.state === 'released_attention' ? 'booking.checkin_recovered' : 'booking.checked_in', entityType: 'booking', entityId: b.id, reason: body.reason ?? null, after: { actualArrivalAt: arrival, actualStartAt: now } }, tx);
     if (moved) await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.early_start', entityType: 'booking', entityId: b.id, reason: 'early start', before: { startAt: b.scheduledStartAt, endAt: b.scheduledEndAt }, after: { startAt: moved.startAt, endAt: moved.endAt, earlyStartMinutes } }, tx);
-    return this.respond(tx, venue, u!);
+    if (lateStart && moved) await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.late_start', entityType: 'booking', entityId: b.id, reason: 'late start', before: { startAt: b.scheduledStartAt, endAt: b.scheduledEndAt }, after: { startAt: moved.startAt, endAt: moved.endAt, lateMinutes: lateStart.lateMinutes, lostMinutes: lateStart.lostMinutes, fullEndAt: lateStart.fullEndAt } }, tx);
+    return { ...(await this.respond(tx, venue, u!)), lostMinutes: lateStart?.lostMinutes ?? 0, lateStartMinutes: lateStart?.lateMinutes ?? 0 };
   }
 
   private async respond(tx: Tx, venue: VenueScope, b: BookingRow) {

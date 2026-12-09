@@ -16,6 +16,8 @@ import { formatDuration, formatInstant } from "@/lib/formatting";
 import type { SessionRecord } from "@/lib/api/schemas";
 import { useSessions } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
+import { CollectDueDialog } from "@/features/attention/CollectDueDialog";
+import { UnpaidBadge } from "@/features/bookings/UnpaidBadge";
 import { CompleteSessionDialog } from "./CompleteSessionDialog";
 
 const ALL = "all";
@@ -26,6 +28,7 @@ export function SessionsScreen() {
   const [f, setF, reset] = useUrlState({ state: ALL });
   const [cursors, setCursors] = useState<string[]>([]);
   const [completing, setCompleting] = useState<SessionRecord | null>(null);
+  const [collecting, setCollecting] = useState<SessionRecord | null>(null);
   const cursor = cursors[cursors.length - 1];
   const list = useSessions({ limit: 20, cursor, state: f.state === ALL ? undefined : f.state });
 
@@ -33,7 +36,13 @@ export function SessionsScreen() {
     () => [
       { id: "station", header: "Station", accessorFn: (s) => s.stationName },
       { id: "customer", header: "Customer", accessorFn: (s) => s.customerName },
-      { id: "state", header: "Status", accessorFn: (s) => s.state, cell: ({ row }) => <StatusBadge kind="session" value={row.original.state} /> },
+      { id: "state", header: "Status", accessorFn: (s) => s.state, cell: ({ row }) => (
+          <div className="flex flex-wrap gap-1">
+            <StatusBadge kind="session" value={row.original.state} />
+            {row.original.state === "live" ? <UnpaidBadge due={row.original.due} /> : null}
+          </div>
+        ),
+      },
       { id: "started", header: "Started", accessorFn: (s) => s.startedAt ?? "", cell: ({ row }) => (row.original.startedAt ? formatInstant(row.original.startedAt, venue.timezone) : "Not started") },
       { id: "ended", header: "Ended", enableSorting: false, cell: ({ row }) => (row.original.endedAt ? formatInstant(row.original.endedAt, venue.timezone) : "Running") },
       { id: "reserved", header: "Reserved", accessorFn: (s) => s.reservedMinutes, cell: ({ row }) => formatDuration(row.original.reservedMinutes) },
@@ -52,6 +61,11 @@ export function SessionsScreen() {
             <Link className="text-sm text-primary-text underline-offset-2 hover:underline" href={`/bookings/${row.original.bookingId}`}>
               Booking
             </Link>
+            {row.original.state === "live" && row.original.due && BigInt(row.original.due.amountMinor) > 0n ? (
+              <Button icon="payments" size="sm" variant="secondary" onClick={() => setCollecting(row.original)}>
+                Mark collected
+              </Button>
+            ) : null}
             {row.original.state === "live" ? (
               <Button icon="complete" size="sm" onClick={() => setCompleting(row.original)}>
                 Complete
@@ -105,6 +119,7 @@ export function SessionsScreen() {
           }}
         />
       </div>
+      {collecting ? <CollectDueDialog item={{ customerName: collecting.customerName, stationName: collecting.stationName }} bookingId={collecting.bookingId} onOpenChange={(o) => !o && setCollecting(null)} /> : null}
       {completing ? <CompleteSessionDialog session={completing} open onOpenChange={(o) => !o && setCompleting(null)} /> : null}
     </ScreenFrame>
   );

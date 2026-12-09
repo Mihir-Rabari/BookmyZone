@@ -58,10 +58,15 @@ export class DuesService {
     const bal = await this.balanceOf(tx, venueId, bookingId);
     const [b] = await tx.select({ state: bookings.state }).from(bookings).where(eq(bookings.id, bookingId)).limit(1);
     const dedupeKey = `outstanding_dues:${bookingId}`;
-    if (bal.dueMinor > 0 && (b?.state === 'completed' || b?.state === 'live')) {
-      // A running session with money owed is a reminder to collect; the same case carries on after the session ends (reason is refreshed).
-      const reason = b.state === 'live' ? `Session is running with ₹${(bal.dueMinor / 100).toFixed(2)} still unpaid; collect the payment` : `Session completed with ₹${(bal.dueMinor / 100).toFixed(2)} still unpaid; collect the due`;
+    if (bal.dueMinor > 0 && b?.state === 'completed') {
+      // Attention holds exceptions only: money owed while the session RUNS is shown as an "Unpaid" badge on the session instead, and the case opens when it ends unpaid.
+      const reason = `Session completed with ₹${(bal.dueMinor / 100).toFixed(2)} still unpaid; collect the due`;
       await tx.insert(attentionCases).values({ venueId, bookingId, kind: 'outstanding_dues', dedupeKey, reason }).onConflictDoUpdate({ target: [attentionCases.venueId, attentionCases.dedupeKey], targetWhere: sql`${attentionCases.state} = 'open'`, set: { reason, updatedAt: this.clock.now() } });
+    } else if (b?.state === 'live') {
+      // Self-heal: the old "payment reminder" opened this case at Start. It moved to the session badge, so any such case of a running session is closed.
+      const now = this.clock.now();
+      await tx.update(attentionCases).set({ state: 'resolved', resolution: bal.dueMinor === 0 ? 'paid' : 'moved to the session badge', resolvedBy: actor, resolvedAt: now, version: sql`${attentionCases.version} + 1`, updatedAt: now })
+        .where(and(eq(attentionCases.venueId, venueId), eq(attentionCases.bookingId, bookingId), eq(attentionCases.kind, 'outstanding_dues'), eq(attentionCases.state, 'open')));
     } else if (bal.dueMinor === 0) {
       const now = this.clock.now();
       await tx.update(attentionCases).set({ state: 'resolved', resolution: 'paid', resolvedBy: actor, resolvedAt: now, version: sql`${attentionCases.version} + 1`, updatedAt: now })

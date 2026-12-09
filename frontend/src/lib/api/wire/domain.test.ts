@@ -84,7 +84,7 @@ const withLookups = (main: Responder): Responder => (r) => {
 const BOOKING = {
   id: ID, reference: "BMZ-1", state: "confirmed", version: 3, walkIn: false, customerId: ID, stationId: ID, gameId: ID, accessoryId: null, players: 2,
   original: { startAt: T, endAt: T2 }, current: { startAt: "2026-03-01T10:30:00.000Z", endAt: "2026-03-01T11:30:00.000Z" }, reservedMinutes: 60, quoteId: ID, total: inr(30000),
-  shiftCount: 1, rewardMinutes: 15, includedMinutes: 30, requiresCheckinCode: false, payment: { captured: inr(30000), refunded: inr(0), confirmed: true, utr: null, note: null, claimedUtr: null, method: null },
+  shiftCount: 1, rewardMinutes: 15, includedMinutes: 30, requiresCheckinCode: false, due: null, payment: { captured: inr(30000), refunded: inr(0), confirmed: true, utr: null, note: null, claimedUtr: null, method: null },
   shifts: [{ id: ID2, oldStartAt: T, newStartAt: "2026-03-01T10:30:00.000Z", reason: "Customer asked", createdAt: T }], adjustments: [], session: null, hold: null,
   permittedActions: ["check_in", "cancel"], createdAt: T, updatedAt: T,
 };
