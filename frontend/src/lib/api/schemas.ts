@@ -348,7 +348,9 @@ export const quoteInputSchema = z.object({
   stationId: z.string().optional(),
   bundleId: z.string().optional(),
   players: z.number().int().min(1),
-  gameId: z.string(),
+  /** A game, or `gameChoice: "other"` ("Other / switch during session": no specific game, plain station rate). */
+  gameId: z.string().optional(),
+  gameChoice: z.literal("other").optional(),
   accessoryId: z.string().optional(),
   /** Up to the venue's max accessories per booking. */
   accessoryIds: z.array(z.string()).optional(),
@@ -397,6 +399,10 @@ export type BookingState = z.infer<typeof bookingStateSchema>;
 export const paymentMethodSchema = z.enum(["cash", "upi", "razorpay"]);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 
+/** Server `payment.status` of a booking: what the money says, independent of the booking state. */
+export const paymentStatusSchema = z.enum(["paid", "part_paid", "unpaid", "nothing_due", "awaiting_confirmation"]);
+export type PaymentStatusValue = z.infer<typeof paymentStatusSchema>;
+
 export const bookingSchema = z.object({
   id: z.string(),
   version: z.number().int(),
@@ -408,6 +414,8 @@ export const bookingSchema = z.object({
   /** Null when the booking has no game (the contract allows it). */
   gameId: z.string().nullable(),
   gameName: z.string().nullable(),
+  /** "other" when staff or the customer chose Other / switch during session (gameName is then "Other"). */
+  gameChoice: z.literal("other").nullable().optional(),
   accessoryId: z.string().nullable(),
   /** Names of every accessory on the booking, in order. */
   accessoryNames: z.array(z.string()).optional(),
@@ -434,7 +442,11 @@ export const bookingSchema = z.object({
   reference: z.string().optional(),
   /** Manual UPI confirmation state. `confirmed` is false while the booking waits for an admin to confirm the payment. */
   payment: z.object({
-    confirmed: z.boolean(), utr: z.string().nullable(), note: z.string().nullable(),
+    /** Legacy flag, now based on money: the full billed amount was captured. Prefer `status`. */
+    confirmed: z.boolean(),
+    /** What the money says, independent of the booking state. */
+    status: paymentStatusSchema,
+    utr: z.string().nullable(), note: z.string().nullable(),
     /** The reference the customer typed when they booked (not yet checked by staff). */
     claimedUtr: z.string().nullable().optional(),
     /** How the customer chose to pay: cash at the venue or a UPI transfer. */
@@ -941,20 +953,6 @@ export const invoiceLineSchema = z.object({
   net: z.unknown().optional(),
   tax: z.unknown().optional(),
 });
-export const invoiceDocumentSchema = invoiceSummarySchema.extend({
-  customer: z.object({ id: z.string(), displayName: z.string() }),
-  lines: z.array(invoiceLineSchema),
-  total: moneySchema,
-  tax: z.unknown().nullable(),
-  taxInclusive: z.boolean(),
-  reason: z.string().nullable(),
-  reference: z.string().nullable(),
-  relatedInvoiceNumber: z.string().nullable(),
-  printable: z.object({ contentType: z.string(), text: z.string() }),
-  venue: z.object({ name: z.string(), taxRegistrationNumber: z.string().nullable() }),
-});
-export type InvoiceDocument = z.infer<typeof invoiceDocumentSchema>;
-
 /** One payment of a booking, voided ones included. A voided payment keeps its receipt; it just no longer counts as money kept. */
 export const bookingPaymentSchema = z.object({
   id: z.string(),
@@ -973,6 +971,26 @@ export const bookingPaymentSchema = z.object({
   voidable: z.boolean(),
 });
 export type BookingPayment = z.infer<typeof bookingPaymentSchema>;
+
+export const invoiceDocumentSchema = invoiceSummarySchema.extend({
+  /** Invoices only: how it was paid, composed when read (the issued snapshot never changes). Null or absent on receipts and credit notes. */
+  payments: z.array(bookingPaymentSchema).nullable().optional(),
+  paid: moneySchema.nullable().optional(),
+  balanceDue: moneySchema.nullable().optional(),
+  paymentsAsOf: isoInstant.nullable().optional(),
+  customer: z.object({ id: z.string(), displayName: z.string() }),
+  lines: z.array(invoiceLineSchema),
+  total: moneySchema,
+  tax: z.unknown().nullable(),
+  taxInclusive: z.boolean(),
+  reason: z.string().nullable(),
+  reference: z.string().nullable(),
+  relatedInvoiceNumber: z.string().nullable(),
+  printable: z.object({ contentType: z.string(), text: z.string() }),
+  venue: z.object({ name: z.string(), taxRegistrationNumber: z.string().nullable() }),
+});
+export type InvoiceDocument = z.infer<typeof invoiceDocumentSchema>;
+
 export const voidPaymentResultSchema = z.object({ replayed: z.boolean(), payment: z.object({ id: z.string(), state: z.string(), voidedAt: isoInstant.nullable(), voidReason: z.string().nullable() }), balance: z.object({ due: moneySchema }) });
 export type VoidPaymentResult = z.infer<typeof voidPaymentResultSchema>;
 

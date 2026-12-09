@@ -82,9 +82,9 @@ const withLookups = (main: Responder): Responder => (r) => {
 };
 
 const BOOKING = {
-  id: ID, reference: "BMZ-1", state: "confirmed", version: 3, walkIn: false, customerId: ID, stationId: ID, gameId: ID, accessoryId: null, players: 2,
+  id: ID, reference: "BMZ-1", state: "confirmed", version: 3, walkIn: false, customerId: ID, stationId: ID, gameId: ID, gameChoice: null, accessoryId: null, players: 2,
   original: { startAt: T, endAt: T2 }, current: { startAt: "2026-03-01T10:30:00.000Z", endAt: "2026-03-01T11:30:00.000Z" }, reservedMinutes: 60, quoteId: ID, total: inr(30000), billed: inr(30000),
-  shiftCount: 1, rewardMinutes: 15, includedMinutes: 30, requiresCheckinCode: false, due: null, payment: { captured: inr(30000), refunded: inr(0), confirmed: true, utr: null, note: null, claimedUtr: null, method: null },
+  shiftCount: 1, rewardMinutes: 15, includedMinutes: 30, requiresCheckinCode: false, due: null, payment: { captured: inr(30000), refunded: inr(0), confirmed: true, status: "paid", utr: null, note: null, claimedUtr: null, method: null },
   shifts: [{ id: ID2, oldStartAt: T, newStartAt: "2026-03-01T10:30:00.000Z", reason: "Customer asked", createdAt: T }], adjustments: [], session: null, hold: null,
   permittedActions: ["check_in", "cancel"], createdAt: T, updatedAt: T,
 };
@@ -177,11 +177,11 @@ describe("bookings", () => {
   });
 
   it("confirm-payment sends the UTR, drops an empty note and maps the payment summary", async () => {
-    const out = { booking: { ...BOOKING, state: "confirmed", payment: { captured: inr(30000), refunded: inr(0), confirmed: true, utr: "UTR123456", note: null, claimedUtr: null, method: null } }, paymentId: ID2, replayed: false };
+    const out = { booking: { ...BOOKING, state: "confirmed", payment: { captured: inr(30000), refunded: inr(0), confirmed: true, status: "paid", utr: "UTR123456", note: null, claimedUtr: null, method: null } }, paymentId: ID2, replayed: false };
     expect(check(respSchema("post", "bookings/{id}/confirm-payment"), out)).toBeNull();
     const { wire, calls } = recorder(withLookups(() => out));
     const r = S.bookingActionResultSchema.parse(await wire.request({ method: "POST", path: ui(`bookings/${ID}/confirm-payment`), body: { utr: "UTR123456", note: "", expectedVersion: 3 }, idempotencyKey: "k" }));
-    expect(r.booking.payment).toEqual({ confirmed: true, utr: "UTR123456", note: null, claimedUtr: null, method: null });
+    expect(r.booking.payment).toEqual({ confirmed: true, status: "paid", utr: "UTR123456", note: null, claimedUtr: null, method: null });
     const post = calls.find((c) => c.method === "POST")!;
     expect(post.path).toBe(wirePath(`bookings/${ID}/confirm-payment`));
     expect(post.body).toEqual({ utr: "UTR123456", expectedVersion: 3 });
@@ -678,6 +678,7 @@ describe("invoices, receipts, dues, invoice settings, report runs and autopay", 
   const DOC = {
     id: ID, number: "INV-2026-000001", kind: "invoice", amount: inr(30000), total: inr(30000), issuedAt: T, customerId: ID, customer: { id: ID, displayName: "Asha" }, bookingId: ID, membershipId: null,
     paymentId: null, refundId: null, correctsInvoiceId: null, lines: [LINE], tax: null, taxInclusive: true, reason: null, reference: "BMZ-1", relatedInvoiceNumber: null,
+    payments: [{ id: ID2, method: "cash", state: "captured", amount: inr(30000), utr: null, note: null, capturedAt: T, voidedAt: null, voidReason: null, version: 1, receiptId: null, receiptNumber: null, voidable: true }], paid: inr(30000), balanceDue: inr(0), paymentsAsOf: T,
     printable: { contentType: "text/plain", text: "INV-2026-000001" }, venue: { name: "Zone", taxRegistrationNumber: null },
   };
   const SUMMARY = { id: ID, number: DOC.number, kind: "invoice", amount: inr(30000), issuedAt: T, customerId: ID, bookingId: ID, membershipId: null, paymentId: null, refundId: null, correctsInvoiceId: null };

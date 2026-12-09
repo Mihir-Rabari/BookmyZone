@@ -9,7 +9,11 @@ describe("part payment (U-9)", () => {
   it("returns the minor amount for a smaller payment", () => {
     expect(checkPaidNow("100.50", "30000")).toEqual({ minor: "10050" });
   });
-  it("rejects zero, junk and amounts above the total", () => {
-    for (const bad of ["0", "abc", "-5", "300.01"]) expect(checkPaidNow(bad, "30000").error, bad).toBeDefined();
+  it("rejects junk and amounts above the total", () => {
+    for (const bad of ["abc", "-5", "300.01"]) expect(checkPaidNow(bad, "30000").error, bad).toBeDefined();
+  });
+  it("accepts 0 for cash: pay nothing now and settle at the end of the session", () => {
+    for (const zero of ["0", "0.00", "00"]) expect(checkPaidNow(zero, "30000"), zero).toEqual({ minor: "0" });
+    expect(checkPaidNow("0", "0")).toEqual({ minor: null });
   });
 });

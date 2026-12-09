@@ -6,9 +6,8 @@ import { Badge, Button, Card, ErrorNote, PageHeader, Spinner } from '../componen
 import { api, errorMessage, type CancelPreview, type CancelResult } from '../lib/api';
 import BarSection from '../components/BarSection';
 import { CheckInCode } from '../components/CheckInCode';
-import { fmtDate, fmtDuration, fmtTime, inr, stateLabel, totalText } from '../lib/format';
+import { fmtDate, fmtDuration, fmtTime, inr, paymentBadge, stateText, stateTone, totalText } from '../lib/format';
 import { useAsync } from '../lib/venue';
-import { stateTone } from './BookingsPage';
 
 export default function BookingDetailPage() {
   const { id = '' } = useParams();
@@ -24,7 +23,7 @@ export default function BookingDetailPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const review = async () => { setErr(null); setBusy(true); try { setReason(''); setPreview(await api.cancelPreview(id)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
-  const confirm = async () => { if (!preview || reason.trim().length < 3) return; setErr(null); setBusy(true); try { setResult(await api.cancelBooking(id, preview.previewId, reason.trim())); setPreview(null); setVersion((v) => v + 1); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
+  const confirm = async () => { if (!preview) return; setErr(null); setBusy(true); try { setResult(await api.cancelBooking(id, preview.previewId, reason.trim() || undefined)); setPreview(null); setVersion((v) => v + 1); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
   const tz = b?.venue.timezone;
   return (
     <div className="pb-8">
@@ -35,7 +34,7 @@ export default function BookingDetailPage() {
         {b && (
           <>
             <Card className="text-center">
-              <Badge tone={stateTone(b.state)}>{stateLabel[b.state] ?? b.state}</Badge>
+              <span className="inline-flex flex-wrap justify-center gap-1"><Badge tone={stateTone(b)}>{stateText(b)}</Badge>{paymentBadge(b) && <Badge tone={paymentBadge(b)!.tone}>{paymentBadge(b)!.label}</Badge>}</span>
               <p className="mt-3 text-xs font-bold uppercase tracking-wide text-slate-400">Reference</p>
               <p className="text-2xl font-bold tracking-wider">{b.reference}</p>
             </Card>
@@ -49,11 +48,11 @@ export default function BookingDetailPage() {
               <div className="mt-2 flex justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-lg font-bold">{totalText(b)}</span></div>
             </Card>
             {b.awaitingPayment && b.awaitingMethod === 'cash' && (
-              <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">Waiting for the venue to confirm your booking. You pay {inr(b.total)} in cash at the venue. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
+              <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">Held until the venue confirms your payment. You pay {inr(b.total)} in cash at the venue. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
             )}
             {b.awaitingPayment && b.awaitingMethod !== 'cash' && (
               <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">
-                <p><IndianRupee className="mr-1 inline h-4 w-4" />Pay {inr(b.total)} by UPI and enter the UTR below. The venue confirms it and your booking is then confirmed. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
+                <p><IndianRupee className="mr-1 inline h-4 w-4" />Pay {inr(b.total)} by UPI and enter the UTR below. The venue checks it and confirms your payment. {b.payBy && <>Slot held until {fmtDate(b.payBy, tz)}, {fmtTime(b.payBy, tz)}.</>}</p>
                 <div className="mt-2 flex gap-2">
                   <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/\s/g, ''))} maxLength={30} placeholder="UTR / transaction reference" className="h-11 min-w-0 flex-1 rounded-xl border border-amber-200 bg-white px-3 text-[15px]" />
                   <button type="button" disabled={busy || !/^[A-Za-z0-9]{6,30}$/.test(utr)} onClick={sendUtr} className="rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{utrSent ? 'Update' : 'Submit'}</button>
@@ -81,11 +80,11 @@ export default function BookingDetailPage() {
             <p className="text-sm text-slate-500">{preview.note}</p>
             {preview.freeHoursReturnedMinutes > 0 && <p className="text-sm text-slate-500">{fmtDuration(preview.freeHoursReturnedMinutes)} of free time goes back to your balance.</p>}
             <label className="block">
-              <span className="mb-1 block text-sm font-semibold">Why are you cancelling? <span className="text-red-500">*</span></span>
-              <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} placeholder="Tell the venue the reason so they can process your refund" className="w-full resize-none rounded-xl border border-slate-200 bg-white p-3 text-[15px] focus-visible:border-brand" />
+              <span className="mb-1 block text-sm font-semibold">Reason (optional)</span>
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} placeholder="Why are you cancelling? You can leave this empty" className="w-full resize-none rounded-xl border border-slate-200 bg-white p-3 text-[15px] focus-visible:border-brand" />
             </label>
             <ErrorNote message={err} />
-            <Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={confirm}>Yes, cancel booking</Button>
+            <Button variant="danger" loading={busy} onClick={confirm}>Yes, cancel booking</Button>
             <Button variant="ghost" onClick={() => setPreview(null)}>Keep booking</Button>
           </div>
         )}

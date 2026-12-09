@@ -7,7 +7,7 @@ import { ClockService } from '../../common/clock';
 import { pgCode, pgConstraint, TxService, type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { assertVersion } from '../../common/version';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason, NO_REASON } from '../../common/zod-body';
 import { withinOpeningHours } from '../../common/time';
 import { DB, type Database } from '../../db/db.module';
 import { accessories, attentionCases, bundleStations, bookingAdjustments, bookingShifts, bookings, sessions } from '../../db/schema';
@@ -26,13 +26,13 @@ import { MembershipEvalService, type ResourceContext } from '../memberships/memb
 
 type BookingRow = typeof bookings.$inferSelect;
 const CLOCK_SKEW_MS = 60_000;
-const checkInBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional(), code: z.string().trim().regex(/^\d{6}$/, 'The code has 6 digits').optional() });
+const checkInBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: optionalReason, code: z.string().trim().regex(/^\d{6}$/, 'The code has 6 digits').optional() });
 const MAX_CODE_ATTEMPTS = 5;
-const adjustBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) });
-const shiftBody = z.strictObject({ startAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500) });
+const adjustBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: optionalReason });
+const shiftBody = z.strictObject({ startAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: optionalReason });
 const shiftSearchBody = z.strictObject({ from: z.iso.datetime(), to: z.iso.datetime() });
 /** `settlement` decides what happens to the unused minutes of an early end: keep_full (default, nothing changes), credit_unused (credit note, the bill shrinks) or refund_unused (credit note plus the refund of what was paid). */
-const completeBody = z.strictObject({ actualEndAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), settlement: z.enum(SETTLEMENTS).optional(), reason: z.string().trim().min(1).max(500).optional() });
+const completeBody = z.strictObject({ actualEndAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), settlement: z.enum(SETTLEMENTS).optional(), reason: optionalReason });
 
 @Injectable()
 export class BookingChangesService {
@@ -191,8 +191,7 @@ export class BookingChangesService {
         throw new AppException('SHOWUP_EXPIRED', 'The show-up deadline has passed; the booking is released to attention', { details: { deadline: this.showupDeadline(b, rules.showup.graceMinutes).toISOString() } });
       }
     } else {
-      // Audited recovery: needs a reason and a fresh, conflict-free allocation of the original interval.
-      if (!body.reason) throw new AppException('INVALID_INPUT', 'A reason is required to recover a released booking', { fieldErrors: [{ path: 'reason', message: 'required', code: 'required' }] });
+      // Audited recovery: needs a fresh, conflict-free allocation of the original interval.
       if (now >= b.scheduledEndAt) throw new AppException('SHOWUP_EXPIRED', 'The booked interval has already ended');
       await this.ctx.allocate(tx, venue.id, b.id, b.stationId, b.accessoryId, b.scheduledStartAt, b.scheduledEndAt);
       await this.bookingsSvc.resolveCases(tx, b.id, actor, 'correct_checkin');
@@ -280,7 +279,7 @@ export class BookingChangesService {
     await this.ctx.allocate(tx, venue.id, b.id, b.stationId, b.accessoryId, newStart, v.endAt);
     let shiftId: string;
     try {
-      const [s] = await tx.insert(bookingShifts).values({ venueId: venue.id, bookingId: b.id, oldStartAt: b.scheduledStartAt, oldEndAt: b.scheduledEndAt, newStartAt: newStart, newEndAt: v.endAt, actorUserId: actor, reason: body.reason }).returning({ id: bookingShifts.id });
+      const [s] = await tx.insert(bookingShifts).values({ venueId: venue.id, bookingId: b.id, oldStartAt: b.scheduledStartAt, oldEndAt: b.scheduledEndAt, newStartAt: newStart, newEndAt: v.endAt, actorUserId: actor, reason: body.reason ?? NO_REASON }).returning({ id: bookingShifts.id });
       shiftId = s!.id;
     } catch (e) {
       if (pgCode(e) === '23505' && pgConstraint(e) === 'booking_shifts_one_success_uq') throw new AppException('SHIFT_LIMIT', 'This booking has already used its single manual shift');
@@ -288,7 +287,7 @@ export class BookingChangesService {
     }
     const [u] = await tx.update(bookings).set({ scheduledStartAt: newStart, scheduledEndAt: v.endAt, shiftCount: b.shiftCount + 1, state: 'confirmed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
     if (b.state === 'released_attention') await this.bookingsSvc.resolveCases(tx, b.id, actor, 'shift');
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.shifted', entityType: 'booking', entityId: b.id, reason: body.reason, before: { startAt: b.scheduledStartAt, endAt: b.scheduledEndAt }, after: { startAt: newStart, endAt: v.endAt, shiftId } }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.shifted', entityType: 'booking', entityId: b.id, reason: body.reason ?? null, before: { startAt: b.scheduledStartAt, endAt: b.scheduledEndAt }, after: { startAt: newStart, endAt: v.endAt, shiftId } }, tx);
     return { booking: await this.bookingsSvc.serialize(tx, venue, u!), shiftUid: shiftId };
   }
 
@@ -309,10 +308,10 @@ export class BookingChangesService {
     await this.revalidateBenefits(tx, venue, b, av.station.typeId, arrival, end);
     await this.ctx.releaseAllocations(tx, b.id);
     await this.ctx.allocate(tx, venue.id, b.id, b.stationId, b.accessoryId, arrival, end);
-    await tx.insert(bookingAdjustments).values({ venueId: venue.id, bookingId: b.id, oldStartAt: b.scheduledStartAt, oldEndAt: b.scheduledEndAt, newStartAt: arrival, newEndAt: end, actorUserId: actor, reason: body.reason });
+    await tx.insert(bookingAdjustments).values({ venueId: venue.id, bookingId: b.id, oldStartAt: b.scheduledStartAt, oldEndAt: b.scheduledEndAt, newStartAt: arrival, newEndAt: end, actorUserId: actor, reason: body.reason ?? NO_REASON });
     const [u] = await tx.update(bookings).set({ scheduledStartAt: arrival, scheduledEndAt: end, state: 'confirmed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
     if (b.state === 'released_attention') await this.bookingsSvc.resolveCases(tx, b.id, actor, 'late_arrival_adjusted');
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.arrival_adjusted', entityType: 'booking', entityId: b.id, reason: body.reason, before: { startAt: b.scheduledStartAt, endAt: b.scheduledEndAt }, after: { startAt: arrival, endAt: end } }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'booking.arrival_adjusted', entityType: 'booking', entityId: b.id, reason: body.reason ?? null, before: { startAt: b.scheduledStartAt, endAt: b.scheduledEndAt }, after: { startAt: arrival, endAt: end } }, tx);
     return this.bookingsSvc.serialize(tx, venue, u!);
   }
 

@@ -94,7 +94,7 @@ describe("mock adapter contract shape", () => {
     await expect(api.bookings.confirmPayment("v-1", r.booking.id, { utr: "ab" }, { idempotencyKey: "c0", expectedVersion: r.booking.version })).rejects.toMatchObject({ code: "INVALID_INPUT" });
     const ok = await api.bookings.confirmPayment("v-1", r.booking.id, { utr: "utr123456", note: "paid" }, { idempotencyKey: "c1", expectedVersion: r.booking.version });
     expect(ok.booking.state).toBe("confirmed");
-    expect(ok.booking.payment).toEqual({ confirmed: true, utr: "UTR123456", note: "paid" });
+    expect(ok.booking.payment).toEqual({ confirmed: true, status: "paid", utr: "UTR123456", note: "paid" });
     expect((await api.attention.list("v-1", { state: "open", kind: "payment_confirmation" })).items).toHaveLength(0);
   });
 

@@ -31,6 +31,18 @@ export const STATUS_MAP = {
     no_show: { label: "No-show", tone: "danger", icon: "error" },
     expired: { label: "Expired", tone: "neutral", icon: "clock" },
   },
+  /** Display only (not a backend state, so not a filter): a confirmed booking whose money has not arrived. The slot is secured, the payment is not. */
+  bookingDisplay: {
+    booked: { label: "Booked", tone: "info", icon: "calendar" },
+  },
+  /** What the money says about a booking, independent of its state (server `payment.status`). */
+  bookingPayment: {
+    paid: { label: "Paid", tone: "success", icon: "success" },
+    part_paid: { label: "Part paid", tone: "warning", icon: "clock" },
+    unpaid: { label: "Unpaid", tone: "danger", icon: "warning" },
+    nothing_due: { label: "Nothing due", tone: "neutral", icon: "check" },
+    awaiting_confirmation: { label: "Awaiting confirmation", tone: "warning", icon: "clock" },
+  },
   session: {
     live: { label: "Live", tone: "accent", icon: "play" },
     completed: { label: "Completed", tone: "success", icon: "success" },

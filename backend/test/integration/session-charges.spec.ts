@@ -92,6 +92,9 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
     expect(attn).toHaveLength(0); // a live session's unpaid time is not an exception: the case opens when the session completes
     const liveB = await f.get(`/bookings/${booking.id}`);
     expect(liveB.json.due).toMatchObject({ amountMinor: '7500' });
+    expect(liveB.json.payment.status).toBe('part_paid'); // payment status follows quote + charges, not the quote alone
+    expect(b.invoice.balanceDue).toMatchObject({ amountMinor: '7500' });
+    expect(b.invoice.paid).toMatchObject({ amountMinor: '15000' });
     const audit = await q(`select action, after_redacted from audit_events where entity_id = $1 and action = 'booking.session_extended'`, [booking.id]);
     expect(audit).toHaveLength(1);
 

@@ -13,6 +13,11 @@ import { scrollToTop } from '../lib/scroll';
 
 type Step = 'setup' | 'slots' | 'options' | 'review' | 'done';
 
+/** The game step's explicit "Other / switch during session" choice: counts as a game, priced at the plain station rate, sent as `gameChoice: 'other'` (no gameId). */
+const OTHER_GAME = 'other';
+const OTHER_GAME_LABEL = 'Other / switch during session';
+const OTHER_GAME_HINT = 'You can change the game at the venue during your session. Your booking is priced at the normal station rate.';
+
 export default function WizardPage() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
@@ -92,12 +97,12 @@ export default function WizardPage() {
   const games = gamesOfType.filter((g) => (catAccIds.length ? g.accessoryIds.some((id) => catAccIds.includes(id)) : g.accessoryIds.length === 0));
   const special = games.filter((g) => g.pricingMode !== 'free');
   // A game chosen earlier (or from the link) that does not belong to this category is dropped.
-  useEffect(() => { if (cat.data && gameId && !games.some((g) => g.id === gameId)) setGameId(''); }, [cat.data, typeId, games.map((g) => g.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cat.data && gameId && gameId !== OTHER_GAME && !games.some((g) => g.id === gameId)) setGameId(''); }, [cat.data, typeId, games.map((g) => g.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Required but nothing to choose from: the category cannot be booked online, so say so instead of a dead end. */
-  const noGames = requireGame && Boolean(type) && Boolean(cat.data) && games.length === 0;
   const gameMissing = requireGame && !gameId;
-  const noGamesNote = <Card className="text-center text-sm text-slate-500"><Gamepad2 className="mx-auto mb-2 h-6 w-6 text-slate-300" />No games are set up for {type?.name ?? 'this experience'} yet, so it cannot be booked online. Choose another experience or contact the venue.</Card>;
-  const gameOptions = [...(requireGame ? [] : [{ value: '', label: 'No specific game' }]), ...games.map((g) => ({ value: g.id, label: g.pricingMode !== 'free' ? `${g.name} (special price)` : g.name }))];
+  const gameOptions = [...(requireGame ? [] : [{ value: '', label: 'No specific game' }]), ...games.map((g) => ({ value: g.id, label: g.pricingMode !== 'free' ? `${g.name} (special price)` : g.name })), { value: OTHER_GAME, label: OTHER_GAME_LABEL }];
+  const gameParam = gameId && gameId !== OTHER_GAME ? { gameId } : {}; // Other is not a game: availability does not filter by it
+  const quoteGame = gameId === OTHER_GAME ? { gameChoice: OTHER_GAME } : gameParam;
   /** PCs are handed out automatically: the customer never picks "PC-01" or "PC-02". */
   const hideStations = kind === 'pc';
   /** A station listed under more than one category (the PC that also takes the racing wheel) is the scarce one, so it is given out last. */
@@ -109,7 +114,7 @@ export default function WizardPage() {
   const fail = (x: unknown) => setErr(x instanceof ApiError ? x.message : 'Something went wrong');
 
   const findSlots = () => {
-    if (gameMissing) { setErr(noGames ? 'No games are set up for this experience yet.' : 'Choose a game to continue.'); return; }
+    if (gameMissing) { setErr('Choose a game to continue.'); return; }
     setErr(null); setStep('slots');
   };
 
@@ -123,7 +128,7 @@ export default function WizardPage() {
     setErr(null); setSlotsLoading(true); setStartAt(''); setStationId('');
     const from = new Date(`${date}T00:00:00`);
     const to = new Date(from.getTime() + 24 * 3600_000 - 1000);
-    api.availability(venueId, { stationTypeId: typeId, players, ...(gameId ? { gameId } : {}), from: from.toISOString(), to: to.toISOString(), durationMinutes: duration })
+    api.availability(venueId, { stationTypeId: typeId, players, ...gameParam, from: from.toISOString(), to: to.toISOString(), durationMinutes: duration })
       .then((r) => { if (live) setSlots(r.slots); })
       .catch((x) => { if (live) { lastKey.current = ''; fail(x); } })
       .finally(() => { if (live) setSlotsLoading(false); });
@@ -147,7 +152,7 @@ export default function WizardPage() {
   }, [times, slotsLoading]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickTime = (t: string) => {
     setNotice(null); setStartAt(t); const f = times.find((e) => e.t === t)?.free ?? []; setStationId(pickStation(f)); };
-  const accessories = (cat.data?.accessories ?? []).filter((a) => (a.stationIds.length === 0 || a.stationIds.includes(stationId)) && (!gameId || (cat.data?.games.find((g) => g.id === gameId)?.accessoryIds.includes(a.id) ?? true)));
+  const accessories = (cat.data?.accessories ?? []).filter((a) => (a.stationIds.length === 0 || a.stationIds.includes(stationId)) && (!gameId || gameId === OTHER_GAME || (cat.data?.games.find((g) => g.id === gameId)?.accessoryIds.includes(a.id) ?? true)));
   const maxAcc = info.data?.booking.maxAccessoriesPerBooking ?? 0;
   /** Booking the VR or racing-wheel category always carries that headset or wheel: it is what sets the price. */
   const requiredAccIds = kind === 'vr' || kind === 'racing'
@@ -162,9 +167,9 @@ export default function WizardPage() {
     try {
       let q: Quote;
       try {
-        q = await api.quote(venueId, { stationId, players, startAt, durationMinutes: duration, ...(gameId ? { gameId } : {}), ...(effAcc.length ? { accessoryIds: effAcc } : {}), ...(rewards ? { rewardMinutes: duration } : {}) });
+        q = await api.quote(venueId, { stationId, players, startAt, durationMinutes: duration, ...quoteGame, ...(effAcc.length ? { accessoryIds: effAcc } : {}), ...(rewards ? { rewardMinutes: duration } : {}) });
       } catch (x) {
-        if (rewards) { setUseReward(false); q = await api.quote(venueId, { stationId, players, startAt, durationMinutes: duration, ...(gameId ? { gameId } : {}), ...(effAcc.length ? { accessoryIds: effAcc } : {}) }); setErr('Not enough free hours for this session, showing the normal price.'); }
+        if (rewards) { setUseReward(false); q = await api.quote(venueId, { stationId, players, startAt, durationMinutes: duration, ...quoteGame, ...(effAcc.length ? { accessoryIds: effAcc } : {}) }); setErr('Not enough free hours for this session, showing the normal price.'); }
         else throw x;
       }
       setQuote(q); setStep('review');
@@ -226,7 +231,7 @@ export default function WizardPage() {
           <span className="pop absolute inset-2 rounded-full bg-gradient-to-br from-[#12d675] to-brand-dark shadow-[var(--shadow-brand)]" />
           <svg viewBox="0 0 24 24" className="relative h-10 w-10" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="24" strokeDashoffset="24" style={{ animation: 'draw .5s ease-out .35s forwards' }} /></svg>
         </div>
-        <h1 className="enter mt-5 text-2xl font-semibold tracking-[-0.03em]" style={{ ['--i' as string]: 3 }}>{booking.awaitingPayment ? 'Slot held!' : 'Booking confirmed!'}</h1>
+        <h1 className="enter mt-5 text-2xl font-semibold tracking-[-0.03em]" style={{ ['--i' as string]: 3 }}>{booking.awaitingPayment ? 'Slot held!' : booking.paymentStatus === 'unpaid' || booking.paymentStatus === 'part_paid' ? 'Booked!' : 'Booking confirmed!'}</h1>
         <p className="mt-1 text-sm text-slate-500">Reference <b className="text-ink">{booking.reference}</b></p>
         <Card className="mt-6 w-full text-left">
           <Row k="When" v={`${fmtDate(booking.startAt, tz)}, ${fmtTime(booking.startAt, tz)}`} /><Row k="Station" v={booking.station.label} /><Row k="Total" v={totalText(booking)} />
@@ -234,12 +239,12 @@ export default function WizardPage() {
         {booking.checkInCode && <div className="mt-4 w-full"><CheckInCode code={booking.checkInCode} /></div>}
         {booking.awaitingPayment && booking.awaitingMethod === 'cash' && (
           <p className="mt-4 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-800">
-            The venue will confirm your booking shortly. You pay <b>{inr(booking.total)}</b> in cash at the venue.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
+            Held until the venue confirms your payment. You pay <b>{inr(booking.total)}</b> in cash at the venue.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
           </p>
         )}
         {booking.awaitingPayment && booking.awaitingMethod !== 'cash' && (
           <p className="mt-4 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-800">
-            <IndianRupee className="mr-1 inline h-4 w-4" />We have your UTR. The venue will check the payment of <b>{inr(booking.total)}</b> and confirm your booking.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
+            <IndianRupee className="mr-1 inline h-4 w-4" />We have your UTR. Held until the venue confirms your payment of <b>{inr(booking.total)}</b>.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
           </p>
         )}
         {booking.paymentDueAtVenue && <p className="mt-4 rounded-2xl bg-slate-50 p-3 text-left text-sm text-slate-600">Pay <b>{inr(booking.total)}</b> in cash at the venue when you arrive.</p>}
@@ -271,9 +276,12 @@ export default function WizardPage() {
               <Field label="Duration"><Select title="Duration" value={duration} onChange={setDuration} options={durations.map((d) => ({ value: d, label: fmtDuration(d) }))} /></Field>
               <Field label="Players"><Select title="Players" value={Math.min(players, maxPlayers)} onChange={setPlayers} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i + 1, label: String(i + 1) }))} /></Field>
             </div>
-            {games.length > 0 ? <Field label={requireGame ? 'Game' : 'Game (optional)'}><Select title="Game" placeholder="Choose a game" value={gameId} onChange={setGameId} options={gameOptions} /></Field> : noGames ? noGamesNote : null}
+            <Field label={requireGame ? 'Game' : 'Game (optional)'}>
+              <Select title="Game" placeholder="Choose a game" value={gameId} onChange={setGameId} options={gameOptions} />
+              {gameId === OTHER_GAME && <p className="mt-1 text-xs text-slate-500">{OTHER_GAME_HINT}</p>}
+            </Field>
             <ErrorNote message={err} />
-            <Button disabled={gameMissing} onClick={findSlots}>{gameMissing && games.length > 0 ? 'Choose a game to continue' : 'Find available slots'}</Button>
+            <Button disabled={gameMissing} onClick={findSlots}>{gameMissing ? 'Choose a game to continue' : 'Find available slots'}</Button>
           </>
         )}
 
@@ -305,7 +313,7 @@ export default function WizardPage() {
 
             {!type ? (
               <Card className="text-center text-sm text-slate-500"><Gamepad2 className="mx-auto mb-2 h-6 w-6 text-slate-300" />Choose an experience to see its slots.</Card>
-            ) : noGames ? noGamesNote : gameMissing ? (
+            ) : gameMissing ? (
               <Card className="text-center text-sm text-slate-500"><Gamepad2 className="mx-auto mb-2 h-6 w-6 text-slate-300" />Choose a game above to see its available slots.</Card>
             ) : slotsLoading ? <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">{Array.from({ length: 12 }, (_, i) => <div key={i} className="skeleton h-14" />)}</div> : times.length === 0 ? (
               <Card className="text-center text-sm text-slate-500"><Clock className="mx-auto mb-2 h-6 w-6 text-slate-300" />No slots that day. Try another date or a shorter duration.</Card>
@@ -362,7 +370,7 @@ export default function WizardPage() {
             <Card>
               <Row k="Venue" v={venue?.name ?? ''} /><Row k="Experience" v={hideStations ? (type?.name ?? '') : `${type?.name} (${station?.label})`} />
               <Row k="When" v={`${fmtDate(startAt, tz)}, ${fmtTime(startAt, tz)}`} /><Row k="Duration" v={fmtDuration(duration)} /><Row k="Players" v={String(players)} />
-              {games.length > 0 && <Row k="Game" v={games.find((g) => g.id === gameId)?.name ?? 'No specific game'} />}
+              {(games.length > 0 || gameId === OTHER_GAME) && <Row k="Game" v={gameId === OTHER_GAME ? 'Other' : games.find((g) => g.id === gameId)?.name ?? 'No specific game'} />}
               {effAcc.length > 0 && <Row k="Accessories" v={effAcc.map((id) => cat.data?.accessories.find((a) => a.id === id)?.name).join(', ')} />}
               <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3"><span className="font-bold">Total</span><span className="text-xl font-bold">{inr(quote.total)}</span></div>
               {Number(quote.total.amountMinor) === 0 && <p className="mt-2 rounded-xl bg-brand-soft p-2 text-xs text-brand-dark">This session costs nothing: it is covered by your membership hours or free time.</p>}
@@ -394,7 +402,7 @@ export default function WizardPage() {
                     <p className="mt-2 text-xs">The venue checks the UTR against their bank and confirms your booking. Your slot is held until then.</p>
                   </div>
                 ) : (
-                  <p className="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">Your slot is confirmed now. Pay <b>{inr(quote.total)}</b> in cash at the venue when you arrive.</p>
+                  <p className="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">Your slot is held until the venue confirms your payment. You pay <b>{inr(quote.total)}</b> in cash at the venue when you arrive.</p>
                 )}
               </div>
             )}

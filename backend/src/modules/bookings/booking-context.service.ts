@@ -25,6 +25,8 @@ export interface SlotRequest {
   stationId?: string | null;
   bundleId?: string | null;
   gameId?: string | null;
+  /** 'other': the customer plays something else or will switch during the session. Satisfies requireGame with no gameId and prices at the plain station rate. */
+  gameChoice?: 'other' | null;
   accessoryId?: string | null;
   /** All accessories of the booking; takes precedence over accessoryId. */
   accessoryIds?: string[] | null;
@@ -125,7 +127,7 @@ export class BookingContextService {
     const rules = await this.config.effectiveRules(venue.id, now, r);
     const rb = rules.booking_rules;
     // A game is part of every new booking (venue setting, on by default). Staff changing an existing booking (admin) are exempt: bookings made without a game stay valid.
-    if (rb.requireGame && !opts.admin && !req.gameId) {
+    if (rb.requireGame && !opts.admin && !req.gameId && req.gameChoice !== 'other') {
       throw new AppException('INVALID_INPUT', 'Choose a game', { fieldErrors: [{ path: 'gameId', message: 'Choose a game', code: 'game_required' }] });
     }
     const res = await this.loadResources(r, venue.id, req);

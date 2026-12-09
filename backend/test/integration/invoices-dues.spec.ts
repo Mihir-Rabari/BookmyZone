@@ -6,6 +6,11 @@ import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
 import { startHarness, type TestHarness } from '../helpers/test-app';
 
 const plus = (d: Date, min: number) => new Date(d.getTime() + min * 60_000);
+/** The issued (immutable) part of an invoice: how it was paid is composed at read time, so it moves with payments and the clock. */
+const issued = (d: any) => {
+  const { payments: _p, paid: _paid, balanceDue: _b, paymentsAsOf: _a, printable, ...rest } = d;
+  return { ...rest, printable: { ...printable, text: String(printable.text).split('\n\nPaid by')[0] } };
+};
 
 describe('invoices, receipts, credit notes and dues (real PostgreSQL, mock gateway)', () => {
   let h: TestHarness;
@@ -91,7 +96,7 @@ describe('invoices, receipts, credit notes and dues (real PostgreSQL, mock gatew
     expect(rc.status).toBe(200);
     expect(rc.json.id).toBe(r.json.receipts[0].id);
     const one = await f.get(`/invoices/${r.json.invoice.id}`);
-    expect(one.json).toEqual(r.json.invoice);
+    expect(issued(one.json)).toEqual(issued(r.json.invoice));
     const audit = await q(`select action from audit_events where entity_type = 'invoice' and entity_id in ($1, $2)`, [r.json.invoice.id, r.json.receipts[0].id]);
     expect(audit.map((a) => a.action).sort()).toEqual(['invoice.issued', 'receipt.issued']);
     await assertGapFree(f.v);
@@ -127,7 +132,7 @@ describe('invoices, receipts, credit notes and dues (real PostgreSQL, mock gatew
     expect(after.json.creditNotes[0].number).toMatch(/^CN-/);
     expect(after.json.balance).toMatchObject({ credited: { amountMinor: '4000' }, due: { amountMinor: '0' } });
     // The original invoice is unchanged.
-    expect((await f.get(`/invoices/${r.json.invoice.id}`)).json).toEqual(r.json.invoice);
+    expect(issued((await f.get(`/invoices/${r.json.invoice.id}`)).json)).toEqual(issued(r.json.invoice));
     await assertGapFree(f.v);
   });
 
@@ -364,7 +369,7 @@ describe('invoices, receipts, credit notes and dues (real PostgreSQL, mock gatew
     const u2 = await patch({ taxRateBps: 1200, taxHsnSac: '998000', taxPlaceOfSupply: '29' }, u.json.version);
     expect(u2.status, JSON.stringify(u2.json)).toBe(200);
     const again = (await f.get(`/bookings/${b.id}/invoice`)).json;
-    expect(again.invoice).toEqual(docs.invoice);
+    expect(issued(again.invoice)).toEqual(issued(docs.invoice));
     const later = (await f.get(`/bookings/${(await cashBooking({ stationId: f.stationIds[1]!, startAt: nextSlot() })).id}/invoice`)).json.invoice;
     expect(later.tax).toMatchObject({ rateBps: 1200, placeOfSupply: '29' });
     expect(later.lines[0].hsnSac).toBe('998000');

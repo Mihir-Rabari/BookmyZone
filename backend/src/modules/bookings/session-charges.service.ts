@@ -7,7 +7,7 @@ import type { Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { withinOpeningHours } from '../../common/time';
 import { assertVersion } from '../../common/version';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import { bookingCharges, bookings, invoices, sessions } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
@@ -30,7 +30,7 @@ type ChargeRow = typeof bookingCharges.$inferSelect;
 const HORIZON_MINUTES = 720;
 const CLOCK_SKEW_MS = 60_000;
 
-export const extendBody = z.strictObject({ minutes: z.number().int().min(1).max(HORIZON_MINUTES), expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional() });
+export const extendBody = z.strictObject({ minutes: z.number().int().min(1).max(HORIZON_MINUTES), expectedVersion: z.number().int().min(1), reason: optionalReason });
 export const extendPreviewBody = z.strictObject({ minutes: z.number().int().min(1).max(HORIZON_MINUTES).optional() });
 export const endPreviewBody = z.strictObject({ actualEndAt: z.iso.datetime() });
 export const SETTLEMENTS = ['keep_full', 'credit_unused', 'refund_unused'] as const;

@@ -29,18 +29,14 @@ describe("refund override (U-11)", () => {
     expect(within(form).getByRole("button", { name: "Request refund" })).toBeDisabled();
   });
 
-  it("requires a reason of 10 characters and sends only the published fields", async () => {
+  it("sends only the published fields and needs no reason", async () => {
     const user = userEvent.setup();
     const { real } = renderWithMock(<PaymentsScreen />);
     const refund = vi.spyOn(real.payments, "refund");
     const form = await screen.findByRole("form", { name: "Request refund" });
-    await user.type(within(form).getByLabelText(/Reason/), "short one");
-    await user.click(within(form).getByRole("button", { name: "Request refund" }));
-    expect(await within(form).findByText(/needs a reason of at least 10/)).toBeInTheDocument();
-    expect(refund).not.toHaveBeenCalled();
-    await user.type(within(form).getByLabelText(/Reason/), " plus detail");
+    expect(within(form).getByLabelText("Reason (optional)")).toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "Request refund" }));
     await waitFor(() => expect(refund).toHaveBeenCalledTimes(1));
-    expect(refund.mock.calls[0][2]).toEqual({ amountMinor: expect.any(String), reason: "short one plus detail" });
+    expect(refund.mock.calls[0][2]).toEqual({ amountMinor: expect.any(String) });
   });
 });

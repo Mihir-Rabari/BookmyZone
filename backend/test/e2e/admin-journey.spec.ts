@@ -237,12 +237,11 @@ test.describe('setup, booking, payment, session, cancellation, refund, finance, 
     expect(done.json.session.state).toBe('completed');
   });
 
-  test('[A-13] refund needs the reason and is bounded by the paid amount', async () => {
+  test('[A-13] refund is bounded by the paid amount', async () => {
     const pays = await call(admin, 'get', `${ADMIN}/payments`);
     const cash = pays.json.items.find((p: { method: string; state: string; amount: { amountMinor: string } }) => p.method === 'cash' && p.state === 'captured');
     expect(cash).toBeTruthy();
     const url = `${ADMIN}/payments/${cash.id}/refunds`;
-    expect((await call(admin, 'post', url, { amountMinor: '100', expectedVersion: cash.version }, idem())).status).toBe(400);
     const over = await call(admin, 'post', url, { amountMinor: String(Number(cash.amount.amountMinor) + 1), reason: 'too much', expectedVersion: cash.version }, idem());
     expect(over.status).toBeGreaterThanOrEqual(400);
     const ok = await call(admin, 'post', url, { amountMinor: '1000', reason: 'goodwill', expectedVersion: cash.version }, idem());

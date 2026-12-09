@@ -24,7 +24,8 @@ export class IntervalDto {
 export class BookingPaymentSummaryDto {
   @ApiProperty({ type: () => MoneyDto }) captured!: MoneyDto;
   @ApiProperty({ type: () => MoneyDto }) refunded!: MoneyDto;
-  @ApiProperty({ type: Boolean, description: 'False while the booking waits for payment confirmation (pending_payment), expired or cancelled; true once confirmed' }) confirmed!: boolean;
+  @ApiProperty({ type: Boolean, description: 'Based on money, not on the booking state: true once the full billed amount was captured (and the booking is not pending, expired or cancelled). Prefer `status`.' }) confirmed!: boolean;
+  @ApiProperty({ type: String, enum: ['paid', 'part_paid', 'unpaid', 'nothing_due', 'awaiting_confirmation'], description: 'What the money says, independent of the booking state: billed less credit notes against captured less refunds; awaiting_confirmation while a customer cash/UPI booking waits for staff' }) status!: string;
   @ApiProperty({ type: String, nullable: true, description: 'UTR an admin entered when confirming a UPI payment' }) utr!: string | null;
   @ApiProperty({ type: String, nullable: true, description: 'Optional note entered when confirming the payment' }) note!: string | null;
   @ApiProperty({ type: String, nullable: true, description: 'UTR the customer typed when booking in the app; not yet checked by staff' }) claimedUtr!: string | null;
@@ -76,6 +77,7 @@ export class BookingDto {
   @ApiProperty(uuidP) customerId!: string;
   @ApiProperty(uuidP) stationId!: string;
   @ApiProperty(uuidNull) gameId!: string | null;
+  @ApiProperty({ type: String, enum: ['other'], nullable: true, description: "'other' when the customer chose Other / switch during session (no specific game, priced at the plain station rate); null when a game was chosen or none was (staff booking, older booking)" }) gameChoice!: 'other' | null;
   @ApiProperty(uuidNull) accessoryId!: string | null;
   @ApiProperty({ type: Number }) players!: number;
   @ApiProperty({ type: () => IntervalDto, description: 'Interval at creation' }) original!: IntervalDto;

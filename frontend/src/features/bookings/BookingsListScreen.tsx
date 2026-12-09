@@ -11,7 +11,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { BookingStateBadge, PaymentStatusBadge } from "./BookingStatusBadges";
 import { STATUS_MAP } from "@/design-system/patterns/status";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoneyOrNone } from "@/lib/formatting";
@@ -90,7 +90,7 @@ export function BookingsListScreen() {
           );
         },
       },
-      { id: "state", header: "Status", accessorFn: (b) => b.state, cell: ({ row }) => <StatusBadge kind="booking" value={row.original.state} /> },
+      { id: "state", header: "Status", accessorFn: (b) => b.state, cell: ({ row }) => <BookingStateBadge booking={row.original} /> },
       { id: "total", header: "Total", enableSorting: false, cell: ({ row }) => formatMoneyOrNone(row.original.total) },
       {
         id: "payment",
@@ -101,7 +101,7 @@ export function BookingsListScreen() {
           if (!p) return <span className="text-foreground-muted">Not recorded</span>;
           return (
             <span>
-              {p.confirmed ? "Confirmed" : "Awaiting confirmation"}
+              <PaymentStatusBadge booking={row.original} />
               {p.method === "cash" ? <span className="block text-xs text-foreground-muted">Cash at venue</span> : null}
               {p.utr ? <span className="block text-xs text-foreground-muted">UTR {p.utr}</span> : p.claimedUtr ? <span className="block text-xs text-foreground-muted">Customer UTR {p.claimedUtr}</span> : null}
             </span>

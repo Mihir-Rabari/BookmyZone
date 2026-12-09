@@ -29,7 +29,7 @@ import { useCustomerRewards } from "@/features/customers/hooks";
 import { QuoteBenefits } from "./QuoteBenefits";
 import { parseRewardMinutes } from "@/features/loyalty/reward-rules";
 import { useCustomerDues } from "@/features/documents/hooks";
-import { parseMajorToMinor } from "@/features/payments/lib";
+import { parseMajorToMinorAllowZero } from "@/features/payments/lib";
 import { ActionError } from "./action-error";
 import { ConfirmPaymentDialog } from "./ConfirmPaymentDialog";
 import { HoldCountdown } from "./HoldCountdown";
@@ -40,6 +40,14 @@ import { isoToZonedLocal, zonedLocalToIso } from "./time";
 import { fitsStation, gameAcceptsAccessory } from "@/lib/compat";
 
 /** Two pages: pick the customer, then everything else on one page. */
+/**
+ * The game step's explicit "Other / switch during session" choice. It satisfies the venue's require-game rule, is priced at the plain station rate
+ * and is sent as `gameChoice: "other"` (no gameId).
+ * TODO(stage B, extend/ledger work): staff changing the game during the session, billed by the rate difference, hooks in here / on the live session.
+ */
+export const OTHER_GAME = "other";
+export const OTHER_GAME_LABEL = "Other / switch during session";
+
 export const WIZARD_STEPS = ["Customer", "Station, game and payment"] as const;
 const NONE = "none";
 const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Cash", upi: "UPI", razorpay: "Razorpay (payment hold of 10 minutes)" };
@@ -74,8 +82,9 @@ const schema = z.object({
 /** Returns the part payment in minor units, null for the full total, or an error message. */
 export function checkPaidNow(input: string, totalMinor: string): { minor: string | null; error?: string } {
   if (input.trim() === "") return { minor: null };
-  const minor = parseMajorToMinor(input);
-  if (!minor) return { minor: null, error: "Enter an amount greater than zero, with at most 2 decimals" };
+  // Zero is a real choice for cash: pay nothing now and settle at the end of the session (the whole total stays due).
+  const minor = parseMajorToMinorAllowZero(input);
+  if (!minor) return { minor: null, error: "Enter an amount, 0 or more, with at most 2 decimals" };
   if (BigInt(minor) > BigInt(totalMinor)) return { minor: null, error: "Cannot exceed the total to pay" };
   return { minor: BigInt(minor) === BigInt(totalMinor) ? null : minor };
 }
@@ -325,7 +334,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
         customerId: v.customerId,
         ...(v.bundleId ? { bundleId: v.bundleId } : { stationId: v.stationId }),
         players,
-        gameId: v.gameId,
+        ...(v.gameId === OTHER_GAME ? { gameChoice: OTHER_GAME } : { gameId: v.gameId }),
         ...((v.accessoryIds ?? []).length ? { accessoryIds: v.accessoryIds } : {}),
         startAt: startIso!,
         durationMinutes: Number(v.duration),
@@ -555,8 +564,8 @@ function Wizard({ onNew }: { onNew: () => void }) {
                   control={form.control}
                   name="gameId"
                   render={({ field }) => (
-                    <FormField label="Game" error={errors.gameId?.message} help={v.stationId || v.bundleId ? "Only games compatible with the station are listed." : "Choose a station first."} required>
-                      <Select value={field.value} onValueChange={field.onChange} placeholder="Choose a game" options={compatibleGames.map((g) => ({ value: g.id, label: g.name }))} />
+                    <FormField label="Game" error={errors.gameId?.message} help={v.stationId || v.bundleId ? "Only games compatible with the station are listed. Pick Other when the game will change during the session: it is priced at the plain station rate." : "Choose a station first."} required>
+                      <Select value={field.value} onValueChange={field.onChange} placeholder="Choose a game" options={[...compatibleGames.map((g) => ({ value: g.id, label: g.name })), { value: OTHER_GAME, label: OTHER_GAME_LABEL }]} />
                     </FormField>
                   )}
                 />

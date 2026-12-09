@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Icon } from "@/design-system/icons";
 import { ErrorState, ForbiddenState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { BookingStatusBadges } from "./BookingStatusBadges";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { formatDuration, formatInstant, formatMoney, formatMoneyOrNone } from "@/lib/formatting";
 import { useBooking, useLiveFloor } from "@/lib/query/hooks";
@@ -54,7 +55,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
           <CardContent className="flex flex-col gap-3">
             <dl className="flex flex-col gap-2">
               <Row label="Status">
-                <StatusBadge kind="booking" value={b.state} />
+                <BookingStatusBadges booking={b} />
               </Row>
               <Row label="Customer">
                 <Link className="text-primary-text underline-offset-2 hover:underline" href={`/customers/${b.customerId}`}>
@@ -66,7 +67,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
               <Row label="Players">{b.players}</Row>
               <Row label="Accessory">{b.accessoryNames?.length ? b.accessoryNames.join(", ") : b.accessoryId ? "1 unit" : "None"}</Row>
               <Row label="Payment mode">{({ upi: "UPI", cash: "Cash", razorpay: "Razorpay" } as Record<string, string>)[b.payment?.method ?? b.paymentMethod ?? ""] ?? ((b.total && Number(b.total.amountMinor) === 0) ? "Nothing to pay" : "Not recorded yet")}</Row>
-              {b.payment && !b.payment.confirmed ? <Row label="Payment">Awaiting payment confirmation</Row> : <BookingPaymentSummary bookingId={b.id} Row={Row} />}
+              {b.payment?.status === "awaiting_confirmation" ? <Row label="Payment">Awaiting payment confirmation</Row> : <BookingPaymentSummary bookingId={b.id} Row={Row} />}
               {!b.payment?.utr && b.payment?.claimedUtr ? <Row label="UTR from customer">{b.payment.claimedUtr}</Row> : null}
               {b.payment?.note ? <Row label="Payment note">{b.payment.note}</Row> : null}
               {b.includedMinutes ? <Row label="Included membership minutes">{formatDuration(b.includedMinutes)}</Row> : null}
@@ -123,7 +124,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
                     <p>
                       {fmt(s.fromStartAt)} moved to {fmt(s.toStartAt)}
                     </p>
-                    <p className="text-foreground-muted">Reason: {s.reason}</p>
+                    {s.reason && s.reason !== "No reason given" ? <p className="text-foreground-muted">Reason: {s.reason}</p> : null}
                     <p className="text-xs text-foreground-subtle">Recorded {fmt(s.at)}</p>
                   </li>
                 ))}

@@ -3,16 +3,15 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, CardSkeletons, Empty, PageHeader } from '../components/ui';
 import { api, type Booking } from '../lib/api';
-import { fmtDate, fmtDuration, fmtTime, stateLabel, totalText } from '../lib/format';
+import { fmtDate, fmtDuration, fmtTime, paymentBadge, stateText, stateTone, totalText } from '../lib/format';
 
 const TABS = [['upcoming', 'Upcoming'], ['current', 'Current'], ['past', 'Past']] as const;
-export const stateTone = (s: string) => (s === 'confirmed' || s === 'live' || s === 'completed' || s === 'released_attention' ? 'green' : s === 'pending_payment' ? 'amber' : s === 'cancelled' || s === 'expired' ? 'red' : 'slate') as 'green' | 'amber' | 'red' | 'slate';
 
 export function BookingCard({ b }: { b: Booking }) {
   return (
     <Link to={`/bookings/${b.id}`} className="enter press lift group flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-[var(--shadow-soft)]">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2"><p className="truncate font-semibold tracking-tight">{b.station.type}{b.game ? ` · ${b.game}` : ''}</p><Badge tone={stateTone(b.state)}>{stateLabel[b.state] ?? b.state}</Badge></div>
+        <div className="flex items-center justify-between gap-2"><p className="truncate font-semibold tracking-tight">{b.station.type}{b.game ? ` · ${b.game}` : ''}</p><span className="flex shrink-0 flex-wrap justify-end gap-1"><Badge tone={stateTone(b)}>{stateText(b)}</Badge>{paymentBadge(b) && <Badge tone={paymentBadge(b)!.tone}>{paymentBadge(b)!.label}</Badge>}</span></div>
         <p className="mt-1 text-sm text-slate-500">{fmtDate(b.startAt, b.venue.timezone)}, {fmtTime(b.startAt, b.venue.timezone)} &middot; {fmtDuration(b.durationMinutes)}</p>
         <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-400"><Clock className="h-3 w-3" />{b.venue.name} &middot; {b.reference} &middot; {totalText(b)}</p>
       </div>

@@ -56,10 +56,13 @@ export interface Slot { startAt: string; endAt: string; stationId: string; statu
 export interface Quote { quoteId: string; expiresAt: string; total: Money; lines: { kind: string; description: string; amount: Money; discount: Money }[] }
 /** The checkout hold on a quote's station and slot; it exists only while the review screen is open. */
 export interface Hold { quoteId: string; holdId: string; expiresAt: string }
+/** What the money says about a booking, independent of its state (server `paymentStatus`). */
+export type PaymentStatus = 'paid' | 'part_paid' | 'unpaid' | 'nothing_due' | 'awaiting_confirmation';
+
 export interface Booking {
   id: string; reference: string; state: string; bucket: 'upcoming' | 'current' | 'past'; venue: { id: string; name: string; timezone: string };
   station: { label: string; type: string }; game: string | null; accessories: string[]; players: number; startAt: string; endAt: string; durationMinutes: number;
-  total: Money; rewardMinutes: number; includedMinutes: number; awaitingPayment: boolean; awaitingMethod?: 'cash' | 'upi' | null; checkInCode?: string | null; barOpen?: boolean; paymentDueAtVenue: boolean; canCancel: boolean; payBy: string | null; createdAt: string;
+  total: Money; rewardMinutes: number; includedMinutes: number; awaitingPayment: boolean; paymentStatus?: PaymentStatus; awaitingMethod?: 'cash' | 'upi' | null; checkInCode?: string | null; barOpen?: boolean; paymentDueAtVenue: boolean; canCancel: boolean; payBy: string | null; createdAt: string;
 }
 export interface BarView {
   open: boolean;

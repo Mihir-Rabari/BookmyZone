@@ -54,7 +54,6 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
     if (needsCode && !/^\d{6}$/.test(v.code.trim())) return form.setError("code", { message: "Ask the customer for the 6 digit code shown in their BookMyZone app" });
     const actualArrivalAt = zonedLocalToIso(v.arrival, venue.timezone);
     if (!actualArrivalAt) return form.setError("arrival", { message: "Enter a valid date and time" });
-    if (released && v.reason.trim().length < 3) return form.setError("reason", { message: "A reason of at least 3 characters is required to correct a missed check-in" });
     mutation.mutate(
       { booking, actualArrivalAt, reason: v.reason.trim(), ...(needsCode ? { code: v.code.trim() } : {}) },
       {
@@ -101,7 +100,7 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
           <FormField label="Actual arrival" error={errors.arrival?.message} required>
             <Input type="datetime-local" {...form.register("arrival")} />
           </FormField>
-          <FormField label={released ? "Reason" : "Note (optional)"} error={errors.reason?.message} required={released}>
+          <FormField label={released ? "Reason (optional)" : "Note (optional)"} error={errors.reason?.message}>
             <Textarea rows={3} {...form.register("reason")} />
           </FormField>
           <ActionError error={mutation.error} />
@@ -131,7 +130,7 @@ interface ShiftDialogProps extends DialogProps {
 
 /**
  * Full-duration manual shift. Search lists later slots; only slots that fit the whole original
- * duration can be chosen. Choosing a slot opens an explicit confirmation that needs a reason.
+ * duration can be chosen. Choosing a slot opens an explicit confirmation with an optional reason.
  */
 export function ShiftDialog({ booking, open, onOpenChange, onDone, initialStartAt }: ShiftDialogProps) {
   const venue = useVenue();
@@ -248,7 +247,7 @@ export function ShiftDialog({ booking, open, onOpenChange, onDone, initialStartA
             : ""
         }
         confirmLabel="Shift booking" confirmIcon="shift"
-        requireReason
+        askReason
         loading={shift.isPending}
         onConfirm={(reason) => {
           if (!selected) return;
@@ -271,7 +270,7 @@ export function ShiftDialog({ booking, open, onOpenChange, onDone, initialStartA
 }
 
 // ---------------------------------------------------------------- cancel
-const cancelSchema = z.object({ reason: z.string().trim().min(3, "Enter a reason of at least 3 characters").max(500) });
+const cancelSchema = z.object({ reason: z.string().trim().max(500, "Keep the reason under 500 characters") });
 
 export function CancelDialog({ booking, open, onOpenChange, onDone }: DialogProps) {
   const { toast } = useToast();
@@ -293,7 +292,7 @@ export function CancelDialog({ booking, open, onOpenChange, onDone }: DialogProp
     >
       <DialogContent title="Cancel booking" description="Preview the refund and fee, then confirm. Nothing changes until you confirm.">
         <form onSubmit={runPreview} noValidate className="flex flex-col gap-4">
-          <FormField label="Reason" error={errors.reason?.message} required>
+          <FormField label="Reason (optional)" error={errors.reason?.message}>
             <Textarea rows={3} {...form.register("reason", { onChange: () => cancelPreview.reset() })} />
           </FormField>
           <div>
@@ -357,7 +356,7 @@ export function NoShowDialog({ booking, open, onOpenChange, onDone }: DialogProp
         description={`${booking.customerName} did not arrive for ${booking.stationName}. The payment of ${formatMoneyOrNone(booking.total)} is forfeited and the allocation is released.`}
         confirmLabel="Mark no-show" confirmIcon="noShow"
         destructive
-        requireReason
+        askReason
         loading={noShow.isPending}
         onConfirm={(reason) =>
           noShow.mutate(

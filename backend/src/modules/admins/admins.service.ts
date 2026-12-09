@@ -5,13 +5,13 @@ import { z } from 'zod';
 import type { Principal, VenueScope } from '../../common/auth/principal';
 import { AppException } from '../../common/errors/app-exception';
 import type { Tx } from '../../common/db/tx';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason } from '../../common/zod-body';
 import { adminAccess, authAccount, authSession, authUser } from '../../db/schema';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 
-const body = z.strictObject({ reason: z.string().trim().min(1).max(500) });
+const body = z.strictObject({ reason: optionalReason });
 
 /**
  * Admin-initiated password reset (U-13). This is the default recovery path: it needs no email provider. A caller with
@@ -53,7 +53,7 @@ export class AdminsService {
     await tx.update(authUser).set({ mustChangePassword: true, tempPasswordExpiresAt: expiresAt, updatedAt: new Date() }).where(eq(authUser.id, user.id));
     const revoked = await tx.delete(authSession).where(eq(authSession.userId, user.id)).returning({ id: authSession.id });
     await this.audit.record({
-      orgId: venue.orgId, venueId: venue.id, actorUserId: principal.userId, action: 'admin.password_reset', entityType: 'auth_user', entityId: user.id, reason: b.reason,
+      orgId: venue.orgId, venueId: venue.id, actorUserId: principal.userId, action: 'admin.password_reset', entityType: 'auth_user', entityId: user.id, reason: b.reason ?? null,
       after: { initiatedBy: 'admin', sessionsRevoked: revoked.length, email: user.email, expiresAt: expiresAt.toISOString() },
     }, tx);
     return { userId: user.id, temporaryPassword: secret.password, sessionsRevoked: revoked.length, expiresAt: expiresAt.toISOString() };

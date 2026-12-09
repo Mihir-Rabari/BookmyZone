@@ -88,6 +88,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const slice = items.slice(start, start + limit);
     return { items: slice, nextCursor: start + limit < items.length ? String(start + limit) : null };
   };
+  /** A reason is never mandatory: the trimmed text, or null when absent or blank. */
+  const optReason = (c: Ctx): string | null => (typeof c.body.reason === "string" && c.body.reason.trim() ? c.body.reason.trim() : null);
   const reqStr = (c: Ctx, k: string): string => {
     const v = c.body[k];
     if (typeof v !== "string" || v.trim() === "") throw err(400, "INVALID_INPUT", "Invalid input", { [k]: ["This field is required"] });
@@ -116,8 +118,17 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       no_show: [],
       expired: [],
     })[b.state];
+  /** Same rule as the backend: payment status follows the money (captured payments against the total), plus awaiting_confirmation while a booking is pending. */
+  const syncPayment = (b: S.Booking) => {
+    if (!b.payment) return;
+    const total = BigInt(b.total?.amountMinor ?? "0");
+    const kept = db.payments.filter((p) => p.bookingId === b.id && ["captured", "partial_refund"].includes(p.status)).reduce((a, p) => a + BigInt(p.amount.amountMinor), 0n);
+    b.payment.status = b.state === "pending_payment" ? "awaiting_confirmation" : (b.state === "cancelled" || b.state === "expired") && kept === 0n ? "nothing_due" : total === 0n ? "nothing_due" : kept >= total ? "paid" : kept > 0n ? "part_paid" : "unpaid";
+    b.payment.confirmed = !["pending_payment", "expired", "cancelled"].includes(b.state) && kept >= total;
+  };
   const refreshActions = (b: S.Booking) => {
     b.permittedActions = actionsFor(b);
+    syncPayment(b);
     // A running session with money owed offers Mark collected and shows an Unpaid badge (never an attention case).
     b.due = null;
     if (b.state === "live" && b.total) {
@@ -397,9 +408,10 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const maxAcc = Number((db.config.policies.values as { maxAccessoriesPerBooking?: number }).maxAccessoriesPerBooking ?? 1);
     if ((input.accessoryIds?.length ?? 0) > maxAcc) throw err(422, "ACCESSORY_LIMIT", `At most ${maxAcc} accessories per booking`);
     const rule = (db.config.policies.values as { requireGame?: boolean }).requireGame;
-    if (!input.gameId && rule !== false) throw err(400, "INVALID_INPUT", "Choose a game", { gameId: ["Choose a game"] });
-    const game = find(db.collections.games, input.gameId);
-    if (!fitsStation(game, station)) throw err(422, "INCOMPATIBLE_GAME", "Game not supported on this station");
+    if (input.gameId && input.gameChoice) throw err(400, "INVALID_INPUT", "Choose a game or Other, not both", { gameChoice: ["Choose a game or Other, not both"] });
+    if (!input.gameId && input.gameChoice !== "other" && rule !== false) throw err(400, "INVALID_INPUT", "Choose a game", { gameId: ["Choose a game"] });
+    const game = input.gameId ? find(db.collections.games, input.gameId) : undefined; // Other (or no game) is priced at the plain station rate
+    if (game && !fitsStation(game, station)) throw err(422, "INCOMPATIBLE_GAME", "Game not supported on this station");
     for (const id of input.accessoryIds ?? []) if (!gameAcceptsAccessory(game, id)) throw err(422, "INCOMPATIBLE_ACCESSORY", "This accessory does not work with the selected game");
     if (!bundle && input.players > station.capacity) throw err(400, "INVALID_PLAYER_COUNT", "Too many players");
     const rate = bundle ? bundle.ratePerHourMinor : Number((db.config.pricing.values as { ratePerHourMinor: number }).ratePerHourMinor);
@@ -465,7 +477,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (memberIds.some((sid) => overlaps(sid, start, end))) throw err(409, "STATION_CONFLICT", "Station is no longer available");
     const station = find(db.collections.stations, memberIds[0]);
     const cust = find(db.collections.customers, i.customerId);
-    const game = find(db.collections.games, i.gameId);
+    const game = i.gameId ? find(db.collections.games, i.gameId) : null;
     const method = c.body.paymentMethod as S.PaymentMethod;
     // Razorpay stays in the code but the venue has it turned off (backend RAZORPAY_ENABLED=false).
     if (method === "razorpay") throw err(422, "PAYMENT_METHOD_DISABLED", "Razorpay is disabled for this venue");
@@ -476,19 +488,20 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (deskUtr && db.bookings.some((x) => x.payment?.utr === deskUtr)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
     const b: S.Booking & { quoteId?: string } = {
       id: id("bk"), version: 1, state: upi && !deskUtr ? "pending_payment" : "confirmed", customerId: cust.id, customerName: cust.name,
-      stationId: station.id, stationName: station.name, gameId: game.id, gameName: game.name, accessoryId: i.accessoryId ?? i.accessoryIds?.[0] ?? null,
+      stationId: station.id, stationName: station.name, gameId: game?.id ?? null, gameName: game?.name ?? (i.gameChoice === "other" ? "Other" : null), gameChoice: i.gameChoice === "other" ? "other" : null, accessoryId: i.accessoryId ?? i.accessoryIds?.[0] ?? null,
       accessoryNames: [...(i.accessoryIds ?? []), ...(i.accessoryId && !i.accessoryIds?.includes(i.accessoryId) ? [i.accessoryId] : [])].map((aid) => db.collections.accessories.find((a) => a.id === aid)?.name ?? "Accessory"),
       players: i.players, originalStartAt: iso(start), originalEndAt: iso(end), currentStartAt: iso(start), currentEndAt: iso(end),
       durationMinutes: i.durationMinutes, total: quote.total, paymentMethod: method, shiftUid: null, permittedActions: [], quoteId: quote.quoteId,
-      payment: { confirmed: !upi || Boolean(deskUtr), utr: deskUtr, note: null, method: method === "cash" ? "cash" : method === "upi" ? "upi" : null, claimedUtr: null },
+      payment: { confirmed: !upi || Boolean(deskUtr), status: upi && !deskUtr ? "awaiting_confirmation" : "paid", utr: deskUtr, note: null, method: method === "cash" ? "cash" : method === "upi" ? "upi" : null, claimedUtr: null },
     };
     // Every booking except a walk-in carries a customer code (the customer sees it in their app); starting the session needs it.
     if (c.body.walkIn !== true) { b.requiresCheckinCode = true; MOCK_CHECKIN_CODES.set(b.id, MOCK_CHECKIN_CODE); }
     db.bookings.push(b);
     const paidNow =c.body.amountPaidMinor as string | undefined;
-    if (paidNow !== undefined && (method !== "cash" || BigInt(paidNow) <= 0n || BigInt(paidNow) > BigInt(quote.total.amountMinor))) throw err(400, "INVALID_INPUT", "Invalid input", { amountPaidMinor: ["Cash only, more than zero and at most the total"] });
+    if (paidNow !== undefined && (method !== "cash" || BigInt(paidNow) < 0n || BigInt(paidNow) > BigInt(quote.total.amountMinor))) throw err(400, "INVALID_INPUT", "Invalid input", { amountPaidMinor: ["Cash only, zero up to the total"] });
     const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method, status: upi && !deskUtr ? "pending" : "captured", amount: paidNow ? money(BigInt(paidNow), quote.total.currency) : quote.total, refunded: money(0), createdAt: iso(now()) };
-    db.payments.push(pay);
+    // Paying nothing now (cash, settled later) records no payment at all.
+    if (paidNow !== "0") db.payments.push(pay);
     audit("create", "booking", b.id);
     // A walk-in at the desk never becomes a to-do; an advance UPI booking without a UTR still waits for confirmation.
     if (upi && !deskUtr && c.body.walkIn !== true) {
@@ -517,7 +530,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       const utr = typeof c.body.utr === "string" ? c.body.utr.trim().toUpperCase() : "";
       if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(400, "INVALID_INPUT", "Invalid input", { utr: ["6 to 30 letters or digits"] });
       if (db.bookings.some((x) => x.id !== b.id && x.payment?.utr === utr)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
-      b.payment = { confirmed: true, utr, note: null };
+      b.payment = { confirmed: true, status: "paid", utr, note: null };
       db.attention.push({ id: id("att"), version: 1, kind: "payment_for_released_booking", state: "open", bookingId: b.id, customerName: b.customerName, stationName: b.stationName, openedAt: iso(now()), allocationReleased: true, shiftAllowanceRemaining: 0, summary: "A UPI payment arrived after the booking was released" });
       return { ...bookingResult(b), outcome: "recorded_released" };
     }
@@ -527,7 +540,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const upper = utr.toUpperCase();
     if (upper && db.bookings.some((x) => x.id !== b.id && x.payment?.utr === upper)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
     b.state = "confirmed";
-    b.payment = { confirmed: true, utr: upper || null, note: typeof c.body.note === "string" && c.body.note.trim() ? c.body.note.trim() : null };
+    b.payment = { confirmed: true, status: "paid", utr: upper || null, note: typeof c.body.note === "string" && c.body.note.trim() ? c.body.note.trim() : null };
     for (const p of db.payments) if (p.bookingId === b.id) p.status = "captured";
     for (const a of db.attention) if (a.bookingId === b.id && a.kind === "payment_confirmation" && a.state === "open") { a.state = "resolved"; bump(a); }
     return bookingResult(b);
@@ -581,7 +594,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const end = addMin(start, b.durationMinutes);
     if (overlaps(b.stationId, start, end, b.id)) throw err(409, "STATION_CONFLICT", "Station is not free at that time");
     const uid = id("shift");
-    db.shifts.set(b.id, [...(db.shifts.get(b.id) ?? []), { shiftUid: uid, fromStartAt: b.currentStartAt, toStartAt: iso(start), reason: reqStr(c, "reason"), at: iso(now()) }]);
+    db.shifts.set(b.id, [...(db.shifts.get(b.id) ?? []), { shiftUid: uid, fromStartAt: b.currentStartAt, toStartAt: iso(start), reason: optReason(c) ?? "No reason given", at: iso(now()) }]);
     b.currentStartAt = iso(start);
     b.currentEndAt = iso(end);
     b.shiftUid = uid;
@@ -590,14 +603,12 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
   bookingAction("adjust-arrival", (c, b) => {
     if (b.state !== "released_attention") throw err(422, "INVALID_TRANSITION", "Only released bookings can be corrected");
-    reqStr(c, "reason");
     b.state = "live";
     startSession(b, new Date(String(c.body.actualArrivalAt)));
     return bookingResult(b);
   });
   r("POST", `${V}/bookings/:id/cancel-preview`, (c) => {
     const b = find(db.bookings, c.params.id);
-    reqStr(c, "reason");
     const previewId = id("prev");
     db.previews.set(previewId, b.id);
     return { previewId, refund: b.total, fee: money(0), rewardImpact: null };
@@ -609,7 +620,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const pay = db.payments.find((p) => p.bookingId === b.id && p.status === "captured");
     let refund = null;
     if (pay) {
-      const rf: S.Refund = { id: id("rf"), version: 1, paymentId: pay.id, status: "requested", amount: pay.amount, reason: reqStr(c, "reason"), createdAt: iso(now()) };
+      const rf: S.Refund = { id: id("rf"), version: 1, paymentId: pay.id, status: "requested", amount: pay.amount, reason: optReason(c) ?? "No reason given", createdAt: iso(now()) };
       db.refunds.push(rf);
       refund = { status: rf.status, refunds: [{ id: rf.id, status: rf.status }] };
     }
@@ -617,7 +628,6 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
   bookingAction("no-show", (c, b) => {
     if (!["confirmed", "released_attention"].includes(b.state)) throw err(422, "INVALID_TRANSITION", "Booking cannot be marked no-show now");
-    reqStr(c, "reason");
     b.state = "no_show";
     return bookingResult(b, { forfeiture: b.total });
   });
@@ -750,7 +760,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const a = find(db.attention, c.params.id);
     checkVersion(c, a);
     const action = reqStr(c, "action");
-    const reason = reqStr(c, "reason");
+    const reason = optReason(c);
     const b = a.bookingId ? db.bookings.find((x) => x.id === a.bookingId) ?? null : null;
     const payload = (c.body.actionPayload ?? {}) as Record<string, unknown>;
     if (b && action === "correct_check_in") { b.state = "live"; startSession(b, new Date(String(payload.actualArrivalAt ?? iso(now())))); }
@@ -903,7 +913,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (!["captured", "partial_refund"].includes(p.status) || amt + BigInt(p.refunded.amountMinor) > BigInt(p.amount.amountMinor) || amt <= 0n)
       throw err(422, "REFUND_LIMIT", "Refund exceeds the amount paid");
     if (!session.mfaVerified) throw err(403, "MFA_REQUIRED", "Confirm your authenticator code before refunding");
-    const rf: S.Refund = { id: id("rf"), version: 1, paymentId: p.id, status: "requested", amount: money(amt, p.amount.currency), reason: reqStr(c, "reason"), createdAt: iso(now()) };
+    const rf: S.Refund = { id: id("rf"), version: 1, paymentId: p.id, status: "requested", amount: money(amt, p.amount.currency), reason: optReason(c) ?? "No reason given", createdAt: iso(now()) };
     db.refunds.push(rf);
     p.refunded = money(BigInt(p.refunded.amountMinor) + amt, p.amount.currency);
     p.status = BigInt(p.refunded.amountMinor) === BigInt(p.amount.amountMinor) ? "refunded" : "partial_refund";
@@ -913,8 +923,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
   r("POST", `${V}/admins/:userId/password-reset`, (c) => {
     if (!session.mfaVerified) throw err(403, "MFA_REQUIRED", "Confirm your authenticator code before resetting a password");
-    const reason = typeof c.body.reason === "string" ? c.body.reason.trim() : "";
-    if (!reason) throw err(400, "INVALID_INPUT", "Invalid input", { reason: ["Enter a reason"] });
+    const reason = optReason(c);
     if (c.params.userId === session.user.id) throw err(422, "INVALID_TRANSITION", "Use the account settings to change your own password");
     if (c.params.userId !== MOCK_OTHER_ADMIN_ID) throw err(404, "NOT_FOUND", "No administrator with that id has access to this venue");
     audit("password-reset", "admin", c.params.userId, reason);
@@ -939,7 +948,6 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (!actual || !/^-?\d+$/.test(actual.amountMinor)) throw err(400, "INVALID_INPUT", "Invalid input", { actualCash: ["Enter the counted cash"] });
     const expected = cashFor(c.params.date, "cash");
     const diff = BigInt(actual.amountMinor) - expected;
-    if (diff !== 0n && !(typeof c.body.reason === "string" && c.body.reason.trim())) throw err(400, "INVALID_INPUT", "Invalid input", { reason: ["A reason is required when counted cash differs"] });
     db.closings.set(c.params.date, actual);
     audit("close", "daily-closing", c.params.date, typeof c.body.reason === "string" ? c.body.reason : null);
     return { date: c.params.date, expectedCash: money(expected), actualCash: actual, difference: money(diff), version: 2 };
@@ -1023,19 +1031,16 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const from = c.query.from, to = c.query.to;
     return page(allDocs().filter((d) => (!c.query.kind || d.kind === c.query.kind) && (!c.query.customerId || d.customerId === c.query.customerId) && (!c.query.bookingId || d.bookingId === c.query.bookingId) && (!c.query.number || d.number === c.query.number) && (!from || d.issuedAt.slice(0, 10) >= from) && (!to || d.issuedAt.slice(0, 10) <= to)).map(summaryOf), c);
   });
-  r("GET", `${V}/invoices/:id`, (c) => find(allDocs(), c.params.id));
+  r("GET", `${V}/invoices/:id`, (c) => withPayments(find(allDocs(), c.params.id)));
   r("GET", `${V}/payments/:id/receipt`, (c) => {
     const d = allDocs().find((x) => x.kind === "receipt" && x.paymentId === c.params.id);
     if (!d) throw err(404, "NOT_FOUND", "No receipt exists for this payment");
     return d;
   });
   /** Why and when a payment was marked unpaid. The payment itself stays in the list, like on the server. */
-  const voids = new Map<string, { at: string; reason: string }>();
-  r("GET", `${V}/bookings/:id/invoice`, (c) => {
-    const b = find(db.bookings, c.params.id);
-    const docs = allDocs().filter((d) => d.bookingId === b.id);
-    const receipts = docs.filter((d) => d.kind === "receipt");
-    const payments: S.BookingPayment[] = db.payments
+  const voids = new Map<string, { at: string; reason: string | null }>();
+  const paymentsOf = (b: S.Booking, receipts: S.InvoiceDocument[]): S.BookingPayment[] =>
+    db.payments
       .filter((p) => p.bookingId === b.id && ["captured", "partial_refund", "refunded", "voided"].includes(p.status))
       .map((p) => {
         const rc = receipts.find((d) => d.paymentId === p.id);
@@ -1046,12 +1051,23 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
           voidable: p.status === "captured" && p.method !== "razorpay",
         };
       });
-    return { bookingId: b.id, invoice: docs.find((d) => d.kind === "invoice") ?? null, receipts, creditNotes: docs.filter((d) => d.kind === "credit_note"), payments, balance: balanceOf(b) };
+  /** Invoices show how they were paid, composed when read; receipts and credit notes do not. */
+  const withPayments = (d: S.InvoiceDocument): S.InvoiceDocument => {
+    const b = d.kind === "invoice" && d.bookingId ? db.bookings.find((x) => x.id === d.bookingId) : undefined;
+    if (!b) return { ...d, payments: null, paid: null, balanceDue: null, paymentsAsOf: null };
+    const bal = balanceOf(b);
+    return { ...d, payments: paymentsOf(b, allDocs().filter((x) => x.bookingId === b.id && x.kind === "receipt")), paid: bal.paid, balanceDue: bal.due, paymentsAsOf: iso(now()) };
+  };
+  r("GET", `${V}/bookings/:id/invoice`, (c) => {
+    const b = find(db.bookings, c.params.id);
+    const docs = allDocs().filter((d) => d.bookingId === b.id);
+    const receipts = docs.filter((d) => d.kind === "receipt");
+    const payments = paymentsOf(b, receipts);
+    return { bookingId: b.id, invoice: docs.filter((d) => d.kind === "invoice").map(withPayments)[0] ?? null, receipts, creditNotes: docs.filter((d) => d.kind === "credit_note"), payments, balance: balanceOf(b) };
   });
   r("POST", `${V}/payments/:id/void`, (c) => {
     const p = find(db.payments, c.params.id);
-    const reason = typeof c.body.reason === "string" ? c.body.reason.trim() : "";
-    if (!reason) throw err(400, "INVALID_INPUT", "Invalid input", { reason: ["Enter a reason"] });
+    const reason = optReason(c);
     const b = db.bookings.find((x) => x.id === p.bookingId);
     const result = () => ({ replayed: false, payment: { id: p.id, state: p.status, voidedAt: voids.get(p.id)?.at ?? null, voidReason: voids.get(p.id)?.reason ?? null }, balance: { due: balanceOf(b!).due } });
     if (p.status === "voided") return { ...result(), replayed: true };
