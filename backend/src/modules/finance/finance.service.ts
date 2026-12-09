@@ -9,7 +9,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
 import { addDays, localParts, zonedToUtc } from '../../common/time';
 import { assertVersion } from '../../common/version';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import { attentionCases, dailyClosings, expenses, payments, refunds, sessions } from '../../db/schema';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
@@ -133,11 +133,10 @@ export class FinanceService {
   /** Append-only: every close inserts a new revision; expectedVersion is the revision number being created (1 for the first close). */
   async close(tx: Tx, venue: VenueScope, actor: string, rawDate: string, raw: unknown) {
     const d = this.checkDate(venue, rawDate);
-    const b = parseInput(z.strictObject({ actualCash: money(venue.currency), reason: z.string().trim().min(1).max(500).optional(), expectedVersion: z.number().int().min(1) }), raw);
+    const b = parseInput(z.strictObject({ actualCash: money(venue.currency), reason: optionalReason, expectedVersion: z.number().int().min(1) }), raw);
     const t = await this.totals(tx, venue, d);
     const revision = t.latestRevision + 1;
     if (b.expectedVersion !== revision) throw new AppException('VERSION_CONFLICT', 'The business day was closed or revised by someone else; reload and retry', { details: { currentVersion: t.latestRevision, nextRevision: revision } });
-    if (revision > 1 && !b.reason) throw new AppException('INVALID_INPUT', 'A reason is required to revise a closed business day', { fieldErrors: [{ path: 'reason', message: 'required for revisions', code: 'required' }] });
     const actual = Number(b.actualCash.amountMinor);
     try {
       const [c] = await tx.insert(dailyClosings).values({

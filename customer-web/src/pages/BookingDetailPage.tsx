@@ -24,7 +24,7 @@ export default function BookingDetailPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const review = async () => { setErr(null); setBusy(true); try { setReason(''); setPreview(await api.cancelPreview(id)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
-  const confirm = async () => { if (!preview || reason.trim().length < 3) return; setErr(null); setBusy(true); try { setResult(await api.cancelBooking(id, preview.previewId, reason.trim())); setPreview(null); setVersion((v) => v + 1); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
+  const confirm = async () => { if (!preview) return; setErr(null); setBusy(true); try { setResult(await api.cancelBooking(id, preview.previewId, reason.trim() || undefined)); setPreview(null); setVersion((v) => v + 1); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
   const tz = b?.venue.timezone;
   return (
     <div className="pb-8">
@@ -81,11 +81,11 @@ export default function BookingDetailPage() {
             <p className="text-sm text-slate-500">{preview.note}</p>
             {preview.freeHoursReturnedMinutes > 0 && <p className="text-sm text-slate-500">{fmtDuration(preview.freeHoursReturnedMinutes)} of free time goes back to your balance.</p>}
             <label className="block">
-              <span className="mb-1 block text-sm font-semibold">Why are you cancelling? <span className="text-red-500">*</span></span>
-              <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} placeholder="Tell the venue the reason so they can process your refund" className="w-full resize-none rounded-xl border border-slate-200 bg-white p-3 text-[15px] focus-visible:border-brand" />
+              <span className="mb-1 block text-sm font-semibold">Reason (optional)</span>
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} placeholder="Why are you cancelling? You can leave this empty" className="w-full resize-none rounded-xl border border-slate-200 bg-white p-3 text-[15px] focus-visible:border-brand" />
             </label>
             <ErrorNote message={err} />
-            <Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={confirm}>Yes, cancel booking</Button>
+            <Button variant="danger" loading={busy} onClick={confirm}>Yes, cancel booking</Button>
             <Button variant="ghost" onClick={() => setPreview(null)}>Keep booking</Button>
           </div>
         )}

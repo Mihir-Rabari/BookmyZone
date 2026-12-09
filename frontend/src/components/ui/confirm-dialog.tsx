@@ -7,8 +7,8 @@ import { Label } from "./label";
 import { Textarea } from "./input";
 
 /**
- * Destructive/consequential confirmation. Set `requireReason` where policy demands
- * an audited reason. `onConfirm` receives the reason.
+ * Destructive/consequential confirmation. Set `askReason` to offer
+ * an optional audited reason (never mandatory). `onConfirm` receives the reason, "" when left blank.
  */
 export function ConfirmDialog({
   open,
@@ -18,7 +18,7 @@ export function ConfirmDialog({
   confirmLabel,
   confirmIcon,
   destructive,
-  requireReason,
+  askReason,
   loading,
   onConfirm,
   children,
@@ -30,13 +30,12 @@ export function ConfirmDialog({
   confirmLabel: string;
   confirmIcon?: IconName;
   destructive?: boolean;
-  requireReason?: boolean;
+  askReason?: boolean;
   loading?: boolean;
   onConfirm: (reason: string) => void;
   children?: ReactNode;
 }) {
   const [reason, setReason] = useState("");
-  const missing = requireReason && reason.trim().length < 3;
   return (
     <AlertDialog
       open={open}
@@ -52,13 +51,12 @@ export function ConfirmDialog({
         confirmIcon={confirmIcon}
         confirmVariant={destructive ? "destructive" : "primary"}
         confirmLoading={loading}
-        confirmDisabled={missing}
         onConfirm={() => onConfirm(reason.trim())}
       >
         {children}
-        {requireReason ? (
+        {askReason ? (
           <div className="flex flex-col gap-1">
-            <Label htmlFor="confirm-reason">Reason (recorded in the audit log)</Label>
+            <Label htmlFor="confirm-reason">Reason (optional)</Label>
             <Textarea id="confirm-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
         ) : null}

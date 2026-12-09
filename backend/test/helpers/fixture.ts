@@ -27,9 +27,9 @@ export interface Fixture {
   patch: (path: string, body: unknown, c?: Client) => ReturnType<Client['request']>;
   createStation: (label: string, maxPlayers?: number) => Promise<string>;
   createCustomer: (name: string) => Promise<string>;
-  quote: (o: { stationId: string; startAt: Date; minutes?: number; players?: number; gameId?: string; accessoryId?: string; customerId?: string; walkIn?: boolean }) => Promise<{ status: number; json: any }>;
+  quote: (o: { stationId: string; startAt: Date; minutes?: number; players?: number; gameId?: string; gameChoice?: 'other'; accessoryId?: string; customerId?: string; walkIn?: boolean }) => Promise<{ status: number; json: any }>;
   book: (quoteId: string, total: string, method?: 'cash' | 'upi' | 'razorpay', walkIn?: boolean, key?: Record<string, string>) => Promise<{ status: number; json: any; headers: Headers }>;
-  bookAt: (o: { stationId: string; startAt: Date; minutes?: number; method?: 'cash' | 'upi' | 'razorpay'; walkIn?: boolean; gameId?: string; accessoryId?: string; customerId?: string }) => Promise<{ status: number; json: any }>;
+  bookAt: (o: { stationId: string; startAt: Date; minutes?: number; method?: 'cash' | 'upi' | 'razorpay'; walkIn?: boolean; gameId?: string; gameChoice?: 'other'; accessoryId?: string; customerId?: string }) => Promise<{ status: number; json: any }>;
 }
 
 export async function login(h: TestHarness, email: string): Promise<Client> {
@@ -95,7 +95,7 @@ export async function createFixture(h: TestHarness, label: string, opts: { stati
   }
 
   const quote: Fixture['quote'] = (o) =>
-    post('/quotes', { customerId: o.customerId ?? customerId, stationId: o.stationId, players: o.players ?? 2, startAt: o.startAt.toISOString(), durationMinutes: o.minutes ?? 60, ...(o.gameId ? { gameId: o.gameId } : {}), ...(o.accessoryId ? { accessoryId: o.accessoryId } : {}), ...(o.walkIn ? { walkIn: true } : {}) });
+    post('/quotes', { customerId: o.customerId ?? customerId, stationId: o.stationId, players: o.players ?? 2, startAt: o.startAt.toISOString(), durationMinutes: o.minutes ?? 60, ...(o.gameId ? { gameId: o.gameId } : {}), ...(o.gameChoice ? { gameChoice: o.gameChoice } : {}), ...(o.accessoryId ? { accessoryId: o.accessoryId } : {}), ...(o.walkIn ? { walkIn: true } : {}) });
   const book: Fixture['book'] = (quoteId, total, method = 'cash', walkIn, key = idem()) =>
     post('/bookings', { quoteId, paymentMethod: method, expectedQuoteTotal: { amountMinor: total, currency: 'INR' }, ...(walkIn ? { walkIn: true } : {}) }, admin, key) as never;
   const bookAt: Fixture['bookAt'] = async (o) => {

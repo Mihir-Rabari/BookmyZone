@@ -123,7 +123,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
                     <p>
                       {fmt(s.fromStartAt)} moved to {fmt(s.toStartAt)}
                     </p>
-                    <p className="text-foreground-muted">Reason: {s.reason}</p>
+                    {s.reason && s.reason !== "No reason given" ? <p className="text-foreground-muted">Reason: {s.reason}</p> : null}
                     <p className="text-xs text-foreground-subtle">Recorded {fmt(s.at)}</p>
                   </li>
                 ))}

@@ -347,7 +347,7 @@ describe('durable jobs, reports, exports, calendar and staff access (real Postgr
       const live = await login(h, target.email);
       expect((await live.get(`${ADMIN}/me`)).status).toBe(200);
       const url = `${f.base}/admins/${target.userId}/password-reset`;
-      expect((await f.admin.post(url, {})).status).toBe(400); // a reason is required
+      expect((await f.admin.post(url, { reason: 'x'.repeat(501) })).status).toBe(400); // too long; a reason itself is optional
       const r = await f.admin.post(url, { reason: 'Locked out, identity checked in person' });
       expect(r.status, JSON.stringify(r.json)).toBe(201);
       expect(r.headers.get('cache-control')).toBe('no-store');

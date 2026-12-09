@@ -21,20 +21,15 @@ export function MarkUnpaidDialog({ bookingId, payment, open, onOpenChange, onDon
   const { toast } = useToast();
   const mark = useVoidPayment(bookingId, payment.id);
   const [reason, setReason] = useState("");
-  const [touched, setTouched] = useState(false);
-  const missing = reason.trim() === "";
   const method = METHOD_LABEL[payment.method] ?? payment.method;
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    setTouched(true);
-    if (missing) return;
     mark.mutate(
-      { reason: reason.trim() },
+      { reason: reason.trim() || undefined },
       {
         onSuccess: (r) => {
           toast({ tone: "success", title: "Marked unpaid", description: `${formatMoney(payment.amount)} ${method} payment reversed. Due now: ${formatMoney(r.balance.due)}.` });
           setReason("");
-          setTouched(false);
           onOpenChange(false);
           onDone?.();
         },
@@ -48,7 +43,7 @@ export function MarkUnpaidDialog({ bookingId, payment, open, onOpenChange, onDon
           <p className="rounded-md border bg-surface-muted p-3 text-sm">
             The payment stays on record as voided with your reason, and the receipt already issued is not changed. The booking owes {formatMoney(payment.amount)} again and the due is collected as usual.
           </p>
-          <FormField label="Reason" help="Why was this payment not received? It is kept in the audit log." error={touched && missing ? "Enter a reason" : undefined}>
+          <FormField label="Reason (optional)" help="Why was this payment not received? It is kept in the audit log.">
             <Textarea rows={3} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
           </FormField>
           <ActionError error={mark.error} />

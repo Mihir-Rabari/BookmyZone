@@ -39,7 +39,6 @@ describe("PaymentsScreen", () => {
     await user.type(amount, "99999999");
     await user.click(within(form).getByRole("button", { name: "Request refund" }));
     expect(await within(form).findByText(/Cannot exceed/)).toBeInTheDocument();
-    expect(within(form).getByText(/Enter a reason|needs a reason/)).toBeInTheDocument();
     expect(refund).not.toHaveBeenCalled();
 
     await user.clear(amount);
@@ -88,7 +87,7 @@ describe("ExpensesScreen", () => {
 });
 
 describe("DailyClosingScreen", () => {
-  it("requires a reason when counted cash differs and shows the exact difference", async () => {
+  it("closes the day when counted cash differs with no reason, and shows the exact difference", async () => {
     const user = userEvent.setup();
     const { real } = renderWithMock(<DailyClosingScreen />);
     const submit = vi.spyOn(real.dailyClosing, "submit");
@@ -97,12 +96,10 @@ describe("DailyClosingScreen", () => {
     expect(await screen.findByText(/Enter the counted cash/)).toBeInTheDocument();
     await user.type(counted, "1.25");
     expect(await screen.findByText(/Difference/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Close day" }));
-    expect(await screen.findByText(/A reason is required/)).toBeInTheDocument();
-    expect(submit).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText(/Reason/), "Float adjustment");
+    expect(screen.getByLabelText("Reason (optional)")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close day" }));
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0][2].reason).toBeUndefined();
     expect(submit.mock.calls[0][2].actualCash).toEqual({ amountMinor: "125", currency: "INR" });
     expect(await screen.findByText(/Difference from expected/)).toBeInTheDocument();
   });

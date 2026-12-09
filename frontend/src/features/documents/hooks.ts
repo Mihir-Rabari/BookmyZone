@@ -57,11 +57,11 @@ export function useCollectBookingDue(bookingId: string) {
     invalidate: (venueId) => [queryKeys.venue(venueId).duesAll, queryKeys.venue(venueId).bookings.all, queryKeys.venue(venueId).attention.all, queryKeys.venue(venueId).payments.all, queryKeys.venue(venueId).documents.all, queryKeys.venue(venueId).audit()],
   });
 }
-/** Mark unpaid: reverses one manual payment of a booking (needs a reason). Refreshes dues, attention cases and the booking's documents. */
+/** Mark unpaid: reverses one manual payment of a booking (the reason is optional). Refreshes dues, attention cases and the booking's documents. */
 export function useVoidPayment(bookingId: string, paymentId: string) {
   return useVenueMutation({
     intent: `payment.void.${paymentId}`,
-    mutationFn: (c, v: { reason: string }) => c.api.documents.voidPayment(c.venueId, paymentId, v, { idempotencyKey: c.idempotencyKey }),
+    mutationFn: (c, v: { reason?: string }) => c.api.documents.voidPayment(c.venueId, paymentId, v, { idempotencyKey: c.idempotencyKey }),
     invalidate: (venueId) => [queryKeys.venue(venueId).duesAll, queryKeys.venue(venueId).bookings.all, queryKeys.venue(venueId).attention.all, queryKeys.venue(venueId).payments.all, queryKeys.venue(venueId).documents.booking(bookingId), queryKeys.venue(venueId).documents.all, queryKeys.venue(venueId).audit()],
   });
 }
