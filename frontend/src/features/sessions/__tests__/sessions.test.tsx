@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderScreen } from "@/features/bookings/__tests__/harness";
+import type { ApiClient } from "@/lib/api";
 import { CompleteSessionDialog } from "../CompleteSessionDialog";
 import { SessionsScreen } from "../SessionsScreen";
 
@@ -50,5 +51,34 @@ describe("SessionsScreen", () => {
     await waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("The end cannot be before the session start")).not.toBeInTheDocument();
     expect(new Date(complete.mock.calls[0]![2].actualEndAt).getTime()).toBeGreaterThanOrEqual(new Date(Date.now() - 60_000).getTime());
+  });
+
+  it("marks a live session with money owed as Unpaid and offers Mark collected", async () => {
+    const user = userEvent.setup();
+    await renderScreen(<SessionsScreen />, {
+      wrap: (api): ApiClient => ({
+        ...api,
+        sessions: {
+          ...api.sessions,
+          list: async (...a: Parameters<ApiClient["sessions"]["list"]>) => {
+            const p = await api.sessions.list(...a);
+            return { ...p, items: p.items.map((x) => (x.state === "live" ? { ...x, due: { amountMinor: "15000", currency: "INR" } } : x)) };
+          },
+        },
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Sessions" });
+    expect(within(table).getByText(/^Unpaid/)).toHaveTextContent(/150/);
+    await user.click(within(table).getByRole("button", { name: "Mark collected" }));
+    expect(await screen.findByRole("dialog", { name: "Collect the due" })).toBeInTheDocument();
+  });
+
+  it("shows no Unpaid badge for a fully paid session", async () => {
+    await renderScreen(<SessionsScreen />, {
+      wrap: (api): ApiClient => ({ ...api, sessions: { ...api.sessions, list: async (...a: Parameters<ApiClient["sessions"]["list"]>) => { const p = await api.sessions.list(...a); return { ...p, items: p.items.map((x) => ({ ...x, due: null })) }; } } }),
+    });
+    const table = await screen.findByRole("table", { name: "Sessions" });
+    expect(within(table).queryByText(/^Unpaid/)).not.toBeInTheDocument();
+    expect(within(table).queryByRole("button", { name: "Mark collected" })).not.toBeInTheDocument();
   });
 });

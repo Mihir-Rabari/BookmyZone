@@ -118,6 +118,46 @@ describe("BookingDetailScreen", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/cannot start early/);
   });
 
+  it("tells staff a late start runs the full purchased minutes from now", async () => {
+    const user = userEvent.setup();
+    await renderScreen(<BookingDetailScreen id="bk-2" />, {
+      wrap: (api): ApiClient => ({
+        ...api,
+        bookings: {
+          ...api.bookings,
+          get: async (...a: Parameters<ApiClient["bookings"]["get"]>) => {
+            const d = await api.bookings.get(...a);
+            return { ...d, booking: { ...d.booking, currentStartAt: new Date(Date.now() - 5 * 60_000).toISOString(), currentEndAt: new Date(Date.now() + 55 * 60_000).toISOString() } };
+          },
+        },
+      }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Check in" }));
+    const dialog = await screen.findByRole("dialog", { name: "Check in" });
+    expect(within(dialog).getByRole("note")).toHaveTextContent(/Starting now runs the full 60 min: .* to /);
+    expect(within(dialog).queryByText(/Starting now moves it/)).not.toBeInTheDocument();
+  });
+
+  it("reports the minutes lost when the next booking cuts a late start short", async () => {
+    const user = userEvent.setup();
+    await renderScreen(<BookingDetailScreen id="bk-2" />, {
+      wrap: (api): ApiClient => ({
+        ...api,
+        bookings: {
+          ...api.bookings,
+          checkIn: async () => {
+            const d = await api.bookings.get("v-1", "bk-2");
+            return { booking: { ...d.booking, state: "live" as const, currentEndAt: "2026-03-01T19:00:00.000Z" }, lostMinutes: 5 };
+          },
+        },
+      }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Check in" }));
+    const dialog = await screen.findByRole("dialog", { name: "Check in" });
+    await user.click(within(dialog).getByRole("button", { name: "Check in" }));
+    expect(await screen.findByText(/Next booking starts at .*, so this session ends at .* \(5 min short\)/)).toBeInTheDocument();
+  });
+
   it("corrects a missed check-in without a reason", async () => {
     const user = userEvent.setup();
     await renderScreen(<BookingDetailScreen id="bk-4" />);

@@ -2937,6 +2937,8 @@ export interface components {
             current: components["schemas"]["IntervalDto"];
             /** Format: uuid */
             customerId: string;
+            /** @description Unpaid balance while the session is live (shown as an Unpaid badge, not as an attention case); null when nothing is owed or the booking is not live */
+            due: components["schemas"]["MoneyDto"] | null;
             /**
              * @description 'other' when the customer chose Other / switch during session (no specific game, priced at the plain station rate); null when a game was chosen or none was (staff booking, older booking)
              * @enum {string|null}
@@ -3370,6 +3372,8 @@ export interface components {
             createdAt: string;
             /** Format: uuid */
             customerId: string;
+            /** @description Unpaid balance of a live session; null when nothing is owed or the session is completed */
+            due: components["schemas"]["MoneyDto"] | null;
             /** Format: uuid */
             id: string;
             /** @description Booked interval (current, after shifts and adjustments) */
@@ -7194,10 +7198,13 @@ export interface operations {
                         /** @example INR */
                         currency: string;
                     };
+                    note?: string;
                     /** @enum {string} */
                     paymentMethod: "cash" | "upi" | "razorpay";
                     /** Format: uuid */
                     quoteId: string;
+                    /** @description UPI desk bookings only: the bank reference. The payment is confirmed at create and no confirmation case is opened. */
+                    utr?: string;
                     walkIn?: boolean;
                 };
             };

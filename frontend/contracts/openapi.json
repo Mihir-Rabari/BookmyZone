@@ -413,6 +413,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "due": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyDto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unpaid balance while the session is live (shown as an Unpaid badge, not as an attention case); null when nothing is owed or the booking is not live"
+          },
           "gameChoice": {
             "description": "'other' when the customer chose Other / switch during session (no specific game, priced at the plain station rate); null when a game was chosen or none was (staff booking, older booking)",
             "enum": [
@@ -570,6 +581,7 @@
           "requiresCheckinCode",
           "includedMinutes",
           "payment",
+          "due",
           "shifts",
           "adjustments",
           "session",
@@ -1923,6 +1935,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "due": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyDto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unpaid balance of a live session; null when nothing is owed or the session is completed"
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -1970,6 +1993,7 @@
           "actualArrivalAt",
           "actualStartAt",
           "actualEndAt",
+          "due",
           "createdAt",
           "updatedAt"
         ],
@@ -8407,6 +8431,9 @@
                     ],
                     "type": "object"
                   },
+                  "note": {
+                    "type": "string"
+                  },
                   "paymentMethod": {
                     "enum": [
                       "cash",
@@ -8417,6 +8444,11 @@
                   },
                   "quoteId": {
                     "format": "uuid",
+                    "type": "string"
+                  },
+                  "utr": {
+                    "description": "UPI desk bookings only: the bank reference. The payment is confirmed at create and no confirmation case is opened.",
+                    "pattern": "^[A-Za-z0-9]{6,30}$",
                     "type": "string"
                   },
                   "walkIn": {

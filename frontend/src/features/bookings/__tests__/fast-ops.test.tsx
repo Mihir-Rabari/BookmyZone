@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AttentionScreen } from "@/features/attention/AttentionScreen";
@@ -6,6 +6,7 @@ import { LiveFloorScreen } from "@/features/live-floor/LiveFloorScreen";
 import { BookingsListScreen } from "../BookingsListScreen";
 import { BookingWizardScreen } from "../BookingWizardScreen";
 import { ConfirmPaymentDialog } from "../ConfirmPaymentDialog";
+import { isoToZonedLocal } from "../time";
 import { renderScreen } from "./harness";
 import { pushed } from "./nav-mock";
 
@@ -53,7 +54,10 @@ describe("walk-in wizard", () => {
     await user.click(screen.getByRole("button", { name: "Book" }));
     await waitFor(() => expect(pushed.some((u) => u.startsWith("/bookings/") && u !== "/bookings/new")).toBe(true));
     const list = await api.bookings.list("v-1", { stationId: "st-2" });
-    expect(list.items.some((b) => b.state === "confirmed" && b.stationName === "Console 2" && b.id !== "bk-2")).toBe(true);
+    // A walk-in is created AND started in one flow: it is never left "confirmed" waiting for a Start press.
+    expect(list.items.some((b) => b.state === "live" && b.stationName === "Console 2" && b.id !== "bk-2")).toBe(true);
+    const open = await api.attention.list("v-1", { state: "open" });
+    expect(open.items.some((c) => c.stationName === "Console 2")).toBe(false);
   });
 
   it("offers 'Other / switch during session' in the game step: it counts as a game, is quoted without a gameId and the booking shows Other", async () => {
@@ -73,7 +77,7 @@ describe("walk-in wizard", () => {
     expect(asked).not.toHaveProperty("gameId");
     await user.click(screen.getByRole("button", { name: "Book" }));
     await waitFor(() => expect(pushed.some((u) => u.startsWith("/bookings/") && u !== "/bookings/new")).toBe(true));
-    const made = (await api.bookings.list("v-1", { stationId: "st-2" })).items.find((b) => b.state === "confirmed" && b.id !== "bk-2");
+    const made = (await api.bookings.list("v-1", { stationId: "st-2" })).items.find((b) => b.id !== "bk-2");
     expect(made).toMatchObject({ gameId: null, gameName: "Other", gameChoice: "other" });
   });
 
@@ -88,7 +92,7 @@ describe("walk-in wizard", () => {
     expect(screen.getByRole("combobox", { name: /^Station/ })).toHaveTextContent("Racing wheel on Console 2");
   });
 
-  it("a UPI booking shows 'Awaiting payment confirmation', hides Razorpay, and lands in Attention Needed", async () => {
+  it("a walk-in paid by UPI needs the UTR now: it is confirmed and started at once, and nothing waits in Attention Needed", async () => {
     const user = userEvent.setup();
     const { api } = await renderScreen(<BookingWizardScreen />);
     await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
@@ -100,6 +104,31 @@ describe("walk-in wizard", () => {
     await user.click(screen.getByRole("combobox", { name: /Payment method/ }));
     expect(screen.queryByRole("option", { name: /Razorpay/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("option", { name: "UPI" }));
+    await user.click(screen.getByRole("button", { name: "Book" }));
+    expect(await screen.findByText(/Enter the UTR from the bank app/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^UTR/), "UTRWALK001");
+    await user.click(screen.getByRole("button", { name: "Book" }));
+    await waitFor(() => expect(pushed.some((u) => u.startsWith("/bookings/") && u !== "/bookings/new")).toBe(true));
+    const list = await api.bookings.list("v-1", {});
+    expect(list.items.some((b) => b.state === "live" && b.payment?.utr === "UTRWALK001")).toBe(true);
+    const open = await api.attention.list("v-1", { state: "open", kind: "payment_confirmation" });
+    expect(open.items).toHaveLength(0);
+  });
+
+  it("an advance UPI booking without a UTR shows 'Awaiting payment confirmation' and lands in Attention Needed", async () => {
+    const user = userEvent.setup();
+    const { api } = await renderScreen(<BookingWizardScreen />);
+    await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
+    await screen.findByText(/Step 2 of 2/);
+    await user.click(screen.getByRole("combobox", { name: /^Station/ }));
+    await user.click(await screen.findByRole("option", { name: /^PC 3/ }));
+    await pick(user, /^Game/, "Tactical Squad");
+    await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 });
+    await user.click(screen.getByRole("combobox", { name: /Payment method/ }));
+    expect(screen.queryByRole("option", { name: /Razorpay/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: "UPI" }));
+    fireEvent.change(screen.getByLabelText(/^Start/), { target: { value: isoToZonedLocal(new Date(Date.now() + 2 * 86_400_000).toISOString(), "Asia/Kolkata") } });
+    await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 });
     await user.click(screen.getByRole("button", { name: "Book" }));
     expect(await screen.findByText("Awaiting payment confirmation")).toBeInTheDocument();
     const open = await api.attention.list("v-1", { state: "open", kind: "payment_confirmation" });

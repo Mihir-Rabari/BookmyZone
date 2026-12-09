@@ -758,7 +758,7 @@ describe("operations mappers against the published DTOs", () => {
   const at = (h: number) => `2026-03-01T${String(h).padStart(2, "0")}:00:00.000Z`;
   const SESSION = {
     id: ID, state: "completed", version: 2, bookingId: ID, bookingReference: "BMZ-1", customerId: ID, stationId: ID, stationLabel: "Console 1",
-    scheduled: { startAt: at(10), endAt: at(12) }, actualArrivalAt: at(10), actualStartAt: at(10), actualEndAt: "2026-03-01T11:30:00.000Z", createdAt: T, updatedAt: T,
+    scheduled: { startAt: at(10), endAt: at(12) }, actualArrivalAt: at(10), actualStartAt: at(10), actualEndAt: "2026-03-01T11:30:00.000Z", due: null, createdAt: T, updatedAt: T,
   };
   const MEMBERSHIP = {
     id: ID, version: 3, customerId: ID, planId: ID, planName: "Gold", planVersionId: ID, versionNo: 1, priceMinor: "50000", priceCurrency: "INR", isDefaultPlan: false,

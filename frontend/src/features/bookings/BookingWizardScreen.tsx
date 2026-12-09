@@ -33,7 +33,8 @@ import { parseMajorToMinor } from "@/features/payments/lib";
 import { ActionError } from "./action-error";
 import { ConfirmPaymentDialog } from "./ConfirmPaymentDialog";
 import { HoldCountdown } from "./HoldCountdown";
-import { useFreeStations, useFreeStationsForAccessories, usePaymentMethods } from "./hooks";
+import { useToast } from "@/components/ui/toast";
+import { useBookingMutations, useFreeStations, useFreeStationsForAccessories, usePaymentMethods } from "./hooks";
 import { useExpired } from "./use-expired";
 import { isoToZonedLocal, zonedLocalToIso } from "./time";
 import { fitsStation, gameAcceptsAccessory } from "@/lib/compat";
@@ -65,10 +66,17 @@ const schema = z.object({
   paymentMethod: z.enum(["cash", "upi", "razorpay"], { message: "Choose a payment method" }),
   /** Blank means pay the full total now. Otherwise a part payment, and the rest stays as a due. */
   paidNow: z.string(),
+  /** UPI only: the bank reference read off the transfer. Required for a walk-in (confirmed at once), optional for an advance booking. */
+  utr: z.string(),
   /** Reward minutes to apply to the quote. Blank means none. The server decides what is eligible. */
   rewardMinutes: z.string().refine((x) => parseRewardMinutes(x).error === undefined, "Use whole minutes, at least 1"),
 }).superRefine((val, ctx) => {
   if (!val.stationId && !val.bundleId) ctx.addIssue({ code: "custom", path: ["stationId"], message: "Choose a station" });
+  if (val.paymentMethod === "upi") {
+    const utr = val.utr.trim();
+    if (!utr && val.walkIn) ctx.addIssue({ code: "custom", path: ["utr"], message: "Enter the UTR from the bank app: the walk-in is confirmed and started now" });
+    else if (utr && !/^[A-Za-z0-9]{6,30}$/.test(utr)) ctx.addIssue({ code: "custom", path: ["utr"], message: "A UTR is 6 to 30 letters or digits" });
+  }
 });
 
 /** Returns the part payment in minor units, null for the full total, or an error message. */
@@ -226,7 +234,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
 
   const form = useForm<Values, unknown, Out>({
     resolver: zodResolver(schema),
-    defaultValues: { customerId: "", stationId: "", bundleId: "", players: 1, gameId: "", accessoryIds: [], start: isoToZonedLocal(new Date().toISOString(), venue.timezone), walkIn: true, duration: 60, paymentMethod: "cash", paidNow: "", rewardMinutes: "" },
+    defaultValues: { customerId: "", stationId: "", bundleId: "", players: 1, gameId: "", accessoryIds: [], start: isoToZonedLocal(new Date().toISOString(), venue.timezone), walkIn: true, duration: 60, paymentMethod: "cash", paidNow: "", utr: "", rewardMinutes: "" },
   });
   const v = useWatch({ control: form.control }) as Values;
   const { errors } = form.formState;
@@ -347,9 +355,11 @@ function Wizard({ onNew }: { onNew: () => void }) {
 
   const create = useVenueMutation({
     intent: "booking.create",
-    mutationFn: (c, vars: { quote: Quote; paymentMethod: PaymentMethod; walkIn: boolean; paidNowMinor: string | null }) =>
-      c.api.bookings.create(c.venueId, { quoteId: vars.quote.quoteId, paymentMethod: vars.paymentMethod, expectedQuoteTotal: vars.quote.total, ...(vars.paidNowMinor ? { amountPaidMinor: vars.paidNowMinor } : {}), ...(vars.walkIn ? { walkIn: true } : {}) }, { idempotencyKey: c.idempotencyKey }),
+    mutationFn: (c, vars: { quote: Quote; paymentMethod: PaymentMethod; walkIn: boolean; paidNowMinor: string | null; utr: string | null }) =>
+      c.api.bookings.create(c.venueId, { quoteId: vars.quote.quoteId, paymentMethod: vars.paymentMethod, expectedQuoteTotal: vars.quote.total, ...(vars.paidNowMinor ? { amountPaidMinor: vars.paidNowMinor } : {}), ...(vars.utr ? { utr: vars.utr } : {}), ...(vars.walkIn ? { walkIn: true } : {}) }, { idempotencyKey: c.idempotencyKey }),
   });
+  const { checkIn } = useBookingMutations();
+  const { toast } = useToast();
 
   const pickCustomer = (c: Customer) => {
     setCustomer(c);
@@ -391,7 +401,24 @@ function Wizard({ onNew }: { onNew: () => void }) {
       return;
     }
     setBookedWith(values.paymentMethod);
-    create.mutate({ quote, paymentMethod: values.paymentMethod, walkIn: values.walkIn, paidNowMinor: paid.minor }, { onSuccess: (r) => router.push(`/bookings/${r.booking.id}`) });
+    const utr = values.paymentMethod === "upi" && values.utr.trim() ? values.utr.trim() : null;
+    create.mutate(
+      { quote, paymentMethod: values.paymentMethod, walkIn: values.walkIn, paidNowMinor: paid.minor, utr },
+      {
+        onSuccess: async (r) => {
+          // A walk-in is at the desk: create AND start in one flow, so it never waits as "confirmed" for a Start press. No customer code is needed (walk-ins have none).
+          if (values.walkIn && r.booking.state === "confirmed" && r.booking.permittedActions.includes("check_in")) {
+            try {
+              await checkIn.mutateAsync({ booking: r.booking, actualArrivalAt: new Date().toISOString() });
+              toast({ title: "Session started", description: `${r.booking.customerName} is on ${r.booking.stationName}`, tone: "success" });
+            } catch {
+              toast({ title: "Booked, but the session did not start", description: "Open the booking and press Check in once the station is free.", tone: "warning" });
+            }
+          }
+          router.push(`/bookings/${r.booking.id}`);
+        },
+      },
+    );
   });
 
   if (result) {
@@ -407,7 +434,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
             <>
               <p role="status" className="text-sm font-medium">Awaiting payment confirmation</p>
               <p className="text-sm text-foreground-muted">
-                The UPI payment is not confirmed yet. Confirm it with the UTR from the bank app, here or later from Attention Needed.
+                The UPI payment is not confirmed yet. Confirm it with the UTR from the bank app, here or later from the booking page.
                 {result.hold ? ` The station is held until ${formatInstant(result.hold.expiresAt, venue.timezone)}.` : ""}
               </p>
               <Button icon="confirm" className="self-start" onClick={() => setConfirming(true)}>
@@ -610,11 +637,16 @@ function Wizard({ onNew }: { onNew: () => void }) {
                 control={form.control}
                 name="paymentMethod"
                 render={({ field }) => (
-                  <FormField label="Payment method" error={errors.paymentMethod?.message} help={field.value === "upi" ? "The booking waits for an admin to confirm the payment with the UTR." : undefined} required>
+                  <FormField label="Payment method" error={errors.paymentMethod?.message} help={field.value === "upi" ? (v.walkIn ? "Enter the UTR below: the payment is confirmed and the session starts now." : "Enter the UTR to confirm now, or leave it empty and confirm later.") : undefined} required>
                     <Select value={field.value} onValueChange={field.onChange} options={paymentOptions} />
                   </FormField>
                 )}
               />
+              {v.paymentMethod === "upi" ? (
+                <FormField label="UTR" error={errors.utr?.message} help="The bank reference of the UPI transfer, 6 to 30 letters or digits." required={v.walkIn}>
+                  <Input autoComplete="off" {...form.register("utr")} />
+                </FormField>
+              ) : null}
               <details className="rounded-md border p-3">
                 <summary className="cursor-pointer text-sm font-medium">Rewards and part payment</summary>
                 <div className="mt-3 flex flex-col gap-4">
