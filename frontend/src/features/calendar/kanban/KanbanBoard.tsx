@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { BookingStatusBadges } from "@/features/bookings/BookingStatusBadges";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { STATUS_MAP } from "@/design-system/patterns/status";
 import { addDays, isoToZonedDate, zonedDateStartIso } from "@/features/bookings/time";
@@ -44,7 +45,7 @@ function Item({ b }: { b: Booking }) {
         <span className="text-xs text-foreground-muted">
           {formatInstant(b.currentStartAt, venue.timezone)} for {b.durationMinutes} min, {formatMoneyOrNone(b.total)}
         </span>
-        <StatusBadge kind="booking" value={b.state} />
+        <BookingStatusBadges booking={b} />
       </Card>
     </li>
   );

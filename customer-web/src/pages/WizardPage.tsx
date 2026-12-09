@@ -226,7 +226,7 @@ export default function WizardPage() {
           <span className="pop absolute inset-2 rounded-full bg-gradient-to-br from-[#12d675] to-brand-dark shadow-[var(--shadow-brand)]" />
           <svg viewBox="0 0 24 24" className="relative h-10 w-10" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="24" strokeDashoffset="24" style={{ animation: 'draw .5s ease-out .35s forwards' }} /></svg>
         </div>
-        <h1 className="enter mt-5 text-2xl font-semibold tracking-[-0.03em]" style={{ ['--i' as string]: 3 }}>{booking.awaitingPayment ? 'Slot held!' : 'Booking confirmed!'}</h1>
+        <h1 className="enter mt-5 text-2xl font-semibold tracking-[-0.03em]" style={{ ['--i' as string]: 3 }}>{booking.awaitingPayment ? 'Slot held!' : booking.paymentStatus === 'unpaid' || booking.paymentStatus === 'part_paid' ? 'Booked!' : 'Booking confirmed!'}</h1>
         <p className="mt-1 text-sm text-slate-500">Reference <b className="text-ink">{booking.reference}</b></p>
         <Card className="mt-6 w-full text-left">
           <Row k="When" v={`${fmtDate(booking.startAt, tz)}, ${fmtTime(booking.startAt, tz)}`} /><Row k="Station" v={booking.station.label} /><Row k="Total" v={totalText(booking)} />
@@ -234,12 +234,12 @@ export default function WizardPage() {
         {booking.checkInCode && <div className="mt-4 w-full"><CheckInCode code={booking.checkInCode} /></div>}
         {booking.awaitingPayment && booking.awaitingMethod === 'cash' && (
           <p className="mt-4 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-800">
-            The venue will confirm your booking shortly. You pay <b>{inr(booking.total)}</b> in cash at the venue.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
+            Held until the venue confirms your payment. You pay <b>{inr(booking.total)}</b> in cash at the venue.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
           </p>
         )}
         {booking.awaitingPayment && booking.awaitingMethod !== 'cash' && (
           <p className="mt-4 rounded-2xl bg-amber-50 p-3 text-left text-sm text-amber-800">
-            <IndianRupee className="mr-1 inline h-4 w-4" />We have your UTR. The venue will check the payment of <b>{inr(booking.total)}</b> and confirm your booking.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
+            <IndianRupee className="mr-1 inline h-4 w-4" />We have your UTR. Held until the venue confirms your payment of <b>{inr(booking.total)}</b>.{booking.payBy && <> Your slot is held until {fmtDate(booking.payBy, tz)}, {fmtTime(booking.payBy, tz)}.</>}
           </p>
         )}
         {booking.paymentDueAtVenue && <p className="mt-4 rounded-2xl bg-slate-50 p-3 text-left text-sm text-slate-600">Pay <b>{inr(booking.total)}</b> in cash at the venue when you arrive.</p>}
@@ -394,7 +394,7 @@ export default function WizardPage() {
                     <p className="mt-2 text-xs">The venue checks the UTR against their bank and confirms your booking. Your slot is held until then.</p>
                   </div>
                 ) : (
-                  <p className="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">Your slot is confirmed now. Pay <b>{inr(quote.total)}</b> in cash at the venue when you arrive.</p>
+                  <p className="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">Your slot is held until the venue confirms your payment. You pay <b>{inr(quote.total)}</b> in cash at the venue when you arrive.</p>
                 )}
               </div>
             )}

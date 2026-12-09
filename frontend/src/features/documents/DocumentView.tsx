@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import type { InvoiceDocument } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
+import { PaymentLines } from "./PaymentLines";
 
 export const KIND_LABEL: Record<InvoiceDocument["kind"], string> = { invoice: "Invoice", receipt: "Receipt", credit_note: "Credit note" };
 const KIND_TONE = { invoice: "info", receipt: "success", credit_note: "warning" } as const;
@@ -53,6 +54,21 @@ export function DocumentView({ doc }: { doc: InvoiceDocument }) {
           <span className="tabular-nums">{formatMoney(doc.total)}</span>
         </li>
       </ul>
+      {doc.payments ? (
+        <section aria-label="Payments" className="flex flex-col gap-2 text-sm">
+          <h3 className="text-sm font-medium">Payments</h3>
+          <PaymentLines payments={doc.payments} />
+          {doc.paid && doc.balanceDue ? (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
+              <dt className="text-foreground-muted">Paid</dt>
+              <dd data-testid="invoice-paid">{formatMoney(doc.paid)}</dd>
+              <dt className="font-medium">Balance due</dt>
+              <dd className="font-medium" data-testid="invoice-balance-due">{formatMoney(doc.balanceDue)}</dd>
+            </dl>
+          ) : null}
+          {doc.paymentsAsOf ? <p className="text-xs text-foreground-muted">As of {formatInstant(doc.paymentsAsOf, venue.timezone)}. The invoice itself is unchanged; payments are read when you open it.</p> : null}
+        </section>
+      ) : null}
       <section aria-label="Printable text">
         <h3 className="mb-1 text-sm font-medium">Printable text</h3>
         <pre className="overflow-x-auto whitespace-pre-wrap rounded-md border bg-surface-muted p-3 text-xs">{doc.printable.text}</pre>

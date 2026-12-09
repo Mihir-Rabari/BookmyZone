@@ -16,6 +16,7 @@ import { BookingsService } from '../bookings/bookings.service';
 import { cancelRefundBlock } from '../payments/payments-core.service';
 import { PaymentIntentsService } from '../payments/payment-intents.service';
 import { CheckoutHoldsService } from '../bookings/checkout-holds.service';
+import { moneyFactsFor, paymentStatusOf, ZERO_FACTS } from '../bookings/payment-status';
 import { QuotesService } from '../bookings/quotes.service';
 import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
@@ -325,11 +326,9 @@ export class CustomerPortalService {
     const holds = pendingIds.length
       ? await this.db.select({ bookingId: bookingHolds.bookingId, expiresAt: bookingHolds.expiresAt }).from(bookingHolds).where(and(inArray(bookingHolds.bookingId, pendingIds), eq(bookingHolds.state, 'active')))
       : [];
-    const confirmedIds = rows.filter((r) => r.b.state === 'confirmed').map((r) => r.b.id);
-    const paid = confirmedIds.length
-      ? await this.db.select({ bookingId: payments.bookingId }).from(payments).where(and(inArray(payments.bookingId, confirmedIds), eq(payments.state, 'captured')))
-      : [];
-    const paidSet = new Set(paid.map((x) => x.bookingId));
+    // What the money says, per booking, from one grouped query; the booking state alone never says whether it was paid.
+    const factsBy = new Map<string, Awaited<ReturnType<typeof moneyFactsFor>>>();
+    for (const venueId of new Set(rows.map((r) => r.b.venueId))) factsBy.set(venueId, await moneyFactsFor(this.db, venueId, rows.filter((r) => r.b.venueId === venueId).map((r) => r.b.id)));
     // How a still-waiting booking will be paid, so the app can say "show up and pay" for cash versus "we are checking your transfer" for UPI.
     const methodBy = new Map<string, string>();
     if (pendingIds.length) {
@@ -344,8 +343,9 @@ export class CustomerPortalService {
       const snap = (r.snapshot ?? {}) as { accessories?: { id: string; name: string }[]; rewardMinutes?: number; includedMinutes?: number };
       const bucket: BookingScope = (TERMINAL as readonly string[]).includes(b.state) || (b.scheduledEndAt <= now && b.state !== 'live') ? 'past'
         : b.state === 'live' || b.scheduledStartAt <= now ? 'current' : 'upcoming';
+      const paymentStatus = paymentStatusOf(b.state, factsBy.get(b.venueId)?.get(b.id) ?? ZERO_FACTS);
       return {
-        id: b.id, reference: b.reference, state: b.state, bucket,
+        id: b.id, reference: b.reference, state: b.state, bucket, paymentStatus,
         venue: { id: b.venueId, name: r.venueName, timezone: r.timezone },
         station: { label: r.stationLabel, type: r.stationType },
         game: r.gameName ?? null,
@@ -360,7 +360,7 @@ export class CustomerPortalService {
         // The bar tab unlocks once staff have checked the customer in.
         barOpen: b.state === 'live',
         awaitingMethod: b.state === 'pending_payment' ? (methodBy.get(b.id) === 'cash' ? 'cash' : 'upi') : null,
-        paymentDueAtVenue: b.state === 'confirmed' && Number(r.totalMinor) > 0 && !paidSet.has(b.id),
+        paymentDueAtVenue: b.state === 'confirmed' && (paymentStatus === 'unpaid' || paymentStatus === 'part_paid'),
         canCancel: (OPEN as readonly string[]).includes(b.state) && b.scheduledStartAt > now,
         payBy: holdBy.get(b.id)?.toISOString() ?? null,
         createdAt: b.createdAt.toISOString(),

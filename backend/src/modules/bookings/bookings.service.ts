@@ -23,9 +23,11 @@ import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
 import { IncludedUsageService, parseAllocation, type SerializedAllocation } from '../memberships/included-usage.service';
 import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
 import { DuesService } from '../billing/dues.service';
+import { outstandingMinor } from '../billing/invoice-math';
 import { InvoicesService } from '../billing/invoices.service';
 import { cancelRefundBlock, PaymentsCoreService } from '../payments/payments-core.service';
 import { moneyOut } from './money';
+import { moneyFactsFor, paymentConfirmedOf, paymentStatusOf, ZERO_FACTS, type MoneyFacts } from './payment-status';
 
 type BookingRow = typeof bookings.$inferSelect;
 /** Upper bound on checkout holds listed at once; every one lapses within the hold window. */
@@ -56,8 +58,8 @@ export function newReference(): string {
   return 'BMZ-' + [...bytes].map((b) => CROCKFORD[b % 32]).join('');
 }
 
-/** States a booking only reaches once its payment (or cash/zero total) was accepted. pending_payment, expired and cancelled bookings are unconfirmed. */
-const PAYMENT_CONFIRMED_STATES: string[] = ['confirmed', 'live', 'completed', 'released_attention', 'no_show'];
+/** States in which the audit trail of how the customer asked to pay is still worth reading. */
+const PAYMENT_TRAIL_STATES: string[] = ['confirmed', 'live', 'completed', 'released_attention', 'no_show'];
 
 /** `dueMinor` is the unpaid balance of the booking; only a booking with money owed offers `collect_payment`. */
 export function permittedActions(b: Pick<BookingRow, 'state' | 'shiftCount'>, maxShifts = 1, dueMinor = 0): string[] {
@@ -89,7 +91,8 @@ export class BookingsService {
 
   // ------------------------------------------------------------ serialization
 
-  async serialize(r: Reader, venue: VenueScope, b: BookingRow) {
+  async serialize(r: Reader, venue: VenueScope, b: BookingRow, facts?: MoneyFacts) {
+    const mf = facts ?? (await moneyFactsFor(r, venue.id, [b.id])).get(b.id) ?? ZERO_FACTS;
     const [q] = await r.select({ totalMinor: quotes.totalMinor, currency: quotes.currency }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
     const [s] = await r.select().from(sessions).where(eq(sessions.bookingId, b.id)).limit(1);
     const [h] = await r.select().from(bookingHolds).where(and(eq(bookingHolds.bookingId, b.id))).orderBy(desc(bookingHolds.createdAt)).limit(1);
@@ -99,7 +102,7 @@ export class BookingsService {
     const [upi] = await r.select({ utr: payments.utr, note: payments.note, method: payments.method }).from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, b.id), eq(payments.state, 'captured'), sql`${payments.utr} is not null`)).limit(1);
     let claimedUtr: string | null = null;
     let requestedMethod: string | null = null;
-    if (b.state === 'pending_payment' || PAYMENT_CONFIRMED_STATES.includes(b.state)) {
+    if (b.state === 'pending_payment' || PAYMENT_TRAIL_STATES.includes(b.state)) {
       const evs = await r.select({ action: auditEvents.action, after: auditEvents.afterRedacted }).from(auditEvents)
         .where(and(eq(auditEvents.venueId, venue.id), eq(auditEvents.entityType, 'booking'), eq(auditEvents.entityId, b.id), inArray(auditEvents.action, ['booking.created', 'booking.customer_utr_submitted']))).orderBy(desc(auditEvents.occurredAt));
       for (const e of evs) {
@@ -121,12 +124,12 @@ export class BookingsService {
       current: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },
       reservedMinutes: b.reservedMinutes, quoteId: b.quoteId, total: q ? moneyOut(Number(q.totalMinor), q.currency.trim()) : null,
       shiftCount: b.shiftCount, rewardMinutes, includedMinutes, requiresCheckinCode: b.checkinCode !== null,
-      payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: PAYMENT_CONFIRMED_STATES.includes(b.state), utr: upi?.utr ?? null, note: upi?.note ?? null, claimedUtr, method: requestedMethod },
+      payment: { captured: moneyOut(money.captured, venue.currency), refunded: moneyOut(money.refunded, venue.currency), confirmed: paymentConfirmedOf(b.state, mf), status: paymentStatusOf(b.state, mf), utr: upi?.utr ?? null, note: upi?.note ?? null, claimedUtr, method: requestedMethod },
       shifts: shifts.map((x) => ({ id: x.id, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null, earlyStartMinutes: s.earlyStartMinutes } : null,
       hold: h ? { id: h.id, state: h.state, expiresAt: h.expiresAt.toISOString(), version: Number(h.version) } : null,
-      permittedActions: permittedActions(b, maxShifts, b.state === 'live' ? (await this.dues.balanceOf(r as Reader & Pick<Database, 'execute'>, venue.id, b.id)).dueMinor : 0),
+      permittedActions: permittedActions(b, maxShifts, b.state === 'live' ? outstandingMinor(mf) : 0),
       createdAt: b.createdAt.toISOString(), updatedAt: b.updatedAt.toISOString(),
     };
   }
@@ -499,7 +502,10 @@ export class BookingsService {
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
     return {
-      items: await Promise.all(items.map((b) => this.serialize(this.db, venue, b))),
+      items: await (async () => {
+        const facts = await moneyFactsFor(this.db, venue.id, items.map((b) => b.id));
+        return Promise.all(items.map((b) => this.serialize(this.db, venue, b, facts.get(b.id) ?? ZERO_FACTS)));
+      })(),
       nextCursor: rows.length > limit && last ? encodeCursor({ t: last.scheduledStartAt.toISOString(), id: last.id }) : null,
     };
   }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BookingActions } from "@/features/bookings/actions";
 import { DetailPanel } from "@/components/ui/detail-panel";
 import { ErrorState, LoadingState } from "@/components/ui/states";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { BookingStatusBadges } from "@/features/bookings/BookingStatusBadges";
 import { useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoneyOrNone } from "@/lib/formatting";
 import type { CalendarEvent } from "@/lib/api/schemas";
@@ -19,7 +19,7 @@ function BookingBody({ id }: { id: string }) {
   const b = q.data.booking;
   return (
     <div className="flex flex-col gap-3 text-sm">
-      <StatusBadge kind="booking" value={b.state} />
+      <BookingStatusBadges booking={b} />
       <p>
         {b.customerName} on {b.stationName}, {b.gameName}, {b.players} players
       </p>

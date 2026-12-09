@@ -634,7 +634,7 @@
             ]
           },
           "confirmed": {
-            "description": "False while the booking waits for payment confirmation (pending_payment), expired or cancelled; true once confirmed",
+            "description": "Based on money, not on the booking state: true once the full billed amount was captured (and the booking is not pending, expired or cancelled). Prefer `status`.",
             "type": "boolean"
           },
           "method": {
@@ -659,6 +659,17 @@
           "refunded": {
             "$ref": "#/components/schemas/MoneyDto"
           },
+          "status": {
+            "description": "What the money says, independent of the booking state: billed less credit notes against captured less refunds; awaiting_confirmation while a customer cash/UPI booking waits for staff",
+            "enum": [
+              "paid",
+              "part_paid",
+              "unpaid",
+              "nothing_due",
+              "awaiting_confirmation"
+            ],
+            "type": "string"
+          },
           "utr": {
             "description": "UTR an admin entered when confirming a UPI payment",
             "type": [
@@ -671,6 +682,7 @@
           "captured",
           "refunded",
           "confirmed",
+          "status",
           "utr",
           "note",
           "claimedUtr",
@@ -9993,6 +10005,29 @@
                             ],
                             "type": "object"
                           },
+                          "balanceDue": {
+                            "description": "Invoices only: billed less credit notes less paid, never negative",
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
                           "bookingId": {
                             "format": "uuid",
                             "type": [
@@ -10153,8 +10188,162 @@
                           "number": {
                             "type": "string"
                           },
+                          "paid": {
+                            "description": "Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded",
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
                           "paymentId": {
                             "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "payments": {
+                            "description": "Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "description": "Integer minor units (paise) as a decimal string",
+                                      "pattern": "^\\d+$",
+                                      "type": "string"
+                                    },
+                                    "currency": {
+                                      "example": "INR",
+                                      "pattern": "^[A-Z]{3}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currency"
+                                  ],
+                                  "type": "object"
+                                },
+                                "capturedAt": {
+                                  "description": "UTC instant (ISO 8601)",
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "id": {
+                                  "format": "uuid",
+                                  "type": "string"
+                                },
+                                "method": {
+                                  "enum": [
+                                    "cash",
+                                    "upi",
+                                    "razorpay"
+                                  ],
+                                  "type": "string"
+                                },
+                                "note": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "receiptId": {
+                                  "format": "uuid",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "receiptNumber": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "state": {
+                                  "enum": [
+                                    "created",
+                                    "pending",
+                                    "captured",
+                                    "failed",
+                                    "voided"
+                                  ],
+                                  "type": "string"
+                                },
+                                "utr": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "voidable": {
+                                  "description": "True for a captured cash or UPI payment with no refund: it can be marked unpaid",
+                                  "type": "boolean"
+                                },
+                                "voidedAt": {
+                                  "description": "UTC instant (ISO 8601)",
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "voidReason": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "method",
+                                "state",
+                                "amount",
+                                "utr",
+                                "note",
+                                "capturedAt",
+                                "voidedAt",
+                                "voidReason",
+                                "version",
+                                "receiptId",
+                                "receiptNumber",
+                                "voidable"
+                              ],
+                              "type": "object"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "paymentsAsOf": {
+                            "description": "Invoices only: when payments, paid and balanceDue were read",
+                            "format": "date-time",
                             "type": [
                               "string",
                               "null"
@@ -10170,6 +10359,7 @@
                                 "type": "string"
                               },
                               "text": {
+                                "description": "Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time",
                                 "type": "string"
                               }
                             },
@@ -10351,6 +10541,10 @@
                           "lines",
                           "total",
                           "tax",
+                          "payments",
+                          "paid",
+                          "balanceDue",
+                          "paymentsAsOf",
                           "printable"
                         ],
                         "type": "object"
@@ -10378,6 +10572,29 @@
                             "currency"
                           ],
                           "type": "object"
+                        },
+                        "balanceDue": {
+                          "description": "Invoices only: billed less credit notes less paid, never negative",
+                          "properties": {
+                            "amountMinor": {
+                              "description": "Integer minor units (paise) as a decimal string",
+                              "pattern": "^\\d+$",
+                              "type": "string"
+                            },
+                            "currency": {
+                              "example": "INR",
+                              "pattern": "^[A-Z]{3}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "amountMinor",
+                            "currency"
+                          ],
+                          "type": [
+                            "object",
+                            "null"
+                          ]
                         },
                         "bookingId": {
                           "format": "uuid",
@@ -10539,8 +10756,162 @@
                         "number": {
                           "type": "string"
                         },
+                        "paid": {
+                          "description": "Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded",
+                          "properties": {
+                            "amountMinor": {
+                              "description": "Integer minor units (paise) as a decimal string",
+                              "pattern": "^\\d+$",
+                              "type": "string"
+                            },
+                            "currency": {
+                              "example": "INR",
+                              "pattern": "^[A-Z]{3}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "amountMinor",
+                            "currency"
+                          ],
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
                         "paymentId": {
                           "format": "uuid",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "payments": {
+                          "description": "Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "amount": {
+                                "properties": {
+                                  "amountMinor": {
+                                    "description": "Integer minor units (paise) as a decimal string",
+                                    "pattern": "^\\d+$",
+                                    "type": "string"
+                                  },
+                                  "currency": {
+                                    "example": "INR",
+                                    "pattern": "^[A-Z]{3}$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currency"
+                                ],
+                                "type": "object"
+                              },
+                              "capturedAt": {
+                                "description": "UTC instant (ISO 8601)",
+                                "format": "date-time",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "id": {
+                                "format": "uuid",
+                                "type": "string"
+                              },
+                              "method": {
+                                "enum": [
+                                  "cash",
+                                  "upi",
+                                  "razorpay"
+                                ],
+                                "type": "string"
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "receiptId": {
+                                "format": "uuid",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "receiptNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "state": {
+                                "enum": [
+                                  "created",
+                                  "pending",
+                                  "captured",
+                                  "failed",
+                                  "voided"
+                                ],
+                                "type": "string"
+                              },
+                              "utr": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "version": {
+                                "type": "integer"
+                              },
+                              "voidable": {
+                                "description": "True for a captured cash or UPI payment with no refund: it can be marked unpaid",
+                                "type": "boolean"
+                              },
+                              "voidedAt": {
+                                "description": "UTC instant (ISO 8601)",
+                                "format": "date-time",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "voidReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "method",
+                              "state",
+                              "amount",
+                              "utr",
+                              "note",
+                              "capturedAt",
+                              "voidedAt",
+                              "voidReason",
+                              "version",
+                              "receiptId",
+                              "receiptNumber",
+                              "voidable"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        },
+                        "paymentsAsOf": {
+                          "description": "Invoices only: when payments, paid and balanceDue were read",
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -10556,6 +10927,7 @@
                               "type": "string"
                             },
                             "text": {
+                              "description": "Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time",
                               "type": "string"
                             }
                           },
@@ -10737,6 +11109,10 @@
                         "lines",
                         "total",
                         "tax",
+                        "payments",
+                        "paid",
+                        "balanceDue",
+                        "paymentsAsOf",
                         "printable"
                       ],
                       "type": [
@@ -10885,6 +11261,29 @@
                               "currency"
                             ],
                             "type": "object"
+                          },
+                          "balanceDue": {
+                            "description": "Invoices only: billed less credit notes less paid, never negative",
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": [
+                              "object",
+                              "null"
+                            ]
                           },
                           "bookingId": {
                             "format": "uuid",
@@ -11046,8 +11445,162 @@
                           "number": {
                             "type": "string"
                           },
+                          "paid": {
+                            "description": "Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded",
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
                           "paymentId": {
                             "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "payments": {
+                            "description": "Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "description": "Integer minor units (paise) as a decimal string",
+                                      "pattern": "^\\d+$",
+                                      "type": "string"
+                                    },
+                                    "currency": {
+                                      "example": "INR",
+                                      "pattern": "^[A-Z]{3}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currency"
+                                  ],
+                                  "type": "object"
+                                },
+                                "capturedAt": {
+                                  "description": "UTC instant (ISO 8601)",
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "id": {
+                                  "format": "uuid",
+                                  "type": "string"
+                                },
+                                "method": {
+                                  "enum": [
+                                    "cash",
+                                    "upi",
+                                    "razorpay"
+                                  ],
+                                  "type": "string"
+                                },
+                                "note": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "receiptId": {
+                                  "format": "uuid",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "receiptNumber": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "state": {
+                                  "enum": [
+                                    "created",
+                                    "pending",
+                                    "captured",
+                                    "failed",
+                                    "voided"
+                                  ],
+                                  "type": "string"
+                                },
+                                "utr": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "voidable": {
+                                  "description": "True for a captured cash or UPI payment with no refund: it can be marked unpaid",
+                                  "type": "boolean"
+                                },
+                                "voidedAt": {
+                                  "description": "UTC instant (ISO 8601)",
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "voidReason": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "method",
+                                "state",
+                                "amount",
+                                "utr",
+                                "note",
+                                "capturedAt",
+                                "voidedAt",
+                                "voidReason",
+                                "version",
+                                "receiptId",
+                                "receiptNumber",
+                                "voidable"
+                              ],
+                              "type": "object"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "paymentsAsOf": {
+                            "description": "Invoices only: when payments, paid and balanceDue were read",
+                            "format": "date-time",
                             "type": [
                               "string",
                               "null"
@@ -11063,6 +11616,7 @@
                                 "type": "string"
                               },
                               "text": {
+                                "description": "Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time",
                                 "type": "string"
                               }
                             },
@@ -11244,6 +11798,10 @@
                           "lines",
                           "total",
                           "tax",
+                          "payments",
+                          "paid",
+                          "balanceDue",
+                          "paymentsAsOf",
                           "printable"
                         ],
                         "type": "object"
@@ -20820,6 +21378,29 @@
                       ],
                       "type": "object"
                     },
+                    "balanceDue": {
+                      "description": "Invoices only: billed less credit notes less paid, never negative",
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
                     "bookingId": {
                       "format": "uuid",
                       "type": [
@@ -20980,8 +21561,162 @@
                     "number": {
                       "type": "string"
                     },
+                    "paid": {
+                      "description": "Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded",
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
                     "paymentId": {
                       "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "payments": {
+                      "description": "Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "amount": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "capturedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "method": {
+                            "enum": [
+                              "cash",
+                              "upi",
+                              "razorpay"
+                            ],
+                            "type": "string"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "receiptId": {
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "receiptNumber": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "enum": [
+                              "created",
+                              "pending",
+                              "captured",
+                              "failed",
+                              "voided"
+                            ],
+                            "type": "string"
+                          },
+                          "utr": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "voidable": {
+                            "description": "True for a captured cash or UPI payment with no refund: it can be marked unpaid",
+                            "type": "boolean"
+                          },
+                          "voidedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "voidReason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "method",
+                          "state",
+                          "amount",
+                          "utr",
+                          "note",
+                          "capturedAt",
+                          "voidedAt",
+                          "voidReason",
+                          "version",
+                          "receiptId",
+                          "receiptNumber",
+                          "voidable"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "paymentsAsOf": {
+                      "description": "Invoices only: when payments, paid and balanceDue were read",
+                      "format": "date-time",
                       "type": [
                         "string",
                         "null"
@@ -20997,6 +21732,7 @@
                           "type": "string"
                         },
                         "text": {
+                          "description": "Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time",
                           "type": "string"
                         }
                       },
@@ -21178,6 +21914,10 @@
                     "lines",
                     "total",
                     "tax",
+                    "payments",
+                    "paid",
+                    "balanceDue",
+                    "paymentsAsOf",
                     "printable"
                   ],
                   "type": "object"
@@ -28545,6 +29285,29 @@
                       ],
                       "type": "object"
                     },
+                    "balanceDue": {
+                      "description": "Invoices only: billed less credit notes less paid, never negative",
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
                     "bookingId": {
                       "format": "uuid",
                       "type": [
@@ -28705,8 +29468,162 @@
                     "number": {
                       "type": "string"
                     },
+                    "paid": {
+                      "description": "Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded",
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
                     "paymentId": {
                       "format": "uuid",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "payments": {
+                      "description": "Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "amount": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "capturedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "method": {
+                            "enum": [
+                              "cash",
+                              "upi",
+                              "razorpay"
+                            ],
+                            "type": "string"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "receiptId": {
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "receiptNumber": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "enum": [
+                              "created",
+                              "pending",
+                              "captured",
+                              "failed",
+                              "voided"
+                            ],
+                            "type": "string"
+                          },
+                          "utr": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "voidable": {
+                            "description": "True for a captured cash or UPI payment with no refund: it can be marked unpaid",
+                            "type": "boolean"
+                          },
+                          "voidedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "voidReason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "method",
+                          "state",
+                          "amount",
+                          "utr",
+                          "note",
+                          "capturedAt",
+                          "voidedAt",
+                          "voidReason",
+                          "version",
+                          "receiptId",
+                          "receiptNumber",
+                          "voidable"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "paymentsAsOf": {
+                      "description": "Invoices only: when payments, paid and balanceDue were read",
+                      "format": "date-time",
                       "type": [
                         "string",
                         "null"
@@ -28722,6 +29639,7 @@
                           "type": "string"
                         },
                         "text": {
+                          "description": "Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time",
                           "type": "string"
                         }
                       },
@@ -28903,6 +29821,10 @@
                     "lines",
                     "total",
                     "tax",
+                    "payments",
+                    "paid",
+                    "balanceDue",
+                    "paymentsAsOf",
                     "printable"
                   ],
                   "type": "object"

@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable } from "@/components/ui/data-table";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { BookingStatusBadges } from "@/features/bookings/BookingStatusBadges";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { describeError } from "@/lib/api";
@@ -228,7 +229,7 @@ function HistorySection({ customerId }: { customerId: string }) {
     { id: "station", header: "Station", accessorKey: "stationName" },
     { id: "game", header: "Game", accessorKey: "gameName" },
     { id: "duration", header: "Duration", cell: ({ row }) => formatDuration(row.original.durationMinutes) },
-    { id: "state", header: "State", cell: ({ row }) => <StatusBadge kind="booking" value={row.original.state} /> },
+    { id: "state", header: "State", cell: ({ row }) => <BookingStatusBadges booking={row.original} /> },
     { id: "total", header: "Total", cell: ({ row }) => formatMoneyOrNone(row.original.total) },
     {
       id: "open",
