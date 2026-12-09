@@ -124,7 +124,18 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     b.payment.status = b.state === "pending_payment" ? "awaiting_confirmation" : (b.state === "cancelled" || b.state === "expired") && kept === 0n ? "nothing_due" : total === 0n ? "nothing_due" : kept >= total ? "paid" : kept > 0n ? "part_paid" : "unpaid";
     b.payment.confirmed = !["pending_payment", "expired", "cancelled"].includes(b.state) && kept >= total;
   };
-  const refreshActions = (b: S.Booking) => { b.permittedActions = actionsFor(b); syncPayment(b); return b; };
+  const refreshActions = (b: S.Booking) => {
+    b.permittedActions = actionsFor(b);
+    syncPayment(b);
+    // A running session with money owed offers Mark collected and shows an Unpaid badge (never an attention case).
+    b.due = null;
+    if (b.state === "live" && b.total) {
+      const paid = db.payments.filter((p) => p.bookingId === b.id && p.status === "captured").reduce((s, p) => s + BigInt(p.amount.amountMinor), 0n);
+      const left = BigInt(b.total.amountMinor) - paid;
+      if (left > 0n) { b.due = money(left, b.total.currency); b.permittedActions = [...b.permittedActions, "collect_payment"]; }
+    }
+    return b;
+  };
   db.bookings.forEach(refreshActions);
 
   const overlaps = (stationId: string, start: Date, end: Date, ignoreId?: string) =>
@@ -455,7 +466,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const expected = c.body.expectedQuoteTotal as S.Money | undefined;
     if (!expected || expected.amountMinor !== quote.total.amountMinor) throw err(409, "REWARD_BALANCE_CONFLICT", "The quoted total changed");
     const i = quote.input;
-    const start = new Date(i.startAt);
+    // A walk-in starts when the desk creates it: a start stamped earlier is replaced by the current time, like the server.
+    const start = c.body.walkIn === true && new Date(i.startAt) <= now() ? now() : new Date(i.startAt);
     const end = addMin(start, i.durationMinutes);
     const bundle = i.bundleId ? find(db.collections.bundles, i.bundleId) : null;
     const memberIds = bundle ? bundle.stationIds : [i.stationId ?? ""];
@@ -468,24 +480,28 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     if (method === "razorpay") throw err(422, "PAYMENT_METHOD_DISABLED", "Razorpay is disabled for this venue");
     const razor = false;
     const upi = method === "upi";
+    // Staff entered the UTR at the desk: the transfer is already seen, so the booking is confirmed at create.
+    const deskUtr = upi && typeof c.body.utr === "string" && c.body.utr.trim() ? c.body.utr.trim().toUpperCase() : null;
+    if (deskUtr && db.bookings.some((x) => x.payment?.utr === deskUtr)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
     const b: S.Booking & { quoteId?: string } = {
-      id: id("bk"), version: 1, state: upi ? "pending_payment" : "confirmed", customerId: cust.id, customerName: cust.name,
+      id: id("bk"), version: 1, state: upi && !deskUtr ? "pending_payment" : "confirmed", customerId: cust.id, customerName: cust.name,
       stationId: station.id, stationName: station.name, gameId: game.id, gameName: game.name, accessoryId: i.accessoryId ?? i.accessoryIds?.[0] ?? null,
       accessoryNames: [...(i.accessoryIds ?? []), ...(i.accessoryId && !i.accessoryIds?.includes(i.accessoryId) ? [i.accessoryId] : [])].map((aid) => db.collections.accessories.find((a) => a.id === aid)?.name ?? "Accessory"),
       players: i.players, originalStartAt: iso(start), originalEndAt: iso(end), currentStartAt: iso(start), currentEndAt: iso(end),
       durationMinutes: i.durationMinutes, total: quote.total, paymentMethod: method, shiftUid: null, permittedActions: [], quoteId: quote.quoteId,
-      payment: { confirmed: !upi, status: upi ? "awaiting_confirmation" : "paid", utr: null, note: null, method: method === "cash" ? "cash" : method === "upi" ? "upi" : null, claimedUtr: null },
+      payment: { confirmed: !upi || Boolean(deskUtr), status: upi && !deskUtr ? "awaiting_confirmation" : "paid", utr: deskUtr, note: null, method: method === "cash" ? "cash" : method === "upi" ? "upi" : null, claimedUtr: null },
     };
     // Every booking except a walk-in carries a customer code (the customer sees it in their app); starting the session needs it.
     if (c.body.walkIn !== true) { b.requiresCheckinCode = true; MOCK_CHECKIN_CODES.set(b.id, MOCK_CHECKIN_CODE); }
     db.bookings.push(b);
     const paidNow =c.body.amountPaidMinor as string | undefined;
     if (paidNow !== undefined && (method !== "cash" || BigInt(paidNow) < 0n || BigInt(paidNow) > BigInt(quote.total.amountMinor))) throw err(400, "INVALID_INPUT", "Invalid input", { amountPaidMinor: ["Cash only, zero up to the total"] });
-    const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method, status: upi ? "pending" : "captured", amount: paidNow ? money(BigInt(paidNow), quote.total.currency) : quote.total, refunded: money(0), createdAt: iso(now()) };
+    const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method, status: upi && !deskUtr ? "pending" : "captured", amount: paidNow ? money(BigInt(paidNow), quote.total.currency) : quote.total, refunded: money(0), createdAt: iso(now()) };
     // Paying nothing now (cash, settled later) records no payment at all.
     if (paidNow !== "0") db.payments.push(pay);
     audit("create", "booking", b.id);
-    if (upi) {
+    // A walk-in at the desk never becomes a to-do; an advance UPI booking without a UTR still waits for confirmation.
+    if (upi && !deskUtr && c.body.walkIn !== true) {
       db.attention.unshift({
         id: id("att"), version: 1, kind: "payment_confirmation", state: "open", bookingId: b.id, customerName: cust.name, stationName: station.name,
         openedAt: iso(now()), allocationReleased: false, shiftAllowanceRemaining: 0, summary: "UPI payment awaiting confirmation",
@@ -537,6 +553,15 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     }
     const nowAt = now();
     let early: number | null = null;
+    let lostMinutes = 0;
+    if (nowAt > new Date(b.currentStartAt)) {
+      // A late start runs the full purchased minutes from now; it is cut where another booking begins.
+      const full = addMin(nowAt, b.durationMinutes);
+      const next = db.bookings.filter((x) => x.id !== b.id && x.stationId === b.stationId && ["confirmed", "live", "pending_payment"].includes(x.state) && new Date(x.currentStartAt) > nowAt && new Date(x.currentStartAt) < full).map((x) => new Date(x.currentStartAt).getTime());
+      const end = next.length ? new Date(Math.max(Math.min(...next), new Date(b.currentEndAt).getTime())) : full;
+      lostMinutes = Math.round((full.getTime() - end.getTime()) / 60_000);
+      b.currentStartAt = iso(nowAt); b.currentEndAt = iso(end);
+    }
     if (nowAt < new Date(b.currentStartAt)) {
       // An early start moves the booking to [now, now + duration], like the server.
       const end = addMin(nowAt, b.durationMinutes);
@@ -546,7 +571,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     }
     b.state = "live";
     startSession(b, new Date(String(c.body.actualArrivalAt)), early);
-    return bookingResult(b);
+    return bookingResult(b, { lostMinutes });
   });
   r("POST", `${V}/bookings/:id/shift-search`, (c) => {
     const b = find(db.bookings, c.params.id);
@@ -608,7 +633,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
 
   // ---- sessions ----
-  r("GET", `${V}/sessions`, (c) => page(db.sessions.filter((s) => !c.query.state || s.state === c.query.state), c));
+  r("GET", `${V}/sessions`, (c) => page(db.sessions.filter((s) => !c.query.state || s.state === c.query.state).map((s) => ({ ...s, due: s.state === "live" ? (db.bookings.find((x) => x.id === s.bookingId)?.due ?? null) : null })), c));
   r("POST", `${V}/sessions/:id/complete`, (c) => {
     const s = find(db.sessions, c.params.id);
     checkVersion(c, s);

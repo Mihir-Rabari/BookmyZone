@@ -18,6 +18,7 @@ import { BookingBarPanel } from "@/features/bar/BookingBarPanel";
 import { SessionClock } from "@/features/live-floor/FloorTimers";
 import { useFloorClock } from "@/features/live-floor/use-floor-clock";
 import { BookingActions } from "./actions";
+import { UnpaidBadge } from "./UnpaidBadge";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -72,6 +73,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
               {b.includedMinutes ? <Row label="Included membership minutes">{formatDuration(b.includedMinutes)}</Row> : null}
               {b.rewardMinutes ? <Row label="Reward minutes">{formatDuration(b.rewardMinutes)}</Row> : null}
               <Row label="Total">{formatMoneyOrNone(b.total)}</Row>
+              {b.state === "live" && b.due ? <Row label="Unpaid"><UnpaidBadge due={b.due} /></Row> : null}
             </dl>
             {b.state === "live" && serverNow !== null ? (
               <div className="rounded-md border p-3" data-testid="booking-live-clock">

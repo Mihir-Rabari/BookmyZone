@@ -12,7 +12,6 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { BookingStateBadge, PaymentStatusBadge } from "./BookingStatusBadges";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { STATUS_MAP } from "@/design-system/patterns/status";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoneyOrNone } from "@/lib/formatting";

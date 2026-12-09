@@ -118,8 +118,12 @@ describe('availability, allocation, holds and idempotency (real PostgreSQL)', ()
     expect(online.status).toBe(400);
     expect(online.json.code).toBe('INVALID_INTERVAL');
     expect(online.json.details.reason).toMatch(/lead_time|slot_alignment/);
+    // a walk-in whose form carries an old start is stamped with the server time instead of being refused
     const past = await f.quote({ stationId: s, startAt: plus(new Date(), -120), walkIn: true });
-    expect(past.json.code).toBe('INVALID_INTERVAL');
+    expect(past.status, JSON.stringify(past.json)).toBe(201);
+    const stamped = await f.book(past.json.quoteId, past.json.total.amountMinor, 'cash', true);
+    expect(stamped.status, JSON.stringify(stamped.json)).toBe(201);
+    expect(Math.abs(new Date(stamped.json.booking.current.startAt).getTime() - Date.now())).toBeLessThan(60_000);
     const free = await f.createStation('Walk');
     const walk = await f.bookAt({ stationId: free, startAt: soon, walkIn: true });
     expect(walk.status, JSON.stringify(walk.json)).toBe(201);

@@ -245,7 +245,7 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
         expect(cases.rows[0].reason).toMatch(/15 min past the booked end/);
       });
 
-      it('a late start keeps the booked end and records no early minutes', async () => {
+      it('a late start runs the full purchased minutes from the actual start and records no early minutes', async () => {
         const s = await f.createStation('Early5');
         const t0 = slot(29);
         const b = await book(s, t0);
@@ -253,7 +253,9 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
         const ok = await checkIn(b, plus(t0, 5));
         clock.freeze(null);
         expect(ok.status, JSON.stringify(ok.json)).toBe(200);
-        expect(ok.json.booking.current.endAt).toBe(plus(t0, 60).toISOString());
+        expect(ok.json.booking.current.startAt).toBe(plus(t0, 5).toISOString());
+        expect(ok.json.booking.current.endAt).toBe(plus(t0, 65).toISOString());
+        expect(ok.json.lostMinutes).toBe(0);
         expect(ok.json.session.earlyStartMinutes).toBeNull();
       });
     });
@@ -299,7 +301,7 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       expect(done.status, JSON.stringify(done.json)).toBe(200);
       expect(done.json.session).toMatchObject({ state: 'completed', actualEndAt: plus(t0, 75).toISOString() });
       expect(done.json.booking.state).toBe('completed');
-      expect(done.json.booking.current.endAt).toBe(plus(t0, 60).toISOString()); // booked interval untouched
+      expect(done.json.booking.current.endAt).toBe(plus(t0, 65).toISOString()); // a late start ran the full 60 minutes from 5 past; the interval is otherwise untouched
       expect(done.json.booking.total.amountMinor).toBe(b.total.amountMinor); // no overtime charge
       const done2 = await f.post(`/sessions/${ok.json.session.id}/complete`, { actualEndAt: plus(t0, 75).toISOString(), expectedVersion: ok.json.session.version }, f.admin, idem());
       expect(done2.status).toBe(200);

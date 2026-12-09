@@ -431,6 +431,8 @@ export const bookingSchema = z.object({
   rewardMinutes: z.number().int().optional(),
   /** True for bookings made in the customer app: staff must enter the six digit customer code to check in. */
   requiresCheckinCode: z.boolean().optional(),
+  /** Unpaid balance while the session is live (a badge with a Mark collected action, never an attention case). Null/absent when nothing is owed. */
+  due: moneySchema.nullable().optional(),
   /** Captured and refunded payments of the booking. Absent for the mock. */
   paid: z.object({ captured: moneySchema, refunded: moneySchema }).optional(),
   reference: z.string().optional(),
@@ -512,6 +514,8 @@ export const sessionRecordSchema = z.object({
   actualMinutes: z.number().int().nullable(),
   /** Minutes the session started before its booked start (the booking moved). Absent or null otherwise. */
   earlyStartMinutes: z.number().int().nullable().optional(),
+  /** Unpaid balance of a live session. Null/absent when nothing is owed. */
+  due: moneySchema.nullable().optional(),
 });
 export type SessionRecord = z.infer<typeof sessionRecordSchema>;
 
@@ -538,6 +542,8 @@ export const bookingCreateInputSchema = z.object({
   walkIn: z.boolean().optional(),
   /** U-9, published contract: cash only, amount taken now (at most the total). Omitted means the full total; the rest becomes a due. */
   amountPaidMinor: z.string().regex(/^\d+$/).optional(),
+  /** UPI desk bookings: the bank reference staff read off the transfer. The payment is then confirmed at create. */
+  utr: z.string().optional(),
 });
 export type BookingCreateInput = z.infer<typeof bookingCreateInputSchema>;
 
@@ -575,6 +581,8 @@ export const bookingActionResultSchema = z.object({
   forfeiture: z.union([moneySchema, z.object({ payment: z.string(), reward: z.string().optional() })]).nullable().optional(),
   /** Payment confirmation only: `recorded_released` means the UTR was saved but the booking had already been released. */
   outcome: z.enum(["confirmed", "recorded_released"]).optional(),
+  /** Check-in only: minutes of the purchased time that could not be given because the next booking starts first (0 or absent when the full time fits). */
+  lostMinutes: z.number().int().optional(),
 });
 
 export const sessionCompleteResultSchema = z.object({

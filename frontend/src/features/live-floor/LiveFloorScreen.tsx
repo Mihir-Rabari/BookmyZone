@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Icon } from "@/design-system/icons";
 import { CheckInDialog } from "@/features/bookings/BookingActions";
 import { BookingActions } from "@/features/bookings/actions";
+import { UnpaidBadge } from "@/features/bookings/UnpaidBadge";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
@@ -140,6 +141,7 @@ function StationCard({ s, nowMs, graceMinutes, sessionFor }: { s: FloorStation; 
         </div>
         <div className="flex flex-wrap justify-end gap-1">
           <StatusBadge kind="floor" value={s.floorStatus} />
+          {s.floorStatus === "live" ? <UnpaidBadge due={cur?.due} /> : null}
           {s.attention ? (
             <Link href="/attention">
               <Badge tone="danger">
@@ -260,6 +262,7 @@ export function LiveFloorScreen() {
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
                     <StatusBadge kind="floor" value={s.floorStatus} />
+                    {s.floorStatus === "live" ? <UnpaidBadge due={s.currentBooking?.due} /> : null}
                     {s.attention ? <Badge tone="danger">Needs attention</Badge> : null}
                   </div>
                 </TableCell>

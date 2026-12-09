@@ -54,7 +54,8 @@ export class QuotesService {
     const now = this.clock.now();
     const [cust] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.venueId, venue.id), eq(customers.id, b.customerId), isNull(customers.deletedAt))).limit(1);
     if (!cust) throw new AppException('NOT_FOUND', 'Customer not found');
-    const startAt = new Date(b.startAt);
+    // A walk-in starts the moment the desk asks (the form may carry a start stamped minutes ago).
+    const startAt = b.walkIn && new Date(b.startAt).getTime() <= now.getTime() ? now : new Date(b.startAt);
     const accessoryIds = b.accessoryIds ?? (b.accessoryId ? [b.accessoryId] : []);
     const v = await this.ctx.validate(tx, venue, { stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryIds, players: b.players, startAt, durationMinutes: b.durationMinutes }, { walkIn: b.walkIn });
     await this.bookings.expireDueHolds(tx, venue.id); // a lapsed pending-payment hold frees its slot before we look at availability

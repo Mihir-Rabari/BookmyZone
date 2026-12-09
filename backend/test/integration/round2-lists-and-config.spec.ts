@@ -56,7 +56,7 @@ describe('round 2: session and membership lists, audit filters, policy fields (r
       const liveItem = all.json.items.find((x: any) => x.id === ca.json.session.id);
       expect(liveItem).toMatchObject({
         state: 'live', bookingId: a.json.booking.id, bookingReference: a.json.booking.reference, stationId: s1, stationLabel: 'S1', customerId: f.customerId,
-        scheduled: { startAt: t0.toISOString(), endAt: plus(t0, 60).toISOString() }, actualArrivalAt: plus(t0, 2).toISOString(), actualEndAt: null,
+        scheduled: { startAt: plus(t0, 2).toISOString(), endAt: plus(t0, 62).toISOString() }, actualArrivalAt: plus(t0, 2).toISOString(), actualEndAt: null,
       });
       expect((await f.get('/sessions?status=live')).json.items.map((x: any) => x.id)).toEqual([ca.json.session.id]);
       expect((await f.get('/sessions?status=completed')).json.items.map((x: any) => x.id)).toEqual([cb.json.session.id]);

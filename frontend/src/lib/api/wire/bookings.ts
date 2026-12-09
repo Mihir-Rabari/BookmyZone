@@ -72,6 +72,7 @@ export function bookingToUi(w: Json, L: Lookups): Json {
     ...(typeof w.includedMinutes === "number" ? { includedMinutes: w.includedMinutes } : {}),
     ...(typeof w.rewardMinutes === "number" ? { rewardMinutes: w.rewardMinutes } : {}),
     requiresCheckinCode: w.requiresCheckinCode === true,
+    due: isObj(w.due) ? w.due : null,
     ...(payment && isObj(payment.captured) && isObj(payment.refunded) ? { paid: { captured: payment.captured, refunded: payment.refunded } } : {}),
     ...(payment && typeof payment.confirmed === "boolean" ? { payment: { confirmed: payment.confirmed, status: paymentStatusOf(payment), utr: nullableStr(payment.utr), note: nullableStr(payment.note), claimedUtr: nullableStr(payment.claimedUtr), method: payment.method === "cash" || payment.method === "upi" ? payment.method : null } } : {}),
     reference: str(w.reference),
@@ -137,6 +138,7 @@ export function bookingActionToUi(w: Json, L: Lookups): Json {
     refund: refund && refunds.length ? { status: str(refund.state, refunds[0]!.status), refunds } : null,
     forfeiture: forfeiture ? { payment: str(forfeiture.payment), reward: str(forfeiture.reward) } : null,
     ...(outcome ? { outcome } : {}),
+    ...(typeof w.lostMinutes === "number" ? { lostMinutes: w.lostMinutes } : {}),
   };
 }
 
