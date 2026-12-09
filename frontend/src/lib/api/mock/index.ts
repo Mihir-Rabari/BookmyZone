@@ -118,8 +118,17 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       no_show: [],
       expired: [],
     })[b.state];
+  /** Same rule as the backend: payment status follows the money (captured payments against the total), plus awaiting_confirmation while a booking is pending. */
+  const syncPayment = (b: S.Booking) => {
+    if (!b.payment) return;
+    const total = BigInt(b.total?.amountMinor ?? "0");
+    const kept = db.payments.filter((p) => p.bookingId === b.id && ["captured", "partial_refund"].includes(p.status)).reduce((a, p) => a + BigInt(p.amount.amountMinor), 0n);
+    b.payment.status = b.state === "pending_payment" ? "awaiting_confirmation" : (b.state === "cancelled" || b.state === "expired") && kept === 0n ? "nothing_due" : total === 0n ? "nothing_due" : kept >= total ? "paid" : kept > 0n ? "part_paid" : "unpaid";
+    b.payment.confirmed = !["pending_payment", "expired", "cancelled"].includes(b.state) && kept >= total;
+  };
   const refreshActions = (b: S.Booking) => {
     b.permittedActions = actionsFor(b);
+    syncPayment(b);
     // A running session with money owed offers Mark collected and shows an Unpaid badge (never an attention case).
     b.due = null;
     if (b.state === "live" && b.total) {
@@ -483,15 +492,16 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       accessoryNames: [...(i.accessoryIds ?? []), ...(i.accessoryId && !i.accessoryIds?.includes(i.accessoryId) ? [i.accessoryId] : [])].map((aid) => db.collections.accessories.find((a) => a.id === aid)?.name ?? "Accessory"),
       players: i.players, originalStartAt: iso(start), originalEndAt: iso(end), currentStartAt: iso(start), currentEndAt: iso(end),
       durationMinutes: i.durationMinutes, total: quote.total, paymentMethod: method, shiftUid: null, permittedActions: [], quoteId: quote.quoteId,
-      payment: { confirmed: !upi || Boolean(deskUtr), utr: deskUtr, note: null, method: method === "cash" ? "cash" : method === "upi" ? "upi" : null, claimedUtr: null },
+      payment: { confirmed: !upi || Boolean(deskUtr), status: upi && !deskUtr ? "awaiting_confirmation" : "paid", utr: deskUtr, note: null, method: method === "cash" ? "cash" : method === "upi" ? "upi" : null, claimedUtr: null },
     };
     // Every booking except a walk-in carries a customer code (the customer sees it in their app); starting the session needs it.
     if (c.body.walkIn !== true) { b.requiresCheckinCode = true; MOCK_CHECKIN_CODES.set(b.id, MOCK_CHECKIN_CODE); }
     db.bookings.push(b);
     const paidNow =c.body.amountPaidMinor as string | undefined;
-    if (paidNow !== undefined && (method !== "cash" || BigInt(paidNow) <= 0n || BigInt(paidNow) > BigInt(quote.total.amountMinor))) throw err(400, "INVALID_INPUT", "Invalid input", { amountPaidMinor: ["Cash only, more than zero and at most the total"] });
+    if (paidNow !== undefined && (method !== "cash" || BigInt(paidNow) < 0n || BigInt(paidNow) > BigInt(quote.total.amountMinor))) throw err(400, "INVALID_INPUT", "Invalid input", { amountPaidMinor: ["Cash only, zero up to the total"] });
     const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method, status: upi && !deskUtr ? "pending" : "captured", amount: paidNow ? money(BigInt(paidNow), quote.total.currency) : quote.total, refunded: money(0), createdAt: iso(now()) };
-    db.payments.push(pay);
+    // Paying nothing now (cash, settled later) records no payment at all.
+    if (paidNow !== "0") db.payments.push(pay);
     audit("create", "booking", b.id);
     // A walk-in at the desk never becomes a to-do; an advance UPI booking without a UTR still waits for confirmation.
     if (upi && !deskUtr && c.body.walkIn !== true) {
@@ -520,7 +530,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       const utr = typeof c.body.utr === "string" ? c.body.utr.trim().toUpperCase() : "";
       if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) throw err(400, "INVALID_INPUT", "Invalid input", { utr: ["6 to 30 letters or digits"] });
       if (db.bookings.some((x) => x.id !== b.id && x.payment?.utr === utr)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
-      b.payment = { confirmed: true, utr, note: null };
+      b.payment = { confirmed: true, status: "paid", utr, note: null };
       db.attention.push({ id: id("att"), version: 1, kind: "payment_for_released_booking", state: "open", bookingId: b.id, customerName: b.customerName, stationName: b.stationName, openedAt: iso(now()), allocationReleased: true, shiftAllowanceRemaining: 0, summary: "A UPI payment arrived after the booking was released" });
       return { ...bookingResult(b), outcome: "recorded_released" };
     }
@@ -530,7 +540,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const upper = utr.toUpperCase();
     if (upper && db.bookings.some((x) => x.id !== b.id && x.payment?.utr === upper)) throw err(409, "DUPLICATE_UTR", "This UTR is already recorded");
     b.state = "confirmed";
-    b.payment = { confirmed: true, utr: upper || null, note: typeof c.body.note === "string" && c.body.note.trim() ? c.body.note.trim() : null };
+    b.payment = { confirmed: true, status: "paid", utr: upper || null, note: typeof c.body.note === "string" && c.body.note.trim() ? c.body.note.trim() : null };
     for (const p of db.payments) if (p.bookingId === b.id) p.status = "captured";
     for (const a of db.attention) if (a.bookingId === b.id && a.kind === "payment_confirmation" && a.state === "open") { a.state = "resolved"; bump(a); }
     return bookingResult(b);
@@ -916,7 +926,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const from = c.query.from, to = c.query.to;
     return page(allDocs().filter((d) => (!c.query.kind || d.kind === c.query.kind) && (!c.query.customerId || d.customerId === c.query.customerId) && (!c.query.bookingId || d.bookingId === c.query.bookingId) && (!c.query.number || d.number === c.query.number) && (!from || d.issuedAt.slice(0, 10) >= from) && (!to || d.issuedAt.slice(0, 10) <= to)).map(summaryOf), c);
   });
-  r("GET", `${V}/invoices/:id`, (c) => find(allDocs(), c.params.id));
+  r("GET", `${V}/invoices/:id`, (c) => withPayments(find(allDocs(), c.params.id)));
   r("GET", `${V}/payments/:id/receipt`, (c) => {
     const d = allDocs().find((x) => x.kind === "receipt" && x.paymentId === c.params.id);
     if (!d) throw err(404, "NOT_FOUND", "No receipt exists for this payment");
@@ -924,11 +934,8 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   });
   /** Why and when a payment was marked unpaid. The payment itself stays in the list, like on the server. */
   const voids = new Map<string, { at: string; reason: string | null }>();
-  r("GET", `${V}/bookings/:id/invoice`, (c) => {
-    const b = find(db.bookings, c.params.id);
-    const docs = allDocs().filter((d) => d.bookingId === b.id);
-    const receipts = docs.filter((d) => d.kind === "receipt");
-    const payments: S.BookingPayment[] = db.payments
+  const paymentsOf = (b: S.Booking, receipts: S.InvoiceDocument[]): S.BookingPayment[] =>
+    db.payments
       .filter((p) => p.bookingId === b.id && ["captured", "partial_refund", "refunded", "voided"].includes(p.status))
       .map((p) => {
         const rc = receipts.find((d) => d.paymentId === p.id);
@@ -939,7 +946,19 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
           voidable: p.status === "captured" && p.method !== "razorpay",
         };
       });
-    return { bookingId: b.id, invoice: docs.find((d) => d.kind === "invoice") ?? null, receipts, creditNotes: docs.filter((d) => d.kind === "credit_note"), payments, balance: balanceOf(b) };
+  /** Invoices show how they were paid, composed when read; receipts and credit notes do not. */
+  const withPayments = (d: S.InvoiceDocument): S.InvoiceDocument => {
+    const b = d.kind === "invoice" && d.bookingId ? db.bookings.find((x) => x.id === d.bookingId) : undefined;
+    if (!b) return { ...d, payments: null, paid: null, balanceDue: null, paymentsAsOf: null };
+    const bal = balanceOf(b);
+    return { ...d, payments: paymentsOf(b, allDocs().filter((x) => x.bookingId === b.id && x.kind === "receipt")), paid: bal.paid, balanceDue: bal.due, paymentsAsOf: iso(now()) };
+  };
+  r("GET", `${V}/bookings/:id/invoice`, (c) => {
+    const b = find(db.bookings, c.params.id);
+    const docs = allDocs().filter((d) => d.bookingId === b.id);
+    const receipts = docs.filter((d) => d.kind === "receipt");
+    const payments = paymentsOf(b, receipts);
+    return { bookingId: b.id, invoice: docs.filter((d) => d.kind === "invoice").map(withPayments)[0] ?? null, receipts, creditNotes: docs.filter((d) => d.kind === "credit_note"), payments, balance: balanceOf(b) };
   });
   r("POST", `${V}/payments/:id/void`, (c) => {
     const p = find(db.payments, c.params.id);

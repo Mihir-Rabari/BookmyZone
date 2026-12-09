@@ -29,7 +29,7 @@ import { useCustomerRewards } from "@/features/customers/hooks";
 import { QuoteBenefits } from "./QuoteBenefits";
 import { parseRewardMinutes } from "@/features/loyalty/reward-rules";
 import { useCustomerDues } from "@/features/documents/hooks";
-import { parseMajorToMinor } from "@/features/payments/lib";
+import { parseMajorToMinorAllowZero } from "@/features/payments/lib";
 import { ActionError } from "./action-error";
 import { ConfirmPaymentDialog } from "./ConfirmPaymentDialog";
 import { HoldCountdown } from "./HoldCountdown";
@@ -82,8 +82,9 @@ const schema = z.object({
 /** Returns the part payment in minor units, null for the full total, or an error message. */
 export function checkPaidNow(input: string, totalMinor: string): { minor: string | null; error?: string } {
   if (input.trim() === "") return { minor: null };
-  const minor = parseMajorToMinor(input);
-  if (!minor) return { minor: null, error: "Enter an amount greater than zero, with at most 2 decimals" };
+  // Zero is a real choice for cash: pay nothing now and settle at the end of the session (the whole total stays due).
+  const minor = parseMajorToMinorAllowZero(input);
+  if (!minor) return { minor: null, error: "Enter an amount, 0 or more, with at most 2 decimals" };
   if (BigInt(minor) > BigInt(totalMinor)) return { minor: null, error: "Cannot exceed the total to pay" };
   return { minor: BigInt(minor) === BigInt(totalMinor) ? null : minor };
 }

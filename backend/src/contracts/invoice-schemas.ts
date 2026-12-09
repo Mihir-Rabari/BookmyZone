@@ -15,6 +15,14 @@ export const documentSummary: Schema = obj({
   customerId: uuid, bookingId: nullableUuid, membershipId: nullableUuid, paymentId: nullableUuid, refundId: nullableUuid, correctsInvoiceId: nullableUuid, amount: money,
 }, ['id', 'number', 'kind', 'issuedAt', 'customerId', 'bookingId', 'membershipId', 'paymentId', 'refundId', 'correctsInvoiceId', 'amount']);
 
+/** One payment recorded against a booking, voided ones included (a void keeps the row; its receipt stays issued and immutable). */
+export const bookingPayment: Schema = obj({
+  id: uuid, method: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, state: { type: 'string', enum: ['created', 'pending', 'captured', 'failed', 'voided'] }, amount: money,
+  utr: nullable({ type: 'string' }), note: nullable({ type: 'string' }), capturedAt: nullable(isoInstant), voidedAt: nullable(isoInstant), voidReason: nullable({ type: 'string' }),
+  version: { type: 'integer' }, receiptId: nullableUuid, receiptNumber: nullable({ type: 'string' }),
+  voidable: { type: 'boolean', description: 'True for a captured cash or UPI payment with no refund: it can be marked unpaid' },
+}, ['id', 'method', 'state', 'amount', 'utr', 'note', 'capturedAt', 'voidedAt', 'voidReason', 'version', 'receiptId', 'receiptNumber', 'voidable']);
+
 /** Immutable document as issued (from the stored snapshot) plus a printable plain-text rendering. */
 export const documentDetail: Schema = obj({
   id: uuid, number: { type: 'string' }, kind: { type: 'string', enum: ['invoice', 'receipt', 'credit_note'] }, issuedAt: isoInstant,
@@ -28,18 +36,14 @@ export const documentDetail: Schema = obj({
   lines: arr(documentLine),
   total: money,
   tax: nullable(taxBlock),
-  printable: obj({ contentType: { type: 'string', enum: ['text/plain'] }, text: { type: 'string' } }, ['contentType', 'text']),
-}, ['id', 'number', 'kind', 'issuedAt', 'customerId', 'bookingId', 'membershipId', 'paymentId', 'refundId', 'correctsInvoiceId', 'amount', 'taxInclusive', 'venue', 'customer', 'reference', 'relatedInvoiceNumber', 'reason', 'lines', 'total', 'tax', 'printable']);
+  payments: nullable({ ...arr(bookingPayment), description: 'Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes' }),
+  paid: nullable({ ...money, description: 'Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded' }),
+  balanceDue: nullable({ ...money, description: 'Invoices only: billed less credit notes less paid, never negative' }),
+  paymentsAsOf: nullable({ ...isoInstant, description: 'Invoices only: when payments, paid and balanceDue were read' }),
+  printable: obj({ contentType: { type: 'string', enum: ['text/plain'] }, text: { type: 'string', description: 'Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time' } }, ['contentType', 'text']),
+}, ['id', 'number', 'kind', 'issuedAt', 'customerId', 'bookingId', 'membershipId', 'paymentId', 'refundId', 'correctsInvoiceId', 'amount', 'taxInclusive', 'venue', 'customer', 'reference', 'relatedInvoiceNumber', 'reason', 'lines', 'total', 'tax', 'payments', 'paid', 'balanceDue', 'paymentsAsOf', 'printable']);
 
 export const balance: Schema = obj({ billed: money, credited: money, paid: money, due: money }, ['billed', 'credited', 'paid', 'due']);
-
-/** One payment recorded against a booking, voided ones included (a void keeps the row; its receipt stays issued and immutable). */
-export const bookingPayment: Schema = obj({
-  id: uuid, method: { type: 'string', enum: ['cash', 'upi', 'razorpay'] }, state: { type: 'string', enum: ['created', 'pending', 'captured', 'failed', 'voided'] }, amount: money,
-  utr: nullable({ type: 'string' }), note: nullable({ type: 'string' }), capturedAt: nullable(isoInstant), voidedAt: nullable(isoInstant), voidReason: nullable({ type: 'string' }),
-  version: { type: 'integer' }, receiptId: nullableUuid, receiptNumber: nullable({ type: 'string' }),
-  voidable: { type: 'boolean', description: 'True for a captured cash or UPI payment with no refund: it can be marked unpaid' },
-}, ['id', 'method', 'state', 'amount', 'utr', 'note', 'capturedAt', 'voidedAt', 'voidReason', 'version', 'receiptId', 'receiptNumber', 'voidable']);
 
 export const bookingInvoiceBundle: Schema = obj({
   bookingId: uuid, invoice: nullable(documentDetail), receipts: arr(documentDetail), creditNotes: arr(documentDetail), payments: arr(bookingPayment), balance,

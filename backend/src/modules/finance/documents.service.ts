@@ -17,6 +17,7 @@ import { GSTIN_RE, HSN_SAC_RE, PLACE_OF_SUPPLY_RE } from '../billing/invoice-mat
 import { moneyOut } from '../bookings/money';
 
 type InvoiceRow = typeof invoices.$inferSelect;
+interface PaymentView { rows: Record<string, unknown>[]; bal: unknown; asOf: string; paidBy: PaidByView }
 interface Snapshot {
   number: string; kind: string; issuedAt: string; timezone: string; currency: string; taxInclusive: boolean;
   venue: { name: string; taxRegistrationNumber: string | null; placeOfSupply?: string | null }; customer: { id: string; displayName: string };
@@ -41,6 +42,14 @@ const settingsBody = z.strictObject({
   yearStartMonth: z.number().int().min(1).max(12).optional(),
 });
 
+/** How an invoice was paid, composed at read time (the stored snapshot never changes). Voided payments are not in `lines`. */
+export interface PaidByView {
+  lines: { method: string; amountMinor: string; utr: string | null }[];
+  paidMinor: string; dueMinor: string; asOfText: string;
+}
+
+const METHOD_TEXT: Record<string, string> = { cash: 'Cash', upi: 'UPI', razorpay: 'Online (Razorpay)' };
+
 const KIND_TITLE: Record<string, string> = { invoice: 'TAX INVOICE', receipt: 'RECEIPT', credit_note: 'CREDIT NOTE' };
 
 /** Plain-text amount for printing (two decimals, as the venue currency is a 2-decimal currency in v1). */
@@ -51,7 +60,7 @@ export function formatMinor(minor: string | number, currency: string): string {
 }
 
 /** Printable text from the stored snapshot only, so a reprint always matches what was issued. */
-export function renderText(x: Snapshot, issuedLocalDate: string): string {
+export function renderText(x: Snapshot, issuedLocalDate: string, paidBy?: PaidByView | null): string {
   const L: string[] = [x.venue.name];
   if (x.venue.taxRegistrationNumber) L.push(`GSTIN: ${x.venue.taxRegistrationNumber}`);
   if (x.venue.placeOfSupply) L.push(`Place of supply: ${x.venue.placeOfSupply}`);
@@ -63,6 +72,12 @@ export function renderText(x: Snapshot, issuedLocalDate: string): string {
   for (const l of x.lines) L.push(`${l.description}${l.hsnSac ? ` [HSN/SAC ${l.hsnSac}]` : ''}  ${formatMinor(l.amountMinor, x.currency)}`);
   L.push('-'.repeat(48), `Total: ${formatMinor(x.totals.totalMinor, x.currency)}`);
   if (x.totals.tax) L.push(`Includes tax at ${(x.totals.tax.rateBps / 100).toFixed(2)}%: ${formatMinor(x.totals.tax.taxMinor, x.currency)} (net ${formatMinor(x.totals.tax.netMinor, x.currency)})`);
+  if (paidBy) {
+    L.push('', 'Paid by');
+    if (paidBy.lines.length === 0) L.push('No payment recorded');
+    for (const p of paidBy.lines) L.push(`${METHOD_TEXT[p.method] ?? p.method} ${formatMinor(p.amountMinor, x.currency)}${p.utr ? ` (UTR ${p.utr})` : ''}`);
+    L.push(`Paid: ${formatMinor(paidBy.paidMinor, x.currency)}`, `Balance due ${formatMinor(paidBy.dueMinor, x.currency)}, as of ${paidBy.asOfText}`);
+  }
   return L.join('\n');
 }
 
@@ -78,7 +93,7 @@ export class DocumentsService {
     };
   }
 
-  detail(r: InvoiceRow) {
+  detail(r: InvoiceRow, view?: PaymentView) {
     const x = r.issuedSnapshot as Snapshot;
     const cur = r.currency.trim();
     const t = x.totals.tax;
@@ -91,14 +106,42 @@ export class DocumentsService {
       })),
       total: moneyOut(Number(x.totals.totalMinor), cur),
       tax: t ? { rateBps: t.rateBps, tax: moneyOut(Number(t.taxMinor), cur), net: moneyOut(Number(t.netMinor), cur), registrationNumber: x.venue.taxRegistrationNumber, gstin: x.venue.taxRegistrationNumber, placeOfSupply: x.venue.placeOfSupply ?? null } : null,
-      printable: { contentType: 'text/plain' as const, text: renderText(x, localParts(r.issuedAt, x.timezone).date) },
+      // Only the invoice shows how it was paid; receipts and credit notes are about one payment or refund.
+      payments: view?.rows ?? null, paid: view ? moneyOut(Number(view.paidBy.paidMinor), cur) : null, balanceDue: view ? moneyOut(Number(view.paidBy.dueMinor), cur) : null, paymentsAsOf: view?.asOf ?? null,
+      printable: { contentType: 'text/plain' as const, text: renderText(x, localParts(r.issuedAt, x.timezone).date, view?.paidBy) },
+    };
+  }
+
+  /** Every payment of the booking (captured and voided, oldest first), the money facts and the plain-text 'Paid by' data. */
+  private async paymentView(venue: VenueScope, bookingId: string, receipts?: InvoiceRow[]): Promise<PaymentView> {
+    const cur = (n: number) => moneyOut(n, venue.currency);
+    const bal = await this.dues.balanceOf(this.db, venue.id, bookingId);
+    const pays = await this.db.select().from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, bookingId))).orderBy(asc(payments.createdAt), asc(payments.id));
+    const refunded = pays.length ? (await this.db.select({ paymentId: refunds.paymentId, n: sql<string>`sum(${refunds.amountMinor})::text` }).from(refunds).where(and(eq(refunds.venueId, venue.id), inArray(refunds.paymentId, pays.map((p) => p.id)), ne(refunds.state, 'failed'))).groupBy(refunds.paymentId)) : [];
+    const refundedIds = new Set(refunded.filter((r) => Number(r.n) > 0).map((r) => r.paymentId));
+    const recs = receipts ?? await this.db.select().from(invoices).where(and(eq(invoices.venueId, venue.id), eq(invoices.bookingId, bookingId), eq(invoices.kind, 'receipt')));
+    const receiptOf = new Map(recs.filter((d) => d.paymentId).map((d) => [d.paymentId!, d]));
+    const asOf = this.clock.now();
+    const rows = pays.map((p) => ({
+      id: p.id, method: p.method, state: p.state, amount: cur(Number(p.amountMinor)), utr: p.utr, note: p.note, capturedAt: p.capturedAt?.toISOString() ?? null,
+      voidedAt: p.voidedAt?.toISOString() ?? null, voidReason: p.voidReason, version: Number(p.version), receiptId: receiptOf.get(p.id)?.id ?? null, receiptNumber: receiptOf.get(p.id)?.number ?? null,
+      voidable: p.state === 'captured' && p.method !== 'razorpay' && !p.providerPaymentId && !refundedIds.has(p.id),
+    }));
+    const local = localParts(asOf, venue.timezone);
+    const asOfText = `${local.date} ${String(Math.floor(local.minutes / 60)).padStart(2, '0')}:${String(local.minutes % 60).padStart(2, '0')} (${venue.timezone})`;
+    return {
+      rows, bal, asOf: asOf.toISOString(),
+      paidBy: {
+        lines: pays.filter((p) => p.state === 'captured').map((p) => ({ method: p.method, amountMinor: String(p.amountMinor), utr: p.utr })),
+        paidMinor: String(bal.capturedMinor - bal.refundedMinor), dueMinor: String(bal.dueMinor), asOfText,
+      },
     };
   }
 
   async get(venue: VenueScope, id: string) {
     const [r] = await this.db.select().from(invoices).where(and(eq(invoices.venueId, venue.id), eq(invoices.id, id))).limit(1);
     if (!r) throw new AppException('NOT_FOUND', 'Document not found');
-    return this.detail(r);
+    return this.detail(r, r.kind === 'invoice' && r.bookingId ? await this.paymentView(venue, r.bookingId) : undefined);
   }
 
   async receiptOfPayment(venue: VenueScope, paymentId: string) {
@@ -113,21 +156,14 @@ export class DocumentsService {
     const [b] = await this.db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.venueId, venue.id), eq(bookings.id, bookingId))).limit(1);
     if (!b) throw new AppException('NOT_FOUND', 'Booking not found');
     const docs = await this.db.select().from(invoices).where(and(eq(invoices.venueId, venue.id), eq(invoices.bookingId, bookingId))).orderBy(asc(invoices.issuedAt), asc(invoices.id));
-    const bal = await this.dues.balanceOf(this.db, venue.id, bookingId);
     const cur = (n: number) => moneyOut(n, venue.currency);
     // Every payment of the booking, voided ones too, oldest first; `voidable` tells the UI whether Mark unpaid is offered.
-    const pays = await this.db.select().from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.bookingId, bookingId))).orderBy(asc(payments.createdAt), asc(payments.id));
-    const refunded = pays.length ? (await this.db.select({ paymentId: refunds.paymentId, n: sql<string>`sum(${refunds.amountMinor})::text` }).from(refunds).where(and(eq(refunds.venueId, venue.id), inArray(refunds.paymentId, pays.map((p) => p.id)), ne(refunds.state, 'failed'))).groupBy(refunds.paymentId)) : [];
-    const refundedIds = new Set(refunded.filter((r) => Number(r.n) > 0).map((r) => r.paymentId));
-    const receiptOf = new Map(docs.filter((d) => d.kind === 'receipt' && d.paymentId).map((d) => [d.paymentId!, d]));
+    const view = await this.paymentView(venue, bookingId, docs.filter((d) => d.kind === 'receipt'));
+    const bal = view.bal as Awaited<ReturnType<DuesService['balanceOf']>>;
     return {
       bookingId,
-      payments: pays.map((p) => ({
-        id: p.id, method: p.method, state: p.state, amount: cur(Number(p.amountMinor)), utr: p.utr, note: p.note, capturedAt: p.capturedAt?.toISOString() ?? null,
-        voidedAt: p.voidedAt?.toISOString() ?? null, voidReason: p.voidReason, version: Number(p.version), receiptId: receiptOf.get(p.id)?.id ?? null, receiptNumber: receiptOf.get(p.id)?.number ?? null,
-        voidable: p.state === 'captured' && p.method !== 'razorpay' && !p.providerPaymentId && !refundedIds.has(p.id),
-      })),
-      invoice: docs.filter((d) => d.kind === 'invoice').map((d) => this.detail(d))[0] ?? null,
+      payments: view.rows,
+      invoice: docs.filter((d) => d.kind === 'invoice').map((d) => this.detail(d, view))[0] ?? null,
       receipts: docs.filter((d) => d.kind === 'receipt').map((d) => this.detail(d)),
       creditNotes: docs.filter((d) => d.kind === 'credit_note').map((d) => this.detail(d)),
       balance: { billed: cur(bal.billedMinor), credited: cur(bal.creditedMinor), paid: cur(bal.capturedMinor - bal.refundedMinor), due: cur(bal.dueMinor) },

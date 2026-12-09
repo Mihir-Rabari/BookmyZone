@@ -2999,7 +2999,7 @@ export interface components {
             captured: components["schemas"]["MoneyDto"];
             /** @description UTR the customer typed when booking in the app; not yet checked by staff */
             claimedUtr: string | null;
-            /** @description False while the booking waits for payment confirmation (pending_payment), expired or cancelled; true once confirmed */
+            /** @description Based on money, not on the booking state: true once the full billed amount was captured (and the booking is not pending, expired or cancelled). Prefer `status`. */
             confirmed: boolean;
             /**
              * @description How the customer chose to pay while the booking waits for staff
@@ -3009,6 +3009,11 @@ export interface components {
             /** @description Optional note entered when confirming the payment */
             note: string | null;
             refunded: components["schemas"]["MoneyDto"];
+            /**
+             * @description What the money says, independent of the booking state: billed less credit notes against captured less refunds; awaiting_confirmation while a customer cash/UPI booking waits for staff
+             * @enum {string}
+             */
+            status: "paid" | "part_paid" | "unpaid" | "nothing_due" | "awaiting_confirmation";
             /** @description UTR an admin entered when confirming a UPI payment */
             utr: string | null;
         };
@@ -8173,6 +8178,13 @@ export interface operations {
                                 /** @example INR */
                                 currency: string;
                             };
+                            /** @description Invoices only: billed less credit notes less paid, never negative */
+                            balanceDue: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
                             /** Format: uuid */
                             bookingId: string | null;
                             /** Format: uuid */
@@ -8222,11 +8234,58 @@ export interface operations {
                             /** Format: uuid */
                             membershipId: string | null;
                             number: string;
+                            /** @description Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded */
+                            paid: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
                             /** Format: uuid */
                             paymentId: string | null;
+                            /** @description Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes */
+                            payments: {
+                                amount: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                /**
+                                 * Format: date-time
+                                 * @description UTC instant (ISO 8601)
+                                 */
+                                capturedAt: string | null;
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                method: "cash" | "upi" | "razorpay";
+                                note: string | null;
+                                /** Format: uuid */
+                                receiptId: string | null;
+                                receiptNumber: string | null;
+                                /** @enum {string} */
+                                state: "created" | "pending" | "captured" | "failed" | "voided";
+                                utr: string | null;
+                                version: number;
+                                /** @description True for a captured cash or UPI payment with no refund: it can be marked unpaid */
+                                voidable: boolean;
+                                /**
+                                 * Format: date-time
+                                 * @description UTC instant (ISO 8601)
+                                 */
+                                voidedAt: string | null;
+                                voidReason: string | null;
+                            }[] | null;
+                            /**
+                             * Format: date-time
+                             * @description Invoices only: when payments, paid and balanceDue were read
+                             */
+                            paymentsAsOf: string | null;
                             printable: {
                                 /** @enum {string} */
                                 contentType: "text/plain";
+                                /** @description Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time */
                                 text: string;
                             };
                             /** @description Credit notes only */
@@ -8275,6 +8334,13 @@ export interface operations {
                                 /** @example INR */
                                 currency: string;
                             };
+                            /** @description Invoices only: billed less credit notes less paid, never negative */
+                            balanceDue: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
                             /** Format: uuid */
                             bookingId: string | null;
                             /** Format: uuid */
@@ -8324,11 +8390,58 @@ export interface operations {
                             /** Format: uuid */
                             membershipId: string | null;
                             number: string;
+                            /** @description Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded */
+                            paid: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
                             /** Format: uuid */
                             paymentId: string | null;
+                            /** @description Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes */
+                            payments: {
+                                amount: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                /**
+                                 * Format: date-time
+                                 * @description UTC instant (ISO 8601)
+                                 */
+                                capturedAt: string | null;
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                method: "cash" | "upi" | "razorpay";
+                                note: string | null;
+                                /** Format: uuid */
+                                receiptId: string | null;
+                                receiptNumber: string | null;
+                                /** @enum {string} */
+                                state: "created" | "pending" | "captured" | "failed" | "voided";
+                                utr: string | null;
+                                version: number;
+                                /** @description True for a captured cash or UPI payment with no refund: it can be marked unpaid */
+                                voidable: boolean;
+                                /**
+                                 * Format: date-time
+                                 * @description UTC instant (ISO 8601)
+                                 */
+                                voidedAt: string | null;
+                                voidReason: string | null;
+                            }[] | null;
+                            /**
+                             * Format: date-time
+                             * @description Invoices only: when payments, paid and balanceDue were read
+                             */
+                            paymentsAsOf: string | null;
                             printable: {
                                 /** @enum {string} */
                                 contentType: "text/plain";
+                                /** @description Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time */
                                 text: string;
                             };
                             /** @description Credit notes only */
@@ -8410,6 +8523,13 @@ export interface operations {
                                 /** @example INR */
                                 currency: string;
                             };
+                            /** @description Invoices only: billed less credit notes less paid, never negative */
+                            balanceDue: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
                             /** Format: uuid */
                             bookingId: string | null;
                             /** Format: uuid */
@@ -8459,11 +8579,58 @@ export interface operations {
                             /** Format: uuid */
                             membershipId: string | null;
                             number: string;
+                            /** @description Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded */
+                            paid: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            } | null;
                             /** Format: uuid */
                             paymentId: string | null;
+                            /** @description Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes */
+                            payments: {
+                                amount: {
+                                    /** @description Integer minor units (paise) as a decimal string */
+                                    amountMinor: string;
+                                    /** @example INR */
+                                    currency: string;
+                                };
+                                /**
+                                 * Format: date-time
+                                 * @description UTC instant (ISO 8601)
+                                 */
+                                capturedAt: string | null;
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                method: "cash" | "upi" | "razorpay";
+                                note: string | null;
+                                /** Format: uuid */
+                                receiptId: string | null;
+                                receiptNumber: string | null;
+                                /** @enum {string} */
+                                state: "created" | "pending" | "captured" | "failed" | "voided";
+                                utr: string | null;
+                                version: number;
+                                /** @description True for a captured cash or UPI payment with no refund: it can be marked unpaid */
+                                voidable: boolean;
+                                /**
+                                 * Format: date-time
+                                 * @description UTC instant (ISO 8601)
+                                 */
+                                voidedAt: string | null;
+                                voidReason: string | null;
+                            }[] | null;
+                            /**
+                             * Format: date-time
+                             * @description Invoices only: when payments, paid and balanceDue were read
+                             */
+                            paymentsAsOf: string | null;
                             printable: {
                                 /** @enum {string} */
                                 contentType: "text/plain";
+                                /** @description Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time */
                                 text: string;
                             };
                             /** @description Credit notes only */
@@ -13848,6 +14015,13 @@ export interface operations {
                             /** @example INR */
                             currency: string;
                         };
+                        /** @description Invoices only: billed less credit notes less paid, never negative */
+                        balanceDue: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        } | null;
                         /** Format: uuid */
                         bookingId: string | null;
                         /** Format: uuid */
@@ -13897,11 +14071,58 @@ export interface operations {
                         /** Format: uuid */
                         membershipId: string | null;
                         number: string;
+                        /** @description Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded */
+                        paid: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        } | null;
                         /** Format: uuid */
                         paymentId: string | null;
+                        /** @description Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes */
+                        payments: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            capturedAt: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            method: "cash" | "upi" | "razorpay";
+                            note: string | null;
+                            /** Format: uuid */
+                            receiptId: string | null;
+                            receiptNumber: string | null;
+                            /** @enum {string} */
+                            state: "created" | "pending" | "captured" | "failed" | "voided";
+                            utr: string | null;
+                            version: number;
+                            /** @description True for a captured cash or UPI payment with no refund: it can be marked unpaid */
+                            voidable: boolean;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            voidedAt: string | null;
+                            voidReason: string | null;
+                        }[] | null;
+                        /**
+                         * Format: date-time
+                         * @description Invoices only: when payments, paid and balanceDue were read
+                         */
+                        paymentsAsOf: string | null;
                         printable: {
                             /** @enum {string} */
                             contentType: "text/plain";
+                            /** @description Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time */
                             text: string;
                         };
                         /** @description Credit notes only */
@@ -18119,6 +18340,13 @@ export interface operations {
                             /** @example INR */
                             currency: string;
                         };
+                        /** @description Invoices only: billed less credit notes less paid, never negative */
+                        balanceDue: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        } | null;
                         /** Format: uuid */
                         bookingId: string | null;
                         /** Format: uuid */
@@ -18168,11 +18396,58 @@ export interface operations {
                         /** Format: uuid */
                         membershipId: string | null;
                         number: string;
+                        /** @description Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded */
+                        paid: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        } | null;
                         /** Format: uuid */
                         paymentId: string | null;
+                        /** @description Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes */
+                        payments: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            capturedAt: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            method: "cash" | "upi" | "razorpay";
+                            note: string | null;
+                            /** Format: uuid */
+                            receiptId: string | null;
+                            receiptNumber: string | null;
+                            /** @enum {string} */
+                            state: "created" | "pending" | "captured" | "failed" | "voided";
+                            utr: string | null;
+                            version: number;
+                            /** @description True for a captured cash or UPI payment with no refund: it can be marked unpaid */
+                            voidable: boolean;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            voidedAt: string | null;
+                            voidReason: string | null;
+                        }[] | null;
+                        /**
+                         * Format: date-time
+                         * @description Invoices only: when payments, paid and balanceDue were read
+                         */
+                        paymentsAsOf: string | null;
                         printable: {
                             /** @enum {string} */
                             contentType: "text/plain";
+                            /** @description Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time */
                             text: string;
                         };
                         /** @description Credit notes only */

@@ -6,6 +6,9 @@
  * Fields the DTO does not carry stay absent; nothing is invented (BLOCKERS B-006).
  */
 export type Json = Record<string, unknown>;
+const PAYMENT_STATUSES = ["paid", "part_paid", "unpaid", "nothing_due", "awaiting_confirmation"] as const;
+/** The server's payment.status; an older server without it falls back to what `confirmed` implies. */
+const paymentStatusOf = (p: Json): (typeof PAYMENT_STATUSES)[number] => (PAYMENT_STATUSES as readonly unknown[]).includes(p.status) ? (p.status as (typeof PAYMENT_STATUSES)[number]) : p.confirmed === true ? "paid" : "awaiting_confirmation";
 export const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 export const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
 const nullableStr = (v: unknown) => (typeof v === "string" ? v : null);
@@ -72,7 +75,7 @@ export function bookingToUi(w: Json, L: Lookups): Json {
     requiresCheckinCode: w.requiresCheckinCode === true,
     due: isObj(w.due) ? w.due : null,
     ...(payment && isObj(payment.captured) && isObj(payment.refunded) ? { paid: { captured: payment.captured, refunded: payment.refunded } } : {}),
-    ...(payment && typeof payment.confirmed === "boolean" ? { payment: { confirmed: payment.confirmed, utr: nullableStr(payment.utr), note: nullableStr(payment.note), claimedUtr: nullableStr(payment.claimedUtr), method: payment.method === "cash" || payment.method === "upi" ? payment.method : null } } : {}),
+    ...(payment && typeof payment.confirmed === "boolean" ? { payment: { confirmed: payment.confirmed, status: paymentStatusOf(payment), utr: nullableStr(payment.utr), note: nullableStr(payment.note), claimedUtr: nullableStr(payment.claimedUtr), method: payment.method === "cash" || payment.method === "upi" ? payment.method : null } } : {}),
     reference: str(w.reference),
     permittedActions: Array.isArray(w.permittedActions) ? w.permittedActions : [],
   };
