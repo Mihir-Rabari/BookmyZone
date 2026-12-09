@@ -85,6 +85,7 @@ export class BookingDto {
   @ApiProperty({ type: Number }) reservedMinutes!: number;
   @ApiProperty(uuidP) quoteId!: string;
   @ApiProperty({ type: () => MoneyDto, nullable: true }) total!: MoneyDto | null;
+  @ApiProperty({ type: () => MoneyDto, nullable: true, description: 'The quote total plus every booking charge (extensions, early-end credit): what the booking costs now. `total` is the immutable quote.' }) billed!: MoneyDto | null;
   @ApiProperty({ type: Number, description: 'Successful manual shifts used (bounded by the shift policy)' }) shiftCount!: number;
   @ApiProperty({ type: Number, description: 'Reserved reward minutes' }) rewardMinutes!: number;
   @ApiProperty({ type: Boolean, description: 'True when staff must enter the six digit customer code to check this booking in (bookings made in the customer app)' }) requiresCheckinCode!: boolean;
@@ -95,7 +96,7 @@ export class BookingDto {
   @ApiProperty({ type: () => [BookingAdjustmentDto] }) adjustments!: BookingAdjustmentDto[];
   @ApiProperty({ type: () => BookingSessionSummaryDto, nullable: true }) session!: BookingSessionSummaryDto | null;
   @ApiProperty({ type: () => BookingHoldSummaryDto, nullable: true }) hold!: BookingHoldSummaryDto | null;
-  @ApiProperty({ type: [String], description: 'Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, add_bar_order and (while money is owed) collect_payment' }) permittedActions!: string[];
+  @ApiProperty({ type: [String], description: 'Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, end_early (time is left in the booked window), extend_session, add_bar_order and (while money is owed) collect_payment' }) permittedActions!: string[];
   @ApiProperty(iso) createdAt!: string;
   @ApiProperty(iso) updatedAt!: string;
 }

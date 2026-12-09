@@ -83,7 +83,7 @@ const withLookups = (main: Responder): Responder => (r) => {
 
 const BOOKING = {
   id: ID, reference: "BMZ-1", state: "confirmed", version: 3, walkIn: false, customerId: ID, stationId: ID, gameId: ID, gameChoice: null, accessoryId: null, players: 2,
-  original: { startAt: T, endAt: T2 }, current: { startAt: "2026-03-01T10:30:00.000Z", endAt: "2026-03-01T11:30:00.000Z" }, reservedMinutes: 60, quoteId: ID, total: inr(30000),
+  original: { startAt: T, endAt: T2 }, current: { startAt: "2026-03-01T10:30:00.000Z", endAt: "2026-03-01T11:30:00.000Z" }, reservedMinutes: 60, quoteId: ID, total: inr(30000), billed: inr(30000),
   shiftCount: 1, rewardMinutes: 15, includedMinutes: 30, requiresCheckinCode: false, due: null, payment: { captured: inr(30000), refunded: inr(0), confirmed: true, status: "paid", utr: null, note: null, claimedUtr: null, method: null },
   shifts: [{ id: ID2, oldStartAt: T, newStartAt: "2026-03-01T10:30:00.000Z", reason: "Customer asked", createdAt: T }], adjustments: [], session: null, hold: null,
   permittedActions: ["check_in", "cancel"], createdAt: T, updatedAt: T,
@@ -688,7 +688,7 @@ describe("invoices, receipts, dues, invoice settings, report runs and autopay", 
       ["get", "invoices", { items: [SUMMARY], nextCursor: null }, S.pageOf(S.invoiceSummarySchema)],
       ["get", "invoices/{id}", DOC, S.invoiceDocumentSchema],
       ["get", "payments/{id}/receipt", { ...DOC, kind: "receipt", paymentId: ID }, S.invoiceDocumentSchema],
-      ["get", "bookings/{id}/invoice", { bookingId: ID, invoice: DOC, receipts: [], creditNotes: [], payments: [{ id: ID, method: "upi", state: "voided", amount: inr(10000), utr: "UTR123456", note: null, capturedAt: T, voidedAt: T, voidReason: "Wrong booking", version: 2, receiptId: ID, receiptNumber: "RCP-2026-000001", voidable: false }], balance: { billed: inr(30000), paid: inr(20000), credited: inr(0), due: inr(10000) } }, S.bookingInvoiceSchema],
+      ["get", "bookings/{id}/invoice", { bookingId: ID, invoice: DOC, supplementaryInvoices: [], receipts: [], creditNotes: [], payments: [{ id: ID, method: "upi", state: "voided", amount: inr(10000), utr: "UTR123456", note: null, capturedAt: T, voidedAt: T, voidReason: "Wrong booking", version: 2, receiptId: ID, receiptNumber: "RCP-2026-000001", voidable: false }], balance: { billed: inr(30000), paid: inr(20000), credited: inr(0), due: inr(10000) } }, S.bookingInvoiceSchema],
       ["get", "holds", { serverNow: T, nextCursor: null, items: [{ id: ID, kind: "checkout", bookingId: null, bookingReference: null, state: "active", expiresAt: T, version: 1, quoteId: ID, customerId: ID, customerName: "Asha", stationId: ID, stationLabel: "S1", bundleName: null, startAt: T, endAt: T, total: inr(15000) }, { id: ID, kind: "booking", bookingId: ID, bookingReference: "BMZ-1", state: "active", expiresAt: T, version: 1 }] }, S.holdListSchema],
       ["get", "dues", { count: 1, totalDue: inr(10000), nextCursor: null, items: [{ bookingId: ID, bookingReference: "BMZ-1", customerId: ID, customerName: "Asha", scheduledStartAt: T, state: "live", billed: inr(30000), paid: inr(20000), credited: inr(0), due: inr(10000), paymentStatus: "partially_paid" }] }, S.duesSchema],
       ["get", "customers/{id}/dues", { customerId: ID, count: 0, totalDue: inr(0), nextCursor: null, items: [] }, S.duesSchema],

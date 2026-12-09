@@ -11,7 +11,7 @@ export const documentLine: Schema = obj({
 }, ['lineNo', 'description', 'amount']);
 
 export const documentSummary: Schema = obj({
-  id: uuid, number: { type: 'string', example: 'INV-2026-000001' }, kind: { type: 'string', enum: ['invoice', 'receipt', 'credit_note'] }, issuedAt: isoInstant,
+  id: uuid, number: { type: 'string', example: 'INV-2026-000001' }, kind: { type: 'string', enum: ['invoice', 'supplementary_invoice', 'receipt', 'credit_note'] }, issuedAt: isoInstant,
   customerId: uuid, bookingId: nullableUuid, membershipId: nullableUuid, paymentId: nullableUuid, refundId: nullableUuid, correctsInvoiceId: nullableUuid, amount: money,
 }, ['id', 'number', 'kind', 'issuedAt', 'customerId', 'bookingId', 'membershipId', 'paymentId', 'refundId', 'correctsInvoiceId', 'amount']);
 
@@ -25,7 +25,7 @@ export const bookingPayment: Schema = obj({
 
 /** Immutable document as issued (from the stored snapshot) plus a printable plain-text rendering. */
 export const documentDetail: Schema = obj({
-  id: uuid, number: { type: 'string' }, kind: { type: 'string', enum: ['invoice', 'receipt', 'credit_note'] }, issuedAt: isoInstant,
+  id: uuid, number: { type: 'string' }, kind: { type: 'string', enum: ['invoice', 'supplementary_invoice', 'receipt', 'credit_note'] }, issuedAt: isoInstant,
   customerId: uuid, bookingId: nullableUuid, membershipId: nullableUuid, paymentId: nullableUuid, refundId: nullableUuid, correctsInvoiceId: nullableUuid, amount: money,
   taxInclusive: { type: 'boolean' },
   venue: obj({ name: { type: 'string' }, taxRegistrationNumber: nullable({ type: 'string' }), placeOfSupply: nullable({ type: 'string' }) }, ['name', 'taxRegistrationNumber']),
@@ -46,8 +46,8 @@ export const documentDetail: Schema = obj({
 export const balance: Schema = obj({ billed: money, credited: money, paid: money, due: money }, ['billed', 'credited', 'paid', 'due']);
 
 export const bookingInvoiceBundle: Schema = obj({
-  bookingId: uuid, invoice: nullable(documentDetail), receipts: arr(documentDetail), creditNotes: arr(documentDetail), payments: arr(bookingPayment), balance,
-}, ['bookingId', 'invoice', 'receipts', 'creditNotes', 'payments', 'balance']);
+  bookingId: uuid, invoice: nullable(documentDetail), supplementaryInvoices: arr(documentDetail), receipts: arr(documentDetail), creditNotes: arr(documentDetail), payments: arr(bookingPayment), balance,
+}, ['bookingId', 'invoice', 'supplementaryInvoices', 'receipts', 'creditNotes', 'payments', 'balance']);
 
 export const voidPaymentResult: Schema = obj({
   payment: obj({

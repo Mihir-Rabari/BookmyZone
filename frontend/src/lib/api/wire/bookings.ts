@@ -69,6 +69,7 @@ export function bookingToUi(w: Json, L: Lookups): Json {
     currentEndAt: current.endAt,
     durationMinutes: w.reservedMinutes,
     total: isObj(w.total) ? w.total : null,
+    ...(isObj(w.billed) ? { billed: w.billed } : {}),
     shiftUid: lastShift ? str(lastShift.id) : null,
     ...(typeof w.includedMinutes === "number" ? { includedMinutes: w.includedMinutes } : {}),
     ...(typeof w.rewardMinutes === "number" ? { rewardMinutes: w.rewardMinutes } : {}),
@@ -167,7 +168,9 @@ export function sessionCompleteToUi(w: Json, L: Lookups): Json {
   if (isObj(ledger.consumedIncluded) || typeof ledger.consumedIncluded === "number") parts.push("included minutes consumed");
   if (num(ledger.creditedPaidMinutes)) parts.push(`${num(ledger.creditedPaidMinutes)} paid minutes credited`);
   const session = bookingSessionToUi(b, L) ?? {};
-  return { session, ledgerOutcome: parts.length ? parts.join(", ") : "No reward or included minutes changed" };
+  const st = isObj(w.settlement) ? w.settlement : null;
+  const settlement = st ? { settlement: st.settlement, unusedMinutes: num(st.unusedMinutes), playedMinutes: typeof st.playedMinutes === "number" ? st.playedMinutes : null, credit: st.credit, refund: st.refund, documentNumber: nullableStr(st.documentNumber), ...(typeof st.refundState === "string" ? { refundState: st.refundState } : {}) } : null;
+  return { session, ledgerOutcome: parts.length ? parts.join(", ") : "No reward or included minutes changed", settlement };
 }
 
 // ---------- attention ----------

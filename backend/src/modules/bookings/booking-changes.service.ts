@@ -17,6 +17,7 @@ import { BarService } from './bar.service';
 import { ConfigService } from '../config/config.service';
 import { BookingContextService } from './booking-context.service';
 import { BookingsService } from './bookings.service';
+import { SessionChargesService, SETTLEMENTS } from './session-charges.service';
 import { peakUsage } from './stock';
 import { quotes } from '../../db/schema';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
@@ -30,7 +31,8 @@ const MAX_CODE_ATTEMPTS = 5;
 const adjustBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: optionalReason });
 const shiftBody = z.strictObject({ startAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: optionalReason });
 const shiftSearchBody = z.strictObject({ from: z.iso.datetime(), to: z.iso.datetime() });
-const completeBody = z.strictObject({ actualEndAt: z.iso.datetime(), expectedVersion: z.number().int().min(1) });
+/** `settlement` decides what happens to the unused minutes of an early end: keep_full (default, nothing changes), credit_unused (credit note, the bill shrinks) or refund_unused (credit note plus the refund of what was paid). */
+const completeBody = z.strictObject({ actualEndAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), settlement: z.enum(SETTLEMENTS).optional(), reason: optionalReason });
 
 @Injectable()
 export class BookingChangesService {
@@ -47,6 +49,7 @@ export class BookingChangesService {
     private readonly included: IncludedUsageService,
     private readonly dues: DuesService,
     private readonly bar: BarService,
+    private readonly charges: SessionChargesService,
   ) {}
 
   /**
@@ -319,13 +322,16 @@ export class BookingChangesService {
     const [s] = await tx.select().from(sessions).where(and(eq(sessions.venueId, venue.id), eq(sessions.id, sessionId))).limit(1).for('update');
     if (!s) throw new AppException('NOT_FOUND', 'Session not found');
     const b = await this.bookingsSvc.lockBooking(tx, venue.id, s.bookingId);
-    if (s.state === 'completed') return { session: this.sessionOut(s), booking: await this.bookingsSvc.serialize(tx, venue, b), ledger: await this.ledgerSummary(tx, venue, b.id) };
+    if (s.state === 'completed') return { session: this.sessionOut(s), booking: await this.bookingsSvc.serialize(tx, venue, b), ledger: await this.ledgerSummary(tx, venue, b.id), settlement: await this.charges.settlementOf(tx, venue, s.id, venue.currency) };
     assertVersion(Number(s.version), body.expectedVersion, 'session');
     const now = this.clock.now();
     const end = new Date(body.actualEndAt);
     if (end.getTime() > now.getTime() + CLOCK_SKEW_MS) throw new AppException('INVALID_INTERVAL', 'actualEndAt cannot be in the future');
     if (s.actualStartAt && end < s.actualStartAt) throw new AppException('INVALID_INTERVAL', 'actualEndAt cannot be before the session start');
     await this.bar.assertSettled(tx, venue, b.id); // the bar tab is paid before the session can end
+    // An early end can give the unused time back (credit note, optionally refunded). It is written BEFORE the balance is synced and before loyalty is earned, so both see the settled booking.
+    const settlement = body.settlement ?? 'keep_full';
+    const settled = settlement === 'keep_full' ? null : await this.charges.settleEarlyEnd(tx, venue, actor, b, s, end, settlement, body.reason ?? null);
     const [us] = await tx.update(sessions).set({ state: 'completed', actualEndAt: end, completionKey: idemKey, version: sql`${sessions.version} + 1`, updatedAt: now }).where(eq(sessions.id, s.id)).returning();
     const [ub] = await tx.update(bookings).set({ state: 'completed', version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b.id)).returning();
     // Root cause of issue #4: ending a session must free the station and accessory immediately, not at the booked end.
@@ -344,11 +350,17 @@ export class BookingChangesService {
     // Earn rules look at the interval that was booked and paid for, so an early start does not change what is earned.
     const shiftMs = (s.earlyStartMinutes ?? 0) * 60_000;
     const paidStart = new Date(b.scheduledStartAt.getTime() + shiftMs);
-    const paidEnd = new Date(b.scheduledEndAt.getTime() + shiftMs);
-    const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: paidStart, endAt: paidEnd, reservedMinutes: b.reservedMinutes }, consumedMinutes + includedConsumed.coveredMinutes,
+    // When unused time was credited or refunded, only the minutes actually played are paid minutes: loyalty follows what was consumed.
+    const playedMinutes = settled && settled.creditMinor > 0 ? settled.playedMinutes : b.reservedMinutes;
+    const paidEnd = new Date(b.scheduledEndAt.getTime() + shiftMs - (b.reservedMinutes - playedMinutes) * 60_000);
+    const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: paidStart, endAt: paidEnd, reservedMinutes: playedMinutes }, consumedMinutes + includedConsumed.coveredMinutes,
       { loyaltyVersionIds: pv.loyaltyVersionIds ?? [], membershipVersions: await this.memberships.loadVersions(tx, venue.id, pv.membershipVersionIds ?? []) }, end);
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'session.completed', entityType: 'session', entityId: s.id, after: { actualEndAt: end, consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, earnedGrants: earned.grants } }, tx);
-    return { session: this.sessionOut(us!), booking: await this.bookingsSvc.serialize(tx, venue, ub!), ledger: { consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, creditedPaidMinutes: earned.credited, earnedGrants: earned.grants } };
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'session.completed', entityType: 'session', entityId: s.id, after: { actualEndAt: end, consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, earnedGrants: earned.grants, settlement } }, tx);
+    const cur = (n: number) => ({ amountMinor: String(n), currency: venue.currency });
+    return {
+      session: this.sessionOut(us!), booking: await this.bookingsSvc.serialize(tx, venue, ub!), ledger: { consumedRewardMinutes: consumedMinutes, consumedIncluded: includedConsumed, creditedPaidMinutes: earned.credited, earnedGrants: earned.grants },
+      settlement: settled ? { settlement: settled.settlement, unusedMinutes: settled.unusedMinutes, playedMinutes: settled.playedMinutes, credit: cur(settled.creditMinor), refund: cur(settled.refundedMinor), chargeId: settled.chargeId, documentId: settled.documentId, documentNumber: settled.documentNumber, refundIds: settled.refundIds } : null,
+    };
   }
 
   private async ledgerSummary(tx: Tx, venue: VenueScope, bookingId: string) {

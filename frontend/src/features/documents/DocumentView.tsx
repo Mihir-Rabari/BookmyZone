@@ -6,8 +6,8 @@ import { useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
 import { PaymentLines } from "./PaymentLines";
 
-export const KIND_LABEL: Record<InvoiceDocument["kind"], string> = { invoice: "Invoice", receipt: "Receipt", credit_note: "Credit note" };
-const KIND_TONE = { invoice: "info", receipt: "success", credit_note: "warning" } as const;
+export const KIND_LABEL: Record<InvoiceDocument["kind"], string> = { invoice: "Invoice", supplementary_invoice: "Extra time invoice", receipt: "Receipt", credit_note: "Credit note" };
+const KIND_TONE = { invoice: "info", supplementary_invoice: "info", receipt: "success", credit_note: "warning" } as const;
 
 export function KindBadge({ kind }: { kind: InvoiceDocument["kind"] }) {
   return <Badge tone={KIND_TONE[kind]}>{KIND_LABEL[kind]}</Badge>;

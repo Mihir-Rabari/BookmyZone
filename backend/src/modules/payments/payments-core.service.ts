@@ -114,8 +114,8 @@ export class PaymentsCoreService {
     return tx.select().from(payments).where(and(eq(payments.venueId, venueId), eq(payments.bookingId, bookingId), eq(payments.state, 'captured'))).orderBy(asc(payments.id)).for('no key update');
   }
 
-  /** Cancellation refund: spreads `amountMinor` over the booking's captured payments (oldest id first). Idempotent per payment. */
-  async refundBooking(tx: Tx, venue: VenueScope, actor: string, bookingId: string, amountMinor: number, reason: string | null, feeSnapshot: unknown): Promise<RefundRow[]> {
+  /** Spreads a refund over the booking's captured payments (oldest id first): a cancellation refund, or the refund of unused time when a session ends early (`idemPrefix`). Idempotent per payment. */
+  async refundBooking(tx: Tx, venue: VenueScope, actor: string, bookingId: string, amountMinor: number, reason: string | null, feeSnapshot: unknown, idemPrefix?: string): Promise<RefundRow[]> {
     const out: RefundRow[] = [];
     let left = amountMinor;
     for (const p of await this.lockBookingPayments(tx, venue.id, bookingId)) {
@@ -123,7 +123,7 @@ export class PaymentsCoreService {
       const refundable = Number(p.amountMinor) - (await this.refundedMinor(tx, venue.id, p.id));
       const take = Math.min(refundable, left);
       if (take <= 0) continue;
-      out.push(await this.refundLocked(tx, venue, actor, p, take, reason, `cancel:${bookingId}:${p.id}`, feeSnapshot));
+      out.push(await this.refundLocked(tx, venue, actor, p, take, reason, `${idemPrefix ?? `cancel:${bookingId}`}:${p.id}`, feeSnapshot));
       left -= take;
     }
     return out;

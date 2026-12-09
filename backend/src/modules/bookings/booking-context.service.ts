@@ -222,6 +222,12 @@ export class BookingContextService {
     if (rows.length === 0) throw new AppException('NOT_FOUND', 'Station not found');
   }
 
+  /** Takes the row locks of every accessory, then every station, each in id order (the same global order `allocate` uses), so a change to a booking's interval is judged under them. */
+  async lockResources(tx: Tx, venueId: string, stationIds: string[], accessoryIds: string[]): Promise<void> {
+    for (const a of [...new Set(accessoryIds)].sort()) await tx.select({ id: accessories.id }).from(accessories).where(and(eq(accessories.venueId, venueId), eq(accessories.id, a))).for('no key update');
+    for (const s of [...new Set(stationIds)].sort()) await this.lockStation(tx, venueId, s);
+  }
+
   /** Locks the accessory row (serializing writers per accessory; lock order is always accessory, then station) and checks the peak concurrent usage over the WHOLE interval. */
   async lockAndCheckStock(tx: Tx, venueId: string, accessoryId: string, from: Date, to: Date, needed: number, excludeBookingId?: string): Promise<void> {
     const [acc] = await tx.select({ total: accessories.totalQty }).from(accessories).where(and(eq(accessories.venueId, venueId), eq(accessories.id, accessoryId))).for('no key update');

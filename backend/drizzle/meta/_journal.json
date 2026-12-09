@@ -183,6 +183,13 @@
       "when": 1796740964698,
       "tag": "0025_checkout_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796792698011,
+      "tag": "0026_booking_charges",
+      "breakpoints": true
     }
   ]
 }

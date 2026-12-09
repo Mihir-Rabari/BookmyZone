@@ -397,6 +397,17 @@
             },
             "type": "array"
           },
+          "billed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyDto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The quote total plus every booking charge (extensions, early-end credit): what the booking costs now. `total` is the immutable quote."
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -472,7 +483,7 @@
             "$ref": "#/components/schemas/BookingPaymentSummaryDto"
           },
           "permittedActions": {
-            "description": "Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, add_bar_order and (while money is owed) collect_payment",
+            "description": "Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, end_early (time is left in the booked window), extend_session, add_bar_order and (while money is owed) collect_payment",
             "items": {
               "type": "string"
             },
@@ -576,6 +587,7 @@
           "reservedMinutes",
           "quoteId",
           "total",
+          "billed",
           "shiftCount",
           "rewardMinutes",
           "requiresCheckinCode",
@@ -10112,6 +10124,7 @@
                           "kind": {
                             "enum": [
                               "invoice",
+                              "supplementary_invoice",
                               "receipt",
                               "credit_note"
                             ],
@@ -10680,6 +10693,7 @@
                         "kind": {
                           "enum": [
                             "invoice",
+                            "supplementary_invoice",
                             "receipt",
                             "credit_note"
                           ],
@@ -11369,6 +11383,577 @@
                           "kind": {
                             "enum": [
                               "invoice",
+                              "supplementary_invoice",
+                              "receipt",
+                              "credit_note"
+                            ],
+                            "type": "string"
+                          },
+                          "lines": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "description": "Integer minor units (paise) as a decimal string",
+                                      "pattern": "^\\d+$",
+                                      "type": "string"
+                                    },
+                                    "currency": {
+                                      "example": "INR",
+                                      "pattern": "^[A-Z]{3}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currency"
+                                  ],
+                                  "type": "object"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "hsnSac": {
+                                  "description": "HSN/SAC code in force when the document was issued",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "lineNo": {
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                "net": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "description": "Integer minor units (paise) as a decimal string",
+                                      "pattern": "^\\d+$",
+                                      "type": "string"
+                                    },
+                                    "currency": {
+                                      "example": "INR",
+                                      "pattern": "^[A-Z]{3}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currency"
+                                  ],
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ]
+                                },
+                                "tax": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "description": "Integer minor units (paise) as a decimal string",
+                                      "pattern": "^\\d+$",
+                                      "type": "string"
+                                    },
+                                    "currency": {
+                                      "example": "INR",
+                                      "pattern": "^[A-Z]{3}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currency"
+                                  ],
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ]
+                                },
+                                "taxRateBps": {
+                                  "description": "Rate in force when the document was issued (venue configuration)",
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "lineNo",
+                                "description",
+                                "amount"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "membershipId": {
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "number": {
+                            "type": "string"
+                          },
+                          "paid": {
+                            "description": "Invoices only: money kept against the booking (captured less refunds) as of paymentsAsOf; voided payments are excluded",
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "paymentId": {
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "payments": {
+                            "description": "Invoices only: how the booking was paid, composed when read (the issued snapshot never changes). Voided payments are listed with their reason and are not part of paid. Null on receipts and credit notes",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "properties": {
+                                    "amountMinor": {
+                                      "description": "Integer minor units (paise) as a decimal string",
+                                      "pattern": "^\\d+$",
+                                      "type": "string"
+                                    },
+                                    "currency": {
+                                      "example": "INR",
+                                      "pattern": "^[A-Z]{3}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "amountMinor",
+                                    "currency"
+                                  ],
+                                  "type": "object"
+                                },
+                                "capturedAt": {
+                                  "description": "UTC instant (ISO 8601)",
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "id": {
+                                  "format": "uuid",
+                                  "type": "string"
+                                },
+                                "method": {
+                                  "enum": [
+                                    "cash",
+                                    "upi",
+                                    "razorpay"
+                                  ],
+                                  "type": "string"
+                                },
+                                "note": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "receiptId": {
+                                  "format": "uuid",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "receiptNumber": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "state": {
+                                  "enum": [
+                                    "created",
+                                    "pending",
+                                    "captured",
+                                    "failed",
+                                    "voided"
+                                  ],
+                                  "type": "string"
+                                },
+                                "utr": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "version": {
+                                  "type": "integer"
+                                },
+                                "voidable": {
+                                  "description": "True for a captured cash or UPI payment with no refund: it can be marked unpaid",
+                                  "type": "boolean"
+                                },
+                                "voidedAt": {
+                                  "description": "UTC instant (ISO 8601)",
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "voidReason": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "method",
+                                "state",
+                                "amount",
+                                "utr",
+                                "note",
+                                "capturedAt",
+                                "voidedAt",
+                                "voidReason",
+                                "version",
+                                "receiptId",
+                                "receiptNumber",
+                                "voidable"
+                              ],
+                              "type": "object"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "paymentsAsOf": {
+                            "description": "Invoices only: when payments, paid and balanceDue were read",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "printable": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "contentType": {
+                                "enum": [
+                                  "text/plain"
+                                ],
+                                "type": "string"
+                              },
+                              "text": {
+                                "description": "Invoices end with a Paid by block (method, amount, UTR, balance due, as-of time) composed at read time",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "contentType",
+                              "text"
+                            ],
+                            "type": "object"
+                          },
+                          "reason": {
+                            "description": "Credit notes only",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reference": {
+                            "description": "Booking reference or membership plan name",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "refundId": {
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "relatedInvoiceNumber": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "tax": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "gstin": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "net": {
+                                "properties": {
+                                  "amountMinor": {
+                                    "description": "Integer minor units (paise) as a decimal string",
+                                    "pattern": "^\\d+$",
+                                    "type": "string"
+                                  },
+                                  "currency": {
+                                    "example": "INR",
+                                    "pattern": "^[A-Z]{3}$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currency"
+                                ],
+                                "type": "object"
+                              },
+                              "placeOfSupply": {
+                                "description": "GST state code from venue configuration",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "rateBps": {
+                                "maximum": 10000,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "registrationNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "tax": {
+                                "properties": {
+                                  "amountMinor": {
+                                    "description": "Integer minor units (paise) as a decimal string",
+                                    "pattern": "^\\d+$",
+                                    "type": "string"
+                                  },
+                                  "currency": {
+                                    "example": "INR",
+                                    "pattern": "^[A-Z]{3}$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amountMinor",
+                                  "currency"
+                                ],
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "rateBps",
+                              "tax",
+                              "net"
+                            ],
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "taxInclusive": {
+                            "type": "boolean"
+                          },
+                          "total": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "venue": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "placeOfSupply": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "taxRegistrationNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "taxRegistrationNumber"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "number",
+                          "kind",
+                          "issuedAt",
+                          "customerId",
+                          "bookingId",
+                          "membershipId",
+                          "paymentId",
+                          "refundId",
+                          "correctsInvoiceId",
+                          "amount",
+                          "taxInclusive",
+                          "venue",
+                          "customer",
+                          "reference",
+                          "relatedInvoiceNumber",
+                          "reason",
+                          "lines",
+                          "total",
+                          "tax",
+                          "payments",
+                          "paid",
+                          "balanceDue",
+                          "paymentsAsOf",
+                          "printable"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "supplementaryInvoices": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "amount": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "balanceDue": {
+                            "description": "Invoices only: billed less credit notes less paid, never negative",
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "bookingId": {
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "correctsInvoiceId": {
+                            "format": "uuid",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "customer": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "format": "uuid",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "displayName"
+                            ],
+                            "type": "object"
+                          },
+                          "customerId": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "issuedAt": {
+                            "description": "UTC instant (ISO 8601)",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "invoice",
+                              "supplementary_invoice",
                               "receipt",
                               "credit_note"
                             ],
@@ -11849,6 +12434,7 @@
                   "required": [
                     "bookingId",
                     "invoice",
+                    "supplementaryInvoices",
                     "receipts",
                     "creditNotes",
                     "payments",
@@ -21079,6 +21665,7 @@
             "schema": {
               "enum": [
                 "invoice",
+                "supplementary_invoice",
                 "receipt",
                 "credit_note"
               ],
@@ -21214,6 +21801,7 @@
                           "kind": {
                             "enum": [
                               "invoice",
+                              "supplementary_invoice",
                               "receipt",
                               "credit_note"
                             ],
@@ -21482,6 +22070,7 @@
                     "kind": {
                       "enum": [
                         "invoice",
+                        "supplementary_invoice",
                         "receipt",
                         "credit_note"
                       ],
@@ -29396,6 +29985,7 @@
                     "kind": {
                       "enum": [
                         "invoice",
+                        "supplementary_invoice",
                         "receipt",
                         "credit_note"
                       ],
@@ -33252,7 +33842,7 @@
     },
     "/api/v1/admin/venues/{venueId}/sessions/{id}/complete": {
       "post": {
-        "description": "Requires permission `session:write`.",
+        "description": "Requires permission `session:write`. settlement: keep_full (default, the full amount stays), credit_unused (the unused minutes are credited: a negative booking charge and a credit note, the amount owed shrinks) or refund_unused (the credit plus a refund of what was paid, through the normal refund path; needs the refund permission and a recent two-factor check). The unused minutes are the whole minutes left in the booked window when the session ends; the credit is the proportional share of what was billed for the booked time, rounded down to the paisa. Reward and included-membership minutes stay consumed (gap).",
         "operationId": "completeSession",
         "parameters": [
           {
@@ -33298,6 +33888,19 @@
                     "description": "Optimistic concurrency token from the last read",
                     "minimum": 1,
                     "type": "integer"
+                  },
+                  "reason": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "settlement": {
+                    "default": "keep_full",
+                    "enum": [
+                      "keep_full",
+                      "credit_unused",
+                      "refund_unused"
+                    ],
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -33316,7 +33919,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "description": "Session and ledger outcome",
+                  "description": "Session, booking, ledger outcome and the settlement (null for keep_full)",
                   "type": "object"
                 }
               }
@@ -33399,7 +34002,708 @@
             "cookie": []
           }
         ],
-        "summary": "Complete session (idempotent, no overtime charge)",
+        "summary": "Complete session (idempotent; the booked amount is kept unless an early-end settlement is chosen; no overtime charge)",
+        "tags": [
+          "Bookings",
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/end-preview": {
+      "post": {
+        "description": "Requires permission `booking:read`.",
+        "operationId": "previewSessionEnd",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "actualEndAt": {
+                    "description": "UTC instant (ISO 8601)",
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "actualEndAt"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "actualEndAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "billed": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    "bookingId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "options": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "billedAfter": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "credit": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "refund": {
+                            "properties": {
+                              "amountMinor": {
+                                "description": "Integer minor units (paise) as a decimal string",
+                                "pattern": "^\\d+$",
+                                "type": "string"
+                              },
+                              "currency": {
+                                "example": "INR",
+                                "pattern": "^[A-Z]{3}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "type": "object"
+                          },
+                          "settlement": {
+                            "enum": [
+                              "keep_full",
+                              "credit_unused",
+                              "refund_unused"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "settlement",
+                          "credit",
+                          "refund",
+                          "billedAfter"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "paid": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    "playedMinutes": {
+                      "type": "integer"
+                    },
+                    "reservedMinutes": {
+                      "description": "Duration in whole minutes",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "sessionId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "unusedMinutes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "bookingId",
+                    "actualEndAt",
+                    "reservedMinutes",
+                    "playedMinutes",
+                    "unusedMinutes",
+                    "billed",
+                    "paid",
+                    "options"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Preview ending a running session at a time: played and unused minutes and the credit and refund of each settlement option (no state change)",
+        "tags": [
+          "Bookings",
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/extend": {
+      "post": {
+        "description": "Requires permission `session:write`. Live sessions only. Every station of a bundle, accessory stock, other customers' checkout holds, opening hours and the venue maximum duration are checked from the current end; a blocked extension answers 409 STATION_CONFLICT (details.freeUntil, details.maxMinutes) and changes nothing. If the session is already past its end, minutes must cover the time up to now. Membership benefits are not applied to extensions.",
+        "operationId": "extendSession",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "description": "Optimistic concurrency token from the last read",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "minutes": {
+                    "maximum": 720,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "maxLength": 500,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "minutes",
+                  "expectedVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Booking, session and the charge (minutes, amount, new end, supplementary invoice)",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Extend a running session (idempotent): the extra minutes are priced at the current tariff and added to the booking as a charge with a supplementary invoice",
+        "tags": [
+          "Bookings",
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/extend-preview": {
+      "post": {
+        "description": "Requires permission `booking:read`.",
+        "operationId": "previewSessionExtension",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "minutes": {
+                    "maximum": 720,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "allowedMinutes": {
+                      "items": {
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "bookingId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "conflict": {
+                      "additionalProperties": true,
+                      "description": "Why the requested minutes cannot be extended (code, message, details)",
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "currentEndAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "freeUntil": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "limitedBy": {
+                      "type": "string"
+                    },
+                    "lines": {
+                      "items": {
+                        "additionalProperties": true,
+                        "description": "Priced line",
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "maxMinutes": {
+                      "type": "integer"
+                    },
+                    "minMinutes": {
+                      "type": "integer"
+                    },
+                    "minutes": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "newEndAt": {
+                      "description": "UTC instant (ISO 8601)",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "price": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "sessionId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "stepMinutes": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "bookingId",
+                    "currentEndAt",
+                    "stepMinutes",
+                    "minMinutes",
+                    "maxMinutes",
+                    "allowedMinutes",
+                    "freeUntil",
+                    "price",
+                    "available",
+                    "conflict"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Preview extending a running session: price, the time the station is free until and the longest possible extension (no state change)",
         "tags": [
           "Bookings",
           "sessions"

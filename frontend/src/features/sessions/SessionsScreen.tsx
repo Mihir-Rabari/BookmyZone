@@ -19,6 +19,7 @@ import { useUrlState } from "@/lib/url-state";
 import { CollectDueDialog } from "@/features/attention/CollectDueDialog";
 import { UnpaidBadge } from "@/features/bookings/UnpaidBadge";
 import { CompleteSessionDialog } from "./CompleteSessionDialog";
+import { ExtendSessionDialog } from "./ExtendSessionDialog";
 
 const ALL = "all";
 
@@ -28,6 +29,8 @@ export function SessionsScreen() {
   const [f, setF, reset] = useUrlState({ state: ALL });
   const [cursors, setCursors] = useState<string[]>([]);
   const [completing, setCompleting] = useState<SessionRecord | null>(null);
+  const [extending, setExtending] = useState<SessionRecord | null>(null);
+  const [endingEarly, setEndingEarly] = useState<SessionRecord | null>(null);
   const [collecting, setCollecting] = useState<SessionRecord | null>(null);
   const cursor = cursors[cursors.length - 1];
   const list = useSessions({ limit: 20, cursor, state: f.state === ALL ? undefined : f.state });
@@ -67,9 +70,17 @@ export function SessionsScreen() {
               </Button>
             ) : null}
             {row.original.state === "live" ? (
-              <Button icon="complete" size="sm" onClick={() => setCompleting(row.original)}>
-                Complete
-              </Button>
+              <>
+                <Button icon="add" size="sm" variant="secondary" onClick={() => setExtending(row.original)}>
+                  Extend
+                </Button>
+                <Button icon="complete" size="sm" variant="secondary" onClick={() => setEndingEarly(row.original)}>
+                  End early
+                </Button>
+                <Button icon="complete" size="sm" onClick={() => setCompleting(row.original)}>
+                  Complete
+                </Button>
+              </>
             ) : null}
           </div>
         ),
@@ -121,6 +132,8 @@ export function SessionsScreen() {
       </div>
       {collecting ? <CollectDueDialog item={{ customerName: collecting.customerName, stationName: collecting.stationName }} bookingId={collecting.bookingId} onOpenChange={(o) => !o && setCollecting(null)} /> : null}
       {completing ? <CompleteSessionDialog session={completing} open onOpenChange={(o) => !o && setCompleting(null)} /> : null}
+      {endingEarly ? <CompleteSessionDialog early session={endingEarly} open onOpenChange={(o) => !o && setEndingEarly(null)} /> : null}
+      {extending ? <ExtendSessionDialog session={extending} open onOpenChange={(o) => !o && setExtending(null)} /> : null}
     </ScreenFrame>
   );
 }

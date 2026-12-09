@@ -36,8 +36,8 @@ export async function moneyFactsFor(r: Reader, venueId: string, bookingIds: stri
   const out = new Map<string, MoneyFacts>();
   if (!bookingIds.length) return out;
   const ids = sql.join(bookingIds.map((i) => sql`${i}`), sql`, `);
-  const res = await (r as Reader & Pick<Database, 'execute'>).execute(sql`select b.id::text as id, q.total_minor::text as billed,
-      coalesce((select sum(i.amount_minor) from invoices i where i.venue_id = b.venue_id and i.booking_id = b.id and i.kind = 'credit_note'), 0)::text as credited,
+  const res = await (r as Reader & Pick<Database, 'execute'>).execute(sql`select b.id::text as id, (q.total_minor + coalesce((select sum(c.amount_minor) from booking_charges c where c.venue_id = b.venue_id and c.booking_id = b.id), 0))::text as billed,
+      coalesce((select sum(i.amount_minor) from invoices i where i.venue_id = b.venue_id and i.booking_id = b.id and i.kind = 'credit_note' and i.charge_id is null), 0)::text as credited,
       coalesce((select sum(p.amount_minor) from payments p where p.venue_id = b.venue_id and p.booking_id = b.id and p.state = 'captured'), 0)::text as captured,
       coalesce((select sum(rf.amount_minor) from refunds rf join payments p on p.id = rf.payment_id where p.venue_id = b.venue_id and p.booking_id = b.id and rf.state = 'processed'), 0)::text as refunded
     from bookings b join quotes q on q.id = b.quote_id where b.venue_id = ${venueId} and b.id in (${ids})`);

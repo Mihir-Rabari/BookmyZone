@@ -5,7 +5,7 @@ import { ClockService } from '../../common/clock';
 import type { Tx } from '../../common/db/tx';
 import { localParts } from '../../common/time';
 import {
-  bookings, customerMemberships, customers, invoiceLines, invoices, membershipPlans, membershipVersions, quoteLines, quotes, venues,
+  bookings, customerMemberships, customers, invoiceLines, invoices, membershipPlans, membershipVersions, quoteLines, quotes, refunds, venues,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import type { PaymentRow, RefundRow } from '../payments/payments-core.service';
@@ -111,8 +111,8 @@ export class InvoicesService {
   }
 
   private async insertDocument(tx: Tx, venue: VenueScope, actor: string | null, d: {
-    series: DocumentSeries; kind: 'invoice' | 'receipt' | 'credit_note'; s: VenueDocSettings; customerId: string; bookingId: string | null; membershipId: string | null;
-    correctsInvoiceId?: string | null; paymentId?: string | null; refundId?: string | null; lines: { description: string; amountMinor: number }[]; extra: Record<string, unknown>;
+    series: DocumentSeries; kind: 'invoice' | 'supplementary_invoice' | 'receipt' | 'credit_note'; s: VenueDocSettings; customerId: string; bookingId: string | null; membershipId: string | null;
+    correctsInvoiceId?: string | null; paymentId?: string | null; refundId?: string | null; chargeId?: string | null; lines: { description: string; amountMinor: number }[]; extra: Record<string, unknown>;
   }): Promise<InvoiceRow> {
     const issuedAt = this.clock.now();
     const n = await this.nextNumber(tx, venue, d.series, issuedAt, d.s.yearStartMonth);
@@ -129,7 +129,7 @@ export class InvoicesService {
     };
     const [row] = await tx.insert(invoices).values({
       venueId: venue.id, customerId: d.customerId, bookingId: d.bookingId, membershipId: d.membershipId, number: n.number, series: d.series, period: n.period, seq: n.seq, kind: d.kind,
-      correctsInvoiceId: d.correctsInvoiceId ?? null, paymentId: d.paymentId ?? null, refundId: d.refundId ?? null, amountMinor: t.totalMinor, currency: venue.currency, issuedSnapshot: snapshot, issuedAt,
+      correctsInvoiceId: d.correctsInvoiceId ?? null, paymentId: d.paymentId ?? null, refundId: d.refundId ?? null, chargeId: d.chargeId ?? null, amountMinor: t.totalMinor, currency: venue.currency, issuedSnapshot: snapshot, issuedAt,
     }).returning();
     await tx.insert(invoiceLines).values(d.lines.map((l, i) => ({ venueId: venue.id, invoiceId: row!.id, lineNo: i + 1, description: l.description, amountMinor: l.amountMinor })));
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, actorLabel: actor ? null : 'system:billing', action: `${d.kind}.issued`, entityType: 'invoice', entityId: row!.id, after: { number: n.number, amountMinor: t.totalMinor, bookingId: d.bookingId, membershipId: d.membershipId, paymentId: d.paymentId ?? null, refundId: d.refundId ?? null } }, tx);
@@ -181,6 +181,9 @@ export class InvoicesService {
     if (refund.state !== 'processed') return null;
     const [done] = await tx.select().from(invoices).where(and(eq(invoices.venueId, venue.id), eq(invoices.refundId, refund.id))).limit(1);
     if (done) return done;
+    // The money handed back for an early end is documented by the credit note of the credit itself (see issueChargeDocument), not a second one.
+    const [rf] = await tx.select({ fee: refunds.feeSnapshot }).from(refunds).where(eq(refunds.id, refund.id)).limit(1);
+    if ((rf?.fee as { source?: string } | null)?.source === 'early_end') return null;
     const target = { bookingId: p.bookingId, membershipId: p.membershipId };
     const invoice = await this.existing(tx, venue.id, target);
     const customerId = invoice?.customerId ?? (await this.customerOf(tx, venue.id, target));
@@ -192,6 +195,33 @@ export class InvoicesService {
       lines: [{ description: `Refund${reference ? ` for ${reference}` : ''}`, amountMinor: Number(refund.amountMinor) }],
       extra: { reference, invoiceNumber: invoice?.number ?? null, reason: refund.reason, refund: { id: refund.id, paymentId: refund.paymentId } },
     });
+  }
+
+  /**
+   * The document of a booking charge, issued in the transaction that wrote the charge (idempotent per charge): a positive charge gets a
+   * supplementary invoice (it continues the INV series and names the booking invoice it adds to), a negative one a credit note. GST is extracted
+   * from the tax-inclusive amount exactly as for every other document (taxForLines, half-up). Zero amounts issue nothing.
+   */
+  async issueChargeDocument(tx: Tx, venue: VenueScope, actor: string | null, charge: { id: string; bookingId: string; kind: string; minutes: number; amountMinor: number | string; reason: string | null }): Promise<InvoiceRow | null> {
+    const amount = Number(charge.amountMinor);
+    if (amount === 0) return null;
+    const [done] = await tx.select().from(invoices).where(and(eq(invoices.venueId, venue.id), eq(invoices.chargeId, charge.id))).limit(1);
+    if (done) return done;
+    const target = { bookingId: charge.bookingId, membershipId: null };
+    await this.lockTarget(tx, venue.id, target);
+    const invoice = await this.ensureInvoice(tx, venue, actor, target);
+    const customerId = invoice?.customerId ?? (await this.customerOf(tx, venue.id, target));
+    if (!customerId) return null;
+    const s = await this.settings(tx, venue.id);
+    const reference = (invoice?.issuedSnapshot as { reference?: string } | undefined)?.reference ?? (await this.referenceOf(tx, venue.id, target));
+    const mins = Math.abs(charge.minutes);
+    const extra = { reference, invoiceNumber: invoice?.number ?? null, reason: charge.reason, charge: { id: charge.id, kind: charge.kind, minutes: charge.minutes } };
+    if (amount > 0) {
+      return this.insertDocument(tx, venue, actor, { series: 'INV', kind: 'supplementary_invoice', s, customerId, bookingId: charge.bookingId, membershipId: null, chargeId: charge.id, correctsInvoiceId: invoice?.id ?? null,
+        lines: [{ description: `${charge.kind === 'overtime' ? 'Overtime' : 'Extra time'} ${mins} min${reference ? ` for ${reference}` : ''}`, amountMinor: amount }], extra });
+    }
+    return this.insertDocument(tx, venue, actor, { series: 'CN', kind: 'credit_note', s, customerId, bookingId: charge.bookingId, membershipId: null, chargeId: charge.id, correctsInvoiceId: invoice?.id ?? null,
+      lines: [{ description: `Unused time ${mins} min${reference ? ` for ${reference}` : ''}`, amountMinor: -amount }], extra });
   }
 
   private async customerOf(tx: Tx, venueId: string, t: { bookingId?: string | null; membershipId?: string | null }): Promise<string | null> {
