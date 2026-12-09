@@ -7,7 +7,7 @@ import { pgCode, type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
 import { assertVersion } from '../../common/version';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason, NO_REASON } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import { accessories, accessoryAllocations, assets, maintenance, stationAllocations, stations } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
@@ -18,10 +18,10 @@ type Row = typeof maintenance.$inferSelect;
 
 const createBody = z.strictObject({
   stationId: z.uuid().optional(), accessoryId: z.uuid().optional(), assetId: z.uuid().optional(),
-  startAt: z.iso.datetime(), endAt: z.iso.datetime(), qty: z.number().int().min(1).optional(), reason: z.string().trim().min(1).max(500),
+  startAt: z.iso.datetime(), endAt: z.iso.datetime(), qty: z.number().int().min(1).optional(), reason: optionalReason,
 });
 const updateBody = z.strictObject({
-  expectedVersion: z.number().int().min(1), reason: z.string().trim().min(1).max(500).optional(),
+  expectedVersion: z.number().int().min(1), reason: optionalReason,
   startAt: z.iso.datetime().optional(), endAt: z.iso.datetime().optional(), qty: z.number().int().min(1).optional(),
   status: z.enum(['scheduled', 'active', 'completed', 'cancelled']).optional(),
 });
@@ -94,7 +94,7 @@ export class MaintenanceService {
     if (endAt <= startAt) throw new AppException('INVALID_INTERVAL', 'endAt must be after startAt');
     await this.assertTargetInVenue(tx, venue.id, b);
     try {
-      const [m] = await tx.insert(maintenance).values({ orgId: venue.orgId, venueId: venue.id, stationId: b.stationId ?? null, accessoryId: b.accessoryId ?? null, assetId: b.assetId ?? null, startAt, endAt, qty: b.qty ?? null, reason: b.reason, status: startAt <= this.clock.now() ? 'active' : 'scheduled' }).returning();
+      const [m] = await tx.insert(maintenance).values({ orgId: venue.orgId, venueId: venue.id, stationId: b.stationId ?? null, accessoryId: b.accessoryId ?? null, assetId: b.assetId ?? null, startAt, endAt, qty: b.qty ?? null, reason: b.reason ?? NO_REASON, status: startAt <= this.clock.now() ? 'active' : 'scheduled' }).returning();
       await this.allocate(tx, venue, m!);
       await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'maintenance.created', entityType: 'maintenance', entityId: m!.id, after: this.out(m!) }, tx);
       return this.out(m!);

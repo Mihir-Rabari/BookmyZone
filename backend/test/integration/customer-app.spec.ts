@@ -101,7 +101,7 @@ describe('customer app API (real PostgreSQL)', () => {
     const bad = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[0], players: 2, startAt: start.toISOString(), durationMinutes: 60, walkIn: true }, token);
     expect(bad.status).toBe(400);
 
-    const q = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[0], players: 2, startAt: start.toISOString(), durationMinutes: 60 }, token);
+    const q = await call('POST', `/venues/${f.v}/quotes`, { stationId: f.stationIds[0], players: 2, startAt: start.toISOString(), durationMinutes: 60, gameChoice: 'other' }, token); // the customer app's "Other / switch during session" choice
     expect(q.status, JSON.stringify(q.json)).toBe(201);
     const b = await call('POST', `/venues/${f.v}/bookings`, { quoteId: q.json.quoteId, expectedQuoteTotal: q.json.total, paymentMethod: 'upi', utr: 'FLOW1234567' }, token);
     expect(b.status, JSON.stringify(b.json)).toBe(201);
@@ -110,6 +110,7 @@ describe('customer app API (real PostgreSQL)', () => {
     expect(b.json.bucket).toBe('upcoming');
 
     const up = await call('GET', '/bookings?scope=upcoming', undefined, token);
+    expect((await call('GET', `/bookings/${b.json.id}`, undefined, token)).json).toMatchObject({ game: 'Other', gameChoice: 'other' });
     expect(up.json.items.map((x: { id: string }) => x.id)).toContain(b.json.id);
     expect((await call('GET', '/bookings?scope=past', undefined, token)).json.items.map((x: { id: string }) => x.id)).not.toContain(b.json.id);
     expect((await call('GET', '/bookings/counts', undefined, token)).json.upcoming).toBeGreaterThanOrEqual(1);
@@ -138,9 +139,8 @@ describe('customer app API (real PostgreSQL)', () => {
     expect(p1.status, JSON.stringify(p1.json)).toBe(200);
     expect(p1.json.paid.amountMinor).toBe('0');
     expect(p1.json.refund.amountMinor).toBe('0');
-    expect((await call('POST', `/bookings/${unpaid.id}/cancel`, { previewId: p1.json.previewId }, token)).status).toBe(400); // a reason is required
-    expect((await call('POST', `/bookings/${unpaid.id}/cancel`, { previewId: p1.json.previewId, reason: 'x' }, token)).status).toBe(400);
-    const c1 = await call('POST', `/bookings/${unpaid.id}/cancel`, { previewId: p1.json.previewId, reason: 'Changed my mind' }, token);
+    expect((await call('POST', `/bookings/${unpaid.id}/cancel`, { previewId: p1.json.previewId, reason: 'x'.repeat(501) }, token)).status).toBe(400); // too long; a reason itself is optional
+    const c1 = await call('POST', `/bookings/${unpaid.id}/cancel`, { previewId: p1.json.previewId }, token);
     expect(c1.status, JSON.stringify(c1.json)).toBe(200);
     expect(c1.json.booking.state).toBe('cancelled');
     expect(c1.json.booking.canCancel).toBe(false);

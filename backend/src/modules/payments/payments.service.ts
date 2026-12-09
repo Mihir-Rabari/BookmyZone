@@ -7,7 +7,7 @@ import { TxService, type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
 import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
 import { assertVersion } from '../../common/version';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason } from '../../common/zod-body';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { DB, type Database } from '../../db/db.module';
 import {
@@ -27,8 +27,8 @@ import { assertGatewayUsable, PAYMENT_PROVIDER, type PaymentProvider, type Provi
 const orderBody = z.strictObject({ bookingId: z.uuid().optional(), membershipId: z.uuid().optional() })
   .refine((v) => (v.bookingId ? 1 : 0) + (v.membershipId ? 1 : 0) === 1, { message: 'exactly one of bookingId or membershipId is required' });
 const verifyBody = z.strictObject({ providerOrderId: z.string().min(1).max(200), providerPaymentId: z.string().min(1).max(200), signature: z.string().min(1).max(256) });
-const voidBody = z.strictObject({ reason: z.string().trim().min(1).max(500) });
-const refundBody = z.strictObject({ amountMinor: z.string().regex(/^\d{1,15}$/), reason: z.string().trim().min(1).max(500), expectedVersion: z.number().int().min(1) });
+const voidBody = z.strictObject({ reason: optionalReason });
+const refundBody = z.strictObject({ amountMinor: z.string().regex(/^\d{1,15}$/), reason: optionalReason, expectedVersion: z.number().int().min(1) });
 
 const entity = z.looseObject({ notes: z.unknown().optional(), id: z.string(), order_id: z.string().optional(), payment_id: z.string().optional(), amount: z.number().int().optional(), currency: z.string().optional(), status: z.string().optional(), method: z.string().optional() });
 const webhookBody = z.looseObject({ event: z.string().min(1), payload: z.looseObject({ payment: z.looseObject({ entity }).optional(), refund: z.looseObject({ entity }).optional() }).default({}) });
@@ -378,7 +378,7 @@ export class PaymentsService {
     const [p] = await tx.select().from(payments).where(and(eq(payments.venueId, venue.id), eq(payments.id, paymentId))).limit(1).for('no key update');
     if (!p) throw new AppException('NOT_FOUND', 'Payment not found');
     assertVersion(Number(p.version), b.expectedVersion, 'payment');
-    const r = await this.core.refundLocked(tx, venue, actor, p, Number(b.amountMinor), b.reason, `admin:${p.id}:${headerKey}`, { source: 'admin_override' });
+    const r = await this.core.refundLocked(tx, venue, actor, p, Number(b.amountMinor), b.reason ?? null, `admin:${p.id}:${headerKey}`, { source: 'admin_override' });
     const [u] = await tx.select({ v: payments.version }).from(payments).where(eq(payments.id, p.id)).limit(1);
     return { refundId: r.id, paymentVersion: Number(u!.v) };
   }
@@ -446,9 +446,9 @@ export class PaymentsService {
     if (await this.core.refundedMinor(tx, venue.id, p.id) > 0) throw new AppException('PAYMENT_STATE_CONFLICT', 'This payment was already refunded and cannot be marked unpaid');
     if (!(COLLECTABLE_STATES as readonly string[]).includes(booking.state)) throw new AppException('INVALID_TRANSITION', `A ${booking.state} booking cannot have a payment marked unpaid; refund it instead`);
     const now = this.clock.now();
-    const [u] = await tx.update(payments).set({ state: 'voided', voidedAt: now, voidedBy: actor, voidReason: b.reason, version: sql`${payments.version} + 1`, updatedAt: now }).where(and(eq(payments.id, p.id), eq(payments.state, 'captured'))).returning();
+    const [u] = await tx.update(payments).set({ state: 'voided', voidedAt: now, voidedBy: actor, voidReason: b.reason ?? null, version: sql`${payments.version} + 1`, updatedAt: now }).where(and(eq(payments.id, p.id), eq(payments.state, 'captured'))).returning();
     await this.audit.record({
-      orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment.voided', entityType: 'payment', entityId: p.id, reason: b.reason,
+      orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'payment.voided', entityType: 'payment', entityId: p.id, reason: b.reason ?? null,
       before: { state: 'captured', amountMinor: String(p.amountMinor), method: p.method, utr: p.utr, bookingId: p.bookingId }, after: { state: 'voided', bookingId: p.bookingId },
     }, tx);
     const after = await this.dues.syncAttention(tx, venue.id, booking.id, actor);

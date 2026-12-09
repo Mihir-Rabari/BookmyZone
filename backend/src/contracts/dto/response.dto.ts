@@ -76,6 +76,7 @@ export class BookingDto {
   @ApiProperty(uuidP) customerId!: string;
   @ApiProperty(uuidP) stationId!: string;
   @ApiProperty(uuidNull) gameId!: string | null;
+  @ApiProperty({ type: String, enum: ['other'], nullable: true, description: "'other' when the customer chose Other / switch during session (no specific game, priced at the plain station rate); null when a game was chosen or none was (staff booking, older booking)" }) gameChoice!: 'other' | null;
   @ApiProperty(uuidNull) accessoryId!: string | null;
   @ApiProperty({ type: Number }) players!: number;
   @ApiProperty({ type: () => IntervalDto, description: 'Interval at creation' }) original!: IntervalDto;

@@ -20,7 +20,7 @@ import { useBooking, useVenueMutation } from "@/lib/query/hooks";
 
 const schema = z.object({
   action: z.enum(["correct_check_in", "shift", "wait", "cancel_refund", "no_show"], { message: "Choose how to resolve this case" }),
-  reason: z.string().trim().min(3, "Enter a reason of at least 3 characters").max(500),
+  reason: z.string().trim().max(500, "Keep the reason under 500 characters"),
   arrival: z.string(),
   from: z.string(),
   to: z.string(),
@@ -79,7 +79,7 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
       actionPayload = { startAt: slot };
     }
     resolve.mutate(
-      { action: v.action, reason: v.reason, actionPayload },
+      { action: v.action, reason: v.reason.trim() || undefined, actionPayload },
       {
         onSuccess: (r) => {
           toast({ title: v.action === "wait" ? "Case kept open to wait" : "Case resolved", description: r.booking ? `Booking is now ${r.booking.state.replace(/_/g, " ")}` : undefined, tone: "success" });
@@ -99,7 +99,7 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Resolve attention case" description={`${item.customerName}${item.stationName ? ` on ${item.stationName}` : ""}. Every action is audited and needs a reason.`} className="max-h-[90vh] overflow-y-auto">
+      <DialogContent title="Resolve attention case" description={`${item.customerName}${item.stationName ? ` on ${item.stationName}` : ""}. Every action is audited; a reason is optional.`} className="max-h-[90vh] overflow-y-auto">
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           <Controller
             control={form.control}
@@ -165,7 +165,7 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
                 variant="secondary"
                 className="self-start"
                 loading={cancelPreview.isPending}
-                onClick={() => form.getValues("reason").trim().length >= 3 ? cancelPreview.mutate({ bookingId: item.bookingId!, reason: form.getValues("reason").trim() }) : form.setError("reason", { message: "Enter a reason first to preview the refund" })}
+                onClick={() => cancelPreview.mutate({ bookingId: item.bookingId!, reason: form.getValues("reason").trim() })}
               >
                 Preview refund
               </Button>
@@ -179,7 +179,7 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
           ) : null}
           {action === "no_show" ? <p className="text-sm text-foreground-muted">The payment is forfeited and the allocation stays released.</p> : null}
 
-          <FormField label="Reason" error={errors.reason?.message} required>
+          <FormField label="Reason (optional)" error={errors.reason?.message}>
             <Textarea rows={3} {...form.register("reason")} />
           </FormField>
           <ActionError error={resolve.error} />

@@ -124,10 +124,6 @@ function CloseForm({ date, expected, version, unresolved, onClosed }: { date: st
 
   const onSubmit = form.handleSubmit(async (v) => {
     setFormError(null);
-    if (differs && v.reason.trim().length < 3) {
-      form.setError("reason", { message: "A reason is required when counted cash differs from expected" });
-      return;
-    }
     const actualCash = { amountMinor: parseMajorToMinorAllowZero(v.counted)!, currency: expected.currency };
     try {
       const r = await submit.mutateAsync({ actualCash, reason: v.reason.trim() || undefined });
@@ -159,7 +155,7 @@ function CloseForm({ date, expected, version, unresolved, onClosed }: { date: st
               {differs ? `Difference ${formatMoney(diff)} (${BigInt(diff.amountMinor) > 0n ? "over" : "short"})` : "Counted cash matches expected"}
             </p>
           ) : null}
-          <FormField label="Reason" error={errors.reason?.message} help={differs ? "Required because the counts differ." : unresolved > 0 ? "Optional. Mention why unresolved cases remain." : "Optional"} required={differs}>
+          <FormField label="Reason (optional)" error={errors.reason?.message} help={differs ? "Optional. Note why the counts differ." : unresolved > 0 ? "Optional. Mention why unresolved cases remain." : undefined}>
             <Textarea rows={3} {...form.register("reason")} />
           </FormField>
           <Button icon="complete" type="submit" loading={submit.isPending}>Close day</Button>

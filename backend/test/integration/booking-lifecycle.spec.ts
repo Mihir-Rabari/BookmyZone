@@ -79,8 +79,6 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       expect(earlier.status).toBe(400);
       const stale = await f.post(`/bookings/${b.id}/shift`, { startAt: plus(t0, 240).toISOString(), expectedVersion: b.version + 5, reason: 'try' }, f.admin, idem());
       expect(stale.json.code).toBe('VERSION_CONFLICT');
-      const noReason = await f.post(`/bookings/${b.id}/shift`, { startAt: plus(t0, 240).toISOString(), expectedVersion: b.version }, f.admin, idem());
-      expect(noReason.status).toBe(400);
       const still = await f.get(`/bookings/${b.id}`);
       expect(still.json.shiftCount).toBe(0); // failed attempts never consume the allowance
     });
@@ -350,11 +348,9 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       const live = await f.get('/live-floor');
       expect(live.json.attention.map((x: any) => x.bookingId)).toContain(b.id);
 
-      // recovery requires a reason
+      // recovery takes an optional reason (never mandatory); this one gives none
       clock.freeze(plus(t0, 20));
-      const noReason = await checkIn(rel.json, plus(t0, 20));
-      expect(noReason.status).toBe(400);
-      const rec = await checkIn(rel.json, plus(t0, 20), { reason: 'customer was in the lobby' });
+      const rec = await checkIn(rel.json, plus(t0, 20));
       expect(rec.status, JSON.stringify(rec.json)).toBe(200);
       expect(rec.json.booking.state).toBe('live');
       const resolved = await f.get('/attention?state=resolved');

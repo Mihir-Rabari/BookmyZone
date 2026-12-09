@@ -2937,6 +2937,11 @@ export interface components {
             current: components["schemas"]["IntervalDto"];
             /** Format: uuid */
             customerId: string;
+            /**
+             * @description 'other' when the customer chose Other / switch during session (no specific game, priced at the plain station rate); null when a game was chosen or none was (staff booking, older booking)
+             * @enum {string|null}
+             */
+            gameChoice: "other" | null;
             /** Format: uuid */
             gameId: string | null;
             hold: components["schemas"]["BookingHoldSummaryDto"] | null;
@@ -4178,7 +4183,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    reason: string;
+                    reason?: string;
                 };
             };
         };
@@ -5882,7 +5887,7 @@ export interface operations {
                     };
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;
-                    reason: string;
+                    reason?: string;
                 };
             };
         };
@@ -7391,7 +7396,7 @@ export interface operations {
                     actualArrivalAt: string;
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;
-                    reason: string;
+                    reason?: string;
                 };
             };
         };
@@ -7676,7 +7681,7 @@ export interface operations {
                     expectedVersion: number;
                     /** Format: uuid */
                     previewId: string;
-                    reason: string;
+                    reason?: string;
                 };
             };
         };
@@ -8579,7 +8584,7 @@ export interface operations {
                 "application/json": {
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;
-                    reason: string;
+                    reason?: string;
                 };
             };
         };
@@ -8827,7 +8832,7 @@ export interface operations {
                 "application/json": {
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;
-                    reason: string;
+                    reason?: string;
                     /**
                      * Format: date-time
                      * @description UTC instant (ISO 8601)
@@ -11316,7 +11321,7 @@ export interface operations {
                     grantId: string;
                     /** @description Non-zero signed minutes */
                     minutesDelta: number;
-                    reason: string;
+                    reason?: string;
                 };
             };
         };
@@ -15801,7 +15806,7 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             qty?: number | null;
-                            reason: string;
+                            reason?: string | null;
                             /**
                              * Format: date-time
                              * @description UTC instant (ISO 8601)
@@ -15911,7 +15916,7 @@ export interface operations {
                      */
                     endAt: string;
                     qty?: number;
-                    reason: string;
+                    reason?: string;
                     /**
                      * Format: date-time
                      * @description UTC instant (ISO 8601)
@@ -15949,7 +15954,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         qty?: number | null;
-                        reason: string;
+                        reason?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -16070,7 +16075,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         qty?: number | null;
-                        reason: string;
+                        reason?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -16218,7 +16223,7 @@ export interface operations {
                         /** Format: uuid */
                         id: string;
                         qty?: number | null;
-                        reason: string;
+                        reason?: string | null;
                         /**
                          * Format: date-time
                          * @description UTC instant (ISO 8601)
@@ -18288,7 +18293,7 @@ export interface operations {
                     amountMinor: string;
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;
-                    reason: string;
+                    reason?: string;
                 };
             };
         };
@@ -18484,7 +18489,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    reason: string;
+                    reason?: string;
                 };
             };
         };
@@ -19316,6 +19321,11 @@ export interface operations {
                     customerId: string;
                     /** @description Duration in whole minutes */
                     durationMinutes: number;
+                    /**
+                     * @description 'Other / switch during session': satisfies the venue's require-game setting with no gameId, priced at the plain station rate. Not together with gameId.
+                     * @enum {string}
+                     */
+                    gameChoice?: "other";
                     /** Format: uuid */
                     gameId?: string;
                     players: number;

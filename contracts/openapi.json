@@ -413,6 +413,17 @@
             "format": "uuid",
             "type": "string"
           },
+          "gameChoice": {
+            "description": "'other' when the customer chose Other / switch during session (no specific game, priced at the plain station rate); null when a game was chosen or none was (staff booking, older booking)",
+            "enum": [
+              "other",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "gameId": {
             "format": "uuid",
             "type": [
@@ -546,6 +557,7 @@
           "customerId",
           "stationId",
           "gameId",
+          "gameChoice",
           "accessoryId",
           "players",
           "original",
@@ -3397,13 +3409,9 @@
                 "properties": {
                   "reason": {
                     "maxLength": 500,
-                    "minLength": 1,
                     "type": "string"
                   }
                 },
-                "required": [
-                  "reason"
-                ],
                 "type": "object"
               }
             }
@@ -6270,13 +6278,12 @@
                     "type": "integer"
                   },
                   "reason": {
-                    "minLength": 1,
+                    "maxLength": 500,
                     "type": "string"
                   }
                 },
                 "required": [
                   "action",
-                  "reason",
                   "expectedVersion"
                 ],
                 "type": "object"
@@ -8711,14 +8718,13 @@
                     "type": "integer"
                   },
                   "reason": {
-                    "minLength": 1,
+                    "maxLength": 500,
                     "type": "string"
                   }
                 },
                 "required": [
                   "actualArrivalAt",
-                  "expectedVersion",
-                  "reason"
+                  "expectedVersion"
                 ],
                 "type": "object"
               }
@@ -9144,14 +9150,13 @@
                     "type": "string"
                   },
                   "reason": {
-                    "minLength": 1,
+                    "maxLength": 500,
                     "type": "string"
                   }
                 },
                 "required": [
                   "expectedVersion",
-                  "previewId",
-                  "reason"
+                  "previewId"
                 ],
                 "type": "object"
               }
@@ -11393,13 +11398,12 @@
                     "type": "integer"
                   },
                   "reason": {
-                    "minLength": 1,
+                    "maxLength": 500,
                     "type": "string"
                   }
                 },
                 "required": [
-                  "expectedVersion",
-                  "reason"
+                  "expectedVersion"
                 ],
                 "type": "object"
               }
@@ -11873,7 +11877,7 @@
                     "type": "integer"
                   },
                   "reason": {
-                    "minLength": 1,
+                    "maxLength": 500,
                     "type": "string"
                   },
                   "startAt": {
@@ -11884,8 +11888,7 @@
                 },
                 "required": [
                   "startAt",
-                  "expectedVersion",
-                  "reason"
+                  "expectedVersion"
                 ],
                 "type": "object"
               }
@@ -16335,14 +16338,13 @@
                     "type": "integer"
                   },
                   "reason": {
-                    "minLength": 1,
+                    "maxLength": 500,
                     "type": "string"
                   }
                 },
                 "required": [
                   "grantId",
-                  "minutesDelta",
-                  "reason"
+                  "minutesDelta"
                 ],
                 "type": "object"
               }
@@ -24668,7 +24670,10 @@
                             ]
                           },
                           "reason": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "startAt": {
                             "description": "UTC instant (ISO 8601)",
@@ -24709,8 +24714,7 @@
                           "id",
                           "version",
                           "startAt",
-                          "endAt",
-                          "reason"
+                          "endAt"
                         ],
                         "type": "object"
                       },
@@ -24877,8 +24881,7 @@
                 },
                 "required": [
                   "startAt",
-                  "endAt",
-                  "reason"
+                  "endAt"
                 ],
                 "type": "object"
               }
@@ -24929,7 +24932,10 @@
                       ]
                     },
                     "reason": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "startAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -24970,8 +24976,7 @@
                     "id",
                     "version",
                     "startAt",
-                    "endAt",
-                    "reason"
+                    "endAt"
                   ],
                   "type": "object"
                 }
@@ -25129,7 +25134,10 @@
                       ]
                     },
                     "reason": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "startAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -25170,8 +25178,7 @@
                     "id",
                     "version",
                     "startAt",
-                    "endAt",
-                    "reason"
+                    "endAt"
                   ],
                   "type": "object"
                 }
@@ -25386,7 +25393,10 @@
                       ]
                     },
                     "reason": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "startAt": {
                       "description": "UTC instant (ISO 8601)",
@@ -25427,8 +25437,7 @@
                     "id",
                     "version",
                     "startAt",
-                    "endAt",
-                    "reason"
+                    "endAt"
                   ],
                   "type": "object"
                 }
@@ -29043,13 +29052,12 @@
                     "type": "integer"
                   },
                   "reason": {
-                    "minLength": 1,
+                    "maxLength": 500,
                     "type": "string"
                   }
                 },
                 "required": [
                   "amountMinor",
-                  "reason",
                   "expectedVersion"
                 ],
                 "type": "object"
@@ -29351,13 +29359,9 @@
                 "properties": {
                   "reason": {
                     "maxLength": 500,
-                    "minLength": 1,
                     "type": "string"
                   }
                 },
-                "required": [
-                  "reason"
-                ],
                 "type": "object"
               }
             }
@@ -30615,6 +30619,13 @@
                     "description": "Duration in whole minutes",
                     "minimum": 1,
                     "type": "integer"
+                  },
+                  "gameChoice": {
+                    "description": "'Other / switch during session': satisfies the venue's require-game setting with no gameId, priced at the plain station rate. Not together with gameId.",
+                    "enum": [
+                      "other"
+                    ],
+                    "type": "string"
                   },
                   "gameId": {
                     "format": "uuid",

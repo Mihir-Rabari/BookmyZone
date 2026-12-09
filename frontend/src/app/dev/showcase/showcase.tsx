@@ -110,7 +110,7 @@ export function Showcase() {
           <AlertDialogContent title="Archive this item?" description="You can restore it later." confirmLabel="Archive" confirmVariant="destructive" onConfirm={() => undefined} />
         </AlertDialog>
         <Button variant="secondary" onClick={() => setConfirm(true)}>Confirm with reason</Button>
-        <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Cancel booking?" description="A reason is recorded in the audit log." confirmLabel="Cancel booking" destructive requireReason onConfirm={() => setConfirm(false)} />
+        <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Cancel booking?" description="A reason is recorded in the audit log." confirmLabel="Cancel booking" destructive askReason onConfirm={() => setConfirm(false)} />
         <Tooltip content="Helpful hint"><Button variant="secondary">Tooltip</Button></Tooltip>
         <Button variant="secondary" onClick={() => toast({ title: "Saved", description: "Toast example", tone: "success" })}>Toast</Button>
       </Section>

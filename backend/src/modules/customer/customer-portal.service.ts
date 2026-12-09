@@ -5,7 +5,7 @@ import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
 import { TxService, type Tx } from '../../common/db/tx';
 import { AppException } from '../../common/errors/app-exception';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import {
   accessories, accessoryStation, attentionCases, auditEvents, bookingHolds, payments, bookings, cancellationPreviews, customers, gameAccessory, gameStation, games, quotes, stationTypes, stations, venues,
@@ -53,6 +53,8 @@ const quoteBody = z.strictObject({
   stationId: z.uuid(),
   players: z.number().int().min(1).max(100),
   gameId: z.uuid().optional(),
+  /** 'other' = no specific game; the game can be changed at the venue. */
+  gameChoice: z.literal('other').optional(),
   accessoryIds: z.array(z.uuid()).max(20).optional(),
   startAt: z.iso.datetime(),
   durationMinutes: z.number().int().min(1),
@@ -341,14 +343,15 @@ export class CustomerPortalService {
     const now = this.clock.now();
     return rows.map((r) => {
       const b = r.b;
-      const snap = (r.snapshot ?? {}) as { accessories?: { id: string; name: string }[]; rewardMinutes?: number; includedMinutes?: number };
+      const snap = (r.snapshot ?? {}) as { accessories?: { id: string; name: string }[]; rewardMinutes?: number; includedMinutes?: number; gameChoice?: string | null };
       const bucket: BookingScope = (TERMINAL as readonly string[]).includes(b.state) || (b.scheduledEndAt <= now && b.state !== 'live') ? 'past'
         : b.state === 'live' || b.scheduledStartAt <= now ? 'current' : 'upcoming';
       return {
         id: b.id, reference: b.reference, state: b.state, bucket,
         venue: { id: b.venueId, name: r.venueName, timezone: r.timezone },
         station: { label: r.stationLabel, type: r.stationType },
-        game: r.gameName ?? null,
+        game: r.gameName ?? (snap.gameChoice === 'other' ? 'Other' : null),
+        gameChoice: snap.gameChoice === 'other' ? 'other' as const : null,
         accessories: (snap.accessories ?? []).map((a) => a.name),
         players: b.players,
         startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString(), durationMinutes: b.reservedMinutes,
@@ -458,14 +461,14 @@ export class CustomerPortalService {
 
   /** Cancels using a preview the customer has seen. The refund is started at once and its status is returned. */
   async cancelBooking(p: CustomerPrincipal, id: string, raw: unknown) {
-    const body = parseInput(z.strictObject({ previewId: z.uuid(), reason: z.string().trim().min(3, 'Tell us why you are cancelling').max(500) }), raw);
+    const body = parseInput(z.strictObject({ previewId: z.uuid(), reason: optionalReason }), raw);
     const b = await this.cancellable(p, id);
     const venue = await this.venueScope(b.venueId);
     if (b.state === 'cancelled') return { booking: await this.bookingDetail(p, id), refund: null };
     const [prev] = await this.db.select({ bookingVersion: cancellationPreviews.bookingVersion }).from(cancellationPreviews)
       .where(and(eq(cancellationPreviews.id, body.previewId), eq(cancellationPreviews.bookingId, id), eq(cancellationPreviews.venueId, venue.id))).limit(1);
     if (!prev) throw new AppException('NOT_FOUND', 'Cancellation preview not found. Review the cancellation again.');
-    const out = await this.txs.run((tx) => this.bookings.cancel(tx, venue, p.userId, id, { expectedVersion: prev.bookingVersion, previewId: body.previewId, reason: `Customer: ${body.reason}` }));
+    const out = await this.txs.run((tx) => this.bookings.cancel(tx, venue, p.userId, id, { expectedVersion: prev.bookingVersion, previewId: body.previewId, reason: body.reason ? `Customer: ${body.reason}` : undefined }));
     let refund: ReturnType<typeof cancelRefundBlock> | null;
     if (out.refund && out.refund.refunds.length > 0) {
       // The cancellation committed with its refunds as requested; the payment provider is called now, outside any transaction.
@@ -477,7 +480,7 @@ export class CustomerPortalService {
     if (due > 0) {
       await this.db.insert(attentionCases).values({
         venueId: venue.id, bookingId: id, kind: 'other', dedupeKey: `customer_refund:${id}`,
-        reason: `Customer cancelled ${b.reference}. Refund due: ${venue.currency} ${(due / 100).toFixed(2)} to ${p.name} (${p.phone}). Reason: ${body.reason}`,
+        reason: `Customer cancelled ${b.reference}. Refund due: ${venue.currency} ${(due / 100).toFixed(2)} to ${p.name} (${p.phone}). Reason: ${body.reason ?? 'not given'}`,
       }).onConflictDoNothing();
     }
     return {

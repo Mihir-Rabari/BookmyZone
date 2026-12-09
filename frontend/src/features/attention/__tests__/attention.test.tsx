@@ -35,7 +35,7 @@ describe("AttentionScreen", () => {
 });
 
 describe("ResolveDialog", () => {
-  it("requires a reason before calling the API", async () => {
+  it("resolves without a reason (a reason is never mandatory)", async () => {
     const user = userEvent.setup();
     const resolve = vi.fn();
     await renderScreen(<ResolveDialog item={CASE} open onOpenChange={() => {}} initialAction="no_show" />, {
@@ -43,8 +43,9 @@ describe("ResolveDialog", () => {
     });
     const dialog = await screen.findByRole("dialog", { name: "Resolve attention case" });
     await user.click(within(dialog).getByRole("button", { name: "Resolve case" }));
-    expect(await within(dialog).findByText(/reason of at least 3 characters/i)).toBeInTheDocument();
-    expect(resolve).not.toHaveBeenCalled();
+    await waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
+    expect(resolve.mock.calls[0][2].reason).toBeUndefined();
+    expect(within(dialog).queryByText(/at least 3 characters/i)).not.toBeInTheDocument();
   });
 
   it("resolves the case, marks the booking no-show and refreshes the list", async () => {

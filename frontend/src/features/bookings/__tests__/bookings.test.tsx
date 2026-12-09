@@ -63,7 +63,7 @@ describe("BookingDetailScreen", () => {
     expect(confirm).toHaveTextContent(/full 60 minutes/);
     expect(confirm).toHaveTextContent(/one shift allowance/);
     const confirmButton = within(confirm).getByRole("button", { name: "Shift booking" });
-    expect(confirmButton).toBeDisabled(); // reason required
+    expect(confirmButton).toBeEnabled(); // the reason is optional
     await user.type(within(confirm).getByLabelText(/Reason/), "Customer asked for later");
     await user.click(confirmButton);
     await waitFor(() => expect(screen.getByText("Used (1 of 1)")).toBeInTheDocument());
@@ -118,13 +118,15 @@ describe("BookingDetailScreen", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/cannot start early/);
   });
 
-  it("requires a reason to correct a missed check-in", async () => {
+  it("corrects a missed check-in without a reason", async () => {
     const user = userEvent.setup();
     await renderScreen(<BookingDetailScreen id="bk-4" />);
     await user.click(await screen.findByRole("button", { name: "Correct arrival" }));
     const dialog = await screen.findByRole("dialog", { name: "Correct actual arrival" });
+    expect(within(dialog).getByLabelText("Reason (optional)")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Correct arrival" }));
-    expect(await within(dialog).findByText(/reason of at least 3 characters/i)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/at least 3 characters/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Correct actual arrival" })).not.toBeInTheDocument());
   });
 
   it("previews the refund before cancelling and blocks cancelling without a preview", async () => {

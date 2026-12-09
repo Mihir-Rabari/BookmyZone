@@ -8,7 +8,7 @@ import { AppException } from '../../common/errors/app-exception';
 import { addDays, zonedToUtc } from '../../common/time';
 import { decodeCursor, encodeCursor, parseLimit } from '../../common/pagination';
 import { assertVersion } from '../../common/version';
-import { parseInput } from '../../common/zod-body';
+import { parseInput, optionalReason } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import { attentionCases, bookings, sessions, stationAllocations, stations } from '../../db/schema';
 import { MembershipReminderService } from '../memberships/membership-reminder.service';
@@ -19,7 +19,7 @@ import { BookingsService } from './bookings.service';
 
 const resolveBody = z.strictObject({
   action: z.enum(['correct_checkin', 'shift', 'wait', 'cancel_refund', 'confirm_no_show']),
-  reason: z.string().trim().min(1).max(500),
+  reason: optionalReason,
   expectedVersion: z.number().int().min(1),
   actionPayload: z.record(z.string(), z.unknown()).optional(),
 });
@@ -109,7 +109,7 @@ export class OperationsService {
     assertVersion(Number(c.version), body.expectedVersion, 'attention case');
     const payload = body.actionPayload ?? {};
     if (body.action === 'wait') {
-      await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'attention.wait', entityType: 'attention_case', entityId: c.id, reason: body.reason }, tx);
+      await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'attention.wait', entityType: 'attention_case', entityId: c.id, reason: body.reason ?? null }, tx);
       return { case: this.caseOut(c), entity: null };
     }
     if (!c.bookingId) throw new AppException('INVALID_TRANSITION', 'This case is not linked to a booking');
@@ -131,7 +131,7 @@ export class OperationsService {
         break;
     }
     const [u] = await tx.select().from(attentionCases).where(eq(attentionCases.id, c.id)).limit(1);
-    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `attention.${body.action}`, entityType: 'attention_case', entityId: c.id, reason: body.reason }, tx);
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: `attention.${body.action}`, entityType: 'attention_case', entityId: c.id, reason: body.reason ?? null }, tx);
     return { case: this.caseOut(u!), entity };
   }
 

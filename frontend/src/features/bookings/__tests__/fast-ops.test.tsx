@@ -56,6 +56,27 @@ describe("walk-in wizard", () => {
     expect(list.items.some((b) => b.state === "confirmed" && b.stationName === "Console 2" && b.id !== "bk-2")).toBe(true);
   });
 
+  it("offers 'Other / switch during session' in the game step: it counts as a game, is quoted without a gameId and the booking shows Other", async () => {
+    const user = userEvent.setup();
+    const { api } = await renderScreen(<BookingWizardScreen />);
+    const quote = vi.spyOn(api.quotes, "create");
+    await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
+    await screen.findByText(/Step 2 of 2/);
+    await user.click(screen.getByRole("combobox", { name: /^Station/ }));
+    await user.click(await screen.findByRole("option", { name: /^Console 2/ }));
+    await user.click(screen.getByRole("combobox", { name: /^Game/ }));
+    expect(await screen.findByRole("option", { name: "Other / switch during session" })).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "Other / switch during session" }));
+    expect(await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 })).toHaveTextContent("Total");
+    const asked = quote.mock.calls[quote.mock.calls.length - 1]![1];
+    expect(asked).toMatchObject({ gameChoice: "other" });
+    expect(asked).not.toHaveProperty("gameId");
+    await user.click(screen.getByRole("button", { name: "Book" }));
+    await waitFor(() => expect(pushed.some((u) => u.startsWith("/bookings/") && u !== "/bookings/new")).toBe(true));
+    const made = (await api.bookings.list("v-1", { stationId: "st-2" })).items.find((b) => b.state === "confirmed" && b.id !== "bk-2");
+    expect(made).toMatchObject({ gameId: null, gameName: "Other", gameChoice: "other" });
+  });
+
   it("lists a wheel as 'Racing wheel on Console 2' and preselects the accessory", async () => {
     const user = userEvent.setup();
     await renderScreen(<BookingWizardScreen />);
