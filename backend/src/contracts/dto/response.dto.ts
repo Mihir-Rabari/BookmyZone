@@ -92,7 +92,7 @@ export class BookingDto {
   @ApiProperty({ type: () => [BookingAdjustmentDto] }) adjustments!: BookingAdjustmentDto[];
   @ApiProperty({ type: () => BookingSessionSummaryDto, nullable: true }) session!: BookingSessionSummaryDto | null;
   @ApiProperty({ type: () => BookingHoldSummaryDto, nullable: true }) hold!: BookingHoldSummaryDto | null;
-  @ApiProperty({ type: [String], description: 'Actions the UI may offer now (check_in, shift, cancel, ...)' }) permittedActions!: string[];
+  @ApiProperty({ type: [String], description: 'Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, add_bar_order and (while money is owed) collect_payment' }) permittedActions!: string[];
   @ApiProperty(iso) createdAt!: string;
   @ApiProperty(iso) updatedAt!: string;
 }
@@ -148,6 +148,7 @@ export class LiveFloorStationDto {
 
 export class LiveFloorDto {
   @ApiProperty(iso) at!: string;
+  @ApiProperty({ type: Number, description: 'Show-up grace in minutes: how long after the booked start a customer may arrive before the allocation is released' }) showupGraceMinutes!: number;
   @ApiProperty({ type: () => [LiveFloorStationDto] }) stations!: LiveFloorStationDto[];
   @ApiProperty({ type: () => [LiveSessionDto] }) liveSessions!: LiveSessionDto[];
   @ApiProperty({ type: () => [AttentionCaseDto], description: 'Open attention cases, separate from allocation and sessions' }) attention!: AttentionCaseDto[];

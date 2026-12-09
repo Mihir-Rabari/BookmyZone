@@ -1433,7 +1433,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List active booking holds
+         * List active holds: checkout holds (a customer who reached checkout, no booking yet; kind=checkout, bookingId null, id is the quote) and the held slots of pending-payment bookings (kind=booking)
          * @description Requires permission `booking:read`.
          */
         get: operations["listBookingHolds"];
@@ -2151,6 +2151,26 @@ export interface paths {
          * @description Requires permission `payment:record`.
          */
         post: operations["verifyPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/payments/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a manual (cash or UPI) payment unpaid: it is kept as voided, the due returns (step-up required; gateway or refunded payments are refused)
+         * @description Requires permission `refund:create`.
+         */
+        post: operations["voidManualPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2887,7 +2907,7 @@ export interface components {
             /** @description Interval at creation */
             original: components["schemas"]["IntervalDto"];
             payment: components["schemas"]["BookingPaymentSummaryDto"];
-            /** @description Actions the UI may offer now (check_in, shift, cancel, ...) */
+            /** @description Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, add_bar_order and (while money is owed) collect_payment */
             permittedActions: string[];
             players: number;
             /** Format: uuid */
@@ -3059,6 +3079,8 @@ export interface components {
             /** @description Open attention cases, separate from allocation and sessions */
             attention: components["schemas"]["AttentionCaseDto"][];
             liveSessions: components["schemas"]["LiveSessionDto"][];
+            /** @description Show-up grace in minutes: how long after the booked start a customer may arrive before the allocation is released */
+            showupGraceMinutes: number;
             stations: components["schemas"]["LiveFloorStationDto"][];
         };
         LiveFloorStationDto: {
@@ -8296,6 +8318,39 @@ export interface operations {
                                 taxRegistrationNumber: string | null;
                             };
                         } | null;
+                        payments: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            capturedAt: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            method: "cash" | "upi" | "razorpay";
+                            note: string | null;
+                            /** Format: uuid */
+                            receiptId: string | null;
+                            receiptNumber: string | null;
+                            /** @enum {string} */
+                            state: "created" | "pending" | "captured" | "failed" | "voided";
+                            utr: string | null;
+                            version: number;
+                            /** @description True for a captured cash or UPI payment with no refund: it can be marked unpaid */
+                            voidable: boolean;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            voidedAt: string | null;
+                            voidReason: string | null;
+                        }[];
                         receipts: {
                             amount: {
                                 /** @description Integer minor units (paise) as a decimal string */
@@ -8583,6 +8638,14 @@ export interface operations {
                 "application/json": {
                     /** @description At most the outstanding balance */
                     amountMinor?: string;
+                    /**
+                     * @description How the money arrived; defaults to cash
+                     * @enum {string}
+                     */
+                    method?: "cash" | "upi";
+                    note?: string;
+                    /** @description UPI reference, unique per venue */
+                    utr?: string;
                 };
             };
         };
@@ -8624,11 +8687,16 @@ export interface operations {
                             membershipId?: string | null;
                             /** @enum {string} */
                             method: "cash" | "upi" | "razorpay";
+                            note?: string | null;
                             /** Format: uuid */
                             orderId?: string | null;
                             providerPaymentId?: string | null;
                             state: string;
+                            utr?: string | null;
                             version: number;
+                            /** Format: date-time */
+                            voidedAt?: string | null;
+                            voidReason?: string | null;
                         };
                         /** Format: uuid */
                         receiptId: string | null;
@@ -13158,6 +13226,8 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                /** @description Only one kind. Without it the first page lists the checkout holds first, then the booking holds */
+                kind?: "booking" | "checkout";
             };
             header?: never;
             path: {
@@ -13177,8 +13247,12 @@ export interface operations {
                         items: {
                             [key: string]: unknown;
                         }[];
-                        /** @description Opaque cursor; null on last page */
                         nextCursor: string | null;
+                        /**
+                         * Format: date-time
+                         * @description Server time of the read; hold countdowns are measured against it
+                         */
+                        serverNow: string;
                     };
                 };
             };
@@ -18286,6 +18360,148 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    voidManualPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        balance: {
+                            due: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                        };
+                        payment: {
+                            amount: {
+                                /** @description Integer minor units (paise) as a decimal string */
+                                amountMinor: string;
+                                /** @example INR */
+                                currency: string;
+                            };
+                            /** Format: uuid */
+                            bookingId?: string | null;
+                            /** Format: date-time */
+                            capturedAt?: string | null;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            createdAt: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            membershipId?: string | null;
+                            /** @enum {string} */
+                            method: "cash" | "upi" | "razorpay";
+                            note?: string | null;
+                            /** Format: uuid */
+                            orderId?: string | null;
+                            providerPaymentId?: string | null;
+                            state: string;
+                            utr?: string | null;
+                            version: number;
+                            /**
+                             * Format: date-time
+                             * @description UTC instant (ISO 8601)
+                             */
+                            voidedAt: string | null;
+                            voidReason: string | null;
+                        };
+                        /** @description True when the payment had already been marked unpaid */
+                        replayed: boolean;
                     };
                 };
             };

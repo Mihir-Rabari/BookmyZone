@@ -127,13 +127,14 @@ export function useBooking(id: string | undefined) {
 }
 
 /** Live floor. Polls on an interval (default 30 s). Timers must derive from `serverNow`, not the client clock. */
-export function useLiveFloor(opts?: { at?: string; refetchIntervalMs?: number | false }) {
+export function useLiveFloor(opts?: { at?: string; refetchIntervalMs?: number | false; enabled?: boolean }) {
   const api = useApi();
   const venueId = useVenueId();
   return useQuery({
     queryKey: queryKeys.venue(venueId).liveFloor(opts?.at),
     queryFn: ({ signal }) => api.liveFloor.get(venueId, opts?.at, { signal }),
     refetchInterval: opts?.refetchIntervalMs ?? 30_000,
+    enabled: opts?.enabled ?? true,
   });
 }
 

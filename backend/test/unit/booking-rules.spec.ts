@@ -101,7 +101,8 @@ describe('booking helpers', () => {
   it('permitted actions follow the state machine and the single shift', () => {
     expect(permittedActions({ state: 'confirmed', shiftCount: 0 })).toContain('shift');
     expect(permittedActions({ state: 'confirmed', shiftCount: 1 })).not.toContain('shift');
-    expect(permittedActions({ state: 'live', shiftCount: 0 })).toEqual(['complete_session']);
+    expect(permittedActions({ state: 'live', shiftCount: 0 })).toEqual(['complete_session', 'add_bar_order']);
+    expect(permittedActions({ state: 'live', shiftCount: 0 }, 1, 5000)).toEqual(['complete_session', 'add_bar_order', 'collect_payment']);
     expect(permittedActions({ state: 'cancelled', shiftCount: 0 })).toEqual([]);
   });
   it('canonical JSON ignores key order and undefined', () => {

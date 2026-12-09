@@ -10,11 +10,13 @@ import { ErrorState, ForbiddenState, LoadingState } from "@/components/ui/states
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { formatDuration, formatInstant, formatMoney, formatMoneyOrNone } from "@/lib/formatting";
-import { useBooking } from "@/lib/query/hooks";
+import { useBooking, useLiveFloor } from "@/lib/query/hooks";
 import { BookingBillingPanel } from "@/features/documents/BookingBillingPanel";
 import { BookingPaymentSummary } from "./BookingPaymentSummary";
 import { BookingBarPanel } from "@/features/bar/BookingBarPanel";
-import { BookingActions } from "./BookingActions";
+import { SessionClock } from "@/features/live-floor/FloorTimers";
+import { useFloorClock } from "@/features/live-floor/use-floor-clock";
+import { BookingActions } from "./actions";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -29,6 +31,10 @@ export function BookingDetailScreen({ id }: { id: string }) {
   const venue = useVenue();
   const { can } = useSession();
   const q = useBooking(id);
+  // The running timer reads server time from the live floor response (shared cache with the Live Floor screen).
+  const isLive = q.data?.booking.state === "live";
+  const floor = useLiveFloor({ enabled: isLive });
+  const serverNow = useFloorClock(floor.data?.at, floor.dataUpdatedAt);
   const fmt = (iso: string) => formatInstant(iso, venue.timezone);
 
   let body: ReactNode;
@@ -66,7 +72,12 @@ export function BookingDetailScreen({ id }: { id: string }) {
               {b.rewardMinutes ? <Row label="Reward minutes">{formatDuration(b.rewardMinutes)}</Row> : null}
               <Row label="Total">{formatMoneyOrNone(b.total)}</Row>
             </dl>
-            <BookingActions booking={b} size="md" />
+            {b.state === "live" && serverNow !== null ? (
+              <div className="rounded-md border p-3" data-testid="booking-live-clock">
+                <SessionClock label={`${b.stationName} session`} startedAt={session?.startedAt ?? null} fallbackStartAt={b.currentStartAt} endsAt={b.currentEndAt} nowMs={serverNow} customerName={b.customerName} />
+              </div>
+            ) : null}
+            <BookingActions booking={b} session={session} size="md" />
             {b.permittedActions.length === 0 ? (
               <p className="text-sm text-foreground-muted">No actions are available in the current state.</p>
             ) : null}

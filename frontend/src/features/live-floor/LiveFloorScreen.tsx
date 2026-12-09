@@ -14,25 +14,20 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Icon } from "@/design-system/icons";
 import { CheckInDialog } from "@/features/bookings/BookingActions";
+import { BookingActions } from "@/features/bookings/actions";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { useServerClock } from "@/features/bookings/use-server-clock";
-import { CompleteSessionDialog } from "@/features/sessions/CompleteSessionDialog";
 import { useSession, useVenue } from "@/lib/auth/session";
-import { formatInstant, formatMoney, formatTimer } from "@/lib/formatting";
+import { formatInstant, formatMoney } from "@/lib/formatting";
+import { cn } from "@/lib/utils";
 import type { Booking, LiveFloor, SessionRecord } from "@/lib/api/schemas";
 import { useBookings, useLiveFloor, useSessions } from "@/lib/query/hooks";
 import { useUrlState } from "@/lib/url-state";
+import { ArrivalClock, IdleClock, SessionClock } from "./FloorTimers";
+import { AMBER_SECONDS, endingSoonestKey } from "./timers";
+import { useFloorClock } from "./use-floor-clock";
 
 type FloorStation = LiveFloor["stations"][number];
 const ALL = "all";
-
-/** Remaining reserved time text. Never shows an overtime charge; overrun is only informational. */
-export function timerText(endsAt: string | null, nowMs: number): { text: string; overrun: boolean } | null {
-  if (!endsAt) return null;
-  const diff = Math.round((new Date(endsAt).getTime() - nowMs) / 1000);
-  if (diff >= 0) return { text: `${formatTimer(diff)} left of reserved time`, overrun: false };
-  return { text: `Reserved time ended ${formatTimer(-diff)} ago. No overtime is charged.`, overrun: true };
-}
 
 /** Booked sessions for one station; the admin picks one and starts it (checks the customer in). */
 function StartSessionDialog({ s, open, onOpenChange }: { s: FloorStation; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -75,14 +70,43 @@ function StartSessionDialog({ s, open, onOpenChange }: { s: FloorStation; open: 
   );
 }
 
-/** Two actions at a station: start a booked session (opens a picker) or book a new one (opens the booking page). A live station shows complete and open. */
-function StationActions({ s, sessionFor, onComplete }: { s: FloorStation; sessionFor?: SessionRecord; onComplete: (s: SessionRecord) => void }) {
+
+/** What the server says is happening at a station, in the one place every view reads it from. */
+type Phase = "running" | "arrival" | "hold" | "idle" | "offline";
+function phaseOf(s: FloorStation): Phase {
+  if (s.floorStatus === "offline") return "offline";
+  if (s.floorStatus === "live" && s.currentBooking && s.sessionEndsAt) return "running";
+  if (s.currentBooking && s.floorStatus === "hold") return "hold";
+  if (s.currentBooking) return "arrival";
+  return "idle";
+}
+
+/**
+ * The timer block of a station, the same in the card and the list view: a countdown for a running session, a
+ * starts-in / late-by timer for a booked customer who has not arrived, or the time until the next booking.
+ */
+function StationTimer({ s, nowMs, graceMinutes, layout }: { s: FloorStation; nowMs: number | null; graceMinutes: number; layout: "card" | "row" }) {
+  const phase = phaseOf(s);
+  const cur = s.currentBooking;
+  const up = s.upcomingBooking;
+  if (nowMs === null) return <p className="text-sm text-foreground-muted">Loading server time</p>;
+  if (phase === "running" && cur && s.sessionEndsAt) {
+    return <SessionClock label={`${s.stationName} session`} startedAt={s.sessionStartedAt} fallbackStartAt={cur.currentStartAt} endsAt={s.sessionEndsAt} nowMs={nowMs} customerName={cur.customerName} layout={layout} />;
+  }
+  if (phase === "arrival" && cur) return <ArrivalClock label={`${s.stationName} arrival`} startAt={cur.currentStartAt} nowMs={nowMs} graceMinutes={graceMinutes} />;
+  if (phase === "hold") return <p className="text-sm text-foreground-muted">Held, awaiting payment.</p>;
+  if (phase === "idle") return <IdleClock nextStartAt={up?.currentStartAt ?? null} nowMs={nowMs} />;
+  return <p className="text-sm text-foreground-muted">Offline.</p>;
+}
+
+/** Actions at a station. A station with a booking uses the shared booking action registry; an empty one starts or books a session. */
+function StationActions({ s, sessionFor }: { s: FloorStation; sessionFor?: SessionRecord }) {
   const [picking, setPicking] = useState(false);
   const cur = s.currentBooking;
   if (cur) {
     return (
-      <div className="flex flex-wrap gap-2">
-        {cur.permittedActions.includes("complete_session") && sessionFor ? <Button icon="check" size="sm" onClick={() => onComplete(sessionFor)}>Complete session</Button> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <BookingActions booking={cur} session={sessionFor} only={["complete_session", "add_bar_order", "collect_payment", "check_in", "adjust_arrival"]} />
         <Link href={`/bookings/${cur.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}><Icon name="bookings" /> Open booking</Link>
       </div>
     );
@@ -96,13 +120,19 @@ function StationActions({ s, sessionFor, onComplete }: { s: FloorStation; sessio
   );
 }
 
-function StationCard({ s, nowMs, sessionFor, onComplete }: { s: FloorStation; nowMs: number | null; sessionFor?: SessionRecord; onComplete: (s: SessionRecord) => void }) {
+const CARD_TONE: Record<string, string> = {
+  amber: "border-tone-warning-border",
+  red: "border-tone-danger-border",
+};
+
+function StationCard({ s, nowMs, graceMinutes, sessionFor }: { s: FloorStation; nowMs: number | null; graceMinutes: number; sessionFor?: SessionRecord }) {
   const venue = useVenue();
-  const timer = nowMs === null ? null : timerText(s.sessionEndsAt, nowMs);
   const cur = s.currentBooking;
   const up = s.upcomingBooking;
+  const phase = phaseOf(s);
+  const tone = nowMs !== null && phase === "running" && s.sessionEndsAt ? urgency(s.sessionEndsAt, nowMs) : null;
   return (
-    <Card className="flex flex-col gap-3 p-4" data-testid={`station-${s.stationId}`} aria-label={s.stationName} role="group">
+    <Card className={cn("flex flex-col gap-3 p-4", tone && CARD_TONE[tone])} data-testid={`station-${s.stationId}`} aria-label={s.stationName} role="group">
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="text-base font-medium">{s.stationName}</h2>
@@ -119,13 +149,13 @@ function StationCard({ s, nowMs, sessionFor, onComplete }: { s: FloorStation; no
           ) : null}
         </div>
       </div>
+      <StationTimer s={s} nowMs={nowMs} graceMinutes={graceMinutes} layout="card" />
       {cur ? (
         <div className="text-sm">
           <p className="font-medium">
-            {cur.customerName}, {cur.gameName}
+            {cur.customerName}{cur.gameName ? `, ${cur.gameName}` : ""}
           </p>
           <p className="text-foreground-muted">{cur.players} players{cur.accessoryId ? ", 1 accessory" : ""}</p>
-          {timer ? <p aria-live="off" className={timer.overrun ? "text-tone-warning-fg" : "tabular-nums"}>{timer.text}</p> : null}
           {s.billTotal ? <p>Bill: {formatMoney(s.billTotal)}</p> : null}
         </div>
       ) : null}
@@ -134,25 +164,73 @@ function StationCard({ s, nowMs, sessionFor, onComplete }: { s: FloorStation; no
           Next: {up.customerName} at {formatInstant(up.currentStartAt, venue.timezone, { timeStyle: "short" })}
         </p>
       ) : null}
-      {!cur && !up && s.floorStatus === "available" ? <p className="text-sm text-foreground-muted">Free now.</p> : null}
       <div className="mt-auto">
-        <StationActions s={s} sessionFor={sessionFor} onComplete={onComplete} />
+        <StationActions s={s} sessionFor={sessionFor} />
       </div>
     </Card>
+  );
+}
+
+/** "red" in the last 5 minutes or overrunning, "amber" in the last 10. */
+function urgency(endsAt: string, nowMs: number): "amber" | "red" | null {
+  const left = Math.floor((new Date(endsAt).getTime() - nowMs) / 1000);
+  if (left <= 300) return "red";
+  if (left <= AMBER_SECONDS) return "amber";
+  return null;
+}
+
+/** Compact summary of the whole floor: sessions live, ending within 10 minutes, overrunning, free now. */
+export function FloorSummary({ stations, nowMs }: { stations: FloorStation[]; nowMs: number | null }) {
+  const running = stations.filter((s) => phaseOf(s) === "running");
+  const left = (s: FloorStation) => (nowMs === null || !s.sessionEndsAt ? null : Math.floor((new Date(s.sessionEndsAt).getTime() - nowMs) / 1000));
+  const overrunning = running.filter((s) => (left(s) ?? 0) < 0).length;
+  const ending = running.filter((s) => { const l = left(s); return l !== null && l >= 0 && l <= AMBER_SECONDS; }).length;
+  const free = stations.filter((s) => s.floorStatus === "available" && !s.currentBooking).length;
+  const items: { label: string; value: number; tone?: "warning" | "danger" }[] = [
+    { label: "Sessions live", value: running.length },
+    { label: "Ending in 10 min", value: ending, tone: ending > 0 ? "warning" : undefined },
+    { label: "Overrunning", value: overrunning, tone: overrunning > 0 ? "danger" : undefined },
+    { label: "Free now", value: free },
+  ];
+  return (
+    <ul aria-label="Floor summary" className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="floor-summary">
+      {items.map((i) => (
+        <li
+          key={i.label}
+          className={cn(
+            "flex items-baseline justify-between gap-2 rounded-md border bg-surface px-3 py-2",
+            i.tone === "warning" && "border-tone-warning-border bg-tone-warning-bg text-tone-warning-fg",
+            i.tone === "danger" && "border-tone-danger-border bg-tone-danger-bg text-tone-danger-fg",
+          )}
+        >
+          <span className="text-xs font-medium">{i.label}</span>
+          <span className="text-xl font-semibold tabular-nums">{i.value}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 export function LiveFloorScreen() {
   const { can } = useSession();
   const venue = useVenue();
-  const [f, setF, reset] = useUrlState({ status: ALL, view: "cards" });
-  const [completing, setCompleting] = useState<SessionRecord | null>(null);
+  const [f, setF, reset] = useUrlState({ status: ALL, view: "cards", sort: "station" });
   const floor = useLiveFloor();
   const live = useSessions({ state: "live", limit: 100 });
-  const nowMs = useServerClock(floor.data?.at, floor.dataUpdatedAt);
+  // One shared 1 s ticker for the whole page; the offset to server time is worked out once per fetch.
+  const nowMs = useFloorClock(floor.data?.at, floor.dataUpdatedAt);
+  const graceMinutes = floor.data?.showupGraceMinutes ?? 10;
   const sessionByBooking = useMemo(() => new Map((live.data?.items ?? []).map((s) => [s.bookingId, s])), [live.data]);
 
-  const stations = (floor.data?.stations ?? []).filter((s) => f.status === ALL || s.floorStatus === f.status);
+  const filtered = (floor.data?.stations ?? []).filter((s) => f.status === ALL || s.floorStatus === f.status);
+  const stations =
+    f.sort === "ending"
+      ? [...filtered].sort((a, b) => {
+          const [ga, ta] = endingSoonestKey(a);
+          const [gb, tb] = endingSoonestKey(b);
+          return ga - gb || ta - tb || a.stationName.localeCompare(b.stationName);
+        })
+      : filtered;
 
   let body;
   if (!can("operations.manage")) body = <ForbiddenState />;
@@ -175,7 +253,6 @@ export function LiveFloorScreen() {
         </TableHeader>
         <TableBody>
           {stations.map((s) => {
-            const t = nowMs === null ? null : timerText(s.sessionEndsAt, nowMs);
             const sess = s.currentBooking ? sessionByBooking.get(s.currentBooking.id) : undefined;
             return (
               <TableRow key={s.stationId}>
@@ -187,10 +264,12 @@ export function LiveFloorScreen() {
                   </div>
                 </TableCell>
                 <TableCell>{s.currentBooking?.customerName ?? "None"}</TableCell>
-                <TableCell className="tabular-nums">{t?.text ?? "None"}</TableCell>
+                <TableCell>
+                  <StationTimer s={s} nowMs={nowMs} graceMinutes={graceMinutes} layout="row" />
+                </TableCell>
                 <TableCell>{s.upcomingBooking ? `${s.upcomingBooking.customerName} at ${formatInstant(s.upcomingBooking.currentStartAt, venue.timezone, { timeStyle: "short" })}` : "None"}</TableCell>
                 <TableCell>
-                  <StationActions s={s} sessionFor={sess} onComplete={setCompleting} />
+                  <StationActions s={s} sessionFor={sess} />
                 </TableCell>
               </TableRow>
             );
@@ -202,7 +281,7 @@ export function LiveFloorScreen() {
     body = (
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {stations.map((s) => (
-          <StationCard key={s.stationId} s={s} nowMs={nowMs} sessionFor={s.currentBooking ? sessionByBooking.get(s.currentBooking.id) : undefined} onComplete={setCompleting} />
+          <StationCard key={s.stationId} s={s} nowMs={nowMs} graceMinutes={graceMinutes} sessionFor={s.currentBooking ? sessionByBooking.get(s.currentBooking.id) : undefined} />
         ))}
       </div>
     );
@@ -222,6 +301,7 @@ export function LiveFloorScreen() {
       }
     >
       <div className="flex flex-col gap-4">
+        {can("operations.manage") && floor.data ? <FloorSummary stations={floor.data.stations} nowMs={nowMs} /> : null}
         <FilterBar onReset={reset}>
           <div className="flex min-w-40 flex-col gap-1.5">
             <Label htmlFor="fl-status">Station status</Label>
@@ -233,6 +313,10 @@ export function LiveFloorScreen() {
             />
           </div>
           <div className="flex min-w-40 flex-col gap-1.5">
+            <Label htmlFor="fl-sort">Sort by</Label>
+            <Select id="fl-sort" value={f.sort} onValueChange={(v) => setF({ sort: v })} options={[{ value: "station", label: "Station order" }, { value: "ending", label: "Ending soonest" }]} />
+          </div>
+          <div className="flex min-w-40 flex-col gap-1.5">
             <Label htmlFor="fl-view">View</Label>
             <Select id="fl-view" value={f.view} onValueChange={(v) => setF({ view: v })} options={[{ value: "cards", label: "Cards" }, { value: "list", label: "List" }]} />
           </div>
@@ -242,7 +326,6 @@ export function LiveFloorScreen() {
         </p>
         {body}
       </div>
-      {completing ? <CompleteSessionDialog session={completing} open onOpenChange={(o) => !o && setCompleting(null)} /> : null}
     </ScreenFrame>
   );
 }

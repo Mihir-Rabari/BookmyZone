@@ -14,7 +14,6 @@ import { useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney, formatMoneyOrNone } from "@/lib/formatting";
 import type { Booking } from "@/lib/api/schemas";
 import { ActionError } from "./action-error";
-import { ConfirmPaymentDialog } from "./ConfirmPaymentDialog";
 import { useBookingMutations, useBookingQueries } from "./hooks";
 import { isoToZonedLocal, zonedLocalToIso } from "./time";
 
@@ -364,36 +363,5 @@ export function NoShowDialog({ booking, open, onOpenChange, onDone }: DialogProp
         <ActionError error={noShow.error} />
       </ConfirmDialog>
     </>
-  );
-}
-
-// ---------------------------------------------------------------- action bar
-type Which = "confirm_payment" | "check_in" | "adjust_arrival" | "shift" | "cancel" | "no_show" | null;
-
-/** Buttons for the actions the server lists in `permittedActions`. */
-export function BookingActions({ booking, size = "sm", onDone, initialShiftStartAt, onShiftClosed }: { booking: Booking; size?: "sm" | "md"; onDone?: () => void; initialShiftStartAt?: string; onShiftClosed?: () => void }) {
-  const [which, setWhich] = useState<Which>(initialShiftStartAt ? "shift" : null);
-  const can = (a: string) => booking.permittedActions.includes(a);
-  const close = (o: boolean) => {
-    if (!o) {
-      if (which === "shift") onShiftClosed?.();
-      setWhich(null);
-    }
-  };
-  const common = { booking, onDone, onOpenChange: close };
-  return (
-    <div className="flex flex-wrap gap-2">
-      {can("confirm_payment") ? <Button icon="confirm" size={size} onClick={() => setWhich("confirm_payment")}>Confirm payment</Button> : null}
-      {can("check_in") ? <Button icon="checkIn" size={size} onClick={() => setWhich("check_in")}>Check in</Button> : null}
-      {can("adjust_arrival") ? <Button icon="clock" size={size} onClick={() => setWhich("adjust_arrival")}>Correct arrival</Button> : null}
-      {can("shift") ? <Button icon="shift" size={size} variant="secondary" onClick={() => setWhich("shift")}>Shift</Button> : null}
-      {can("cancel") ? <Button icon="close" size={size} variant="secondary" onClick={() => setWhich("cancel")}>Cancel</Button> : null}
-      {can("no_show") ? <Button icon="noShow" size={size} variant="destructive" onClick={() => setWhich("no_show")}>No-show</Button> : null}
-      {which === "confirm_payment" ? <ConfirmPaymentDialog bookingId={booking.id} open onOpenChange={close} onDone={onDone} /> : null}
-      {which === "check_in" || which === "adjust_arrival" ? <CheckInDialog {...common} open /> : null}
-      {which === "shift" ? <ShiftDialog {...common} open initialStartAt={initialShiftStartAt} /> : null}
-      {which === "cancel" ? <CancelDialog {...common} open /> : null}
-      {which === "no_show" ? <NoShowDialog {...common} open /> : null}
-    </div>
   );
 }

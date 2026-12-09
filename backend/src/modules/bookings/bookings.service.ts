@@ -22,6 +22,7 @@ import { computeCancellation } from './cancellation';
 import { LoyaltyLedgerService } from '../loyalty/loyalty-ledger.service';
 import { IncludedUsageService, parseAllocation, type SerializedAllocation } from '../memberships/included-usage.service';
 import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
+import { DuesService } from '../billing/dues.service';
 import { InvoicesService } from '../billing/invoices.service';
 import { cancelRefundBlock, PaymentsCoreService } from '../payments/payments-core.service';
 import { moneyOut } from './money';
@@ -58,12 +59,13 @@ export function newReference(): string {
 /** States a booking only reaches once its payment (or cash/zero total) was accepted. pending_payment, expired and cancelled bookings are unconfirmed. */
 const PAYMENT_CONFIRMED_STATES: string[] = ['confirmed', 'live', 'completed', 'released_attention', 'no_show'];
 
-export function permittedActions(b: Pick<BookingRow, 'state' | 'shiftCount'>, maxShifts = 1): string[] {
+/** `dueMinor` is the unpaid balance of the booking; only a booking with money owed offers `collect_payment`. */
+export function permittedActions(b: Pick<BookingRow, 'state' | 'shiftCount'>, maxShifts = 1, dueMinor = 0): string[] {
   switch (b.state) {
     case 'pending_payment': return ['confirm_payment', 'release_hold', 'cancel'];
     case 'confirmed': return ['check_in', 'adjust_arrival', ...(b.shiftCount < maxShifts ? ['shift'] : []), 'cancel', 'no_show'];
     case 'released_attention': return ['check_in_recovery', 'adjust_arrival', ...(b.shiftCount < maxShifts ? ['shift'] : []), 'cancel', 'no_show'];
-    case 'live': return ['complete_session'];
+    case 'live': return ['complete_session', 'add_bar_order', ...(dueMinor > 0 ? ['collect_payment'] : [])];
     default: return [];
   }
 }
@@ -81,6 +83,7 @@ export class BookingsService {
     private readonly included: IncludedUsageService,
     private readonly paymentsCore: PaymentsCoreService,
     private readonly invoices: InvoicesService,
+    private readonly dues: DuesService,
     @Inject(APP_CONFIG) private readonly appConfig: AppConfig,
   ) {}
 
@@ -123,7 +126,7 @@ export class BookingsService {
       adjustments: adjustments.map((x) => ({ id: x.id, kind: x.kind, oldStartAt: x.oldStartAt.toISOString(), newStartAt: x.newStartAt.toISOString(), reason: x.reason, createdAt: x.createdAt.toISOString() })),
       session: s ? { id: s.id, state: s.state, version: Number(s.version), actualArrivalAt: s.actualArrivalAt?.toISOString() ?? null, actualStartAt: s.actualStartAt?.toISOString() ?? null, actualEndAt: s.actualEndAt?.toISOString() ?? null, earlyStartMinutes: s.earlyStartMinutes } : null,
       hold: h ? { id: h.id, state: h.state, expiresAt: h.expiresAt.toISOString(), version: Number(h.version) } : null,
-      permittedActions: permittedActions(b, maxShifts),
+      permittedActions: permittedActions(b, maxShifts, b.state === 'live' ? (await this.dues.balanceOf(r as Reader & Pick<Database, 'execute'>, venue.id, b.id)).dueMinor : 0),
       createdAt: b.createdAt.toISOString(), updatedAt: b.updatedAt.toISOString(),
     };
   }
