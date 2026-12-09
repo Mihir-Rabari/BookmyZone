@@ -151,7 +151,8 @@ describe('response bodies validate against the declared OpenAPI response schemas
     expect(cal2.events.length).toBeGreaterThan(0);
     expect(cal2.events[0].id).toBe(`booking:${cal2.events[0].entityId}`);
     expectContract('getCalendar', cal2);
-    ok(await f.quote({ stationId: f.stationIds[0]!, startAt: slot(33) }), 201); // a checkout hold shows up beside the booking holds
+    const held = ok(await f.quote({ stationId: f.stationIds[0]!, startAt: slot(33) }), 201);
+    ok(await f.post(`/quotes/${held.quoteId}/hold`)); // a checkout hold shows up beside the booking holds
     const holds = ok(await f.get('/holds'));
     expectContract('listBookingHolds', holds);
     expect(holds.items.some((i: any) => i.kind === 'checkout' && i.bookingId === null)).toBe(true);

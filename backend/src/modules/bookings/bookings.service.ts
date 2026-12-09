@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, inArray, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { VenueScope } from '../../common/auth/principal';
 import { ClockService } from '../../common/clock';
@@ -11,7 +11,7 @@ import { assertVersion } from '../../common/version';
 import { parseInput } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
 import {
-  attentionCases, auditEvents, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, customers, payments, quoteLines, quotes, refunds, sessions, stations,
+  attentionCases, auditEvents, bookingAdjustments, bookingHolds, bookingShifts, bookings, cancellationPreviews, checkoutHolds, customers, payments, quoteLines, quotes, refunds, sessions, stations,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '../config/config.service';
@@ -163,23 +163,24 @@ export class BookingsService {
   }
 
   /**
-   * Checkout holds: unexpired quotes that have not become a booking. Reaching checkout holds the station and slot for the quote's owner
-   * until `expiresAt` (the hold policy, default 7 minutes). Soonest to expire first; bounded, since each lapses within minutes.
+   * Checkout holds: a customer on the checkout screen holds the station and slot of their quote until `expiresAt` (the hold policy, default 7
+   * minutes), unless they released it or booked. A quote on its own is not listed. Soonest to expire first; bounded, since each lapses within minutes.
    */
   private async checkoutHoldItems(venue: VenueScope) {
     const now = this.clock.now();
     const rows = await this.db
-      .select({ q: quotes, customerName: customers.displayName, stationLabel: stations.label })
-      .from(quotes)
+      .select({ q: quotes, holdExpiresAt: checkoutHolds.expiresAt, customerName: customers.displayName, stationLabel: stations.label })
+      .from(checkoutHolds)
+      .innerJoin(quotes, and(eq(quotes.venueId, checkoutHolds.venueId), eq(quotes.id, checkoutHolds.quoteId)))
       .innerJoin(customers, and(eq(customers.venueId, quotes.venueId), eq(customers.id, quotes.customerId)))
       .innerJoin(stations, eq(stations.id, quotes.stationId))
-      .where(and(eq(quotes.venueId, venue.id), gt(quotes.expiresAt, now), sql`not exists (select 1 from bookings bk where bk.quote_id = ${quotes.id})`))
-      .orderBy(asc(quotes.expiresAt), asc(quotes.id))
+      .where(and(eq(checkoutHolds.venueId, venue.id), isNull(checkoutHolds.releasedAt), gt(checkoutHolds.expiresAt, now), sql`not exists (select 1 from bookings bk where bk.quote_id = ${quotes.id})`))
+      .orderBy(asc(checkoutHolds.expiresAt), asc(quotes.id))
       .limit(CHECKOUT_HOLDS_MAX);
-    return rows.map(({ q, customerName, stationLabel }) => {
+    return rows.map(({ q, holdExpiresAt, customerName, stationLabel }) => {
       const snap = (q.resourceSnapshot ?? {}) as { bundle?: { name?: string } | null };
       return {
-        id: q.id, kind: 'checkout' as const, bookingId: null, bookingReference: null, state: 'active', expiresAt: q.expiresAt.toISOString(), version: 1,
+        id: q.id, kind: 'checkout' as const, bookingId: null, bookingReference: null, state: 'active', expiresAt: holdExpiresAt.toISOString(), version: 1,
         quoteId: q.id, customerId: q.customerId, customerName, stationId: q.stationId, stationLabel, bundleName: snap.bundle?.name ?? null,
         startAt: q.startAt.toISOString(), endAt: new Date(q.startAt.getTime() + q.durationMinutes * 60_000).toISOString(), total: moneyOut(Number(q.totalMinor), q.currency.trim()),
       };
@@ -255,7 +256,8 @@ export class BookingsService {
 
     const [quote] = await tx.select().from(quotes).where(and(eq(quotes.venueId, venue.id), eq(quotes.id, b.quoteId))).limit(1).for('update');
     if (!quote) throw new AppException('NOT_FOUND', 'Quote not found');
-    if (quote.expiresAt <= now) throw new AppException('INVALID_INPUT', 'The quote has expired; request a new quote', { fieldErrors: [{ path: 'quoteId', message: 'quote expired', code: 'quote_expired' }] });
+    const [liveHold] = await tx.select({ id: checkoutHolds.id }).from(checkoutHolds).where(and(eq(checkoutHolds.venueId, venue.id), eq(checkoutHolds.quoteId, quote.id), isNull(checkoutHolds.releasedAt), gt(checkoutHolds.expiresAt, now))).limit(1);
+    if (quote.expiresAt <= now && !liveHold) throw new AppException('INVALID_INPUT', 'The quote has expired; request a new quote', { fieldErrors: [{ path: 'quoteId', message: 'quote expired', code: 'quote_expired' }] });
     if (String(quote.totalMinor) !== b.expectedQuoteTotal.amountMinor || quote.currency.trim() !== b.expectedQuoteTotal.currency) {
       throw new AppException('INVALID_INPUT', 'The quote total changed', { fieldErrors: [{ path: 'expectedQuoteTotal', message: 'does not match the quote', code: 'quote_total_mismatch' }], details: { quoteTotal: moneyOut(Number(quote.totalMinor), quote.currency.trim()) } });
     }
@@ -267,7 +269,7 @@ export class BookingsService {
       stationId: quote.stationId, bundleId: quote.bundleId, gameId: quote.gameId, accessoryId: quote.accessoryId, accessoryIds: quote.accessoryIds as string[], players: quote.players, startAt: quote.startAt, durationMinutes: quote.durationMinutes,
     }, { walkIn: b.walkIn });
 
-    // Another customer's live checkout hold on this slot blocks the booking (this customer's own quote is the hold they are converting).
+    // Another customer's live checkout hold on this slot blocks the booking (this customer's own hold is the one being converted).
     await this.ctx.assertNoCheckoutHold(tx, venue.id, v.members.map((m) => m.id), quote.startAt, v.endAt, quote.customerId);
 
     // Access gate and benefit stability at write time: the quote price is preserved, never silently recomputed.
@@ -286,6 +288,7 @@ export class BookingsService {
     const state = (b.paymentMethod === 'cash' && !awaitCash) || total === 0 ? 'confirmed' : 'pending_payment';
     const row = await this.insertBooking(tx, venue, actor, quote, state, v.endAt, b.walkIn ?? false, v.rules.versionIds['booking_rules'] ?? null);
     await this.ctx.allocate(tx, venue.id, row.id, quote.stationId, quote.accessoryId, quote.startAt, v.endAt);
+    await this.ctx.releaseCheckoutHolds(tx, venue.id, { quoteId: quote.id }); // the booking's own allocation replaces the checkout hold
     // Starting a session ALWAYS needs the customer code, whoever made the booking (admin form, customer app, bundle): every booking gets one at
     // creation, even while pending payment (it only matters from confirmed). The customer sees it in their app under the booking (same phone).
     // Exceptions: a walk-in (the customer is at the desk, staff start at once) gets none; bookings that predate this rule have a null code and stay

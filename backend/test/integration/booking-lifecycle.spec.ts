@@ -156,6 +156,31 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
         expect(n.rows[0].n).toBe(0);
       });
 
+      it('another customer\'s live checkout hold inside the new window refuses the early start until the hold is released', async () => {
+        const s = await f.createStation('Early6');
+        const t0 = slot(26);
+        const b = await book(s, t0);
+        const other = await f.createCustomer('Hold Holly');
+        const now = plus(t0, -45);
+        try {
+          clock.freeze(now);
+          const q = await f.quote({ stationId: s, startAt: plus(t0, -35), minutes: 30, customerId: other, walkIn: true });
+          expect(q.status, JSON.stringify(q.json)).toBe(201); // a bare quote holds nothing
+          const held = await f.post(`/quotes/${q.json.quoteId}/hold`);
+          expect(held.status, JSON.stringify(held.json)).toBe(200);
+          const refused = await checkIn(b, now);
+          expect(refused.status).toBe(409);
+          expect(refused.json.details?.reason).toBe('checkout_hold');
+          expect((await f.get(`/bookings/${b.id}`)).json.current.startAt).toBe(t0.toISOString()); // nothing moved
+          expect((await f.post(`/quotes/${q.json.quoteId}/release-hold`)).json.released).toBe(true);
+          const ok = await checkIn(b, now);
+          expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+          expect(ok.json.booking.current.startAt).toBe(now.toISOString());
+        } finally {
+          clock.freeze(null);
+        }
+      });
+
       it('moves the booking to [now, now + paid minutes], frees the old slot, keeps price, shiftCount and history, and replays idempotently', async () => {
         const s = await f.createStation('Early3');
         const t0 = slot(23);

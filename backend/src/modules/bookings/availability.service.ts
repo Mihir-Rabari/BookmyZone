@@ -43,7 +43,8 @@ export const freeStationsBody = z.strictObject({
 export class AvailabilityService {
   constructor(@Inject(DB) private readonly db: Database, private readonly config: ConfigService, private readonly clock: ClockService, private readonly ctx: BookingContextService) {}
 
-  async search(venue: VenueScope, raw: unknown) {
+  /** `viewerCustomerId`: the customer looking (their own checkout hold does not make a slot busy for them). */
+  async search(venue: VenueScope, raw: unknown, viewerCustomerId?: string | null) {
     const b = parseInput(availabilityBody, raw);
     const from = new Date(b.from);
     const to = new Date(b.to);
@@ -95,7 +96,7 @@ export class AvailabilityService {
         (busyByStation.get(key) ?? busyByStation.set(key, []).get(key)!).push(r);
       }
       // A customer who has reached checkout holds the slot until their timer ends; show it as busy to everyone else.
-      for (const h of await this.ctx.checkoutHolds(this.db, venue.id, bundleMembers ?? eligible.map((s) => s.id), from, horizonEnd)) {
+      for (const h of await this.ctx.checkoutHolds(this.db, venue.id, bundleMembers ?? eligible.map((s) => s.id), from, horizonEnd, viewerCustomerId ?? undefined)) {
         const key = bundleMembers ? eligible[0]!.id : h.stationId;
         (busyByStation.get(key) ?? busyByStation.set(key, []).get(key)!).push({ startAt: h.startAt, endAt: h.endAt });
       }
@@ -132,7 +133,7 @@ export class AvailabilityService {
    * inside opening hours, and the accessory (if any) has stock. One query for all stations, so a booking form can hide booked stations.
    * Display only; createBooking revalidates atomically. Start alignment and lead time are not judged here (walk-ins are exempt from both).
    */
-  async freeStations(venue: VenueScope, raw: unknown) {
+  async freeStations(venue: VenueScope, raw: unknown, viewerCustomerId?: string | null) {
     const b = parseInput(freeStationsBody, raw);
     const start = new Date(b.startAt);
     const end = new Date(start.getTime() + b.durationMinutes * 60_000);
@@ -161,15 +162,17 @@ export class AvailabilityService {
       ? new Set((await this.db.select({ stationId: stationAllocations.stationId }).from(stationAllocations)
         .where(and(inArray(stationAllocations.stationId, eligible.map((s) => s.id)), eq(stationAllocations.active, true), lt(stationAllocations.startAt, end), gt(stationAllocations.endAt, start)))).map((r) => r.stationId))
       : new Set<string>();
+    // Another customer's live checkout hold keeps the station busy for everyone else until their timer ends.
+    for (const h of await this.ctx.checkoutHolds(this.db, venue.id, eligible.map((s) => s.id), start, end, viewerCustomerId ?? undefined)) busy.add(h.stationId);
     return {
       startAt: start.toISOString(), endAt: end.toISOString(), reason: null,
       stations: eligible.filter((s) => !busy.has(s.id)).map((s) => ({ stationId: s.id, label: s.label, typeId: s.typeId, extraTypeIds: s.extraTypeIds, maxPlayers: s.maxPlayers })),
-      bundles: await this.freeBundles(venue.id, start, end, { players: b.players, gameStations, accStations, wantsAccessory: Boolean(b.accessoryId), typeFilter: b.stationTypeId }),
+      bundles: await this.freeBundles(venue.id, start, end, { players: b.players, gameStations, accStations, wantsAccessory: Boolean(b.accessoryId), typeFilter: b.stationTypeId, viewerCustomerId: viewerCustomerId ?? undefined }),
     };
   }
 
   /** Active bundles whose member stations are all free for the whole interval (and compatible with the chosen game and accessory). Display only. */
-  private async freeBundles(venueId: string, start: Date, end: Date, f: { players?: number; gameStations: Set<string> | null; accStations: Set<string> | null; wantsAccessory: boolean; typeFilter?: string }) {
+  private async freeBundles(venueId: string, start: Date, end: Date, f: { players?: number; gameStations: Set<string> | null; accStations: Set<string> | null; wantsAccessory: boolean; typeFilter?: string; viewerCustomerId?: string }) {
     if (f.typeFilter) return [];
     const list = await this.db.select().from(bundles).where(and(eq(bundles.venueId, venueId), eq(bundles.active, true), isNull(bundles.deletedAt))).orderBy(asc(bundles.name));
     if (!list.length) return [];
@@ -178,6 +181,7 @@ export class AvailabilityService {
     const activeIds = new Set((await this.db.select({ id: stations.id }).from(stations).where(and(inArray(stations.id, ids), eq(stations.active, true), isNull(stations.deletedAt)))).map((x) => x.id));
     const busy = new Set((await this.db.select({ stationId: stationAllocations.stationId }).from(stationAllocations)
       .where(and(inArray(stationAllocations.stationId, ids), eq(stationAllocations.active, true), lt(stationAllocations.startAt, end), gt(stationAllocations.endAt, start)))).map((x) => x.stationId));
+    for (const h of await this.ctx.checkoutHolds(this.db, venueId, ids, start, end, f.viewerCustomerId)) busy.add(h.stationId);
     return list.flatMap((bd) => {
       const members = links.filter((l) => l.bundleId === bd.id).map((l) => l.stationId).sort();
       const ok = members.length >= 2 && members.every((m) => activeIds.has(m) && !busy.has(m))

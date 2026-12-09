@@ -118,6 +118,9 @@ test.describe('setup, booking, payment, session, cancellation, refund, finance, 
     const lines = [30, 60, 90, 120].map((m) => ({ targetKind: 'station_type', targetId: ids.typeId, durationMinutes: m, amountMinor: String(m * 250), mode: 'base' }));
     const p = await call(admin, 'post', `${ADMIN}/pricing/versions`, { expectedVersion: 0, payload: { lines } }, idem());
     expect(p.status, JSON.stringify(p.json)).toBe(201);
+    // The journey books without choosing games; the game rule (on by default) has its own integration spec.
+    const rule = await call(admin, 'post', `${ADMIN}/policies/versions`, { expectedVersion: 0, payload: { kind: 'booking_rules', requireGame: false } }, idem());
+    expect(rule.status, JSON.stringify(rule.json)).toBe(201);
   });
 
   const quote = (stationId: string, startAt: Date, o: { minutes?: number; walkIn?: boolean } = {}) =>
@@ -141,10 +144,32 @@ test.describe('setup, booking, payment, session, cancellation, refund, finance, 
     const replay = await call(admin, 'post', `${ADMIN}/bookings`, body, key);
     expect(replay.headers['idempotency-replayed']).toBe('true');
     expect(replay.json.booking.id).toBe(a.json.booking.id);
-    // The clash is caught at checkout: a quote for a taken interval is refused before any booking is attempted.
+    // The clash is caught at the quote (checkout) step: an interval that is really taken is refused before any booking is attempted.
     const clash = await quote(ids.s1!, plus(start, 30));
     expect(clash.status).toBe(409);
     expect(clash.json.code).toBe('STATION_CONFLICT');
+  });
+
+  test('[BK-03] a quote holds nothing; the checkout hold blocks others, is replaced by a newer one and released on request', async () => {
+    const other = await call(admin, 'post', `${ADMIN}/customers`, { displayName: 'Other', phone: '+91 98765 43211' });
+    expect(other.status).toBe(201);
+    const t = slot(200);
+    const mine = await quote(ids.s6!, t);
+    const rival = await call(admin, 'post', `${ADMIN}/quotes`, { customerId: other.json.id, stationId: ids.s6, players: 2, startAt: t.toISOString(), durationMinutes: 60 });
+    expect(rival.status, JSON.stringify(rival.json)).toBe(201); // a price check blocks nobody
+    const held = await call(admin, 'post', `${ADMIN}/quotes/${mine.json.quoteId}/hold`, {});
+    expect(held.status, JSON.stringify(held.json)).toBe(200);
+    expect(held.json.expiresAt).toBeTruthy();
+    const blocked = await call(admin, 'post', `${ADMIN}/quotes`, { customerId: other.json.id, stationId: ids.s6, players: 2, startAt: t.toISOString(), durationMinutes: 60 });
+    expect(blocked.status).toBe(409);
+    expect(blocked.json.details.reason).toBe('checkout_hold');
+    // the same customer holding another quote replaces the first hold and frees its slot
+    const elsewhere = await quote(ids.s5!, slot(201));
+    expect((await call(admin, 'post', `${ADMIN}/quotes/${elsewhere.json.quoteId}/hold`, {})).status).toBe(200);
+    expect((await call(admin, 'post', `${ADMIN}/quotes`, { customerId: other.json.id, stationId: ids.s6, players: 2, startAt: t.toISOString(), durationMinutes: 60 })).status).toBe(201);
+    const rel = await call(admin, 'post', `${ADMIN}/quotes/${elsewhere.json.quoteId}/release-hold`, {});
+    expect(rel.status).toBe(200);
+    expect(rel.json.released).toBe(true);
   });
 
   test('[SH-01][SH-09] one shift is allowed, a second is rejected', async () => {
@@ -393,7 +418,7 @@ test.describe('contract', () => {
     // Round 3: minus 3 staff routes (U-12), plus password reset and customer dues collection.
     // Round 4: plus bundles (6), loyalty pools (3) and membership UPI confirmation (1).
     // Later rounds added more routes (customer app, categories, accessories); the count follows the contract.
-    expect(count).toBe(163);
+    expect(count).toBe(165);
     await anon.dispose();
   });
 });

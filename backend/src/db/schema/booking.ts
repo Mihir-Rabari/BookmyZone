@@ -73,6 +73,31 @@ export const quoteLines = pgTable(
   ],
 );
 
+/**
+ * A checkout hold: while a customer is on the review (checkout) screen their quote keeps its station and slot reserved until `expiresAt`
+ * (the hold policy, default 7 minutes). A quote on its own only prices and holds nothing. At most one unreleased hold per customer per venue
+ * (a new hold replaces the previous one); a booking made from the quote consumes it.
+ */
+export const checkoutHolds = pgTable(
+  'checkout_holds',
+  {
+    id: pk(),
+    ...scopeCols(),
+    quoteId: uuid('quote_id').notNull(),
+    customerId: uuid('customer_id').notNull(),
+    expiresAt: tz('expires_at').notNull(),
+    releasedAt: tz('released_at'),
+    createdAt: tz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    tenantFk('checkout_holds_venue_fk', [t.orgId, t.venueId], [venues.orgId, venues.id]),
+    tenantFk('checkout_holds_quote_fk', [t.venueId, t.quoteId], [quotes.venueId, quotes.id]),
+    tenantFk('checkout_holds_customer_fk', [t.venueId, t.customerId], [customers.venueId, customers.id]),
+    uniqueIndex('checkout_holds_one_active_uq').on(t.venueId, t.customerId).where(sql`${t.releasedAt} is null`),
+    index('checkout_holds_quote_idx').on(t.quoteId),
+  ],
+);
+
 export const bookings = pgTable(
   'bookings',
   {
