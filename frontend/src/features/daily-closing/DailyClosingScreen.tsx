@@ -162,7 +162,7 @@ function CloseForm({ date, expected, version, unresolved, onClosed }: { date: st
           <FormField label="Reason" error={errors.reason?.message} help={differs ? "Required because the counts differ." : unresolved > 0 ? "Optional. Mention why unresolved cases remain." : "Optional"} required={differs}>
             <Textarea rows={3} {...form.register("reason")} />
           </FormField>
-          <Button type="submit" loading={submit.isPending}>Close day</Button>
+          <Button icon="complete" type="submit" loading={submit.isPending}>Close day</Button>
         </form>
       </CardContent>
     </Card>

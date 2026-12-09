@@ -7,7 +7,6 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ConfigPublishPanel } from "@/features/config-kit/ConfigPublishPanel";
 import { ConfigScreenShell } from "@/features/config-kit/ConfigScreenShell";
-import { Icon } from "@/design-system/icons";
 import { useSession } from "@/lib/auth/session";
 import { useConfig } from "@/lib/query/hooks";
 import { AccessoriesScreen } from "@/features/accessories/AccessoriesScreen";
@@ -92,11 +91,11 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
                       <FormField label={`Total price ${i + 1}`} error={show(`durations.${i}.price`)}>
                         <Input inputMode="decimal" value={r.price} onChange={(e) => setDur(i, { price: e.target.value })} />
                       </FormField>
-                      <Button type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove duration tariff ${i + 1}`} onClick={() => editDraft((d) => ({ ...d, durations: d.durations.filter((_, k) => k !== i) }))}>Remove</Button>
+                      <Button icon="delete" type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove duration tariff ${i + 1}`} onClick={() => editDraft((d) => ({ ...d, durations: d.durations.filter((_, k) => k !== i) }))}>Remove</Button>
                     </div>
                   ))}
-                  <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => editDraft((d) => ({ ...d, durations: [...d.durations, { minutes: "", price: "" }] }))}>
-                    <Icon name="add" /> Add duration tariff
+                  <Button icon="add" type="button" variant="secondary" size="sm" className="self-start" onClick={() => editDraft((d) => ({ ...d, durations: [...d.durations, { minutes: "", price: "" }] }))}>
+                    Add duration tariff
                   </Button>
                 </CardContent>
               </Card>
@@ -116,11 +115,11 @@ function PricingEditor({ doc, reload }: { doc: ConfigDoc; reload: () => Promise<
                       <FormField label={`Player price total ${pos + 1}`} error={show(`players.${i}.price`)}>
                         <Input inputMode="decimal" value={r.price} onChange={(e) => setPl(i, { price: e.target.value })} />
                       </FormField>
-                      <Button type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove player price ${pos + 1}`} onClick={() => editDraft((d) => ({ ...d, players: d.players.filter((_, k) => k !== i) }))}>Remove</Button>
+                      <Button icon="delete" type="button" variant="ghost" size="sm" className="mt-6" aria-label={`Remove player price ${pos + 1}`} onClick={() => editDraft((d) => ({ ...d, players: d.players.filter((_, k) => k !== i) }))}>Remove</Button>
                     </div>
                   ))}
-                  <Button type="button" variant="secondary" size="sm" className="self-start" onClick={() => editDraft((d) => ({ ...d, players: [...d.players, { players: "", minutes: "", price: "" }] }))}>
-                    <Icon name="add" /> Add player price
+                  <Button icon="add" type="button" variant="secondary" size="sm" className="self-start" onClick={() => editDraft((d) => ({ ...d, players: [...d.players, { players: "", minutes: "", price: "" }] }))}>
+                    Add player price
                   </Button>
                 </CardContent>
               </Card>

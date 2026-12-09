@@ -2947,7 +2947,7 @@ export interface components {
             /** @description Interval at creation */
             original: components["schemas"]["IntervalDto"];
             payment: components["schemas"]["BookingPaymentSummaryDto"];
-            /** @description Actions the UI may offer now (check_in, shift, cancel, ...) */
+            /** @description Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, add_bar_order and (while money is owed) collect_payment */
             permittedActions: string[];
             players: number;
             /** Format: uuid */
@@ -3119,6 +3119,8 @@ export interface components {
             /** @description Open attention cases, separate from allocation and sessions */
             attention: components["schemas"]["AttentionCaseDto"][];
             liveSessions: components["schemas"]["LiveSessionDto"][];
+            /** @description Show-up grace in minutes: how long after the booked start a customer may arrive before the allocation is released */
+            showupGraceMinutes: number;
             stations: components["schemas"]["LiveFloorStationDto"][];
         };
         LiveFloorStationDto: {
@@ -7904,7 +7906,7 @@ export interface operations {
                      * @description UTC instant (ISO 8601)
                      */
                     actualArrivalAt: string;
-                    /** @description The six digit code of a booking made in the customer app (booking.requiresCheckinCode). Five wrong codes lock the check-in. */
+                    /** @description The six digit code the customer sees in their BookMyZone app (booking.requiresCheckinCode; every booking except walk-ins has one). Five wrong codes lock the check-in. */
                     code?: string;
                     /** @description Optimistic concurrency token from the last read */
                     expectedVersion: number;

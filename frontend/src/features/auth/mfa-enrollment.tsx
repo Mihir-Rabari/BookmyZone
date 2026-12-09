@@ -67,11 +67,11 @@ export function MfaEnrollment({ onEnrolled }: { onEnrolled?: () => void } = {}) 
         <div className="flex flex-wrap gap-2">
           {enabled ? (
             <>
-              <Button size="sm" variant="secondary" onClick={() => { setNotice(null); setView({ step: "password", action: "show" }); }}>Show QR code</Button>
-              <Button size="sm" variant="secondary" onClick={() => { setNotice(null); setView({ step: "password", action: "disable" }); }}>Turn off</Button>
+              <Button icon="view" size="sm" variant="secondary" onClick={() => { setNotice(null); setView({ step: "password", action: "show" }); }}>Show QR code</Button>
+              <Button icon="shield" size="sm" variant="secondary" onClick={() => { setNotice(null); setView({ step: "password", action: "disable" }); }}>Turn off</Button>
             </>
           ) : (
-            <Button size="sm" onClick={() => { setNotice(null); setView({ step: "password", action: "enable" }); }}>Set up authenticator app</Button>
+            <Button icon="shield" size="sm" onClick={() => { setNotice(null); setView({ step: "password", action: "enable" }); }}>Set up authenticator app</Button>
           )}
         </div>
       ) : null}
@@ -140,8 +140,8 @@ function PasswordStep({ action, onCancel, onDone }: { action: "enable" | "show" 
         <Input type="password" autoComplete="current-password" {...form.register("password")} />
       </FormField>
       <div className="flex gap-2">
-        <Button type="submit" size="sm" variant={action === "disable" ? "destructive" : "primary"} loading={form.formState.isSubmitting}>{label}</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button icon={action === "disable" ? "shield" : "check"} type="submit" size="sm" variant={action === "disable" ? "destructive" : "primary"} loading={form.formState.isSubmitting}>{label}</Button>
+        <Button icon="close" type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -207,8 +207,8 @@ function ScanStep({ uri, backupCodes, onCancel, onVerified }: { uri: string; bac
           <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...form.register("code")} />
         </FormField>
         <div className="flex gap-2">
-          <Button type="submit" size="sm" loading={form.formState.isSubmitting}>Verify and turn on</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+          <Button icon="shield" type="submit" size="sm" loading={form.formState.isSubmitting}>Verify and turn on</Button>
+          <Button icon="close" type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
         </div>
       </form>
     </div>

@@ -46,7 +46,7 @@ export function MfaForm() {
       <FormField label="Authentication code" help="Enter the 6 digit code from your authenticator app." error={form.formState.errors.code?.message} required>
         <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...form.register("code")} />
       </FormField>
-      <Button type="submit" loading={form.formState.isSubmitting}>Verify</Button>
+      <Button icon="shield" type="submit" loading={form.formState.isSubmitting}>Verify</Button>
     </form>
   );
 }

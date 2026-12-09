@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import type { IconName } from "@/design-system/icons";
 import { AlertDialog, AlertDialogContent } from "./alert-dialog";
 import { Label } from "./label";
 import { Textarea } from "./input";
@@ -15,6 +16,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  confirmIcon,
   destructive,
   requireReason,
   loading,
@@ -26,6 +28,7 @@ export function ConfirmDialog({
   title: string;
   description: string;
   confirmLabel: string;
+  confirmIcon?: IconName;
   destructive?: boolean;
   requireReason?: boolean;
   loading?: boolean;
@@ -46,6 +49,7 @@ export function ConfirmDialog({
         title={title}
         description={description}
         confirmLabel={confirmLabel}
+        confirmIcon={confirmIcon}
         confirmVariant={destructive ? "destructive" : "primary"}
         confirmLoading={loading}
         confirmDisabled={missing}

@@ -450,7 +450,7 @@
             "$ref": "#/components/schemas/BookingPaymentSummaryDto"
           },
           "permittedActions": {
-            "description": "Actions the UI may offer now (check_in, shift, cancel, ...)",
+            "description": "Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, add_bar_order and (while money is owed) collect_payment",
             "items": {
               "type": "string"
             },
@@ -1081,6 +1081,10 @@
             },
             "type": "array"
           },
+          "showupGraceMinutes": {
+            "description": "Show-up grace in minutes: how long after the booked start a customer may arrive before the allocation is released",
+            "type": "number"
+          },
           "stations": {
             "items": {
               "$ref": "#/components/schemas/LiveFloorStationDto"
@@ -1090,6 +1094,7 @@
         },
         "required": [
           "at",
+          "showupGraceMinutes",
           "stations",
           "liveSessions",
           "attention"
@@ -9527,7 +9532,7 @@
                     "type": "string"
                   },
                   "code": {
-                    "description": "The six digit code of a booking made in the customer app (booking.requiresCheckinCode). Five wrong codes lock the check-in.",
+                    "description": "The six digit code the customer sees in their BookMyZone app (booking.requiresCheckinCode; every booking except walk-ins has one). Five wrong codes lock the check-in.",
                     "pattern": "^\\d{6}$",
                     "type": "string"
                   },

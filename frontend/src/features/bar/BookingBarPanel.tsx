@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Icon } from "@/design-system/icons";
 import { formatMoney } from "@/lib/formatting";
 import { NewOrderDialog, SettleDialog } from "./BarDialogs";
 import { OrderCard } from "./BarScreen";
@@ -27,8 +26,8 @@ export function BookingBarPanel({ bookingId, state }: { bookingId: string; state
           <h2 className="text-base font-medium">Bar tab</h2>
           <div className="flex items-center gap-2">
             {due ? <Badge tone="warning">{formatMoney(t.due)} due</Badge> : t.orders.length ? <Badge tone="success">Paid</Badge> : null}
-            {state === "live" ? <Button size="sm" variant="secondary" onClick={() => setAdding(true)}><Icon name="add" /> Add order</Button> : null}
-            {due ? <Button size="sm" onClick={() => setSettling(true)}>Mark paid</Button> : null}
+            {state === "live" ? <Button icon="add" size="sm" variant="secondary" onClick={() => setAdding(true)}>Add order</Button> : null}
+            {due ? <Button icon="collect" size="sm" onClick={() => setSettling(true)}>Mark paid</Button> : null}
           </div>
         </div>
         {t.orders.length === 0 ? <p className="text-sm text-foreground-muted">Nothing ordered yet.</p> : (

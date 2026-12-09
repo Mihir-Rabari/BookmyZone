@@ -69,10 +69,10 @@ export function ConfirmPaymentDialog({ bookingId, open, onOpenChange, onDone }: 
           </FormField>
           <ActionError error={confirm.error ?? booking.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button icon="close" variant="secondary" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button type="submit" loading={confirm.isPending} disabled={!b}>
+            <Button icon="confirm" type="submit" loading={confirm.isPending} disabled={!b}>
               {cash ? "Confirm booking" : "Confirm payment"}
             </Button>
           </DialogFooter>

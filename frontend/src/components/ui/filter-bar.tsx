@@ -23,7 +23,7 @@ export function FilterBar({
     >
       {children}
       {onReset ? (
-        <Button variant="ghost" size="sm" onClick={onReset}>
+        <Button icon="filter" variant="ghost" size="sm" onClick={onReset}>
           Reset filters
         </Button>
       ) : null}

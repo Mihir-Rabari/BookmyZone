@@ -29,6 +29,9 @@ type Handler = (c: Ctx) => unknown;
 interface Route { method: string; re: RegExp; keys: string[]; handler: Handler }
 
 const iso = (d: Date) => d.toISOString();
+/** Mock customer codes (the real server issues a random 6 digits per booking and never sends it to admins). */
+export const MOCK_CHECKIN_CODE = "482913";
+const MOCK_CHECKIN_CODES = new Map<string, string>();
 const addMin = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
 
 /** Undefined entries must not override the empty scope: a missing list means no restriction. */
@@ -106,7 +109,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     ({
       pending_payment: b.paymentMethod === "upi" ? ["cancel", "confirm_payment"] : ["cancel"],
       confirmed: ["check_in", "shift", "cancel", "no_show"],
-      live: ["complete_session"],
+      live: ["complete_session", "add_bar_order"],
       released_attention: ["adjust_arrival", "shift", "cancel", "no_show"],
       completed: [],
       cancelled: [],
@@ -465,8 +468,10 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       durationMinutes: i.durationMinutes, total: quote.total, paymentMethod: method, shiftUid: null, permittedActions: [], quoteId: quote.quoteId,
       payment: { confirmed: !upi, utr: null, note: null, method: method === "cash" ? "cash" : method === "upi" ? "upi" : null, claimedUtr: null },
     };
+    // Every booking except a walk-in carries a customer code (the customer sees it in their app); starting the session needs it.
+    if (c.body.walkIn !== true) { b.requiresCheckinCode = true; MOCK_CHECKIN_CODES.set(b.id, MOCK_CHECKIN_CODE); }
     db.bookings.push(b);
-    const paidNow = c.body.amountPaidMinor as string | undefined;
+    const paidNow =c.body.amountPaidMinor as string | undefined;
     if (paidNow !== undefined && (method !== "cash" || BigInt(paidNow) <= 0n || BigInt(paidNow) > BigInt(quote.total.amountMinor))) throw err(400, "INVALID_INPUT", "Invalid input", { amountPaidMinor: ["Cash only, more than zero and at most the total"] });
     const pay: S.Payment = { id: id("pay"), version: 1, bookingId: b.id, membershipId: null, method, status: upi ? "pending" : "captured", amount: paidNow ? money(BigInt(paidNow), quote.total.currency) : quote.total, refunded: money(0), createdAt: iso(now()) };
     db.payments.push(pay);
@@ -515,6 +520,12 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   bookingAction("check-in", (c, b) => {
     if (b.state === "released_attention") throw err(422, "SHOWUP_EXPIRED", "The arrival grace period has passed");
     if (b.state !== "confirmed") throw err(422, "INVALID_TRANSITION", "Booking cannot be checked in now");
+    const expectedCode = MOCK_CHECKIN_CODES.get(b.id);
+    if (expectedCode) {
+      const given = typeof c.body.code === "string" ? c.body.code : "";
+      if (!given) throw err(400, "INVALID_INPUT", "The customer code is wrong", { code: ["the customer code is required"] });
+      if (given !== expectedCode) throw err(400, "INVALID_INPUT", "The customer code is wrong", { code: ["does not match the customer code"] });
+    }
     const nowAt = now();
     let early: number | null = null;
     if (nowAt < new Date(b.currentStartAt)) {
@@ -644,10 +655,10 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       return {
         stationId: s.id, stationName: s.name, stationTypeName: type?.name ?? "", floorStatus: status, attention,
         currentBooking: live ? refreshActions(live) : null, upcomingBooking: upcoming ? refreshActions(upcoming) : null,
-        sessionEndsAt: live?.currentEndAt ?? null, serverNow: iso(at), billTotal: live?.total ?? null,
+        sessionEndsAt: live?.currentEndAt ?? null, sessionStartedAt: (live && db.sessions.find((x) => x.bookingId === live.id)?.startedAt) || null, serverNow: iso(at), billTotal: live?.total ?? null,
       };
     });
-    return { at: iso(at), stations };
+    return { at: iso(at), showupGraceMinutes: 10, stations };
   });
   r("GET", `${V}/calendar`, (c) => {
     const from = new Date(c.query.from);

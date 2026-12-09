@@ -312,11 +312,11 @@ function WizardBody({ pool, onSaved, onCancel }: { pool?: LoyaltyPool; onSaved: 
       ) : null}
 
       <div className="flex items-center justify-between gap-2 border-t pt-3">
-        <Button variant="ghost" onClick={step === 0 ? onCancel : () => setStep(step - 1)}>{step === 0 ? "Cancel" : "Back"}</Button>
+        <Button icon={step === 0 ? "close" : "chevronLeft"} variant="ghost" onClick={step === 0 ? onCancel : () => setStep(step - 1)}>{step === 0 ? "Cancel" : "Back"}</Button>
         {step < STEPS.length - 1 ? (
-          <Button onClick={next}>Next</Button>
+          <Button icon="chevronRight" onClick={next}>Next</Button>
         ) : (
-          <Button onClick={() => void save()} loading={saving} disabled={tie}>{pool ? "Save changes" : "Create loyalty"}</Button>
+          <Button icon="save" onClick={() => void save()} loading={saving} disabled={tie}>{pool ? "Save changes" : "Create loyalty"}</Button>
         )}
       </div>
     </div>

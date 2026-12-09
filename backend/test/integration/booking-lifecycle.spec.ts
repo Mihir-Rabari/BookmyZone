@@ -258,6 +258,23 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       });
     });
 
+    it('a live booking offers the session actions itself, so every screen can show them (issue 31)', async () => {
+      const s = await f.createStation('PA-live');
+      const t0 = slot(18);
+      const b = await book(s, t0);
+      expect(b.permittedActions).not.toContain('complete_session');
+      clock.freeze(plus(t0, 5));
+      const ok = await checkIn(b, plus(t0, 5));
+      expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+      expect(ok.json.booking.permittedActions).toEqual(expect.arrayContaining(['complete_session', 'add_bar_order']));
+      expect(ok.json.booking.permittedActions).not.toContain('collect_payment'); // paid in full
+      const got = await f.get(`/bookings/${b.id}`);
+      expect(got.json.permittedActions).toEqual(expect.arrayContaining(['complete_session', 'add_bar_order']));
+      const fl = await f.get('/live-floor');
+      expect(typeof fl.json.showupGraceMinutes).toBe('number');
+      clock.freeze(null);
+    });
+
     it('check-in is idempotent, and completion is idempotent without overtime billing', async () => {
       const s = await f.createStation('C1');
       const t0 = slot(16);

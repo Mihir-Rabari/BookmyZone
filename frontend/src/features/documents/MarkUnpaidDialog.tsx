@@ -53,10 +53,10 @@ export function MarkUnpaidDialog({ bookingId, payment, open, onOpenChange, onDon
           </FormField>
           <ActionError error={mark.error} />
           <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button icon="close" type="button" variant="secondary" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="destructive" loading={mark.isPending}>
+            <Button icon="restore" type="submit" variant="destructive" loading={mark.isPending}>
               Mark unpaid
             </Button>
           </DialogFooter>

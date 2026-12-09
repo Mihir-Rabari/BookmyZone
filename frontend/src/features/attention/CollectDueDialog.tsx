@@ -8,7 +8,7 @@ import { MarkCollected } from "@/features/documents/BookingBillingPanel";
 import { useBookingInvoice } from "@/features/documents/hooks";
 
 /** Unpaid dues are resolved by collecting the money, not by the check-in actions: this records the cash and the case closes itself at zero. */
-export function CollectDueDialog({ item, bookingId, onOpenChange }: { item: AttentionCase; bookingId: string; onOpenChange: (o: boolean) => void }) {
+export function CollectDueDialog({ item, bookingId, onOpenChange }: { item: Pick<AttentionCase, "customerName" | "stationName">; bookingId: string; onOpenChange: (o: boolean) => void }) {
   const q = useBookingInvoice(bookingId);
   const due = q.data?.balance.due;
   return (

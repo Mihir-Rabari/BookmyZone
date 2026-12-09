@@ -279,6 +279,7 @@ describe("attention, live floor and calendar", () => {
     const alloc = (bookingId: string | null, extra = {}) => ({ allocationId: ID, bookingId, maintenanceId: null, state: "live", startAt: T, endAt: T2, ...extra });
     const floor = {
       at: T,
+      showupGraceMinutes: 10,
       stations: [
         { stationId: ID, label: "Console 1", active: true, allocation: alloc(ID), next: alloc(ID2, { state: "confirmed" }), session: { id: ID2, bookingId: ID, actualStartAt: T } },
         { stationId: ID2, label: "PC 1", active: false, allocation: null, next: null, session: null },
@@ -289,7 +290,7 @@ describe("attention, live floor and calendar", () => {
     expect(check(respSchema("get", "live-floor"), floor)).toBeNull();
     const { wire } = recorder(withLookups((r) => (r.path.endsWith("/live-floor") ? floor : { ...BOOKING, id: r.path.split("/").pop(), state: "live" })));
     const f = S.liveFloorSchema.parse(await wire.request({ method: "GET", path: ui("live-floor"), query: { at: T } }));
-    expect(f.stations[0]).toMatchObject({ stationName: "Console 1", stationTypeName: "Console lounge", floorStatus: "live", attention: true, sessionEndsAt: T2, serverNow: T });
+    expect(f.stations[0]).toMatchObject({ stationName: "Console 1", stationTypeName: "Console lounge", floorStatus: "live", attention: true, sessionEndsAt: T2, sessionStartedAt: T, serverNow: T });
     expect(f.stations[0].currentBooking?.id).toBe(ID);
     expect(f.stations[0].upcomingBooking?.id).toBe(ID2);
     expect(f.stations[1]).toMatchObject({ floorStatus: "offline", currentBooking: null });

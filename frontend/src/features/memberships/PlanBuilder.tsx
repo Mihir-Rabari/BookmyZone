@@ -12,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Icon } from "@/design-system/icons";
 import { ApiError, describeError } from "@/lib/api";
 import type { MembershipPlan } from "@/lib/api/schemas";
 import { useResourceMutations } from "@/lib/query/hooks";
@@ -137,8 +136,8 @@ export function PlanBuilder({ plan, onDone }: { plan?: MembershipPlan; onDone: (
               <h3 id="rules-heading" className="text-base font-semibold">
                 Rules ({fields.length})
               </h3>
-              <Button type="button" variant="secondary" size="sm" disabled={fields.length >= MAX_RULES} onClick={() => append(emptyRule())}>
-                <Icon name="add" /> Add rule
+              <Button icon="add" type="button" variant="secondary" size="sm" disabled={fields.length >= MAX_RULES} onClick={() => append(emptyRule())}>
+                Add rule
               </Button>
             </div>
             {errors.rules?.message ? <p role="alert" className="text-xs text-tone-danger-fg">{errors.rules.message}</p> : null}
@@ -155,7 +154,7 @@ export function PlanBuilder({ plan, onDone }: { plan?: MembershipPlan; onDone: (
         </fieldset>
 
         <DialogFooter>
-          <Button type="submit" loading={saving} disabled={archived}>
+          <Button icon="save" type="submit" loading={saving} disabled={archived}>
             {plan ? "Save changes" : "Create plan"}
           </Button>
         </DialogFooter>
@@ -210,8 +209,8 @@ function RuleEditor({
     <fieldset className="flex flex-col gap-4 rounded-lg border p-4" aria-label={`Rule ${index + 1}`}>
       <div className="flex items-start justify-between gap-2">
         <h4 className="text-sm font-semibold">Rule {index + 1}</h4>
-        <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove rule ${index + 1}`}>
-          <Icon name="close" /> Remove
+        <Button icon="close" type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Remove rule ${index + 1}`}>
+          Remove
         </Button>
       </div>
       <FormField label="Rule name" error={errors.name?.message} required>

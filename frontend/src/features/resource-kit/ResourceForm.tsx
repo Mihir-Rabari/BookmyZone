@@ -170,10 +170,10 @@ export function ResourceForm({
       })}
       {children?.(watched)}
       <DialogFooter>
-        <Button type="button" variant="secondary" onClick={onCancel}>
+        <Button icon="close" type="button" variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" loading={isSubmitting}>
+        <Button icon="save" type="submit" loading={isSubmitting}>
           {submitLabel}
         </Button>
       </DialogFooter>

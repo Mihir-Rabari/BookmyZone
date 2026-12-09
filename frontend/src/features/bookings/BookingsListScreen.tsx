@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Icon } from "@/design-system/icons";
 import { DatePicker } from "@/components/ui/date-picker";
 import { DataTable } from "@/components/ui/data-table";
 import { FilterBar } from "@/components/ui/filter-bar";
@@ -113,7 +114,7 @@ export function BookingsListScreen() {
         enableSorting: false,
         cell: ({ row }) =>
           row.original.permittedActions.includes("confirm_payment") ? (
-            <Button size="sm" onClick={() => setConfirming(row.original.id)} aria-label={`Confirm payment for ${row.original.customerName}`}>
+            <Button icon="confirm" size="sm" onClick={() => setConfirming(row.original.id)} aria-label={`Confirm payment for ${row.original.customerName}`}>
               Confirm payment
             </Button>
           ) : null,
@@ -135,7 +136,7 @@ export function BookingsListScreen() {
       path="/bookings"
       actions={
         <Link href="/bookings/new" className={buttonVariants()}>
-          New booking
+          <Icon name="add" /> New booking
         </Link>
       }
     >
@@ -143,7 +144,7 @@ export function BookingsListScreen() {
         <CheckoutHolds />
         <div role="group" aria-label="Payment confirmation" className="flex gap-2">
           {TABS.map((t) => (
-            <Button key={t.value} size="sm" variant={f.state === t.value ? "primary" : "secondary"} aria-pressed={f.state === t.value} onClick={() => changeFilter({ state: t.value })}>
+            <Button iconless key={t.value} size="sm" variant={f.state === t.value ? "primary" : "secondary"} aria-pressed={f.state === t.value} onClick={() => changeFilter({ state: t.value })}>
               {t.label}
             </Button>
           ))}

@@ -93,7 +93,7 @@ export function PlanPreview({ plan }: { plan: MembershipPlan }) {
           <Input inputMode="numeric" value={duration} onChange={(e) => setDuration(e.target.value)} />
         </FormField>
         <div className="sm:col-span-2">
-          <Button type="submit" loading={run.isPending}>
+          <Button icon="search" type="submit" loading={run.isPending}>
             Check eligibility
           </Button>
         </div>

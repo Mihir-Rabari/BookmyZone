@@ -14,7 +14,6 @@ import { useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney, formatMoneyOrNone } from "@/lib/formatting";
 import type { Booking } from "@/lib/api/schemas";
 import { ActionError } from "./action-error";
-import { ConfirmPaymentDialog } from "./ConfirmPaymentDialog";
 import { useBookingMutations, useBookingQueries } from "./hooks";
 import { isoToZonedLocal, zonedLocalToIso } from "./time";
 
@@ -50,7 +49,7 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
   const clock = (d: Date | string) => formatInstant(typeof d === "string" ? d : d.toISOString(), venue.timezone, { timeStyle: "short" });
 
   const submit = form.handleSubmit((v) => {
-    if (needsCode && !/^\d{6}$/.test(v.code.trim())) return form.setError("code", { message: "Enter the 6 digit code the customer shows in their app" });
+    if (needsCode && !/^\d{6}$/.test(v.code.trim())) return form.setError("code", { message: "Ask the customer for the 6 digit code shown in their BookMyZone app" });
     const actualArrivalAt = zonedLocalToIso(v.arrival, venue.timezone);
     if (!actualArrivalAt) return form.setError("arrival", { message: "Enter a valid date and time" });
     if (released && v.reason.trim().length < 3) return form.setError("reason", { message: "A reason of at least 3 characters is required to correct a missed check-in" });
@@ -78,7 +77,7 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           {needsCode ? (
-            <FormField label="Customer code" error={errors.code?.message} help="Ask the customer for the 6 digit code shown on their booking in the app." required>
+            <FormField label="Customer code" error={errors.code?.message} help="Ask the customer for the 6 digit code shown in their BookMyZone app." required>
               <Input autoFocus inputMode="numeric" autoComplete="off" maxLength={6} {...form.register("code")} />
             </FormField>
           ) : null}
@@ -95,10 +94,10 @@ export function CheckInDialog({ booking, open, onOpenChange, onDone }: DialogPro
           </FormField>
           <ActionError error={mutation.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button icon="close" variant="secondary" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button type="submit" loading={mutation.isPending}>
+            <Button icon={released ? "clock" : "checkIn"} type="submit" loading={mutation.isPending}>
               {released ? "Correct arrival" : "Check in"}
             </Button>
           </DialogFooter>
@@ -170,7 +169,7 @@ export function ShiftDialog({ booking, open, onOpenChange, onDone, initialStartA
               <Input type="datetime-local" {...form.register("to")} />
             </FormField>
             <div className="sm:col-span-2">
-              <Button type="submit" variant="secondary" loading={shiftSearch.isPending} disabled={allowanceUsed}>
+              <Button icon="search" type="submit" variant="secondary" loading={shiftSearch.isPending} disabled={allowanceUsed}>
                 Find available slots
               </Button>
             </div>
@@ -218,10 +217,10 @@ export function ShiftDialog({ booking, open, onOpenChange, onDone, initialStartA
           ) : null}
           <ActionError error={shift.error} />
           <DialogFooter>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button icon="close" variant="secondary" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button disabled={!selected || allowanceUsed} onClick={() => setConfirming(true)}>
+            <Button icon="shift" disabled={!selected || allowanceUsed} onClick={() => setConfirming(true)}>
               Review shift
             </Button>
           </DialogFooter>
@@ -236,7 +235,7 @@ export function ShiftDialog({ booking, open, onOpenChange, onDone, initialStartA
             ? `Move ${booking.customerName} on ${booking.stationName} from ${fmt(booking.currentStartAt)} to ${fmt(selected)} for the full ${booking.durationMinutes} minutes. This uses the booking's one shift allowance and creates a shift UID.`
             : ""
         }
-        confirmLabel="Shift booking"
+        confirmLabel="Shift booking" confirmIcon="shift"
         requireReason
         loading={shift.isPending}
         onConfirm={(reason) => {
@@ -286,7 +285,7 @@ export function CancelDialog({ booking, open, onOpenChange, onDone }: DialogProp
             <Textarea rows={3} {...form.register("reason", { onChange: () => cancelPreview.reset() })} />
           </FormField>
           <div>
-            <Button type="submit" variant="secondary" loading={cancelPreview.isPending}>
+            <Button icon="refunds" type="submit" variant="secondary" loading={cancelPreview.isPending}>
               Preview refund
             </Button>
           </div>
@@ -304,10 +303,10 @@ export function CancelDialog({ booking, open, onOpenChange, onDone }: DialogProp
         ) : null}
         <ActionError error={cancel.error} />
         <DialogFooter>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button icon="chevronLeft" variant="secondary" onClick={() => onOpenChange(false)}>
             Keep booking
           </Button>
-          <Button
+          <Button icon="close"
             variant="destructive"
             disabled={!preview}
             loading={cancel.isPending}
@@ -344,7 +343,7 @@ export function NoShowDialog({ booking, open, onOpenChange, onDone }: DialogProp
         onOpenChange={onOpenChange}
         title="Mark as no-show"
         description={`${booking.customerName} did not arrive for ${booking.stationName}. The payment of ${formatMoneyOrNone(booking.total)} is forfeited and the allocation is released.`}
-        confirmLabel="Mark no-show"
+        confirmLabel="Mark no-show" confirmIcon="noShow"
         destructive
         requireReason
         loading={noShow.isPending}
@@ -364,36 +363,5 @@ export function NoShowDialog({ booking, open, onOpenChange, onDone }: DialogProp
         <ActionError error={noShow.error} />
       </ConfirmDialog>
     </>
-  );
-}
-
-// ---------------------------------------------------------------- action bar
-type Which = "confirm_payment" | "check_in" | "adjust_arrival" | "shift" | "cancel" | "no_show" | null;
-
-/** Buttons for the actions the server lists in `permittedActions`. */
-export function BookingActions({ booking, size = "sm", onDone, initialShiftStartAt, onShiftClosed }: { booking: Booking; size?: "sm" | "md"; onDone?: () => void; initialShiftStartAt?: string; onShiftClosed?: () => void }) {
-  const [which, setWhich] = useState<Which>(initialShiftStartAt ? "shift" : null);
-  const can = (a: string) => booking.permittedActions.includes(a);
-  const close = (o: boolean) => {
-    if (!o) {
-      if (which === "shift") onShiftClosed?.();
-      setWhich(null);
-    }
-  };
-  const common = { booking, onDone, onOpenChange: close };
-  return (
-    <div className="flex flex-wrap gap-2">
-      {can("confirm_payment") ? <Button size={size} onClick={() => setWhich("confirm_payment")}>Confirm payment</Button> : null}
-      {can("check_in") ? <Button size={size} onClick={() => setWhich("check_in")}>Check in</Button> : null}
-      {can("adjust_arrival") ? <Button size={size} onClick={() => setWhich("adjust_arrival")}>Correct arrival</Button> : null}
-      {can("shift") ? <Button size={size} variant="secondary" onClick={() => setWhich("shift")}>Shift</Button> : null}
-      {can("cancel") ? <Button size={size} variant="secondary" onClick={() => setWhich("cancel")}>Cancel</Button> : null}
-      {can("no_show") ? <Button size={size} variant="destructive" onClick={() => setWhich("no_show")}>No-show</Button> : null}
-      {which === "confirm_payment" ? <ConfirmPaymentDialog bookingId={booking.id} open onOpenChange={close} onDone={onDone} /> : null}
-      {which === "check_in" || which === "adjust_arrival" ? <CheckInDialog {...common} open /> : null}
-      {which === "shift" ? <ShiftDialog {...common} open initialStartAt={initialShiftStartAt} /> : null}
-      {which === "cancel" ? <CancelDialog {...common} open /> : null}
-      {which === "no_show" ? <NoShowDialog {...common} open /> : null}
-    </div>
   );
 }

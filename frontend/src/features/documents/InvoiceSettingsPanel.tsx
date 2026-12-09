@@ -77,7 +77,7 @@ function SettingsForm({ settings }: { settings: InvoiceSettings }) {
       <FormField label="Invoice year starts in" error={errors.yearStartMonth} help="Invoice, receipt and credit note numbers are issued per venue in a sequence for each financial year, restart in this month, and are never edited or reused after issue.">
         <Select options={MONTHS.map((n, i) => ({ value: String(i + 1), label: n }))} value={month} onValueChange={setMonth} />
       </FormField>
-      <div><Button type="submit" loading={update.isPending}>Save invoice settings</Button></div>
+      <div><Button icon="save" type="submit" loading={update.isPending}>Save invoice settings</Button></div>
     </form>
   );
 }

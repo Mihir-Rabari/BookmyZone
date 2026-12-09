@@ -50,7 +50,7 @@ export class BookingChangesService {
   ) {}
 
   /**
-   * A booking made in the customer app has a six digit code the customer shows at the desk. It is checked before anything is locked, on its own
+   * Every booking that is not a walk-in has a six digit code (see BookingsService.create; older bookings with a null code need none) the customer shows at the desk. It is checked before anything is locked, on its own
    * connection, so a wrong guess is counted even though the check-in itself fails; after five wrong guesses the booking refuses more.
    */
   private async verifyCheckinCode(venueId: string, bookingId: string, given: string | undefined): Promise<void> {
