@@ -179,7 +179,11 @@ describe('pricing round review fixes (real PostgreSQL)', () => {
       };
       await play(gEx, slot(500));
       await play(gOpen, slot(510));
-      const sum = async (poolId: string) => ((await f.get(`/customers/${customer}/rewards`)).json.pools as any[]).find((x) => x.poolId === poolId);
+      // Pool progress is kept per month of play; read it as of the day the sessions were played, not the day the suite runs (these slots are ~21 days ahead and can fall in the next month).
+      const sum = async (poolId: string) => {
+        clock.freeze(plus(slot(510), 120));
+        try { return ((await f.get(`/customers/${customer}/rewards`)).json.pools as any[]).find((x) => x.poolId === poolId); } finally { clock.freeze(null); }
+      };
       expect(await sum(excluding)).toMatchObject({ hoursThisMonth: 0, freeHoursAvailable: 0 }); // excluded: nothing earned
       expect(await sum(open)).toMatchObject({ hoursThisMonth: 1, freeHoursAvailable: 1 });
       // Redemption: a grant of the excluding pool cannot be applied to the bundle.

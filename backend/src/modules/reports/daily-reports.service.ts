@@ -15,6 +15,7 @@ import { DB, type Database } from '../../db/db.module';
 import { adminAccess, authUser, organizations, reportRuns, venues } from '../../db/schema';
 import { MAIL_SENDER, type MailSender } from '../../integrations/mail/mail-sender';
 import { EXPORT_STORAGE, StorageError, type ObjectStorage } from '../../integrations/storage/object-storage';
+import { renderDailyReportPdf } from './daily-report-pdf';
 import { JOB_KINDS } from '../jobs/job-handlers.service';
 import { JobsService } from '../jobs/jobs.service';
 import { localDate, ReportsService } from './reports.service';
@@ -22,6 +23,8 @@ import { localDate, ReportsService } from './reports.service';
 export const DAILY_REPORT_TYPE = 'daily_summary';
 /** Closed business days are re-checked this many days back; a changed day gets a new revision (late payments, corrections, closings). */
 export const REVISION_LOOKBACK_DAYS = 7;
+/** The PDF of a revision sits next to its JSON under the same key stem. */
+export const pdfKeyFor = (jsonKey: string): string => jsonKey.replace(/\.json$/, '.pdf');
 const SECTIONS = ['sales', 'bookings', 'occupancy', 'loyalty', 'cash'] as const;
 
 type Run = typeof reportRuns.$inferSelect;
@@ -126,6 +129,8 @@ export class DailyReportsService implements OnApplicationBootstrap {
       const revision = (latest?.revision ?? 0) + 1;
       const key = `reports/${venue.id}/${DAILY_REPORT_TYPE}/${businessDate}/r${revision}.json`;
       await this.storage.put(key, { data: body }, { sha256, contentType: 'application/json' });
+      const pdf = await renderDailyReportPdf(content, { venueName: await this.venueName(venue.id), revision });
+      await this.storage.put(pdfKeyFor(key), { data: pdf }, { sha256: createHash('sha256').update(pdf).digest('hex'), contentType: 'application/pdf' });
       const [run] = await tx.insert(reportRuns).values({ orgId: venue.orgId, venueId: venue.id, reportType: DAILY_REPORT_TYPE, businessDate, revision, status: 'succeeded', objectKey: key, checksum, rowCount }).returning();
       return { outcome: (latest ? 'revised' : 'created') as 'created' | 'revised', run: run! };
     });
@@ -142,19 +147,44 @@ export class DailyReportsService implements OnApplicationBootstrap {
     if (to.length === 0) return;
     const sales = content.sections['sales'] as { totals?: { collected?: { amountMinor: string }; refunds?: { amountMinor: string }; netMinor?: string } };
     const bookings = content.sections['bookings'] as { totals?: { total?: number } };
+    const pdf = await renderDailyReportPdf(content, { venueName: await this.venueName(venue.id), revision: run.revision });
     const text = [
       `Daily report for ${run.businessDate} (${venue.timezone}), revision ${run.revision}`,
       `Collected: ${sales.totals?.collected?.amountMinor ?? '0'} minor units ${venue.currency}`,
       `Refunds: ${sales.totals?.refunds?.amountMinor ?? '0'}`,
       `Net: ${sales.totals?.netMinor ?? '0'}`,
       `Bookings: ${bookings.totals?.total ?? 0}`,
-      'Open the admin app for the full report.',
+      'The full report is attached as a PDF.',
     ].join('\n');
     // One message per recipient so admins do not see each other's addresses; a failure for one does not stop the rest.
-    for (const addr of to) await this.mail.send({ to: addr, subject: `Daily report ${run.businessDate} (revision ${run.revision})`, text }).catch((err) => this.logger.warn(`daily report email to a recipient failed: ${err instanceof Error ? err.message : String(err)}`));
+    for (const addr of to) await this.mail.send({ to: addr, subject: `Daily report ${run.businessDate} (revision ${run.revision})`, text, attachments: [{ filename: `daily-report-${run.businessDate}-r${run.revision}.pdf`, content: pdf, contentType: 'application/pdf' }] }).catch((err) => this.logger.warn(`daily report email to a recipient failed: ${err instanceof Error ? err.message : String(err)}`));
+  }
+
+  private async venueName(venueId: string): Promise<string | undefined> {
+    const [v] = await this.db.select({ name: venues.name }).from(venues).where(eq(venues.id, venueId)).limit(1);
+    return v?.name;
   }
 
   // ---------------------------------------------------------------- read API
+
+  /** The report as a PDF. Revisions stored before PDFs existed are rendered from their stored content on first request and kept. */
+  async pdf(venue: VenueScope, id: string): Promise<{ filename: string; data: Buffer }> {
+    const [r] = await this.db.select().from(reportRuns).where(and(eq(reportRuns.venueId, venue.id), eq(reportRuns.id, id))).limit(1);
+    if (!r || !r.objectKey) throw new AppException('NOT_FOUND', 'Report run not found');
+    const key = pdfKeyFor(r.objectKey);
+    const filename = `daily-report-${r.businessDate}-r${r.revision}.pdf`;
+    try {
+      if (await this.storage.head(key)) return { filename, data: await this.storage.getBuffer(key) };
+      const content = JSON.parse((await this.storage.getBuffer(r.objectKey)).toString('utf8'));
+      const data = await renderDailyReportPdf(content, { venueName: await this.venueName(venue.id), revision: r.revision });
+      await this.storage.put(key, { data }, { sha256: createHash('sha256').update(data).digest('hex'), contentType: 'application/pdf' });
+      return { filename, data };
+    } catch (err) {
+      if (err instanceof StorageError) throw new AppException('INTERNAL_ERROR', 'The stored report failed its integrity check');
+      throw err;
+    }
+  }
+
 
   async list(venue: VenueScope, q: { from?: unknown; to?: unknown; reportType?: unknown; cursor?: string; limit?: unknown }) {
     const f = parseInput(listQuery, { from: q.from, to: q.to, reportType: q.reportType });

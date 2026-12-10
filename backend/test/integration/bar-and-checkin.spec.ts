@@ -252,8 +252,22 @@ describe('check-in code and bar (real PostgreSQL)', () => {
     const done = await f.post(`/sessions/${sessionId}/complete`, { actualEndAt: end.toISOString(), expectedVersion: live.json.session.version }, f.admin, idem());
     expect(done.status, JSON.stringify(done.json)).toBe(200);
     clock.freeze(null);
-    // after the session the bar is closed again
-    expect((await call('GET', `/bookings/${id}/bar`)).json.open).toBe(false);
+    // after the session the bar is closed again, but the customer still sees what they ordered and paid
+    const past = (await call('GET', `/bookings/${id}/bar`)).json;
+    expect(past.open).toBe(false);
+    expect(past.menu).toEqual([]);
+    expect(past.tab.orders.filter((o: { state: string }) => o.state !== 'cancelled')).toHaveLength(1);
+    expect(past.tab.ordered.amountMinor).toBe('10000');
+    expect(past.tab.due.amountMinor).toBe('0');
+
+    // bar revenue is revenue: the sales report and the cash drawer count the 4000 cash and 6000 UPI taken at the desk
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const sales = (await f.get(`/reports?from=${day}&to=${day}&type=sales`)).json;
+    expect(Number(sales.totals.bar.amountMinor)).toBeGreaterThanOrEqual(10000);
+    expect(Number(sales.totals.collected.amountMinor)).toBeGreaterThanOrEqual(Number(sales.totals.bar.amountMinor));
+    const preview = (await f.get(`/daily-closing/${day}/preview`)).json;
+    expect(Number(preview.components.cashCaptured.amountMinor)).toBeGreaterThanOrEqual(4000);
+    expect(Number(preview.components.onlineCaptured.amountMinor)).toBeGreaterThanOrEqual(6000);
   });
 
   it('the customer cannot reach another customer\'s bar', async () => {

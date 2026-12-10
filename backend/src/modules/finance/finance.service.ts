@@ -11,7 +11,7 @@ import { addDays, localParts, zonedToUtc } from '../../common/time';
 import { assertVersion } from '../../common/version';
 import { parseInput, optionalReason } from '../../common/zod-body';
 import { DB, type Database } from '../../db/db.module';
-import { attentionCases, dailyClosings, expenses, payments, refunds, sessions } from '../../db/schema';
+import { attentionCases, barSettlements, dailyClosings, expenses, payments, refunds, sessions } from '../../db/schema';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 import { assertPaymentMethodEnabled } from '../payments/payment-methods';
 import { AuditService } from '../audit/audit.service';
@@ -95,7 +95,7 @@ export class FinanceService {
     return d;
   }
 
-  /** Expected cash = cash captured that local day - cash refunds created that day - cash expenses of that business date. */
+  /** Expected cash = cash captured that local day (booking payments plus bar tab cash) - cash refunds created that day - cash expenses of that business date. */
   async totals(r: Pick<Database, 'select'>, venue: VenueScope, d: string) {
     const from = zonedToUtc(d, 0, venue.timezone);
     const to = zonedToUtc(addDays(d, 1), 0, venue.timezone);
@@ -105,12 +105,16 @@ export class FinanceService {
     const [cashRefunds] = await r.select({ n: sum(refunds.amountMinor) }).from(refunds).innerJoin(payments, eq(payments.id, refunds.paymentId))
       .where(and(eq(refunds.venueId, venue.id), eq(payments.method, 'cash'), ne(refunds.state, 'failed'), gte(refunds.createdAt, from), lt(refunds.createdAt, to)));
     const [cashExp] = await r.select({ n: sum(expenses.amountMinor) }).from(expenses).where(and(eq(expenses.venueId, venue.id), eq(expenses.method, 'cash'), eq(expenses.businessDate, d)));
+    // The bar tab is paid at the desk and recorded in bar_settlements, not payments; it is real money in (or out of) the drawer all the same.
+    const barIn = async (method: 'cash' | 'upi') => Number((await r.select({ n: sum(barSettlements.amountMinor) }).from(barSettlements)
+      .where(and(eq(barSettlements.venueId, venue.id), eq(barSettlements.method, method), gte(barSettlements.createdAt, from), lt(barSettlements.createdAt, to))))[0]?.n);
+    const barCash = await barIn('cash'), barOnline = await barIn('upi');
     const [live] = await r.select({ n: sql<string>`count(*)::text` }).from(sessions).where(and(eq(sessions.venueId, venue.id), eq(sessions.state, 'live')));
     const [att] = await r.select({ n: sql<string>`count(*)::text` }).from(attentionCases).where(and(eq(attentionCases.venueId, venue.id), eq(attentionCases.state, 'open')));
     const [rev] = await r.select({ n: sql<string>`coalesce(max(${dailyClosings.revision}), 0)::text` }).from(dailyClosings).where(and(eq(dailyClosings.venueId, venue.id), eq(dailyClosings.businessDate, d)));
-    const cash = Number(cashIn?.n), refundedCash = Number(cashRefunds?.n), expense = Number(cashExp?.n);
+    const cash = Number(cashIn?.n) + barCash, refundedCash = Number(cashRefunds?.n), expense = Number(cashExp?.n);
     return {
-      cashCapturedMinor: cash, cashRefundedMinor: refundedCash, cashExpensesMinor: expense, onlineCapturedMinor: Number(online?.n),
+      cashCapturedMinor: cash, cashRefundedMinor: refundedCash, cashExpensesMinor: expense, onlineCapturedMinor: Number(online?.n) + barOnline, barCashMinor: barCash, barOnlineMinor: barOnline,
       expectedCashMinor: cash - refundedCash - expense, liveSessions: Number(live?.n), openAttentionCases: Number(att?.n), latestRevision: Number(rev?.n),
     };
   }
