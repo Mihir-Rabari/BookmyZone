@@ -637,7 +637,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
   // Booking charges: extensions add to what the booking costs, an early-end credit takes away (signed minor units per booking).
   const charges = new Map<string, bigint>();
   const syncBilled = (b: S.Booking) => { if (b.total) b.billed = money(BigInt(b.total.amountMinor) + (charges.get(b.id) ?? 0n), b.total.currency); };
-  const STEP = 15;
+  const STEP = 30; // an extension is at least 30 minutes, in steps of 30 (like the server)
   /** The mock prices whole half hours only (like a tariff with 30 and 60 minute lines): that is what "allowed" lists. */
   const extensionPlan = (b: S.Booking) => {
     const end = new Date(b.currentEndAt);
@@ -647,13 +647,14 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     const over = now().getTime() - end.getTime();
     const min = over > 0 ? Math.ceil(over / 60_000 / STEP) * STEP : STEP;
     const allowed: number[] = [];
-    for (let m = min; m <= Math.min(max, 240); m += STEP) if (m % 30 === 0) allowed.push(m);
+    for (let m = min; m <= Math.min(max, 240); m += STEP) allowed.push(m);
     const origMinutes = Math.max(1, Math.round((new Date(b.originalEndAt).getTime() - new Date(b.originalStartAt).getTime()) / 60_000));
     const priceOf = (m: number) => money((BigInt(b.total?.amountMinor ?? "0") * BigInt(m)) / BigInt(origMinutes), b.total?.currency ?? "INR");
     return { end, next, max: Math.min(max, 240), min, allowed, priceOf };
   };
   const extensionProblem = (p: ReturnType<typeof extensionPlan>, minutes: number) => {
-    if (minutes % STEP !== 0) return err(400, "INVALID_INPUT", `Extend in steps of ${STEP} minutes`, { minutes: ["Not a multiple of 15"] });
+    if (minutes < STEP) return err(400, "INVALID_INPUT", `An extension is at least ${STEP} minutes`, { minutes: ["At least 30"] });
+    if (minutes % STEP !== 0) return err(400, "INVALID_INPUT", `Extend in steps of ${STEP} minutes`, { minutes: ["Not a multiple of 30"] });
     if (minutes < p.min) return err(400, "INVALID_INPUT", `The session is already past its end: extend by at least ${p.min} minutes`, { minutes: ["Too small"] });
     if (minutes > p.max) return err(409, "STATION_CONFLICT", "The station is booked right after this session, so it cannot be extended that far");
     if (!p.allowed.includes(minutes)) return err(400, "INVALID_INPUT", `${minutes} minutes cannot be priced`, { minutes: ["Not priced"] });

@@ -2587,8 +2587,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Extend a running session (idempotent): the extra minutes are priced at the current tariff and added to the booking as a charge with a supplementary invoice
-         * @description Requires permission `session:write`. Live sessions only. Every station of a bundle, accessory stock, other customers' checkout holds, opening hours and the venue maximum duration are checked from the current end; a blocked extension answers 409 STATION_CONFLICT (details.freeUntil, details.maxMinutes) and changes nothing. If the session is already past its end, minutes must cover the time up to now. Membership benefits are not applied to extensions.
+         * Extend a running session (idempotent): the extra minutes (at least 30, in steps of 30) are priced at the current tariff, less the membership benefits, and added to the booking as a charge with a supplementary invoice
+         * @description Requires permission `session:write`. Live sessions only. An extension is at least 30 minutes and a whole number of 30-minute steps (400 INVALID_INPUT otherwise, details.allowedMinutes lists what is possible now). Every station of a bundle, accessory stock, other customers' checkout holds, opening hours and the venue maximum duration are checked from the current end; a blocked extension answers 409 STATION_CONFLICT (details.freeUntil, details.maxMinutes) and changes nothing. If the session is already past its end, minutes must cover the time up to now. The extra time gets the membership benefits of the customer the way a booking does: the discount rules of the memberships covering the extension window, then included membership minutes or sessions (a session allowance that covers the booking covers its extension at no further cost); the charge is the net amount (it may be zero) and the included minutes join the reservation of the booking, consumed once when the session completes. Loyalty reward minutes are not applied to extensions.
          */
         post: operations["extendSession"];
         delete?: never;
@@ -21283,6 +21283,10 @@ export interface operations {
                     "application/json": {
                         allowedMinutes: number[];
                         available: boolean;
+                        /** @description Membership benefits applied to the extra time: listPrice (tariff), membershipDiscount, includedMinutes covered by the membership; price is what is charged */
+                        benefits?: {
+                            [key: string]: unknown;
+                        } | null;
                         /** Format: uuid */
                         bookingId: string;
                         /** @description Why the requested minutes cannot be extended (code, message, details) */

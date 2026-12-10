@@ -17,6 +17,10 @@ import { InvoicesService } from '../billing/invoices.service';
 import { ConfigService } from '../config/config.service';
 import { PaymentsCoreService } from '../payments/payments-core.service';
 import { priceBooking, type PriceResult } from '../pricing/engine';
+import { applyReward } from '../benefits/loyalty-engine';
+import type { IncludedAllocation } from '../benefits/rule-engine';
+import { IncludedUsageService, serializeAllocation } from '../memberships/included-usage.service';
+import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
 import { BookingContextService, type Reader } from './booking-context.service';
 import { BookingsService } from './bookings.service';
 import { moneyOut } from './money';
@@ -29,12 +33,27 @@ type ChargeRow = typeof bookingCharges.$inferSelect;
 /** How far ahead an extension may look for free time. */
 const HORIZON_MINUTES = 720;
 const CLOCK_SKEW_MS = 60_000;
+/** An extension is at least 30 minutes and always a whole number of 30 minute steps (a tariff prices half hours; a shorter extension cannot be priced). */
+export const EXTENSION_STEP_MINUTES = 30;
 
 export const extendBody = z.strictObject({ minutes: z.number().int().min(1).max(HORIZON_MINUTES), expectedVersion: z.number().int().min(1), reason: optionalReason });
 export const extendPreviewBody = z.strictObject({ minutes: z.number().int().min(1).max(HORIZON_MINUTES).optional() });
 export const endPreviewBody = z.strictObject({ actualEndAt: z.iso.datetime() });
 export const SETTLEMENTS = ['keep_full', 'credit_unused', 'refund_unused'] as const;
 export type Settlement = (typeof SETTLEMENTS)[number];
+
+interface ExtensionQuote {
+  price: PriceResult;
+  tariffVersionId: string | null;
+  /** Tariff price of the extra time, the amount after the membership discount and included minutes (what is charged), and the discount alone. */
+  listMinor: number;
+  totalMinor: number;
+  discountMinor: number;
+  lines: { kind: string; amountMinor: number; listMinor: number }[];
+  includedMinutes: number;
+  allocations: IncludedAllocation[];
+  benefits: { membershipVersionIds: string[]; benefitVersionIds: string[]; mode: string; includedAllocations: unknown[]; trace: unknown };
+}
 
 interface ExtensionPlan {
   currentEnd: Date;
@@ -46,6 +65,8 @@ interface ExtensionPlan {
   freeUntil: Date | null;
   allowedMinutes: number[];
   priceFor: (minutes: number) => { price: PriceResult; tariffVersionId: string | null } | { error: AppException };
+  /** What the quote engine needs to know about the booking's resource when it evaluates membership benefits for the extra time. */
+  resource: { stationId: string; stationTypeId: string; gameId: string | null; accessoryId: string | null };
   limits: { station: number; hold: number; accessory: number; hours: number; rule: number };
   rules: { maxDurationMinutes?: number; allowedDurationsMinutes?: number[] };
   game: { id: string; name: string } | null;
@@ -63,6 +84,8 @@ export class SessionChargesService {
     private readonly dues: DuesService,
     private readonly bookingsSvc: BookingsService,
     private readonly paymentsCore: PaymentsCoreService,
+    private readonly memberships: MembershipEvalService,
+    private readonly included: IncludedUsageService,
   ) {}
 
   // ------------------------------------------------------------ extend: the plan (shared by preview and commit)
@@ -73,9 +96,9 @@ export class SessionChargesService {
    * Reads only; the commit calls it again under the resource locks.
    *
    * Pricing: the extra minutes are priced like a booking of that length starting at the current end, at the tariff in force NOW, with the booking's
-   * station or bundle, game, accessories and players. The original quote lines keep their own provenance. Membership benefits (discounts,
-   * included minutes, reward minutes) are NOT applied to an extension: they were granted against the quote, and nothing in the quote engine
-   * can safely be re-run for a slice of a live session. This is documented as a known gap.
+   * station or bundle, game, accessories and players. The original quote lines keep their own provenance. Membership benefits (discounts and
+   * included minutes or sessions) are applied to the extra time by quoteExtension, with the same rule engine a quote uses.
+   * An extension is at least 30 minutes, in steps of 30 (EXTENSION_STEP_MINUTES), whatever the slot interval is.
    */
   async planExtension(r: Reader, venue: VenueScope, b: BookingRow): Promise<ExtensionPlan> {
     const now = this.clock.now();
@@ -124,13 +147,13 @@ export class SessionChargesService {
 
     const limits = { station: stationMax, hold: holdMax, accessory: accessoryMax, hours: hoursMax, rule: ruleMax };
     const ordered = ([['station', stationMax], ['checkout_hold', holdMax], ['accessory', accessoryMax], ['opening_hours', hoursMax], ['duration_rule', ruleMax], ['horizon', HORIZON_MINUTES]] as const).slice().sort((x, y) => x[1] - y[1]);
-    const maxMinutes = ordered[0]![1];
+    const maxMinutes = Math.floor(ordered[0]![1] / EXTENSION_STEP_MINUTES) * EXTENSION_STEP_MINUTES;
     const limitedBy = ordered[0]![0];
     const freeUntil = Number.isFinite(Math.min(nextBusy, nextHold)) ? new Date(Math.min(nextBusy, nextHold)) : null;
 
     // Session already past its booked end: the extension has to reach at least the present moment.
     const overrunMs = now.getTime() - t0;
-    const minMinutes = overrunMs > 0 ? Math.ceil(overrunMs / 60_000 / step) * step : step;
+    const minMinutes = overrunMs > 0 ? Math.max(EXTENSION_STEP_MINUTES, Math.ceil(overrunMs / 60_000 / EXTENSION_STEP_MINUTES) * EXTENSION_STEP_MINUTES) : EXTENSION_STEP_MINUTES;
 
     const tariff = await this.config.effectiveTariff(venue.id, now, r);
     const priceFor = (minutes: number) => {
@@ -147,13 +170,41 @@ export class SessionChargesService {
       }
     };
     const allowedMinutes: number[] = [];
-    for (let m = minMinutes; m <= maxMinutes; m += step) if (!('error' in priceFor(m))) allowedMinutes.push(m);
-    return { currentEnd, stepMinutes: step, minMinutes, maxMinutes, limitedBy, freeUntil, allowedMinutes, priceFor, limits, rules: { ...(rb.maxDurationMinutes !== undefined ? { maxDurationMinutes: rb.maxDurationMinutes } : {}) }, game: res.game ? { id: res.game.id, name: res.game.name } : null };
+    for (let m = minMinutes; m <= maxMinutes; m += EXTENSION_STEP_MINUTES) if (!('error' in priceFor(m))) allowedMinutes.push(m);
+    return { currentEnd, stepMinutes: EXTENSION_STEP_MINUTES, resource: { stationId: res.station.id, stationTypeId: res.station.typeId, gameId: b.gameId, accessoryId: b.accessoryId }, minMinutes, maxMinutes, limitedBy, freeUntil, allowedMinutes, priceFor, limits, rules: { ...(rb.maxDurationMinutes !== undefined ? { maxDurationMinutes: rb.maxDurationMinutes } : {}) }, game: res.game ? { id: res.game.id, name: res.game.name } : null };
+  }
+
+  /**
+   * The price of `minutes` more, with the membership benefits of the customer applied exactly like a quote applies them: the tariff price of the
+   * extra time is the list price, then the benefit rules (discounts, stacking) of the memberships that cover the extension window, then included
+   * membership minutes or sessions (a session allowance that covers the booking covers its extension). Loyalty reward minutes are chosen by the
+   * customer at booking time and are not part of an extension. Reads only; commit() writes the reservation of the included allocations.
+   */
+  async quoteExtension(r: Reader, venue: VenueScope, b: BookingRow, plan: ExtensionPlan, minutes: number): Promise<ExtensionQuote | { error: AppException }> {
+    const base = plan.priceFor(minutes);
+    if ('error' in base) return base;
+    const rc: ResourceContext = { ...plan.resource, players: b.players, startAt: plan.currentEnd, durationMinutes: minutes };
+    const lines = base.price.lines.map((l, i) => ({ lineNo: i + 1, kind: l.kind, amountMinor: l.amountMinor }));
+    const ev = await this.memberships.evaluateForExtension(r, venue, b.customerId, rc, lines);
+    const inc = await this.included.planExtension(r, venue.id, b.id, ev.covering, ev.ctx, minutes);
+    const payable = ev.chosen.result.lines.map((l) => ({ lineNo: l.lineNo, payableMinor: l.payableMinor }));
+    const rewarded = applyReward(payable, minutes, inc.coveredMinutes);
+    const totalMinor = rewarded.reduce((s, l) => s + l.payableMinor, 0);
+    const listMinor = base.price.totalMinor;
+    return {
+      price: base.price, tariffVersionId: base.tariffVersionId, listMinor, totalMinor, discountMinor: listMinor - ev.chosen.result.totalPayableMinor,
+      lines: base.price.lines.map((l, i) => ({ kind: l.kind, amountMinor: rewarded[i]!.payableMinor, listMinor: l.amountMinor })),
+      includedMinutes: inc.coveredMinutes, allocations: inc.allocations,
+      benefits: { membershipVersionIds: ev.coveringVersionIds.slice().sort(), benefitVersionIds: ev.chosen.selectedVersionIds, mode: ev.chosen.mode, includedAllocations: inc.allocations.map(serializeAllocation), trace: ev.chosen.result.trace },
+    };
   }
 
   /** The first reason `minutes` cannot be extended, or null when it can. */
   private problemFor(plan: ExtensionPlan, minutes: number): AppException | null {
     const step = plan.stepMinutes;
+    if (minutes < EXTENSION_STEP_MINUTES) {
+      return new AppException('INVALID_INPUT', `An extension is at least ${EXTENSION_STEP_MINUTES} minutes${plan.allowedMinutes.length ? ` (${plan.allowedMinutes.slice(0, 8).join(', ')} minutes are available now)` : ''}`, { fieldErrors: [{ path: 'minutes', message: `at least ${EXTENSION_STEP_MINUTES}`, code: 'too_small' }], details: { stepMinutes: step, minMinutes: Math.max(plan.minMinutes, EXTENSION_STEP_MINUTES), allowedMinutes: plan.allowedMinutes } });
+    }
     if (minutes % step !== 0) {
       return new AppException('INVALID_INPUT', `Extend in steps of ${step} minutes${plan.allowedMinutes.length ? ` (${plan.allowedMinutes.slice(0, 8).join(', ')} minutes are available now)` : ''}`, { fieldErrors: [{ path: 'minutes', message: `must be a multiple of ${step}`, code: 'invalid_step' }], details: { stepMinutes: step, allowedMinutes: plan.allowedMinutes } });
     }
@@ -192,20 +243,22 @@ export class SessionChargesService {
     let lines: { kind: string; amount: { amountMinor: string; currency: string } }[] = [];
     let conflict: { code: string; message: string; details?: unknown } | null = null;
     let newEndAt: string | null = null;
+    let benefits: { listPrice: { amountMinor: string; currency: string }; membershipDiscount: { amountMinor: string; currency: string }; includedMinutes: number } | null = null;
     if (body.minutes !== undefined) {
       const problem = this.problemFor(plan, body.minutes);
-      const priced = problem ? null : plan.priceFor(body.minutes);
+      const priced = problem ? null : await this.quoteExtension(this.db, venue, b, plan, body.minutes);
       const err = problem ?? (priced && 'error' in priced ? this.unpriceable(plan, body.minutes, priced.error) : null);
       if (err) conflict = { code: err.code, message: err.message, details: err.extra.details };
-      else if (priced && 'price' in priced) {
-        price = moneyOut(priced.price.totalMinor, venue.currency);
-        lines = priced.price.lines.map((l) => ({ kind: l.kind, amount: moneyOut(l.amountMinor, venue.currency) }));
+      else if (priced && !('error' in priced)) {
+        price = moneyOut(priced.totalMinor, venue.currency);
+        lines = priced.lines.map((l) => ({ kind: l.kind, amount: moneyOut(l.amountMinor, venue.currency) }));
+        benefits = { listPrice: moneyOut(priced.listMinor, venue.currency), membershipDiscount: moneyOut(priced.discountMinor, venue.currency), includedMinutes: priced.includedMinutes };
         newEndAt = new Date(plan.currentEnd.getTime() + body.minutes * 60_000).toISOString();
       }
     }
     return {
       sessionId: s.id, bookingId: b.id, currentEndAt: plan.currentEnd.toISOString(), newEndAt, minutes: body.minutes ?? null, stepMinutes: plan.stepMinutes, minMinutes: plan.minMinutes, maxMinutes: plan.maxMinutes, limitedBy: plan.limitedBy,
-      allowedMinutes: plan.allowedMinutes, freeUntil: plan.freeUntil?.toISOString() ?? null, price, lines, available: body.minutes !== undefined && conflict === null, conflict,
+      allowedMinutes: plan.allowedMinutes, freeUntil: plan.freeUntil?.toISOString() ?? null, price, lines, benefits, available: body.minutes !== undefined && conflict === null, conflict,
     };
   }
 
@@ -234,18 +287,21 @@ export class SessionChargesService {
     const plan = await this.planExtension(tx, venue, b0);
     const problem = this.problemFor(plan, body.minutes);
     if (problem) throw problem;
-    const priced = plan.priceFor(body.minutes);
+    const priced = await this.quoteExtension(tx, venue, b0, plan, body.minutes);
     if ('error' in priced) throw this.unpriceable(plan, body.minutes, priced.error);
 
     const oldEnd = b0.scheduledEndAt;
     const newEnd = new Date(oldEnd.getTime() + body.minutes * 60_000);
     await this.ctx.releaseAllocations(tx, b0.id);
     await this.ctx.allocate(tx, venue.id, b0.id, b0.stationId, b0.accessoryId, b0.scheduledStartAt, newEnd);
-    const amount = priced.price.totalMinor;
+    const amount = priced.totalMinor; // net of the membership benefits; billed = quote total + SUM(charges) stays the one rule
     const [charge] = await tx.insert(bookingCharges).values({
       orgId: venue.orgId, venueId: venue.id, bookingId: b0.id, kind: 'extension', minutes: body.minutes, amountMinor: amount, currency: venue.currency, reason: body.reason ?? null, createdBy: actor, idempotencyKey: key,
-      provenance: { tariffVersionId: priced.tariffVersionId, lines: priced.price.lines, game: plan.game, bundleId: b0.bundleId, players: b0.players, window: { from: oldEnd.toISOString(), to: newEnd.toISOString() }, benefits: 'not applied to extensions' },
+      provenance: { tariffVersionId: priced.tariffVersionId, lines: priced.price.lines, game: plan.game, bundleId: b0.bundleId, players: b0.players, window: { from: oldEnd.toISOString(), to: newEnd.toISOString() },
+        benefits: { listMinor: priced.listMinor, discountMinor: priced.discountMinor, includedMinutes: priced.includedMinutes, netMinor: amount, ...priced.benefits } },
     }).returning();
+    // Included membership minutes or sessions that cover the extra time join the booking's reservation; it is consumed once, when the session completes.
+    await this.included.extendReservation(tx, venue.id, b0, priced.allocations);
     const [ub] = await tx.update(bookings).set({ scheduledEndAt: newEnd, reservedMinutes: b0.reservedMinutes + body.minutes, version: sql`${bookings.version} + 1`, updatedAt: now }).where(eq(bookings.id, b0.id)).returning();
     await tx.update(sessions).set({ version: sql`${sessions.version} + 1`, updatedAt: now }).where(eq(sessions.id, s.id));
     await this.invoices.issueChargeDocument(tx, venue, actor, charge!);

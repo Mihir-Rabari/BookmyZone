@@ -624,6 +624,8 @@ export const extendPreviewSchema = z.object({
   allowedMinutes: z.array(z.number().int()),
   freeUntil: isoInstant.nullable(),
   price: moneySchema.nullable(),
+  /** Membership benefits applied to the extra time: the tariff price, the discount and the included minutes. */
+  benefits: z.object({ listPrice: moneySchema, membershipDiscount: moneySchema, includedMinutes: z.number().int() }).nullable().optional(),
   available: z.boolean(),
   conflict: z.object({ code: z.string(), message: z.string() }).passthrough().nullable(),
 });
