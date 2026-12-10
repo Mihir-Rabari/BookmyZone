@@ -39,7 +39,7 @@ export default function BookingDetailPage() {
               <p className="text-2xl font-bold tracking-wider">{b.reference}</p>
             </Card>
             {b.checkInCode && <CheckInCode code={b.checkInCode} />}
-            {b.barOpen && <BarSection bookingId={b.id} />}
+            {(b.barOpen || b.state === 'completed') && <BarSection bookingId={b.id} />}
             <Card>
               <R k="Venue" v={b.venue.name} /><R k="Experience" v={b.station.type} /><R k="Station" v={b.station.label} />
               {b.game && <R k="Game" v={b.game} />}{b.accessories.length > 0 && <R k="Accessories" v={b.accessories.join(', ')} />}

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import type { AdminRequest } from '../../common/auth/principal';
 import { IdempotencyService } from '../../common/db/idempotency.service';
@@ -21,6 +21,14 @@ export class ReportsController {
 
   @Get('report-runs/:id') @Doc('getReportRun')
   getRun(@Req() req: AdminRequest, @Param('id', uuid()) id: string) { return this.daily.get(req.venue!, id); }
+
+  @Get('report-runs/:id/pdf') @Doc('downloadReportRunPdf')
+  async runPdf(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string) {
+    const { filename, data } = await this.daily.pdf(req.venue!, id);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return new StreamableFile(data, { type: 'application/pdf' });
+  }
 
   @Get('calendar') @Doc('getCalendar')
   calendar(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.reports.calendar(req.venue!, q); }

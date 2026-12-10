@@ -41,21 +41,25 @@ export class ReportsService {
     if (type === 'sales') {
       const pay = await rows(sql`select (captured_at at time zone ${tz}::text)::date::text as d, method::text as method, sum(amount_minor)::text as n, count(*)::int as c from payments
         where venue_id = ${venue.id} and state = 'captured' and captured_at >= ${r.from} and captured_at < ${r.to} group by 1, 2`);
+      const bar = await rows(sql`select (created_at at time zone ${tz}::text)::date::text as d, method::text as method, sum(amount_minor)::text as n, count(*)::int as c from bar_settlements
+        where venue_id = ${venue.id} and created_at >= ${r.from} and created_at < ${r.to} group by 1, 2`);
       const ref = await rows(sql`select (r.created_at at time zone ${tz}::text)::date::text as d, sum(r.amount_minor)::text as n, count(*)::int as c from refunds r
         where r.venue_id = ${venue.id} and r.state <> 'failed' and r.created_at >= ${r.from} and r.created_at < ${r.to} group by 1`);
       const exp = await rows(sql`select business_date::text as d, sum(amount_minor)::text as n from expenses where venue_id = ${venue.id} and business_date >= ${r.fromDate}::date and business_date <= ${r.toDate}::date group by 1`);
-      const days = new Map<string, { cash: number; upi: number; razorpay: number; refunds: number; expenses: number; payments: number }>();
-      const day = (d: string) => days.get(d) ?? (days.set(d, { cash: 0, upi: 0, razorpay: 0, refunds: 0, expenses: 0, payments: 0 }), days.get(d)!);
+      const days = new Map<string, { cash: number; upi: number; razorpay: number; bar: number; refunds: number; expenses: number; payments: number }>();
+      const day = (d: string) => days.get(d) ?? (days.set(d, { cash: 0, upi: 0, razorpay: 0, bar: 0, refunds: 0, expenses: 0, payments: 0 }), days.get(d)!);
       for (const p of pay) { const x = day(p['d'] as string); x[p['method'] as 'cash' | 'upi' | 'razorpay'] += Number(p['n']); x.payments += Number(p['c']); }
+      // Bar tab payments recorded at the desk count as sales too (by method), and are also shown on their own.
+      for (const p of bar) { const x = day(p['d'] as string); x[p['method'] as 'cash' | 'upi'] += Number(p['n']); x.bar += Number(p['n']); x.payments += Number(p['c']); }
       for (const p of ref) day(p['d'] as string).refunds += Number(p['n']);
       for (const p of exp) day(p['d'] as string).expenses += Number(p['n']);
       const items = [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, x]) => ({
-        date, payments: x.payments, cash: m(x.cash), upi: m(x.upi), razorpay: m(x.razorpay), collected: m(x.cash + x.upi + x.razorpay), refunds: m(x.refunds), expenses: m(x.expenses),
+        date, payments: x.payments, cash: m(x.cash), upi: m(x.upi), razorpay: m(x.razorpay), collected: m(x.cash + x.upi + x.razorpay), bar: m(x.bar), refunds: m(x.refunds), expenses: m(x.expenses),
         netMinor: String(x.cash + x.upi + x.razorpay - x.refunds - x.expenses),
       }));
       const sum = (f: (x: (typeof days extends Map<string, infer V> ? V : never)) => number) => [...days.values()].reduce((a, x) => a + f(x), 0);
       const collected = sum((x) => x.cash + x.upi + x.razorpay);
-      return { ...head, items, totals: { collected: m(collected), refunds: m(sum((x) => x.refunds)), expenses: m(sum((x) => x.expenses)), netMinor: String(collected - sum((x) => x.refunds) - sum((x) => x.expenses)) } };
+      return { ...head, items, totals: { collected: m(collected), bar: m(sum((x) => x.bar)), refunds: m(sum((x) => x.refunds)), expenses: m(sum((x) => x.expenses)), netMinor: String(collected - sum((x) => x.refunds) - sum((x) => x.expenses)) } };
     }
     if (type === 'bookings') {
       const b = await rows(sql`select (scheduled_start_at at time zone ${tz}::text)::date::text as d, state::text as state, count(*)::int as c from bookings
@@ -95,7 +99,7 @@ export class ReportsService {
     for (let i = 0; i < r.days; i++) {
       const date = addDays(r.fromDate, i);
       const t = await this.finance.dayTotals(venue, date);
-      items.push({ date, cashCaptured: m(t.cashCapturedMinor), cashRefunded: m(t.cashRefundedMinor), cashExpenses: m(t.cashExpensesMinor), onlineCaptured: m(t.onlineCapturedMinor), expectedCashSignedMinor: String(t.expectedCashMinor), latestClosingRevision: t.latestRevision });
+      items.push({ date, cashCaptured: m(t.cashCapturedMinor), barCash: m(t.barCashMinor), cashRefunded: m(t.cashRefundedMinor), cashExpenses: m(t.cashExpensesMinor), onlineCaptured: m(t.onlineCapturedMinor), expectedCashSignedMinor: String(t.expectedCashMinor), latestClosingRevision: t.latestRevision });
     }
     return { ...head, items, totals: { expectedCashSignedMinor: String(items.reduce((a, x) => a + Number(x.expectedCashSignedMinor), 0)) } };
   }

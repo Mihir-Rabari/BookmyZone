@@ -17,6 +17,8 @@ export default function BarSection({ bookingId }: { bookingId: string }) {
     return () => clearInterval(t);
   }, [load]);
   if (!view) return err ? <ErrorNote message={err} /> : null;
+  // A finished session keeps its bar receipt, but a session with no orders has nothing to show.
+  if (!view.open && view.tab.orders.filter((o) => o.state !== 'cancelled').length === 0) return null;
 
   const lines = Object.entries(qty).filter(([, n]) => n > 0).map(([itemId, n]) => ({ itemId, qty: n }));
   const total = lines.reduce((s, l) => s + Number(view.menu.find((i) => i.id === l.itemId)?.price.amountMinor ?? 0) * l.qty, 0);

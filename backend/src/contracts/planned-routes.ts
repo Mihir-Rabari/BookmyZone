@@ -304,6 +304,7 @@ const moneyRoutes: PlannedRoute[] = [
     query: [{ name: 'from', schema: localDate }, { name: 'to', schema: localDate }, { name: 'reportType', schema: { type: 'string', enum: ['daily_summary'] } }, ...cursorQuery] },
   { method: 'GET', path: `${V}/report-runs/:id`, operationId: 'getReportRun', summary: 'One persisted report run with its stored content', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-003',
     responseDto: ReportRunDetailDto },
+  { method: 'GET', path: `${V}/report-runs/:id/pdf`, operationId: 'downloadReportRunPdf', summary: 'The report run as a PDF file (application/pdf)', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-003', response: anyObject('Binary PDF (Content-Type: application/pdf)') },
   { method: 'POST', path: `${V}/exports`, operationId: 'createExport', summary: 'Create CSV/XLSX export job (step-up required, formula-injection safe)', tag: 'reporting', permission: 'export:create', plannedIn: 'FEAT-003', successStatus: 202, idempotent: true,
     request: obj({ type: { type: 'string', enum: ['bookings', 'sessions', 'customers', 'memberships', 'loyalty', 'payments', 'expenses', 'occupancy', 'closings'] }, format: { type: 'string', enum: ['csv', 'xlsx'] }, filters: anyObject('Date and status filters') }, ['type', 'format']), response: anyObject('Export job') },
   { method: 'GET', path: `${V}/exports/:id`, operationId: 'getExport', summary: 'Export status', tag: 'reporting', permission: 'report:read', plannedIn: 'FEAT-003', response: anyObject('Export job') },
