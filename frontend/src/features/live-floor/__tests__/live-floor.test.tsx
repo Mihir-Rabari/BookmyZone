@@ -81,6 +81,8 @@ describe("live floor timers", () => {
     expect(within(c1).getByRole("timer")).toHaveTextContent(/^\+03:1\d$/);
     expect(within(c1).getByTestId("session-clock")).toHaveAttribute("data-tone", "red");
     expect(within(c1).getByText(/No overtime is charged/)).toBeInTheDocument();
+    expect(within(c1).getByTestId("session-ended")).toHaveTextContent("Ended, +3m over");
+    expect(within(c1).getByRole("button", { name: /Complete session/ })).toBeInTheDocument();
   });
 
   it("shows late-by against the show-up grace for a booked customer who has not arrived", async () => {

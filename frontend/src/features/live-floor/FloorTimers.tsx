@@ -45,6 +45,12 @@ export function SessionClock({
   const row = layout === "row";
   return (
     <div className={cn("flex flex-col gap-1.5", row && "min-w-40")} data-testid="session-clock" data-tone={t.tone}>
+      {t.ended ? (
+        <p className="inline-flex w-fit items-center gap-1 rounded-md bg-tone-danger-bg px-2 py-0.5 text-sm font-semibold text-tone-danger-fg" data-testid="session-ended">
+          <Icon name="warning" className="h-3.5 w-3.5" />
+          {t.endedLabel}
+        </p>
+      ) : null}
       <div className="flex items-baseline gap-2">
         <span
           role="timer"
@@ -70,7 +76,7 @@ export function SessionClock({
         {started ? `Started ${at(started)}` : "Start time not recorded"} <span aria-hidden="true">·</span> ends {at(endsAt)}
         {customerName ? <span className="sr-only"> for {customerName}</span> : null}
       </p>
-      {t.overrun ? <p className="text-xs text-foreground-muted">Past the booked end. No overtime is charged.</p> : null}
+      {t.overrun ? <p className="text-xs text-foreground-muted">Past the booked end. Complete the session to free the station. No overtime is charged.</p> : null}
     </div>
   );
 }
