@@ -33,6 +33,13 @@ describe("sessionTimer", () => {
     const t = sessionTimer({ startedAt: started, endsAt: ends, nowMs: T0 + 63 * 60_000 + 12_000 });
     expect(t).toMatchObject({ overrun: true, tone: "red", display: "+03:12", percent: 100 });
   });
+  it("shows an explicit Ended state with how long over, never before the booked end", () => {
+    const at = (ms: number) => sessionTimer({ startedAt: started, endsAt: ends, nowMs: T0 + 60 * 60_000 + ms });
+    expect(at(-1000)).toMatchObject({ ended: false, endedLabel: null });
+    expect(at(10_000)).toMatchObject({ ended: true, endedLabel: "Ended, just now" });
+    expect(at(4 * 60_000 + 20_000)).toMatchObject({ ended: true, endedLabel: "Ended, +4m over" });
+    expect(at(25 * 60_000)).toMatchObject({ ended: true, endedLabel: "Ended, +25m over" });
+  });
   it("falls back to the booked start when no actual start is known", () => {
     expect(sessionTimer({ startedAt: null, fallbackStartAt: at(0), endsAt: at(60), nowMs: T0 + 15 * 60_000 }).percent).toBe(25);
   });

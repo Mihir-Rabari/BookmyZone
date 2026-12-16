@@ -39,6 +39,10 @@ export interface SessionTimerState {
   overrun: boolean;
   /** Seconds past the booked end; 0 until then. */
   overSec: number;
+  /** The booked end has passed but the session is still running: staff should complete it to free the station. */
+  ended: boolean;
+  /** "Ended, +4m over" once ended, else null. Whole minutes; "Ended, just now" inside the first minute. */
+  endedLabel: string | null;
   elapsedSec: number;
   totalSec: number;
   /** 0..100 of the reserved time used. */
@@ -61,10 +65,13 @@ export function sessionTimer(args: { startedAt: string | null; endsAt: string; n
   const elapsedSec = Math.max(0, secondsBetween(startMs, args.nowMs));
   const percent = totalSec === 0 ? 100 : Math.min(100, Math.max(0, Math.round((elapsedSec / totalSec) * 100)));
   const tone: TimerTone = overrun || remainingSec <= RED_SECONDS ? "red" : remainingSec <= AMBER_SECONDS ? "amber" : "normal";
+  const overMin = Math.floor(overSec / 60);
   return {
     remainingSec,
     overrun,
     overSec,
+    ended: overrun,
+    endedLabel: overrun ? (overMin < 1 ? "Ended, just now" : `Ended, +${overMin}m over`) : null,
     elapsedSec,
     totalSec,
     percent,
