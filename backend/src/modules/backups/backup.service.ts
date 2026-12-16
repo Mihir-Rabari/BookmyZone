@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { DB_CREDENTIALS, type DatabaseCredentials } from '../../db/db-credentials';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -53,7 +54,11 @@ export class BackupService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(BACKUP_STORAGE) private readonly storage: ObjectStorage,
     private readonly clock: ClockService,
+    @Optional() @Inject(DB_CREDENTIALS) private readonly credentials?: DatabaseCredentials,
   ) {}
+
+  /** DATABASE_URL with the password as it is right now (it can be rotated while the process runs). */
+  private currentUrl(): Promise<string> { return this.credentials ? this.credentials.url() : Promise.resolve(this.config.databaseUrl); }
 
   private tool(name: string): string {
     return this.config.pgBinDir ? join(this.config.pgBinDir, name) : name;
@@ -74,7 +79,7 @@ export class BackupService {
   }
 
   async runBackup(): Promise<BackupResult> {
-    const url = this.config.databaseUrl;
+    const url = await this.currentUrl();
     const started = Date.now();
     const runId = randomUUID();
     const stamp = this.clock.now().toISOString().replace(/[:.]/g, '-');
@@ -154,7 +159,7 @@ export class BackupService {
   async rehearse(name?: string): Promise<RehearsalReport> {
     const target = name ?? (await this.latestBackupName());
     if (!target) throw new Error('no backups found in storage');
-    const url = this.config.databaseUrl;
+    const url = await this.currentUrl();
     const scratch = `bmz_rehearsal_${randomBytes(4).toString('hex')}`;
     const report: RehearsalReport = { backup: target, storage: this.storage.kind, scratchDatabase: scratch, checks: {}, ok: false };
     const work = await mkdtemp(join(tmpdir(), 'bmz-rehearsal-'));

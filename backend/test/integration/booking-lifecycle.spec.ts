@@ -243,6 +243,34 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
         expect(cases.rows[0].reason).toMatch(/15 min past the booked end/);
       });
 
+      it('a 9 minute overrun opens no attention case, an 11 minute overrun does (issue #49)', async () => {
+        const s = await f.createStation('Tol1');
+        const t0 = slot(52);
+        const b = await book(s, t0);
+        clock.freeze(t0);
+        const ok = await checkIn(b, t0);
+        expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+        const endAt = plus(t0, 69); // booked 60 minutes: 9 over
+        clock.freeze(endAt);
+        const done = await f.post(`/sessions/${ok.json.session.id}/complete`, { actualEndAt: endAt.toISOString(), expectedVersion: ok.json.session.version }, f.admin, idem());
+        expect(done.status, JSON.stringify(done.json)).toBe(200);
+        const none = await pool.query(`select id from attention_cases where booking_id = $1 and kind = 'overrun'`, [b.id]);
+        expect(none.rows).toHaveLength(0);
+        const s2 = await f.createStation('Tol2');
+        const t1 = slot(54);
+        const b2 = await book(s2, t1);
+        clock.freeze(t1);
+        const ok2 = await checkIn(b2, t1);
+        expect(ok2.status, JSON.stringify(ok2.json)).toBe(200);
+        const end2 = plus(t1, 71); // 11 over
+        clock.freeze(end2);
+        const done2 = await f.post(`/sessions/${ok2.json.session.id}/complete`, { actualEndAt: end2.toISOString(), expectedVersion: ok2.json.session.version }, f.admin, idem());
+        clock.freeze(null);
+        expect(done2.status, JSON.stringify(done2.json)).toBe(200);
+        const one = await pool.query(`select reason from attention_cases where booking_id = $1 and kind = 'overrun'`, [b2.id]);
+        expect(one.rows).toHaveLength(1);
+      });
+
       it('a late start runs the full purchased minutes from the actual start and records no early minutes', async () => {
         const s = await f.createStation('Early5');
         const t0 = slot(29);
@@ -294,14 +322,14 @@ describe('manual shift, late arrival, check-in, sessions, show-up expiry, cancel
       const n = await pool.query(`select count(*)::int n from sessions where booking_id = $1`, [b.id]);
       expect(n.rows[0].n).toBe(1);
 
-      clock.freeze(plus(t0, 75)); // 15 minutes past booked end
-      const done = await f.post(`/sessions/${ok.json.session.id}/complete`, { actualEndAt: plus(t0, 75).toISOString(), expectedVersion: ok.json.session.version }, f.admin, idem());
+      clock.freeze(plus(t0, 80)); // 15 minutes past the paid end (the late start ran 5 past to 65)
+      const done = await f.post(`/sessions/${ok.json.session.id}/complete`, { actualEndAt: plus(t0, 80).toISOString(), expectedVersion: ok.json.session.version }, f.admin, idem());
       expect(done.status, JSON.stringify(done.json)).toBe(200);
-      expect(done.json.session).toMatchObject({ state: 'completed', actualEndAt: plus(t0, 75).toISOString() });
+      expect(done.json.session).toMatchObject({ state: 'completed', actualEndAt: plus(t0, 80).toISOString() });
       expect(done.json.booking.state).toBe('completed');
       expect(done.json.booking.current.endAt).toBe(plus(t0, 65).toISOString()); // a late start ran the full 60 minutes from 5 past; the interval is otherwise untouched
       expect(done.json.booking.total.amountMinor).toBe(b.total.amountMinor); // no overtime charge
-      const done2 = await f.post(`/sessions/${ok.json.session.id}/complete`, { actualEndAt: plus(t0, 75).toISOString(), expectedVersion: ok.json.session.version }, f.admin, idem());
+      const done2 = await f.post(`/sessions/${ok.json.session.id}/complete`, { actualEndAt: plus(t0, 80).toISOString(), expectedVersion: ok.json.session.version }, f.admin, idem());
       expect(done2.status).toBe(200);
       expect(done2.json.session.state).toBe('completed');
       const att = await f.get('/attention?kind=overrun');

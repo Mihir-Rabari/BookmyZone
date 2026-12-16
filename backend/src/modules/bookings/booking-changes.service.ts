@@ -25,6 +25,7 @@ import { IncludedUsageService } from '../memberships/included-usage.service';
 import { MembershipEvalService, type ResourceContext } from '../memberships/membership-eval.service';
 
 type BookingRow = typeof bookings.$inferSelect;
+import { overrunNeedsAttention } from './session-tolerance';
 const CLOCK_SKEW_MS = 60_000;
 const checkInBody = z.strictObject({ actualArrivalAt: z.iso.datetime(), expectedVersion: z.number().int().min(1), reason: optionalReason, code: z.string().trim().regex(/^\d{6}$/, 'The code has 6 digits').optional() });
 const MAX_CODE_ATTEMPTS = 5;
@@ -338,7 +339,7 @@ export class BookingChangesService {
     await this.ctx.releaseAllocations(tx, b.id);
     await this.dues.syncAttention(tx, venue.id, b.id, actor); // opens an outstanding_dues case when the session ends unpaid (U-9)
     // Overrun is surfaced for staff; it never extends billing and never overwrites the next reservation.
-    if (end > b.scheduledEndAt) {
+    if (overrunNeedsAttention(end, b.scheduledEndAt)) { // up to SESSION_TOLERANCE_MINUTES over is allowed and opens no case
       await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: b.id, sessionId: s.id, kind: 'overrun', dedupeKey: `overrun:${s.id}`, reason: `Session ran ${Math.round((end.getTime() - b.scheduledEndAt.getTime()) / 60_000)} min past the booked end` }).onConflictDoNothing();
     }
     // Reservation is consumed (not a new redemption) and paid RESERVED minutes earn exactly once; overrun never earns.
