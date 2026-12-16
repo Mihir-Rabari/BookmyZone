@@ -119,16 +119,24 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
     void stationId;
   });
 
-  it('only whole slot steps that can be priced are accepted, with a clear list of what is allowed', async () => {
+  it('an extension is at least 30 minutes and in steps of 30, with a clear list of what is allowed', async () => {
     const { booking, session } = await live();
     const odd = await extend(session.id, 20, session.version);
     expect(odd.status).toBe(400);
     expect(odd.json.code).toBe('INVALID_INPUT');
-    expect(odd.json.details.stepMinutes).toBe(15);
-    const unpriced = await extend(session.id, 15, session.version); // 15 is a slot step but no price covers it
-    expect(unpriced.status).toBe(400);
-    expect(unpriced.json.code).toBe('INVALID_INPUT');
-    expect(unpriced.json.details.allowedMinutes).toEqual(expect.arrayContaining([30, 60]));
+    expect(odd.json.details.stepMinutes).toBe(30);
+    const tooShort = await extend(session.id, 15, session.version); // 15 is a slot step, but an extension is never shorter than 30
+    expect(tooShort.status).toBe(400);
+    expect(tooShort.json.code).toBe('INVALID_INPUT');
+    expect(tooShort.json.message).toMatch(/at least 30 minutes/);
+    expect(tooShort.json.fieldErrors ?? tooShort.json.details?.fieldErrors).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'minutes', code: 'too_small' })]));
+    expect(tooShort.json.details.allowedMinutes).toEqual(expect.arrayContaining([30, 60]));
+    const offStep = await extend(session.id, 45, session.version); // a multiple of the slot step, not of 30
+    expect(offStep.status).toBe(400);
+    expect(offStep.json.details.stepMinutes).toBe(30);
+    const preview = await f.post(`/sessions/${session.id}/extend-preview`, { minutes: 15 });
+    expect(preview.json).toMatchObject({ available: false, price: null, stepMinutes: 30, minMinutes: 30 });
+    expect(preview.json.allowedMinutes.every((m: number) => m % 30 === 0)).toBe(true);
     expect(await charges(booking.id)).toEqual([]);
     // a session that is not running cannot be extended
     clock.freeze(plus(new Date(booking.current.startAt), 60));
@@ -378,9 +386,108 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
     expect(r.json.code).toBe('OUTSIDE_WORKING_HOURS');
     expect(await charges(booking.id)).toEqual([]);
     const p = await f.post(`/sessions/${session.id}/extend-preview`, {});
-    expect(p.json.maxMinutes).toBe(15);
+    expect(p.json.maxMinutes).toBe(0); // 15 minutes are free, but an extension is at least 30
     expect(p.json.limitedBy).toBe('opening_hours');
-    expect(p.json.allowedMinutes).toEqual([]); // 15 minutes cannot be priced
+    expect(p.json.allowedMinutes).toEqual([]);
+  });
+
+  // ------------------------------------------------------------------ membership benefits on an extension (issue #47)
+
+  describe('membership benefits apply to an extension like to the booking', () => {
+    const plan = async (name: string, rules: object[]) => {
+      const p = await f.post('/membership-plans', { name, priceMinor: '100', validityDays: 30, rules });
+      expect(p.status, JSON.stringify(p.json)).toBe(201);
+      return p.json.planVersionId as string;
+    };
+    const member = async (name: string, planVersionId: string) => {
+      const customerId = await f.createCustomer(name);
+      const sold = await f.post(`/customers/${customerId}/memberships`, { planVersionId, startAt: new Date().toISOString(), paymentMethod: 'cash' }, f.admin, idem());
+      expect(sold.status, JSON.stringify(sold.json)).toBe(201);
+      return customerId;
+    };
+    const usage = (bookingId: string) => q(`select unit, amount, covered_minutes, state from included_usage where booking_id = $1 order by created_at, id`, [bookingId]);
+    const complete = async (t0: Date, endMin: number, session: { id: string }, version: number) => {
+      clock.freeze(plus(t0, endMin));
+      const done = await f.post(`/sessions/${session.id}/complete`, { actualEndAt: plus(t0, endMin).toISOString(), expectedVersion: version }, f.admin, idem());
+      expect(done.status, JSON.stringify(done.json)).toBe(200);
+      return done.json;
+    };
+
+    it('a membership discount applies to the extra time: preview, charge, provenance, supplementary invoice and dues agree', async () => {
+      const pv = await plan('Ten off', [{ ruleKind: 'discount', effect: { type: 'percent', basisPoints: 1000 } }]);
+      const customerId = await member('Disc Member', pv);
+      const { t0, booking, session } = await live({ customerId });
+      expect(booking.total).toMatchObject({ amountMinor: '13500' }); // the booking itself got the 10%
+      const preview = await f.post(`/sessions/${session.id}/extend-preview`, { minutes: 30 });
+      expect(preview.status, JSON.stringify(preview.json)).toBe(200);
+      expect(preview.json).toMatchObject({ price: { amountMinor: '6750' }, available: true, benefits: { listPrice: { amountMinor: '7500' }, membershipDiscount: { amountMinor: '750' }, includedMinutes: 0 } });
+      const r = await extend(session.id, 30, session.version);
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.json.charge).toMatchObject({ kind: 'extension', minutes: 30, amount: { amountMinor: '6750' } });
+      expect(r.json.booking).toMatchObject({ total: { amountMinor: '13500' }, billed: { amountMinor: '20250' } }); // billed = quote total + SUM(charges)
+      expect(await charges(booking.id)).toEqual([expect.objectContaining({ kind: 'extension', minutes: 30, amount: 6750 })]);
+      const prov = (await q(`select provenance from booking_charges where booking_id = $1`, [booking.id]))[0].provenance;
+      expect(prov.benefits).toMatchObject({ listMinor: 7500, discountMinor: 750, netMinor: 6750, includedMinutes: 0 });
+      const b = await bundle(booking.id);
+      expect(b.supplementaryInvoices).toHaveLength(1);
+      expect(b.supplementaryInvoices[0]).toMatchObject({ kind: 'supplementary_invoice', amount: { amountMinor: '6750' } });
+      expect(b.balance).toMatchObject({ billed: { amountMinor: '20250' }, paid: { amountMinor: '13500' }, due: { amountMinor: '6750' } });
+      void t0;
+    });
+
+    it('included membership minutes cover the extra time, one reservation grows and is consumed once on completion', async () => {
+      // 75 included minutes: the 60 minute booking takes 60, the extension has 15 left of its 30
+      const pv = await plan('Inc75', [{ ruleKind: 'included', effect: { minutes: 75 } }]);
+      const customerId = await member('Inc Member', pv);
+      const { t0, booking, session } = await live({ customerId });
+      expect(booking.total).toMatchObject({ amountMinor: '0' });
+      expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 60, covered_minutes: 60, state: 'reserved' }]);
+      const preview = await f.post(`/sessions/${session.id}/extend-preview`, { minutes: 30 });
+      expect(preview.json).toMatchObject({ price: { amountMinor: '3750' }, benefits: { listPrice: { amountMinor: '7500' }, includedMinutes: 15 } });
+      const r = await extend(session.id, 30, session.version);
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.json.charge.amount.amountMinor).toBe('3750'); // the 15 uncovered minutes at the tariff
+      expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 75, covered_minutes: 75, state: 'reserved' }]); // one row per booking and rule, grown
+      expect((await bundle(booking.id)).balance.billed.amountMinor).toBe('3750');
+      const done = await complete(t0, 90, session, r.json.session.version);
+      expect(done.ledger.consumedIncluded).toMatchObject({ minutes: 75, coveredMinutes: 75 });
+      expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 75, covered_minutes: 75, state: 'consumed' }]);
+    });
+
+    it('an extension fully covered by included minutes is a zero charge: nothing to invoice, nothing due', async () => {
+      const pv = await plan('Inc90', [{ ruleKind: 'included', effect: { minutes: 90 } }]);
+      const customerId = await member('Inc90 Member', pv);
+      const { t0, booking, session } = await live({ customerId });
+      const r = await extend(session.id, 30, session.version);
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.json.charge).toMatchObject({ amount: { amountMinor: '0' }, documentId: null });
+      expect(await charges(booking.id)).toEqual([expect.objectContaining({ kind: 'extension', minutes: 30, amount: 0 })]);
+      expect((await q(`select count(*)::int n from invoices where booking_id = $1 and kind = 'supplementary_invoice'`, [booking.id]))[0].n).toBe(0);
+      expect((await bundle(booking.id)).balance).toMatchObject({ billed: { amountMinor: '0' }, due: { amountMinor: '0' } });
+      expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 90, covered_minutes: 90, state: 'reserved' }]);
+      // the venue maximum is 90 minutes, so the booking (60) plus this extension (30) is the longest it can get
+      const done = await complete(t0, 90, session, r.json.session.version);
+      expect(done.ledger.consumedIncluded).toMatchObject({ minutes: 90, coveredMinutes: 90 });
+      expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 90, covered_minutes: 90, state: 'consumed' }]);
+    });
+
+    it('an included session that covers the booking covers its extension at no further cost', async () => {
+      const pv = await plan('Sess1', [{ ruleKind: 'included', effect: { sessions: 1, windowDays: 30 } }]);
+      const customerId = await member('Sess Member', pv);
+      const { booking, session } = await live({ customerId });
+      expect(await usage(booking.id)).toEqual([{ unit: 'sessions', amount: 1, covered_minutes: 60, state: 'reserved' }]);
+      const r = await extend(session.id, 30, session.version); // 60 + 30 is the 90-minute venue maximum
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.json.charge.amount.amountMinor).toBe('0');
+      expect(await usage(booking.id)).toEqual([{ unit: 'sessions', amount: 1, covered_minutes: 90, state: 'reserved' }]); // still one session
+    });
+
+    it('a customer without a benefit plan still pays the plain tariff', async () => {
+      const { booking, session } = await live();
+      const r = await extend(session.id, 30, session.version);
+      expect(r.json.charge.amount.amountMinor).toBe('7500');
+      expect(await usage(booking.id)).toEqual([]);
+    });
   });
 
   it('every credit note and supplementary invoice carries a gap-free number in its series', async () => {

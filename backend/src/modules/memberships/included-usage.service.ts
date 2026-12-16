@@ -82,6 +82,43 @@ export class IncludedUsageService {
     return { ...planIncluded(durationMinutes, grants), availability };
   }
 
+  /**
+   * What the memberships can cover of the extra minutes of a running session. A session allowance that already covers the booking covers
+   * its extension too, at no further cost (amount 0, the booking's one reservation just grows). Otherwise the normal planning applies,
+   * with the allowance the booking's own reservation already uses taken into account (it is part of the used amount).
+   */
+  async planExtension(r: Reader, venueId: string, bookingId: string, held: HeldMembership[], ctx: EvalContext, minutes: number): Promise<IncludedPlan> {
+    const [session] = await r.select().from(includedUsage).where(and(eq(includedUsage.venueId, venueId), eq(includedUsage.bookingId, bookingId), eq(includedUsage.unit, 'sessions'), eq(includedUsage.state, 'reserved'))).limit(1);
+    if (session) return { allocations: [{ ruleId: session.ruleId, membershipId: session.membershipId, unit: 'sessions', amount: 0, coveredMinutes: minutes, windowStart: session.windowStart, windowEnd: session.windowEnd }], coveredMinutes: minutes, availability: [] };
+    return this.plan(r, venueId, held, ctx, minutes);
+  }
+
+  /**
+   * Adds the extension's allocations to the booking's reservation, atomically with the extension charge. A rule the booking already reserved
+   * grows its amount and covered minutes (one row per booking and rule); another rule gets a new row. The allowance is re-checked under the
+   * membership row lock like a booking does. The reservation is consumed once, when the session completes.
+   */
+  async extendReservation(tx: Tx, venueId: string, b: { id: string; customerId: string }, allocations: IncludedAllocation[]): Promise<void> {
+    if (allocations.length === 0) return;
+    const ids = [...new Set(allocations.map((a) => a.membershipId))].sort();
+    await tx.select({ id: customerMemberships.id }).from(customerMemberships).where(and(eq(customerMemberships.venueId, venueId), inArray(customerMemberships.id, ids))).orderBy(asc(customerMemberships.id)).for('no key update');
+    const rules = await tx.select().from(membershipRules).where(and(eq(membershipRules.venueId, venueId), inArray(membershipRules.id, allocations.map((a) => a.ruleId))));
+    const used = await this.usedByWindow(tx, venueId, ids);
+    const existing = await tx.select().from(includedUsage).where(and(eq(includedUsage.venueId, venueId), eq(includedUsage.bookingId, b.id), eq(includedUsage.state, 'reserved')));
+    for (const a of [...allocations].sort((x, y) => x.ruleId.localeCompare(y.ruleId))) {
+      const rule = rules.find((x) => x.id === a.ruleId);
+      const e = effectOf(rule?.effect);
+      const allowance = e.minutes ?? e.sessions ?? 0;
+      const u = used.get(`${a.membershipId}|${a.ruleId}|${a.windowStart.getTime()}`) ?? 0;
+      if (!rule || !rule.enabled || u + a.amount > allowance) {
+        throw new AppException('INCLUDED_BALANCE_CONFLICT', 'The included membership allowance changed and no longer covers this extension; try again', { details: { ruleId: a.ruleId, unit: a.unit, requested: a.amount, remaining: Math.max(0, allowance - u) } });
+      }
+      const row = existing.find((x) => x.ruleId === a.ruleId);
+      if (row) await tx.update(includedUsage).set({ amount: row.amount + a.amount, coveredMinutes: row.coveredMinutes + a.coveredMinutes, updatedAt: this.clock.now() }).where(eq(includedUsage.id, row.id));
+      else if (a.amount > 0) await tx.insert(includedUsage).values({ venueId, customerId: b.customerId, membershipId: a.membershipId, ruleId: a.ruleId, bookingId: b.id, unit: a.unit, amount: a.amount, coveredMinutes: a.coveredMinutes, state: 'reserved', windowStart: a.windowStart, windowEnd: a.windowEnd });
+    }
+  }
+
   /** Hypothetical plan for a fresh term of one plan version (plan preview; nothing used yet). */
   previewFor(version: PlanVersionRules, ctx: EvalContext, durationMinutes: number, termStart: Date, termEnd: Date | null): IncludedPlan {
     const availability: IncludedAvailability[] = [];

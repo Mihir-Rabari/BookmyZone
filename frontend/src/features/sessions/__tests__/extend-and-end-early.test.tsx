@@ -17,7 +17,7 @@ const inr = (n: number) => ({ amountMinor: String(n), currency: "INR" });
 const session = { id: "ses-1", bookingId: "bk-1", version: 1, startedAt: new Date(Date.now() - 20 * 60_000).toISOString(), stationName: "Console 1", customerName: "Asha", reservedMinutes: 60 };
 const endAt = new Date(Date.now() + 40 * 60_000).toISOString();
 const base: ExtendPreview = {
-  sessionId: "ses-1", currentEndAt: endAt, newEndAt: null, minutes: null, stepMinutes: 15, minMinutes: 15, maxMinutes: 45, allowedMinutes: [30],
+  sessionId: "ses-1", currentEndAt: endAt, newEndAt: null, minutes: null, stepMinutes: 30, minMinutes: 30, maxMinutes: 60, allowedMinutes: [30],
   freeUntil: new Date(Date.now() + 85 * 60_000).toISOString(), price: null, available: false, conflict: null,
 };
 const ok30: ExtendPreview = { ...base, minutes: 30, newEndAt: new Date(Date.now() + 70 * 60_000).toISOString(), price: inr(7500), available: true };
@@ -63,6 +63,34 @@ describe("ExtendSessionDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Extend session" });
     await user.type(within(dialog).getByLabelText("Custom minutes"), "30");
     await waitFor(() => expect(preview.mock.calls.some((c: unknown[]) => (c[2] as { minutes?: number }).minutes === 30)).toBe(true));
+  });
+
+  it('offers only 30-minute steps: no 15 minute preset, and a custom 15 or 45 is refused before any request', async () => {
+    const user = userEvent.setup();
+    let preview!: ReturnType<typeof vi.spyOn>;
+    await mount(<ExtendSessionDialog session={session} open onOpenChange={() => {}} />, (api) => {
+      preview = vi.spyOn(api.sessions, 'extendPreview').mockResolvedValue(base) as never;
+    });
+    const dialog = await screen.findByRole('dialog', { name: 'Extend session' });
+    expect(within(dialog).queryByRole('button', { name: '15 min' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '30 min' })).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Custom minutes'), '15');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/at least 30 minutes, in steps of 30/);
+    await user.clear(within(dialog).getByLabelText('Custom minutes'));
+    await user.type(within(dialog).getByLabelText('Custom minutes'), '45');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/steps of 30/);
+    expect(preview.mock.calls.some((c: unknown[]) => [15, 45].includes((c[2] as { minutes?: number }).minutes ?? 0))).toBe(false);
+    expect(within(dialog).getByRole('button', { name: 'Extend' })).toBeDisabled();
+  });
+
+  it('says which membership benefits were applied to the extra time', async () => {
+    const user = userEvent.setup();
+    await mount(<ExtendSessionDialog session={session} open onOpenChange={() => {}} />, (api) => {
+      vi.spyOn(api.sessions, 'extendPreview').mockImplementation(async (_v, _id, input) => (input.minutes === 30 ? { ...ok30, price: inr(0), benefits: { listPrice: inr(7500), membershipDiscount: inr(0), includedMinutes: 30 } } : base));
+    });
+    const dialog = await screen.findByRole('dialog', { name: 'Extend session' });
+    await user.click(await within(dialog).findByRole('button', { name: '30 min' }));
+    expect(await within(dialog).findByTestId('extend-benefits')).toHaveTextContent(/30 min included/);
   });
 });
 

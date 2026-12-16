@@ -13,7 +13,9 @@ import { useApi, useVenueMutation } from "@/lib/query/hooks";
 import type { SessionRecord } from "@/lib/api/schemas";
 import { formatDuration, formatInstant, formatMoney } from "@/lib/formatting";
 
-const PRESETS = [15, 30, 60] as const;
+/** An extension is at least 30 minutes and a whole number of 30-minute steps; a shorter one cannot be priced (the server enforces the same). */
+const STEP = 30;
+const PRESETS = [30, 60, 90, 120] as const;
 
 /**
  * Adds time to a running session. The price comes from the server (current tariff), and so does "free until": the station may be booked next,
@@ -51,7 +53,8 @@ export function ExtendSessionDialog({
     setMinutes(m);
   };
   const fmt = (iso: string) => formatInstant(iso, tz, { timeStyle: "short" });
-  const customValid = /^\d+$/.test(custom) && Number(custom) > 0;
+  const step = p?.stepMinutes ?? STEP;
+  const customValid = /^\d+$/.test(custom) && Number(custom) >= step && Number(custom) % step === 0;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -73,21 +76,30 @@ export function ExtendSessionDialog({
               </Button>
             ))}
           </div>
-          <FormField label="Custom minutes" help="In steps of 15 minutes">
+          <FormField label="Custom minutes" help="At least 30, in steps of 30 minutes">
             <Input
               inputMode="numeric"
               value={custom}
               onChange={(e) => {
                 setCustom(e.target.value);
-                pick(/^\d+$/.test(e.target.value) ? Number(e.target.value) : null);
+                const n = Number(e.target.value);
+                pick(/^\d+$/.test(e.target.value) && n >= STEP && n % STEP === 0 ? n : null);
               }}
             />
           </FormField>
-          {custom && !customValid ? <p role="alert" className="text-sm text-danger-text">Enter a whole number of minutes.</p> : null}
+          {custom && !customValid ? <p role="alert" className="text-sm text-danger-text">Enter 30, 60, 90 and so on: an extension is at least 30 minutes, in steps of 30.</p> : null}
           {p && minutes !== null ? (
             p.available && p.price ? (
               <div role="status" className="rounded-md border p-3 text-sm" data-testid="extend-price">
                 Add {formatDuration(minutes)}: new end {p.newEndAt ? fmt(p.newEndAt) : ""}. <strong>{formatMoney(p.price)}</strong> will be added to the bill.
+                {p.benefits && (p.benefits.includedMinutes > 0 || Number(p.benefits.membershipDiscount?.amountMinor ?? 0) > 0) ? (
+                  <span className="mt-1 block text-foreground-muted" data-testid="extend-benefits">
+                    Membership benefits applied
+                    {p.benefits.includedMinutes > 0 ? `: ${formatDuration(p.benefits.includedMinutes)} included` : ""}
+                    {Number(p.benefits.membershipDiscount?.amountMinor ?? 0) > 0 ? `${p.benefits.includedMinutes > 0 ? ", " : ": "}${formatMoney(p.benefits.membershipDiscount!)} off` : ""}
+                    {p.benefits.listPrice ? ` (rate ${formatMoney(p.benefits.listPrice)})` : ""}.
+                  </span>
+                ) : null}
               </div>
             ) : (
               <div role="alert" className="rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-sm text-tone-warning-fg" data-testid="extend-conflict">

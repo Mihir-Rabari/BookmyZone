@@ -104,9 +104,23 @@ export class MembershipEvalService {
   /** Access gate then deterministic benefit selection for quote lines. Membership must cover the whole interval to contribute. */
   async evaluateForQuote(r: Reader, venue: VenueScope, customerId: string, rc: ResourceContext, lines: PriceLineIn[]): Promise<{ access: AccessResult; chosen: ChosenBenefits; coveringVersionIds: string[]; covering: HeldMembership[]; ctx: EvalContext }> {
     const { access, held, ctx } = await this.assertAccess(r, venue, customerId, rc);
+    return { access, ...this.pickBenefits(held, ctx, lines) };
+  }
+
+  /**
+   * The same benefit selection as a quote, for the extra time of a running session (rc = the extension window). The access gate is not run again:
+   * the customer is already playing, an extension is never refused for access. A membership that does not cover the whole extension window gives nothing.
+   */
+  async evaluateForExtension(r: Reader, venue: VenueScope, customerId: string, rc: ResourceContext, lines: PriceLineIn[]) {
+    const ctx = toEvalContext(rc, venue.timezone);
+    const held = await this.held(r, venue.id, customerId, ctx.startAt, ctx.endAt);
+    return this.pickBenefits(held, ctx, lines);
+  }
+
+  private pickBenefits(held: HeldMembership[], ctx: EvalContext, lines: PriceLineIn[]): { chosen: ChosenBenefits; coveringVersionIds: string[]; covering: HeldMembership[]; ctx: EvalContext } {
     const covering = held.filter((h) => h.startsAt <= ctx.startAt && (h.endsAt === null || h.endsAt >= ctx.endAt));
     const chosen = chooseBenefits(lines, covering.map((h) => h.version), ctx);
-    return { access, chosen, coveringVersionIds: covering.map((h) => h.version.versionId), covering, ctx };
+    return { chosen, coveringVersionIds: covering.map((h) => h.version.versionId), covering, ctx };
   }
 
   /**
