@@ -28,6 +28,9 @@ TRUSTED_ORIGINS=https://$ADMIN_HOST
 LOG_LEVEL=info
 DATABASE_URL=postgres://bmz:$DB_PASS@$(p rds-endpoint):5432/bmz?sslmode=no-verify
 REDIS_URL=redis://$(p redis-endpoint):6379
+# The backend reads the (auto-rotated) database password from this secret itself, so a rotation never needs a redeploy.
+DB_SECRET_ARN=$DB_SECRET_ARN
+AWS_REGION=$REGION
 BETTER_AUTH_SECRET=$(p better-auth-secret)
 AUTH_RATE_LIMIT_ENABLED=true
 PAYMENT_PROVIDER=mock
