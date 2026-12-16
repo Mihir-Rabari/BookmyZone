@@ -12,6 +12,9 @@ const envSchema = z
     API_BASE_URL: z.string().url(),
     TRUSTED_ORIGINS: z.string().optional(),
     DATABASE_URL: z.string().url(),
+    /** ARN of the Secrets Manager secret holding the database password (production). When set, the password is read from it and follows rotation. */
+    DB_SECRET_ARN: z.string().optional(),
+    AWS_REGION: z.string().optional(),
     REDIS_URL: z.string().url().optional(),
     BETTER_AUTH_SECRET: z.string().min(32, 'BETTER_AUTH_SECRET must be at least 32 characters'),
     BETTER_AUTH_URL: z.string().url(),
@@ -111,6 +114,8 @@ export interface AppConfig {
   apiBaseUrl: string;
   trustedOrigins: string[];
   databaseUrl: string;
+  dbSecretArn: string | undefined;
+  awsRegion: string | undefined;
   redisUrl: string | undefined;
   betterAuthSecret: string;
   betterAuthUrl: string;
@@ -182,6 +187,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     apiBaseUrl: e.API_BASE_URL,
     trustedOrigins: [...trusted],
     databaseUrl: e.DATABASE_URL,
+    dbSecretArn: e.DB_SECRET_ARN || undefined,
+    awsRegion: e.AWS_REGION || undefined,
     redisUrl: e.REDIS_URL,
     betterAuthSecret: e.BETTER_AUTH_SECRET,
     betterAuthUrl: e.BETTER_AUTH_URL,
