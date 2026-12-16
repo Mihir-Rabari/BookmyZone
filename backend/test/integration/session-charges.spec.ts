@@ -465,11 +465,8 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
       expect((await q(`select count(*)::int n from invoices where booking_id = $1 and kind = 'supplementary_invoice'`, [booking.id]))[0].n).toBe(0);
       expect((await bundle(booking.id)).balance).toMatchObject({ billed: { amountMinor: '0' }, due: { amountMinor: '0' } });
       expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 90, covered_minutes: 90, state: 'reserved' }]);
-      // the allowance is used up: the next extension is at the plain tariff
-      const again = await extend(session.id, 30, r.json.session.version);
-      expect(again.status, JSON.stringify(again.json)).toBe(200);
-      expect(again.json.charge.amount.amountMinor).toBe('7500');
-      const done = await complete(t0, 120, session, again.json.session.version);
+      // the venue maximum is 90 minutes, so the booking (60) plus this extension (30) is the longest it can get
+      const done = await complete(t0, 90, session, r.json.session.version);
       expect(done.ledger.consumedIncluded).toMatchObject({ minutes: 90, coveredMinutes: 90 });
       expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 90, covered_minutes: 90, state: 'consumed' }]);
     });
@@ -479,10 +476,10 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
       const customerId = await member('Sess Member', pv);
       const { booking, session } = await live({ customerId });
       expect(await usage(booking.id)).toEqual([{ unit: 'sessions', amount: 1, covered_minutes: 60, state: 'reserved' }]);
-      const r = await extend(session.id, 60, session.version);
+      const r = await extend(session.id, 30, session.version); // 60 + 30 is the 90-minute venue maximum
       expect(r.status, JSON.stringify(r.json)).toBe(200);
       expect(r.json.charge.amount.amountMinor).toBe('0');
-      expect(await usage(booking.id)).toEqual([{ unit: 'sessions', amount: 1, covered_minutes: 120, state: 'reserved' }]); // still one session
+      expect(await usage(booking.id)).toEqual([{ unit: 'sessions', amount: 1, covered_minutes: 90, state: 'reserved' }]); // still one session
     });
 
     it('a customer without a benefit plan still pays the plain tariff', async () => {
