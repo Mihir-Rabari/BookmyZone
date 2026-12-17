@@ -343,16 +343,18 @@ export class BookingChangesService {
       await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: b.id, sessionId: s.id, kind: 'overrun', dedupeKey: `overrun:${s.id}`, reason: `Session ran ${Math.round((end.getTime() - b.scheduledEndAt.getTime()) / 60_000)} min past the booked end` }).onConflictDoNothing();
     }
     // Reservation is consumed (not a new redemption) and paid RESERVED minutes earn exactly once; overrun never earns.
-    const consumedMinutes = await this.loyalty.consume(tx, venue, b.customerId, b.id);
+    // When the unused time was credited or refunded, reward and included minutes follow the same rule as money: only the share actually played stays consumed, the rest goes back.
+    const unusedShare = settled && settled.unusedMinutes > 0 ? { unusedMinutes: settled.unusedMinutes, reservedMinutes: settled.reservedMinutes } : undefined;
+    const consumedMinutes = await this.loyalty.consume(tx, venue, b.customerId, b.id, unusedShare);
     // Included membership minutes/sessions are consumed once (the reservation becomes consumed); they are not paid minutes and never earn.
-    const includedConsumed = await this.included.consume(tx, venue.id, b.id);
+    const includedConsumed = await this.included.consume(tx, venue.id, b.id, unusedShare);
     const [q] = await tx.select({ pv: quotes.policyVersions }).from(quotes).where(eq(quotes.id, b.quoteId)).limit(1);
     const pv = (q?.pv ?? {}) as { loyaltyVersionIds?: string[]; membershipVersionIds?: string[] };
     // Earn rules look at the interval that was booked and paid for, so an early start does not change what is earned.
     const shiftMs = (s.earlyStartMinutes ?? 0) * 60_000;
     const paidStart = new Date(b.scheduledStartAt.getTime() + shiftMs);
     // When unused time was credited or refunded, only the minutes actually played are paid minutes: loyalty follows what was consumed.
-    const playedMinutes = settled && settled.creditMinor > 0 ? settled.playedMinutes : b.reservedMinutes;
+    const playedMinutes = unusedShare && settled ? settled.playedMinutes : b.reservedMinutes;
     const paidEnd = new Date(b.scheduledEndAt.getTime() + shiftMs - (b.reservedMinutes - playedMinutes) * 60_000);
     const earned = await this.loyalty.earn(tx, venue, { id: b.id, customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId, accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players, startAt: paidStart, endAt: paidEnd, reservedMinutes: playedMinutes }, consumedMinutes + includedConsumed.coveredMinutes,
       { loyaltyVersionIds: pv.loyaltyVersionIds ?? [], membershipVersions: await this.memberships.loadVersions(tx, venue.id, pv.membershipVersionIds ?? []) }, end);

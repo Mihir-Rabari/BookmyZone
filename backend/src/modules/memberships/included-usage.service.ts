@@ -156,20 +156,30 @@ export class IncludedUsageService {
     return allocations;
   }
 
-  private async transition(tx: Tx, venueId: string, bookingId: string, to: 'released' | 'consumed' | 'forfeited') {
+  private async transition(tx: Tx, venueId: string, bookingId: string, to: 'released' | 'consumed' | 'forfeited', unused?: { unusedMinutes: number; reservedMinutes: number }) {
     const rows = await tx.select().from(includedUsage).where(and(eq(includedUsage.venueId, venueId), eq(includedUsage.bookingId, bookingId), eq(includedUsage.state, 'reserved'))).orderBy(asc(includedUsage.id)).for('no key update');
-    for (const x of rows) await tx.update(includedUsage).set({ state: to, updatedAt: this.clock.now() }).where(eq(includedUsage.id, x.id));
-    return {
-      minutes: rows.filter((x) => x.unit === 'minutes').reduce((s, x) => s + x.amount, 0),
-      sessions: rows.filter((x) => x.unit === 'sessions').reduce((s, x) => s + x.amount, 0),
-      coveredMinutes: rows.reduce((s, x) => s + x.coveredMinutes, 0),
-    };
+    const kept = { minutes: 0, sessions: 0, coveredMinutes: 0 };
+    for (const x of rows) {
+      // Early end with the unused time credited or refunded: a minutes allowance gives back its share of the unused time (the window counts
+      // only the amount that stays). A session allowance is a whole session, used once the session ran, so it is never split.
+      const share = (n: number) => (unused && x.unit === 'minutes' && unused.reservedMinutes > 0 ? Math.min(n, Math.floor((n * Math.max(0, unused.unusedMinutes)) / unused.reservedMinutes)) : 0);
+      const amount = x.amount - share(x.amount);
+      const covered = x.coveredMinutes - share(x.coveredMinutes);
+      if (amount <= 0 || covered <= 0) { // everything is given back (the table requires positive amounts, so the row becomes a released one)
+        await tx.update(includedUsage).set({ state: 'released', updatedAt: this.clock.now() }).where(eq(includedUsage.id, x.id));
+        continue;
+      }
+      await tx.update(includedUsage).set({ state: to, amount, coveredMinutes: covered, updatedAt: this.clock.now() }).where(eq(includedUsage.id, x.id));
+      if (x.unit === 'minutes') kept.minutes += amount; else kept.sessions += amount;
+      kept.coveredMinutes += covered;
+    }
+    return kept;
   }
 
   /** Cancellation, hold expiry or release: the allowance is restored (only a released row stops counting against its window; consumed and forfeited rows keep counting). */
   release(tx: Tx, venueId: string, bookingId: string) { return this.transition(tx, venueId, bookingId, 'released'); }
-  /** Completed gameplay: the reservation becomes consumed (still counts against the window). */
-  consume(tx: Tx, venueId: string, bookingId: string) { return this.transition(tx, venueId, bookingId, 'consumed'); }
+  /** Completed gameplay: the reservation becomes consumed (still counts against the window); an early end with the unused time credited gives that share of a minutes allowance back. */
+  consume(tx: Tx, venueId: string, bookingId: string, unused?: { unusedMinutes: number; reservedMinutes: number }) { return this.transition(tx, venueId, bookingId, 'consumed', unused); }
   /** Confirmed no-show: the allowance is lost and not returned. */
   forfeit(tx: Tx, venueId: string, bookingId: string) { return this.transition(tx, venueId, bookingId, 'forfeited'); }
 

@@ -220,14 +220,34 @@ export class LoyaltyLedgerService {
     return { releasedMinutes, expiredMinutes };
   }
 
-  /** Completion consumes the EXISTING reservation (even after grant expiry); it is not a new redemption. */
-  async consume(tx: Tx, venue: VenueScope, customerId: string, bookingId: string): Promise<number> {
-    const { res } = await this.lockReserved(tx, venue.id, bookingId);
+  /**
+   * Completion consumes the EXISTING reservation (even after grant expiry); it is not a new redemption. When the session ended early and the
+   * unused time was credited or refunded (`unused`), only the minutes actually played stay consumed: each reservation gives back
+   * floor(minutes x unused / reserved) through an append-only 'release' ledger entry (keyed per reservation, so a replay cannot return twice;
+   * a reservation is only touched while it is still 'reserved'). A grant that expired meanwhile does not revive, like any release.
+   * Returns the minutes that stay consumed.
+   */
+  async consume(tx: Tx, venue: VenueScope, customerId: string, bookingId: string, unused?: { unusedMinutes: number; reservedMinutes: number }): Promise<number> {
+    const now = this.clock.now();
+    const { res, grants } = await this.lockReserved(tx, venue.id, bookingId);
+    let consumed = 0;
     for (const x of res) {
-      await tx.update(rewardReservations).set({ state: 'consumed', updatedAt: this.clock.now() }).where(eq(rewardReservations.id, x.id));
+      const back = unused && unused.reservedMinutes > 0 ? Math.min(x.minutes, Math.floor((x.minutes * Math.max(0, unused.unusedMinutes)) / unused.reservedMinutes)) : 0;
+      const kept = x.minutes - back;
+      if (back > 0) {
+        const g = grants.get(x.grantId)!;
+        await this.ledger(tx, { venueId: venue.id, customerId, grantId: x.grantId, bookingId, kind: 'release', minutesDelta: back, key: `release-unused:${x.id}`, reason: 'unused time of an early-ended session' });
+        if (g.expiresAt <= now) await this.ledger(tx, { venueId: venue.id, customerId, grantId: x.grantId, bookingId, kind: 'expire', minutesDelta: -back, key: `expire-after-release-unused:${x.id}`, reason: 'grant expired before the unused minutes were returned; not revived' });
+      }
+      if (kept === 0) {
+        await tx.update(rewardReservations).set({ state: 'released', updatedAt: now }).where(eq(rewardReservations.id, x.id));
+        continue;
+      }
+      await tx.update(rewardReservations).set({ state: 'consumed', minutes: kept, updatedAt: now }).where(eq(rewardReservations.id, x.id));
       await this.ledger(tx, { venueId: venue.id, customerId, grantId: x.grantId, bookingId, kind: 'consume', minutesDelta: 0, key: `consume:${x.id}`, reason: 'consumed on completed gameplay' });
+      consumed += kept;
     }
-    return res.reduce((s, x) => s + x.minutes, 0);
+    return consumed;
   }
 
   /** Confirmed no-show: a separate forfeiture ledger event; minutes are never returned. */

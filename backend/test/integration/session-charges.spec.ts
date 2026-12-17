@@ -318,7 +318,7 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
     expect((await bundle(booking.id)).balance).toMatchObject({ billed: { amountMinor: '5250' }, paid: { amountMinor: '3000' }, due: { amountMinor: '2250' } });
   });
 
-  it('a booking partly covered by reward minutes is only credited for money that was paid; reward minutes stay consumed (documented gap)', async () => {
+  it('a booking partly covered by reward minutes is only credited for money that was paid; the unused share of the reward minutes goes back (#46)', async () => {
     const c = await f.createCustomer('Rewarded');
     const grant = await seedGrant(pool, f.v, c, 30, days(60));
     const { t0, booking, session } = await live({ customerId: c, rewardMinutes: 30 });
@@ -331,8 +331,27 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
     expect(done.status, JSON.stringify(done.json)).toBe(200);
     expect(done.json.settlement.refund.amountMinor).toBe('4875');
     expect((await q(`select coalesce(sum(r.amount_minor),0)::int n from refunds r join payments p on p.id = r.payment_id where p.booking_id = $1`, [booking.id]))[0].n).toBeLessThanOrEqual(7500);
-    expect(await grantBalance(pool, grant)).toBe(0); // the 30 reward minutes stay consumed even though 39 minutes went unused (gap)
+    // 39 of 60 minutes went unused: floor(30 * 39 / 60) = 19 reward minutes come back, the 11 played stay consumed
+    expect(await grantBalance(pool, grant)).toBe(19);
+    expect(await q(`select state, minutes from reward_reservations where booking_id = $1`, [booking.id])).toEqual([{ state: 'consumed', minutes: 11 }]);
+    expect(await q(`select kind, minutes_delta from benefit_ledger where booking_id = $1 and grant_id = $2 order by created_at, id`, [booking.id, grant])).toEqual([
+      { kind: 'reserve', minutes_delta: -30 }, { kind: 'release', minutes_delta: 19 }, { kind: 'consume', minutes_delta: 0 },
+    ]);
+    // replaying the completion (same key or not) never returns the minutes a second time
+    const again = await f.post(`/sessions/${session.id}/complete`, { actualEndAt: plus(t0, 21).toISOString(), expectedVersion: session.version, settlement: 'refund_unused' }, f.admin, idem());
+    expect(again.status, JSON.stringify(again.json)).toBe(200);
+    expect(await grantBalance(pool, grant)).toBe(19);
     expect((await bundle(booking.id)).balance).toMatchObject({ billed: { amountMinor: '2625' }, due: { amountMinor: '0' } });
+  });
+
+  it('keep_full keeps every reward minute consumed (nothing is returned without a credit or refund)', async () => {
+    const c = await f.createCustomer('Rewarded keep');
+    const grant = await seedGrant(pool, f.v, c, 30, days(60));
+    const { t0, session } = await live({ customerId: c, rewardMinutes: 30 });
+    clock.freeze(plus(t0, 21));
+    const done = await f.post(`/sessions/${session.id}/complete`, { actualEndAt: plus(t0, 21).toISOString(), expectedVersion: session.version }, f.admin, idem());
+    expect(done.status, JSON.stringify(done.json)).toBe(200);
+    expect(await grantBalance(pool, grant)).toBe(0);
   });
 
   it('ending after the booked end credits nothing, whatever settlement is asked for', async () => {
@@ -452,6 +471,28 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
       const done = await complete(t0, 90, session, r.json.session.version);
       expect(done.ledger.consumedIncluded).toMatchObject({ minutes: 75, coveredMinutes: 75 });
       expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 75, covered_minutes: 75, state: 'consumed' }]);
+    });
+
+    it('ending early with credit gives the unused share of the included minutes back, once (#46)', async () => {
+      const pv = await plan('Inc30', [{ ruleKind: 'included', effect: { minutes: 30 } }]);
+      const customerId = await member('Inc30 Member', pv);
+      const { t0, booking, session } = await live({ customerId });
+      expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 30, covered_minutes: 30, state: 'reserved' }]);
+      expect(booking.total).toMatchObject({ amountMinor: '7500' }); // 30 of 60 minutes included, 30 paid
+      clock.freeze(plus(t0, 21));
+      const body = { actualEndAt: plus(t0, 21).toISOString(), expectedVersion: session.version, settlement: 'credit_unused' };
+      const key = idem();
+      const done = await f.post(`/sessions/${session.id}/complete`, body, f.admin, key);
+      expect(done.status, JSON.stringify(done.json)).toBe(200);
+      // 39 of 60 minutes went unused: floor(30 * 39 / 60) = 19 included minutes are free again, the 11 played stay used
+      expect(done.json.ledger.consumedIncluded).toMatchObject({ minutes: 11, coveredMinutes: 11 });
+      expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 11, covered_minutes: 11, state: 'consumed' }]);
+      const again = await f.post(`/sessions/${session.id}/complete`, body, f.admin, key);
+      expect(again.status, JSON.stringify(again.json)).toBe(200);
+      expect(await usage(booking.id)).toEqual([{ unit: 'minutes', amount: 11, covered_minutes: 11, state: 'consumed' }]);
+      // the allowance really is available again: used in the window is 11, not 30
+      const used = await q(`select coalesce(sum(amount),0)::int n from included_usage where membership_id in (select id from customer_memberships where customer_id = $1) and state in ('reserved','consumed','forfeited')`, [customerId]);
+      expect(used[0].n).toBe(11);
     });
 
     it('an extension fully covered by included minutes is a zero charge: nothing to invoice, nothing due', async () => {
