@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/design-system/icons";
 import { useBarOrders } from "@/features/bar/hooks";
+import { BookingHrefContext } from "@/lib/booking-href";
 import { useSession, useVenue } from "@/lib/auth/session";
 import { useAttentionCases } from "@/lib/query/hooks";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,8 @@ const TABS: { href: string; label: string; icon: IconName; badge?: "attention" |
   { href: "/fast/attention", label: "Attention", icon: "attention", badge: "attention" },
   { href: "/fast/bar", label: "Bar", icon: "bar", badge: "bar" },
 ];
+
+const fastBookingHref = (id: string) => `/fast/bookings/${id}`;
 
 /**
  * Phone shell: a slim top bar (venue, full admin link, sign out) and a thumb-reach bottom tab bar with live counts.
@@ -32,6 +35,7 @@ export function FastShell({ children }: { children: ReactNode }) {
   const counts = { attention: attention.data?.items.length ?? 0, bar: orders.data?.items.length ?? 0 };
 
   return (
+    <BookingHrefContext.Provider value={fastBookingHref}>
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b bg-surface px-4">
         {flow ? (
@@ -98,5 +102,6 @@ export function FastShell({ children }: { children: ReactNode }) {
       </nav>
       )}
     </div>
+    </BookingHrefContext.Provider>
   );
 }

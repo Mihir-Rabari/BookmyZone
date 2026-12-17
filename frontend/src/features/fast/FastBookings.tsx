@@ -77,7 +77,7 @@ export function FastBookings() {
               </div>
               {canQuickStart(b) ? <QuickStart booking={b} label="Start session" /> : null}
               <BookingActions booking={b} size="md" grid exclude={["check_in", "shift", "cancel", "no_show", "add_bar_order", "change_game"]} />
-              <Link href={`/bookings/${b.id}`} className="self-start text-caption text-primary-text underline-offset-4 hover:underline">Open full booking</Link>
+              <Link href={`/fast/bookings/${b.id}`} className="self-start text-caption text-primary-text underline-offset-4 hover:underline">Open booking</Link>
             </li>
           ))}
         </ul>

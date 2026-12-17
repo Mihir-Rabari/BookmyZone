@@ -53,7 +53,7 @@ export function FastAttention() {
                 ) : (
                   <Button icon="confirm" size="lg" onClick={() => setResolving(c)}>Resolve</Button>
                 )}
-                {c.bookingId ? <Link href={`/bookings/${c.bookingId}`} className="px-2 text-caption text-primary-text underline-offset-4 hover:underline">Open booking</Link> : null}
+                {c.bookingId ? <Link href={`/fast/bookings/${c.bookingId}`} className="px-2 text-caption text-primary-text underline-offset-4 hover:underline">Open booking</Link> : null}
               </div>
             </li>
           ))}
