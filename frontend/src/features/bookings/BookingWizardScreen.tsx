@@ -148,9 +148,11 @@ function ChoiceGroup({ label, value, onChange, options, tile, id }: { label: str
   );
 }
 
-export function BookingWizardScreen() {
+/** `fast`: the phone console (/fast/new): no page frame, and the flow ends back in /fast instead of the admin booking page. */
+export function BookingWizardScreen({ fast = false }: { fast?: boolean } = {}) {
   const { can } = useSession();
   const [run, setRun] = useState(0);
+  if (fast) return can("operations.manage") ? <Wizard key={run} fast onNew={() => setRun((n) => n + 1)} /> : <ForbiddenState />;
   if (!can("operations.manage")) {
     return (
       <ScreenFrame path="/bookings" title="New booking">
@@ -272,7 +274,7 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
   );
 }
 
-function Wizard({ onNew }: { onNew: () => void }) {
+function Wizard({ onNew, fast = false }: { onNew: () => void; fast?: boolean }) {
   const api = useApi();
   const venueId = useVenueId();
   const venue = useVenue();
@@ -487,7 +489,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
               toast({ title: "Booked, but the session did not start", description: "Open the booking and press Check in once the station is free.", tone: "warning" });
             }
           }
-          router.push(`/bookings/${r.booking.id}`);
+          router.push(fast ? (values.walkIn ? "/fast" : "/fast/bookings") : `/bookings/${r.booking.id}`);
         },
       },
     );
@@ -526,8 +528,8 @@ function Wizard({ onNew }: { onNew: () => void }) {
           ) : null}
           {liveState === "expired" ? <p role="alert" className="text-sm text-tone-danger-fg">The hold expired and the booking was not confirmed.</p> : null}
           <div className="flex flex-wrap gap-2">
-            <Link className={buttonVariants({ variant: "secondary" })} href={`/bookings/${result.booking.id}`}>
-              <Icon name="bookings" /> Open booking
+            <Link className={buttonVariants({ variant: "secondary" })} href={fast ? "/fast/bookings" : `/bookings/${result.booking.id}`}>
+              <Icon name="bookings" /> {fast ? "Back to bookings" : "Open booking"}
             </Link>
             <Button icon="calendarAdd" variant="secondary" onClick={onNew}>
               New booking
@@ -544,7 +546,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <CardContent className="flex max-w-3xl flex-col gap-5 p-6">
+        <CardContent className={cn("flex max-w-3xl flex-col gap-5 p-6", fast && "p-4")}>
           {step === 0 ? (
             <>
               <CustomerPicker onPick={pickCustomer} error={errors.customerId?.message} />
@@ -726,7 +728,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
                   {stepError}
                 </p>
               ) : null}
-              <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t bg-surface px-6 py-4">
+              <div className={cn("sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t bg-surface py-4", fast ? "-mx-4 -mb-4 px-4" : "-mx-6 -mb-6 px-6")}>
                 <div className="flex flex-col">
                   <span className="text-caption text-foreground-muted">Total</span>
                   <span className="text-stat" data-numeric>{quote ? formatMoney(quote.total) : "—"}</span>

@@ -104,7 +104,10 @@ export function BookingActions({
   onShiftClosed,
   only,
   exclude,
+  grid,
 }: {
+  /** Two equal-width columns of full-width buttons: for phone screens. */
+  grid?: boolean;
   booking: Booking;
   session?: SessionRecord | null;
   size?: "sm" | "md";
@@ -124,9 +127,9 @@ export function BookingActions({
   };
   const def = which ? ACTION_REGISTRY[which] : undefined;
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className={grid ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2"}>
       {keys.map((k) => (
-        <Button key={k} icon={ACTION_REGISTRY[k]!.icon} size={size} variant={ACTION_REGISTRY[k]!.variant} onClick={() => setWhich(k)}>
+        <Button key={k} icon={ACTION_REGISTRY[k]!.icon} size={size} variant={ACTION_REGISTRY[k]!.variant} className={grid ? "w-full" : undefined} onClick={() => setWhich(k)}>
           {ACTION_REGISTRY[k]!.label}
         </Button>
       ))}
