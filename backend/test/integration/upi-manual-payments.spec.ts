@@ -56,7 +56,10 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
   const confirm = (b: any, body: object, key = idem()) => f.post(`/bookings/${b.id}/confirm-payment`, { expectedVersion: b.version, ...body }, f.admin, key);
   const openCases = async (bookingId: string) => (await f.get('/attention?state=open&kind=payment_confirmation')).json.items.filter((x: any) => x.bookingId === bookingId);
 
-  it('creates a pending_payment booking with an open payment_confirmation case and no gateway order', async () => {
+  // Cases opened before staff UPI stopped opening them still resolve like any other.
+  const openLegacyCase = (bookingId: string) => h.app.get(TxService).run((tx) => tx.insert(attentionCases).values({ venueId: f.v, bookingId, kind: 'payment_confirmation', dedupeKey: `payment_confirmation:${bookingId}`, reason: 'legacy' }));
+
+  it('creates a pending_payment booking without a UTR, with no payment_confirmation case (a UTR is optional for staff) and no gateway order', async () => {
     const r = await upiBooking(f.stationIds[0]!, slot(50));
     expect(r.booking.state).toBe('pending_payment');
     expect(r.booking.payment.confirmed).toBe(false);
@@ -65,7 +68,7 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
     expect(r.hold.state).toBe('active');
     // the hold lasts until the booked start, not the short checkout window
     expect(r.hold.expiresAt).toBe(r.booking.current.startAt);
-    expect(await openCases(r.booking.id)).toHaveLength(1);
+    expect(await openCases(r.booking.id)).toHaveLength(0); // staff UPI without a UTR: nothing waits in Attention (#50)
     const pool = new Pool({ connectionString: h.databaseUrl, max: 1 });
     const orders = await pool.query(`select count(*)::int n from payment_orders where booking_id = $1`, [r.booking.id]);
     await pool.end();
@@ -117,11 +120,13 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
     expect(dup.json.code).toBe('DUPLICATE_UTR');
     const still = await f.get(`/bookings/${b.id}`);
     expect(still.json.state).toBe('pending_payment');
-    expect(await openCases(b.id)).toHaveLength(1);
+    expect(await openCases(b.id)).toHaveLength(0);
   });
 
-  it('resolves the case when the booking is cancelled or the hold is released', async () => {
+  it('resolves a leftover case when the booking is cancelled or the hold is released', async () => {
     const a = (await upiBooking(f.stationIds[2]!, slot(70))).booking;
+    await openLegacyCase(a.id);
+    expect(await openCases(a.id)).toHaveLength(1);
     const rel = await f.post(`/holds/${(await upiBooking(f.stationIds[2]!, slot(72))).hold.id}/release`, { expectedVersion: 1 }, f.admin, idem());
     expect(rel.status, JSON.stringify(rel.json)).toBe(200);
     const pv = await f.post(`/bookings/${a.id}/cancel-preview`, {});
@@ -153,9 +158,10 @@ describe('manual UPI confirmation with a mandatory UTR', () => {
     expect(mismatch).toHaveLength(1);
   });
 
-  it('resolves the case and frees the station when the unconfirmed hold expires at the booked start', async () => {
+  it('resolves a leftover case and frees the station when the unconfirmed hold expires at the booked start', async () => {
     const t0 = slot(80);
     const { booking } = await upiBooking(f.stationIds[0]!, t0);
+    await openLegacyCase(booking.id);
     expect(await openCases(booking.id)).toHaveLength(1);
     clock.freeze(new Date(t0.getTime() + 60_000));
     expect(await h.app.get(TxService).run((tx) => h.app.get(BookingsService).expireDueHolds(tx, f.v))).toBeGreaterThanOrEqual(1);

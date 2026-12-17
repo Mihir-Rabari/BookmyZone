@@ -349,9 +349,9 @@ export class BookingsService {
         ? Math.max(quote.startAt.getTime(), now.getTime() + v.rules.hold.holdMinutes * 60_000)
         : Math.min(now.getTime() + v.rules.hold.holdMinutes * 60_000, quote.startAt.getTime());
       [hold = null] = await tx.insert(bookingHolds).values({ venueId: venue.id, bookingId: row.id, expiresAt: new Date(holdEnd) }).returning();
-      // A walk-in at the desk is confirmed by the person standing there (UTR entered in the same step), so it never becomes a to-do. What waits in
-      // Attention is a customer's own UPI/cash booking, or a staff-made advance UPI booking whose transfer has not been confirmed yet.
-      if (awaitCash || (b.paymentMethod === 'upi' && (opts.awaitStaff || !b.walkIn))) {
+      // What waits in Attention is a customer-initiated booking (UPI or cash). A staff-made UPI booking (walk-in or advance) opens no case: the UTR is
+      // optional for staff, so they confirm the transfer from the booking whenever they see it.
+      if (awaitCash || (b.paymentMethod === 'upi' && opts.awaitStaff === true)) {
         const reason = awaitCash ? 'Cash booking is waiting for admin confirmation (the customer pays at the venue)' : 'UPI payment is waiting for admin confirmation (enter the UTR)';
         await tx.insert(attentionCases).values({ venueId: venue.id, bookingId: row.id, kind: 'payment_confirmation', dedupeKey: `payment_confirmation:${row.id}`, reason }).onConflictDoNothing();
       }
