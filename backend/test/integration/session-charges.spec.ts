@@ -373,23 +373,6 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
     expect(fits.status, JSON.stringify(fits.json)).toBe(200);
   });
 
-  it('opening hours are checked like when booking: an extension past closing time is OUTSIDE_WORKING_HOURS and nothing changes', async () => {
-    const { t0, booking, session } = await live();
-    const local = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
-    const closes = local(plus(t0, 75));
-    if (closes < local(t0)) return; // the window wraps past local midnight: nothing to assert today
-    const weekly = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opensLocal: '00:00', closesLocal: closes }));
-    const pub = await f.post('/schedule/versions', { expectedVersion: 0, payload: { weekly }, resolution: { acknowledgeExistingBookings: true, note: 'test' } }, f.admin, idem());
-    expect(pub.status, JSON.stringify(pub.json)).toBe(201);
-    const r = await extend(session.id, 30, session.version);
-    expect(r.status, JSON.stringify(r.json)).toBe(422);
-    expect(r.json.code).toBe('OUTSIDE_WORKING_HOURS');
-    expect(await charges(booking.id)).toEqual([]);
-    const p = await f.post(`/sessions/${session.id}/extend-preview`, {});
-    expect(p.json.maxMinutes).toBe(0); // 15 minutes are free, but an extension is at least 30
-    expect(p.json.limitedBy).toBe('opening_hours');
-    expect(p.json.allowedMinutes).toEqual([]);
-  });
 
   // ------------------------------------------------------------------ membership benefits on an extension (issue #47)
 
@@ -496,5 +479,24 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
       const seqs = (r.seqs as number[]).map(Number);
       expect(seqs, `${r.series} ${r.period}`).toEqual(seqs.map((_, i) => i + 1));
     }
+  });
+
+  // Last on purpose: it publishes a venue-wide schedule that closes shortly after its own booking, which every test after it would inherit.
+  it('opening hours are checked like when booking: an extension past closing time is OUTSIDE_WORKING_HOURS and nothing changes', async () => {
+    const { t0, booking, session } = await live();
+    const local = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+    const closes = local(plus(t0, 75));
+    if (closes < local(t0)) return; // the window wraps past local midnight: nothing to assert today
+    const weekly = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opensLocal: '00:00', closesLocal: closes }));
+    const pub = await f.post('/schedule/versions', { expectedVersion: 0, payload: { weekly }, resolution: { acknowledgeExistingBookings: true, note: 'test' } }, f.admin, idem());
+    expect(pub.status, JSON.stringify(pub.json)).toBe(201);
+    const r = await extend(session.id, 30, session.version);
+    expect(r.status, JSON.stringify(r.json)).toBe(422);
+    expect(r.json.code).toBe('OUTSIDE_WORKING_HOURS');
+    expect(await charges(booking.id)).toEqual([]);
+    const p = await f.post(`/sessions/${session.id}/extend-preview`, {});
+    expect(p.json.maxMinutes).toBe(0); // 15 minutes are free, but an extension is at least 30
+    expect(p.json.limitedBy).toBe('opening_hours');
+    expect(p.json.allowedMinutes).toEqual([]);
   });
 });
