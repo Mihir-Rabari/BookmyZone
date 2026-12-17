@@ -5,12 +5,13 @@ import {
   getCoreRowModel,
   getSortedRowModel,
   useReactTable,
+  type Cell,
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { Icon } from "@/design-system/icons";
+import { Icon, type IconName } from "@/design-system/icons";
 import { Button } from "./button";
 import { EmptyState, ErrorState, LoadingState } from "./states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
@@ -22,6 +23,10 @@ declare module "@tanstack/react-table" {
     sticky?: boolean;
     /** Label for this column in the stacked card layout when its header is not plain text. */
     mobileLabel?: string;
+    /** Right-align (header and cells). Use for money, counts and durations. */
+    numeric?: boolean;
+    /** Truncate long text to this CSS max-width (e.g. "16rem") with the full value in a title tooltip. */
+    truncate?: string;
   }
 }
 
@@ -41,8 +46,22 @@ function useBelowBreakpoint(px: number): boolean {
   return below;
 }
 
-const STICKY_CELL = "sticky right-0 z-10 bg-surface shadow-[-10px_0_8px_-8px_rgb(0_0_0/0.35)]";
-const STICKY_HEAD = "sticky right-0 z-10 bg-surface-muted shadow-[-10px_0_8px_-8px_rgb(0_0_0/0.35)]";
+const STICKY_CELL = "sticky right-0 z-10 bg-surface group-hover/row:bg-surface shadow-[-10px_0_8px_-8px_rgb(0_0_0/0.35)]";
+const STICKY_HEAD = "right-0 z-30 shadow-[-10px_0_8px_-8px_rgb(0_0_0/0.35)]";
+
+/** Cell content with optional truncation: long plain text gets an ellipsis and a title tooltip. */
+function CellContent<T>({ cell }: { cell: Cell<T, unknown> }) {
+  const node = flexRender(cell.column.columnDef.cell, cell.getContext());
+  const max = cell.column.columnDef.meta?.truncate;
+  if (!max) return <>{node}</>;
+  const raw = cell.getValue();
+  const title = typeof raw === "string" || typeof raw === "number" ? String(raw) : undefined;
+  return (
+    <span className="block truncate" style={{ maxWidth: max }} title={title}>
+      {node}
+    </span>
+  );
+}
 
 export interface DataTablePagination {
   hasNext: boolean;
@@ -62,6 +81,8 @@ export interface DataTableProps<T> {
   onRetry?: () => void;
   emptyTitle?: string;
   emptyDescription?: string;
+  /** Icon of the empty state (defaults to inbox). */
+  emptyIcon?: IconName;
   /** Cursor pagination (server side). Sorting applies to the loaded page only. */
   pagination?: DataTablePagination;
   /** Custom stacked-card content for a row below the breakpoint. Default: one label and value per column. */
@@ -79,6 +100,7 @@ export function DataTable<T>({
   onRetry,
   emptyTitle = "Nothing here yet",
   emptyDescription,
+  emptyIcon,
   pagination,
   mobileCard,
 }: DataTableProps<T>) {
@@ -95,10 +117,10 @@ export function DataTable<T>({
     getRowId: (row) => getRowId(row),
   });
 
-  if (loading) return <LoadingState label={`Loading ${caption}`} />;
+  if (loading) return <LoadingState label={`Loading ${caption}`} cols={Math.min(columns.length, 7)} />;
   if (error) return <ErrorState error={error} onRetry={onRetry} />;
   if (data.length === 0) {
-    return <EmptyState title={emptyTitle} description={emptyDescription} />;
+    return <EmptyState icon={emptyIcon} title={emptyTitle} description={emptyDescription} />;
   }
 
   const isSticky = (c: { id: string; columnDef: { meta?: { sticky?: boolean } } }) => c.columnDef.meta?.sticky ?? c.id === "actions";
@@ -109,11 +131,11 @@ export function DataTable<T>({
       {stacked ? (
         <ul aria-label={caption} className="flex flex-col gap-3" data-testid="data-table-cards">
           {table.getRowModel().rows.map((row) => (
-            <li key={row.id} className="rounded-lg border bg-surface p-3 shadow-[var(--cmp-card-shadow)]">
+            <li key={row.id} className="rounded-xl border bg-surface p-4 shadow-[var(--cmp-card-shadow)]">
               {mobileCard ? (
                 mobileCard(row.original)
               ) : (
-                <dl className="flex flex-col gap-2 text-sm">
+                <dl className="flex flex-col gap-2.5 text-body">
                   {row.getVisibleCells().map((cell) => {
                     const header = headers.find((h) => h.column.id === cell.column.id);
                     const actions = isSticky(cell.column);
@@ -141,13 +163,13 @@ export function DataTable<T>({
                 return (
                   <TableHead
                     key={h.id}
-                    className={isSticky(h.column) ? STICKY_HEAD : undefined}
+                    className={cn(isSticky(h.column) && STICKY_HEAD, h.column.columnDef.meta?.numeric && "text-right")}
                     aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}
                   >
                     {h.isPlaceholder ? null : sortable ? (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 font-medium"
+                        className="inline-flex items-center gap-1 rounded-sm font-semibold uppercase tracking-wide hover:text-foreground"
                         onClick={h.column.getToggleSortingHandler()}
                       >
                         {flexRender(h.column.columnDef.header, h.getContext())}
@@ -166,8 +188,8 @@ export function DataTable<T>({
           {table.getRowModel().rows.map((row) => (
             <TableRow key={row.id}>
               {row.getVisibleCells().map((cell) => (
-                <TableCell key={cell.id} className={isSticky(cell.column) ? STICKY_CELL : undefined}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                <TableCell key={cell.id} className={cn(isSticky(cell.column) && STICKY_CELL, cell.column.columnDef.meta?.numeric && "text-right tabular-nums")}>
+                  <CellContent cell={cell} />
                 </TableCell>
               ))}
             </TableRow>

@@ -6,9 +6,8 @@ import { useMemo, useState } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
-import { FilterBar } from "@/components/ui/filter-bar";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
+import { InlineNotice } from "@/components/ui/inline-notice";
 import { ForbiddenState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useSession, useVenue } from "@/lib/auth/session";
@@ -37,8 +36,8 @@ export function SessionsScreen() {
 
   const columns = useMemo<ColumnDef<SessionRecord, unknown>[]>(
     () => [
-      { id: "station", header: "Station", accessorFn: (s) => s.stationName },
-      { id: "customer", header: "Customer", accessorFn: (s) => s.customerName },
+      { id: "station", header: "Station", accessorFn: (s) => s.stationName, cell: ({ row }) => <span className="font-medium">{row.original.stationName}</span> },
+      { id: "customer", header: "Customer", accessorFn: (s) => s.customerName, meta: { truncate: "14rem" } },
       { id: "state", header: "Status", accessorFn: (s) => s.state, cell: ({ row }) => (
           <div className="flex flex-wrap gap-1">
             <StatusBadge kind="session" value={row.original.state} />
@@ -48,10 +47,11 @@ export function SessionsScreen() {
       },
       { id: "started", header: "Started", accessorFn: (s) => s.startedAt ?? "", cell: ({ row }) => (row.original.startedAt ? formatInstant(row.original.startedAt, venue.timezone) : "Not started") },
       { id: "ended", header: "Ended", enableSorting: false, cell: ({ row }) => (row.original.endedAt ? formatInstant(row.original.endedAt, venue.timezone) : "Running") },
-      { id: "reserved", header: "Reserved", accessorFn: (s) => s.reservedMinutes, cell: ({ row }) => formatDuration(row.original.reservedMinutes) },
+      { id: "reserved", header: "Reserved", meta: { numeric: true }, accessorFn: (s) => s.reservedMinutes, cell: ({ row }) => formatDuration(row.original.reservedMinutes) },
       {
         id: "actual",
         header: "Actual",
+        meta: { numeric: true },
         accessorFn: (s) => s.actualMinutes ?? -1,
         cell: ({ row }) => (row.original.actualMinutes === null ? "In progress" : formatDuration(row.original.actualMinutes)),
       },
@@ -60,8 +60,8 @@ export function SessionsScreen() {
         header: () => <span className="sr-only">Actions</span>,
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="flex gap-2">
-            <Link className="text-sm text-primary-text underline-offset-2 hover:underline" href={`/bookings/${row.original.bookingId}`}>
+          <div className="flex items-center justify-end gap-2">
+            <Link className="text-body font-medium text-primary-text underline-offset-2 hover:underline" href={`/bookings/${row.original.bookingId}`}>
               Booking
             </Link>
             {row.original.state === "live" && row.original.due && BigInt(row.original.due.amountMinor) > 0n ? (
@@ -100,18 +100,15 @@ export function SessionsScreen() {
   return (
     <ScreenFrame path="/sessions">
       <div className="flex flex-col gap-4">
-        <FilterBar onReset={() => { setCursors([]); reset(); }}>
-          <div className="flex min-w-40 flex-col gap-1.5">
-            <Label htmlFor="se-state">Status</Label>
-            <Select
-              id="se-state"
-              value={f.state}
-              onValueChange={(v) => { setCursors([]); setF({ state: v }); }}
-              options={[{ value: ALL, label: "All sessions" }, { value: "live", label: "Live" }, { value: "completed", label: "Completed" }]}
-            />
-          </div>
-        </FilterBar>
-        <p className="text-sm text-foreground-muted">Actual time is recorded separately from the reserved time. Time beyond the booking is never charged; extra play needs a new booking.</p>
+        <FilterToolbar onReset={() => { setCursors([]); reset(); }} dirty={f.state !== ALL}>
+          <FilterSelect
+            label="Status"
+            value={f.state}
+            onValueChange={(v) => { setCursors([]); setF({ state: v }); }}
+            options={[{ value: ALL, label: "All sessions" }, { value: "live", label: "Live" }, { value: "completed", label: "Completed" }]}
+          />
+        </FilterToolbar>
+        <InlineNotice tone="info">Actual time is recorded separately from the reserved time. Time beyond the booking is never charged; extra play needs a new booking.</InlineNotice>
         <DataTable
           caption="Sessions"
           columns={columns}
@@ -121,6 +118,7 @@ export function SessionsScreen() {
           error={list.error}
           onRetry={() => void list.refetch()}
           emptyTitle="No sessions yet"
+          emptyIcon="sessions"
           emptyDescription="Sessions appear after a booking is checked in."
           pagination={{
             hasNext: Boolean(list.data?.nextCursor),

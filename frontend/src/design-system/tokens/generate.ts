@@ -70,6 +70,7 @@ export function generateCss(src: TokenSource): GeneratedCss {
     "  --color-*: initial;",
     ...colors,
     `  --font-sans: var(${cssName("p", "font.family.sans")});`,
+    `  --font-display: var(${cssName("p", "font.family.display")});`,
     `  --font-mono: var(${cssName("p", "font.family.mono")});`,
     ...sizes,
     ...radii,

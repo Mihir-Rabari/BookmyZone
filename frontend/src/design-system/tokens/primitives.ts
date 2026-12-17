@@ -70,11 +70,13 @@ export const primitives: Record<string, string> = {
   "color.chart.5Dark": "#FF7A7A",
   "color.chart.6Dark": "#9AA1AB",
 
-  // Typography (PROVISIONAL, system stacks so no network font fetch)
+  // Typography: next/font variables (Figtree body, Bricolage Grotesque display, JetBrains Mono) with system fallbacks
   "font.family.sans":
-    'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    'var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", sans-serif',
+  "font.family.display":
+    'var(--font-display), var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
   "font.family.mono":
-    'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+    'var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
   "font.size.xs": "0.75rem",
   "font.size.sm": "0.875rem",
   "font.size.base": "1rem",
@@ -108,7 +110,8 @@ export const primitives: Record<string, string> = {
   "motion.ease.standard": "cubic-bezier(0.2, 0, 0, 1)",
 
   // Layout (PROVISIONAL)
-  "size.sidebar": "16rem",
+  "size.sidebar": "15rem",
+  "size.sidebar.rail": "4.25rem",
   "size.header": "3.5rem",
   "size.control.sm": "2rem",
   "size.control.md": "2.5rem",

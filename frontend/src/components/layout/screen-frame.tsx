@@ -31,6 +31,7 @@ export function ScreenFrame({
       <PageHeader
         title={title ?? route?.title ?? "Screen"}
         description={description ?? route?.description}
+        icon={route?.icon}
         actions={actions}
       />
       <FeatureBoundary>

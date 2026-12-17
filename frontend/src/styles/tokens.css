@@ -57,8 +57,9 @@
   --p-color-chart-4Dark: #B79BFF;
   --p-color-chart-5Dark: #FF7A7A;
   --p-color-chart-6Dark: #9AA1AB;
-  --p-font-family-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --p-font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --p-font-family-sans: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", sans-serif;
+  --p-font-family-display: var(--font-display), var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --p-font-family-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --p-font-size-xs: 0.75rem;
   --p-font-size-sm: 0.875rem;
   --p-font-size-base: 1rem;
@@ -82,7 +83,8 @@
   --p-motion-duration-base: 200ms;
   --p-motion-duration-slow: 320ms;
   --p-motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --p-size-sidebar: 16rem;
+  --p-size-sidebar: 15rem;
+  --p-size-sidebar-rail: 4.25rem;
   --p-size-header: 3.5rem;
   --p-size-control-sm: 2rem;
   --p-size-control-md: 2.5rem;
