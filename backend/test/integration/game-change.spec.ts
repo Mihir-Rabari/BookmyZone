@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import { ClockService } from '../../src/common/clock';
-import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
+import { createFixture, idem, noonSlot, type Fixture } from '../helpers/fixture';
 import { startHarness, type TestHarness } from '../helpers/test-app';
 
 const plus = (d: Date, min: number) => new Date(d.getTime() + min * 60_000);
@@ -23,7 +23,7 @@ describe('change the game of a live session (real PostgreSQL)', () => {
   let cheap: string;
   let elsewhere: string;
   let hours = 10;
-  const nextSlot = () => slot(hours++ * 3);
+  const nextSlot = () => noonSlot(hours++ - 7); // one distinct day per test, always at noon, so windows never collide and opening hours never bite
   let stationNo = 0;
   const station = () => f.stationIds[stationNo++ % f.stationIds.length]!;
 
@@ -91,7 +91,7 @@ describe('change the game of a live session (real PostgreSQL)', () => {
     expect(r.json.charge.documentNumber).toMatch(/^INV-/);
     const rows = await charges(booking.id);
     expect(rows).toEqual([expect.objectContaining({ kind: 'game_change', minutes: 30, amount: 1500 })]);
-    expect(rows[0].provenance).toMatchObject({ from: { id: free }, to: { id: pricey }, remainingMinutes: 30, fromMinor: 0, toMinor: 1500 });
+    expect(rows[0].provenance).toMatchObject({ from: { id: free }, to: { id: pricey }, remainingMinutes: 30, fromMinor: 7500, toMinor: 9000 });
     const b = await bundle(booking.id);
     expect(b.supplementaryInvoices).toHaveLength(1);
     expect(b.supplementaryInvoices[0]).toMatchObject({ kind: 'supplementary_invoice', amount: { amountMinor: '1500' }, correctsInvoiceId: b.invoice.id });

@@ -45,6 +45,16 @@ export function slot(hoursAhead: number, extraMinutes = 0): Date {
   return new Date(Math.ceil(t / 900_000) * 900_000);
 }
 
+/**
+ * 12:00 Asia/Kolkata, `daysAhead` days from today. A fixed time of day keeps a 60-minute booking and a 30-minute extension inside the venue's opening
+ * hours whatever time the suite runs, which `slot(hours)` (relative to now) cannot promise. One distinct day per test keeps station windows apart.
+ */
+export function noonSlot(daysAhead: number): Date {
+  const IST_MS = 5.5 * 3_600_000;
+  const istMidnightUtc = Math.floor((Date.now() + IST_MS) / 86_400_000) * 86_400_000 - IST_MS;
+  return new Date(istMidnightUtc + daysAhead * 86_400_000 + 12 * 3_600_000);
+}
+
 export async function createFixture(h: TestHarness, label: string, opts: { stations?: number; withTariff?: boolean } = {}): Promise<Fixture> {
   const tenant = await seedTenant(h, label, [{ role: 'org_admin', scope: 'org' }, { role: 'venue_admin', scope: 'venue1' }]);
   const admin = await login(h, tenant.users[0]!.email);
