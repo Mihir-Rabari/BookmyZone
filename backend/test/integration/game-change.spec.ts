@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import { ClockService } from '../../src/common/clock';
-import { createFixture, idem, noonSlot, type Fixture } from '../helpers/fixture';
+import { createFixture, daySlot, idem, type Fixture } from '../helpers/fixture';
 import { startHarness, type TestHarness } from '../helpers/test-app';
 
 const plus = (d: Date, min: number) => new Date(d.getTime() + min * 60_000);
@@ -22,8 +22,8 @@ describe('change the game of a live session (real PostgreSQL)', () => {
   let pricey: string;
   let cheap: string;
   let elsewhere: string;
-  let hours = 10;
-  const nextSlot = () => noonSlot(hours++ - 7); // one distinct day per test, always at noon, so windows never collide and opening hours never bite
+  let slotNo = 0;
+  const nextSlot = () => daySlot(slotNo++); // a distinct fixed-time window per test
   let stationNo = 0;
   const station = () => f.stationIds[stationNo++ % f.stationIds.length]!;
 

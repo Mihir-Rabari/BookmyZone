@@ -46,13 +46,15 @@ export function slot(hoursAhead: number, extraMinutes = 0): Date {
 }
 
 /**
- * 12:00 Asia/Kolkata, `daysAhead` days from today. A fixed time of day keeps a 60-minute booking and a 30-minute extension inside the venue's opening
- * hours whatever time the suite runs, which `slot(hours)` (relative to now) cannot promise. One distinct day per test keeps station windows apart.
+ * The n-th test slot: three per day (10:00, 12:30 and 15:00 Asia/Kolkata) on days 2 to 12 from today. A fixed time of day keeps a 60-minute booking and a
+ * 30-minute extension inside the venue's opening hours whatever time the suite runs, which `slot(hours)` (relative to now) cannot promise. Every n is a
+ * different window, so tests never share a station window, and nothing sits far enough ahead to leave the policies in force today.
  */
-export function noonSlot(daysAhead: number): Date {
+export function daySlot(n: number): Date {
   const IST_MS = 5.5 * 3_600_000;
   const istMidnightUtc = Math.floor((Date.now() + IST_MS) / 86_400_000) * 86_400_000 - IST_MS;
-  return new Date(istMidnightUtc + daysAhead * 86_400_000 + 12 * 3_600_000);
+  const startsAtHour = [10, 12.5, 15][n % 3]!;
+  return new Date(istMidnightUtc + (2 + Math.floor(n / 3)) * 86_400_000 + startsAtHour * 3_600_000);
 }
 
 export async function createFixture(h: TestHarness, label: string, opts: { stations?: number; withTariff?: boolean } = {}): Promise<Fixture> {

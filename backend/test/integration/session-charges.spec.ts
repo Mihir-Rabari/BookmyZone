@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { ClockService } from '../../src/common/clock';
 import { AuthService } from '../../src/modules/auth/auth.service';
 import { BookingsController } from '../../src/modules/bookings/bookings.controller';
-import { createFixture, idem, noonSlot, type Fixture } from '../helpers/fixture';
+import { createFixture, daySlot, idem, type Fixture } from '../helpers/fixture';
 import { days, grantBalance, seedGrant } from '../helpers/benefits';
 import { startHarness, type TestHarness } from '../helpers/test-app';
 
@@ -18,8 +18,8 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
   let f: Fixture;
   let pool: Pool;
   let clock: ClockService;
-  let hours = 10;
-  const nextSlot = () => noonSlot(hours++ - 7); // one distinct day per test, always at noon, so windows never collide and opening hours never bite
+  let slotNo = 0;
+  const nextSlot = () => daySlot(slotNo++); // a distinct fixed-time window per test
 
   beforeAll(async () => {
     h = await startHarness();
