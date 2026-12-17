@@ -79,7 +79,7 @@ describe('change the game of a live session (real PostgreSQL)', () => {
     expect(booking.permittedActions).toContain('change_game');
     const preview = await f.post(`/sessions/${session.id}/change-game-preview`, { gameId: pricey });
     expect(preview.status, JSON.stringify(preview.json)).toBe(200);
-    expect(preview.json).toMatchObject({ remainingMinutes: 30, pricedMinutes: 30, fromPrice: { amountMinor: '0' }, toPrice: { amountMinor: '1500' }, difference: { amountMinor: '1500' }, documentKind: 'supplementary_invoice', from: { kind: 'game', id: free }, to: { kind: 'game', id: pricey } });
+    expect(preview.json).toMatchObject({ remainingMinutes: 30, pricedMinutes: 30, fromPrice: { amountMinor: '7500' }, toPrice: { amountMinor: '9000' }, difference: { amountMinor: '1500' }, documentKind: 'supplementary_invoice', from: { kind: 'game', id: free }, to: { kind: 'game', id: pricey } });
     expect(await charges(booking.id)).toHaveLength(0); // a preview changes nothing
 
     const key = idem();
