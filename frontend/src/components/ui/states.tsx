@@ -32,7 +32,7 @@ export function EmptyState({
         compact ? "px-6 py-8" : "px-6 py-14",
       )}
     >
-      <span className="mb-1 inline-flex size-14 items-center justify-center rounded-2xl border border-tone-accent-border bg-primary-subtle text-primary-text">
+      <span className="mb-1 inline-flex size-14 items-center justify-center rounded-2xl border border-primary/35 bg-primary-subtle text-primary-text">
         <Icon name={icon} size="metric" />
       </span>
       <h2 className="text-section-title">{title}</h2>

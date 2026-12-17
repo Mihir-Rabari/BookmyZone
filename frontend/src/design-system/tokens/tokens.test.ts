@@ -55,8 +55,8 @@ describe("generated CSS", () => {
     expect(tokensCss).toContain("--cmp-button-bg: var(--c-fg);");
   });
   it("uses the verified brand accents", () => {
-    expect(tokenSource.primitives["color.brand.light"]).toBe("#00C853");
-    expect(tokenSource.primitives["color.brand.dark"]).toBe("#00FF6E");
+    expect(tokenSource.primitives["color.brand.light"]).toBe("#16A34A");
+    expect(tokenSource.primitives["color.brand.dark"]).toBe("#3DDC84");
     expect(tokenSource.semantic.primary).toEqual({ light: "{color.brand.light}", dark: "{color.brand.dark}" });
     expect(tokenSource.verified).toEqual(["color.brand.light", "color.brand.dark"]);
   });

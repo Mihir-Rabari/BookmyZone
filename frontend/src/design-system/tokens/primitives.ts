@@ -1,7 +1,7 @@
 /**
  * PRIMITIVE tokens: the only place raw color values may live.
  *
- * VERIFIED: color.brand.light (#00C853) and color.brand.dark (#00FF6E).
+ * VERIFIED: color.brand.light (#16A34A) and color.brand.dark (#3DDC84).
  * PROVISIONAL: everything else. Figma extraction has not been verified, so no
  * value here claims Figma fidelity. See DECISIONS.md (D-003).
  */
@@ -9,28 +9,28 @@ export const verifiedPrimitives = ["color.brand.light", "color.brand.dark"] as c
 
 export const primitives: Record<string, string> = {
   // Brand accents (verified by the product brief)
-  "color.brand.light": "#00C853",
-  "color.brand.dark": "#00FF6E",
-  "color.brand.lightHover": "#00B049", // PROVISIONAL
-  "color.brand.darkHover": "#33FF8B", // PROVISIONAL
-  "color.brand.lightText": "#007A33", // PROVISIONAL, accessible green text on white
+  "color.brand.light": "#16A34A",
+  "color.brand.dark": "#3DDC84",
+  "color.brand.lightHover": "#12873E", // PROVISIONAL
+  "color.brand.darkHover": "#62E69D", // PROVISIONAL
+  "color.brand.lightText": "#0B6B34", // PROVISIONAL, accessible green text on white
   "color.brand.onBrand": "#04140A", // PROVISIONAL, near-black text on accent fills
-  "color.brand.lightSubtle": "#E6F9EE", // PROVISIONAL
-  "color.brand.darkSubtle": "#062A15", // PROVISIONAL
+  "color.brand.lightSubtle": "#E7F6EC", // PROVISIONAL
+  "color.brand.darkSubtle": "#12291D", // PROVISIONAL
 
   // Neutrals (PROVISIONAL)
   "color.white": "#FFFFFF",
-  "color.neutral.50": "#F8F9FA",
-  "color.neutral.100": "#F1F3F5",
-  "color.neutral.200": "#E3E6EA",
-  "color.neutral.300": "#CDD2D8",
-  "color.neutral.400": "#9AA1AB",
-  "color.neutral.500": "#6B7380",
-  "color.neutral.600": "#4B525D",
-  "color.neutral.700": "#2F353E",
-  "color.neutral.800": "#1D2128",
-  "color.neutral.900": "#14171C",
-  "color.neutral.950": "#0B0D10",
+  "color.neutral.50": "#F7F9F8",
+  "color.neutral.100": "#F0F3F1",
+  "color.neutral.200": "#E1E6E3",
+  "color.neutral.300": "#CBD2CE",
+  "color.neutral.400": "#98A19C",
+  "color.neutral.500": "#68726C",
+  "color.neutral.600": "#49534E",
+  "color.neutral.700": "#29322E",
+  "color.neutral.800": "#1B2320",
+  "color.neutral.900": "#121816",
+  "color.neutral.950": "#0B0F0D",
 
   // Status hues (PROVISIONAL)
   "color.green.100": "#DCF5E6",
@@ -57,13 +57,13 @@ export const primitives: Record<string, string> = {
   "color.violet.950": "#1F1440",
 
   // Chart palette (PROVISIONAL)
-  "color.chart.1": "#00A344",
+  "color.chart.1": "#16A34A",
   "color.chart.2": "#2F6FDB",
   "color.chart.3": "#D98E04",
   "color.chart.4": "#8B5CF6",
   "color.chart.5": "#DC4C4C",
   "color.chart.6": "#4B525D",
-  "color.chart.1Dark": "#00FF6E",
+  "color.chart.1Dark": "#3DDC84",
   "color.chart.2Dark": "#6FA3FF",
   "color.chart.3Dark": "#F5B83D",
   "color.chart.4Dark": "#B79BFF",

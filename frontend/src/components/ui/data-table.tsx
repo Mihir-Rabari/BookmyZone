@@ -33,6 +33,22 @@ declare module "@tanstack/react-table" {
 /** Below this width rows become stacked cards, so no column (above all Actions) can be cut off. */
 export const STACK_BREAKPOINT_PX = 640;
 
+/** Width of the element the table sits in (0 until measured, and always 0 where there is no layout, as in unit tests). */
+function useElementWidth(): [(el: HTMLElement | null) => void, number] {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => setWidth(Math.round(entry?.contentRect.width ?? 0)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, width];
+}
+
+/** A table needs about this much room per column before it reads well; narrower than that it becomes cards. */
+const MIN_COLUMN_PX = 120;
+
 function useBelowBreakpoint(px: number): boolean {
   const [below, setBelow] = useState(false);
   useEffect(() => {
@@ -104,7 +120,10 @@ export function DataTable<T>({
   pagination,
   mobileCard,
 }: DataTableProps<T>) {
-  const stacked = useBelowBreakpoint(STACK_BREAKPOINT_PX);
+  const narrowScreen = useBelowBreakpoint(STACK_BREAKPOINT_PX);
+  const [measure, width] = useElementWidth();
+  // Cards when the screen is small, or when the room the table actually has is too narrow for its columns (sidebar open, drawer, split view).
+  const stacked = narrowScreen || (width > 0 && width < Math.min(columns.length, 8) * MIN_COLUMN_PX);
   const [sorting, setSorting] = useState<SortingState>([]);
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
@@ -127,7 +146,7 @@ export function DataTable<T>({
   const headers = table.getHeaderGroups()[0]?.headers ?? [];
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div ref={measure} className="flex min-w-0 flex-col gap-3">
       {stacked ? (
         <ul aria-label={caption} className="flex flex-col gap-3" data-testid="data-table-cards">
           {table.getRowModel().rows.map((row) => (

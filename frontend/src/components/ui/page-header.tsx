@@ -1,16 +1,15 @@
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "@/design-system/icons";
+import type { IconName } from "@/design-system/icons";
 
 /**
- * Top of every screen: optional breadcrumb line, icon tile + page title + one-line description on the left,
- * primary actions on the right (at most one primary button), optional tabs/segmented control underneath.
- * Titles use the display face; descriptions are 14px muted and should fit one line.
+ * Top of every screen: title and one-line description on the left, actions on the right (at most one primary button),
+ * optional tabs underneath. A hairline separates the header from the content. The icon prop is accepted for the route
+ * registry but no longer drawn: the sidebar already shows it. Actions sit beside the title from the sm breakpoint and drop under it on phones.
  */
 export function PageHeader({
   title,
   description,
   actions,
-  icon,
   breadcrumb,
   tabs,
 }: {
@@ -22,19 +21,12 @@ export function PageHeader({
   tabs?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-3">
+    <header className="flex flex-col gap-4 border-b pb-5">
       {breadcrumb ? <div className="text-caption text-foreground-muted">{breadcrumb}</div> : null}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-3.5">
-          {icon ? (
-            <span className="hidden size-11 shrink-0 items-center justify-center rounded-xl border border-tone-accent-border bg-primary-subtle text-primary-text sm:inline-flex">
-              <Icon name={icon} size="metric" />
-            </span>
-          ) : null}
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h1 className="text-page-title">{title}</h1>
-            {description ? <p className="text-body text-foreground-muted">{description}</p> : null}
-          </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-page-title">{title}</h1>
+          {description ? <p className="max-w-3xl text-body text-foreground-muted">{description}</p> : null}
         </div>
         {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>

@@ -9,13 +9,8 @@
     scroll-behavior: smooth;
   }
   body {
-    /* Ambient brand glow behind everything */
-    background:
-      linear-gradient(180deg, color-mix(in srgb, var(--c-primary) 3%, transparent), transparent 18rem),
-      radial-gradient(60rem 40rem at 85% -10%, color-mix(in srgb, var(--c-primary) 9%, transparent), transparent 60%),
-      radial-gradient(50rem 36rem at -10% 110%, color-mix(in srgb, var(--c-primary) 6%, transparent), transparent 60%),
-      var(--c-background);
-    background-attachment: fixed;
+    /* Flat, solid background: no gradients, no glow */
+    background: var(--c-background);
     color: var(--c-foreground);
     font-size: var(--p-font-size-sm);
     line-height: 1.5;
@@ -70,7 +65,7 @@
   }
   button:not(:disabled):active,
   [role="button"]:not([aria-disabled="true"]):active {
-    transform: scale(0.97);
+    transform: none;
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -133,10 +128,6 @@
   0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
   50% { transform: translate3d(3%, -4%, 0) scale(1.08); }
 }
-@keyframes bmz-glow {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-primary) 45%, transparent); }
-  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--c-primary) 0%, transparent); }
-}
 
 @layer components {
   /* Page enter: header, then each section cascades in. `backwards` fill keeps no lingering transform. */
@@ -152,7 +143,7 @@
     backdrop-filter: saturate(1.6) blur(14px);
   }
   .bmz-sidebar {
-    background: linear-gradient(180deg, var(--c-surface), color-mix(in srgb, var(--c-surface) 94%, var(--c-primary)));
+    background: var(--c-surface);
     transition: width 220ms var(--ease-out-expo);
   }
   /* Sticky table header sits on an opaque surface so rows never show through. */
@@ -168,17 +159,15 @@
   }
   .bmz-card-interactive:focus-visible { box-shadow: var(--p-shadow-md); }
 
-  /* Primary button: flat, calm; colour change only (no glow, sheen or movement) */
-  .bmz-btn-primary {
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
-  }
-  .bmz-btn-primary:active:not(:disabled) { transform: none; filter: brightness(0.94); }
+  /* Buttons: flat solid fills, no shadow, glow or movement; hover and press change colour only. */
+  .bmz-btn-primary { box-shadow: none; }
+  .bmz-btn-primary:active:not(:disabled) { background-color: color-mix(in srgb, var(--c-primary-hover) 88%, black); }
 
-  /* Inputs glow on focus */
+  /* Inputs: a crisp 1px accent border on focus (no glow) */
   .bmz-field:focus,
   .bmz-field:focus-visible {
     border-color: var(--c-primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-primary) 22%, transparent);
+    box-shadow: 0 0 0 1px var(--c-primary);
   }
 
   .bmz-skeleton {
@@ -214,19 +203,8 @@
   .bmz-pop[data-state="closed"] { animation: bmz-pop-out 120ms ease-in forwards; }
   .bmz-toast { animation: bmz-toast-in 380ms var(--ease-spring); }
 
-  /* Auth screen aurora backdrop */
-  .bmz-aurora::before,
-  .bmz-aurora::after {
-    content: "";
-    position: absolute;
-    border-radius: 9999px;
-    filter: blur(70px);
-    pointer-events: none;
-    z-index: 0;
-    animation: bmz-float 14s ease-in-out infinite;
-  }
-  .bmz-aurora::before { width: 28rem; height: 28rem; top: -8rem; left: -6rem; background: color-mix(in srgb, var(--c-primary) 28%, transparent); }
-  .bmz-aurora::after { width: 24rem; height: 24rem; bottom: -8rem; right: -4rem; background: color-mix(in srgb, var(--c-chart-2) 22%, transparent); animation-delay: -7s; }
+  /* Auth screen: plain background, no blobs or glow (class kept so markup does not change) */
+  .bmz-aurora { background: var(--c-background); }
 
-  .bmz-logo { background: linear-gradient(135deg, var(--c-primary), var(--c-chart-2)); animation: bmz-glow 2.8s ease-in-out infinite; }
+  .bmz-logo { background: var(--c-primary); }
 }

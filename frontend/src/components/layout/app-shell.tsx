@@ -93,13 +93,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             // so switching drops every venue-keyed query (see setVenueId).
             <Select
               aria-label="Venue"
-              className="h-9 w-44 border-tone-accent-border bg-primary-subtle font-medium"
+              className="h-9 w-44 border-primary/35 bg-primary-subtle font-medium"
               options={session.venues.map((v) => ({ value: v.id, label: v.name }))}
               value={venueId ?? undefined}
               onValueChange={setVenueId}
             />
           ) : venue ? (
-            <span className="hidden items-center gap-2 rounded-full border border-tone-accent-border bg-primary-subtle px-3 py-1 text-body font-medium text-primary-text sm:inline-flex">
+            <span className="hidden items-center gap-2 rounded-full border border-primary/35 bg-primary-subtle px-3 py-1 text-body font-medium text-primary-text sm:inline-flex">
               <Icon name="inventory" size="inline" />
               {venue.name}
             </span>
@@ -117,7 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="sr-only sm:hidden">Sign out</span>
           </Button>
         </header>
-        <main id="main-content" tabIndex={-1} className="mx-auto flex max-w-[90rem] flex-col gap-6 p-4 focus:outline-none md:p-6">
+        <main id="main-content" tabIndex={-1} className="mx-auto flex max-w-[90rem] flex-col gap-6 p-5 focus:outline-none md:p-8">
           {logoutError ? (
             <div role="alert" data-testid="logout-error" className="rounded-md border border-tone-warning-border bg-tone-warning-bg p-3 text-body text-tone-warning-fg">{logoutError}</div>
           ) : null}

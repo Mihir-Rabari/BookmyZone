@@ -62,7 +62,7 @@ export function FilterToolbar({
   className?: string;
 }) {
   return (
-    <div role="search" aria-label={label} className={cn("flex flex-wrap items-center gap-2", className)}>
+    <div role="search" aria-label={label} className={cn("flex flex-wrap items-center gap-2 rounded-xl border bg-surface p-2.5", className)}>
       {search ? (
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
           <Icon name="search" size="inline" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-foreground-subtle" />
@@ -95,7 +95,7 @@ export function FilterToolbar({
           Reset filters
         </Button>
       ) : null}
-      {trailing ? <div className="ml-auto flex items-center gap-2">{trailing}</div> : null}
+      {trailing ? <div className="flex items-center gap-2 lg:ml-auto">{trailing}</div> : null}
     </div>
   );
 }

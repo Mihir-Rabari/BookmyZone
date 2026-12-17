@@ -18,11 +18,14 @@ export function CustomerFormDialog({
   onOpenChange,
   customer,
   onSaved,
+  initial,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   customer?: Customer;
   onSaved: (saved: Customer) => void;
+  /** Pre-filled values for a new customer, e.g. what staff already typed into a search box. */
+  initial?: { name?: string; phone?: string };
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -30,18 +33,18 @@ export function CustomerFormDialog({
         title={customer ? "Edit customer" : "New customer"}
         description={customer ? "The customer ID stays the same." : "A stable customer ID and the default free plan are assigned automatically."}
       >
-        <CustomerForm customer={customer} onSaved={onSaved} />
+        <CustomerForm customer={customer} onSaved={onSaved} initial={initial} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CustomerForm({ customer, onSaved }: { customer?: Customer; onSaved: (c: Customer) => void }) {
+function CustomerForm({ customer, onSaved, initial }: { customer?: Customer; onSaved: (c: Customer) => void; initial?: { name?: string; phone?: string } }) {
   const mutations = useResourceMutations("customers");
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<CustomerFormValues>({
     resolver: zodResolver(customerFormSchema),
-    defaultValues: { name: customer?.name ?? "", phone: customer?.phone ?? "", email: customer?.email ?? "" },
+    defaultValues: { name: customer?.name ?? initial?.name ?? "", phone: customer?.phone ?? initial?.phone ?? "", email: customer?.email ?? "" },
   });
   const { errors } = form.formState;
   const pending = mutations.create.isPending || mutations.update.isPending;

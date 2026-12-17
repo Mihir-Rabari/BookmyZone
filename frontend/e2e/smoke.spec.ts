@@ -116,9 +116,9 @@ test.describe("theme", () => {
     const accent = () =>
       page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c-primary").trim().toLowerCase());
     await setTheme(page, "light");
-    expect(await accent()).toBe("#00c853");
+    expect(await accent()).toBe("#16a34a");
     await setTheme(page, "dark");
-    expect(await accent()).toBe("#00ff6e");
+    expect(await accent()).toBe("#3ddc84");
   });
 });
 

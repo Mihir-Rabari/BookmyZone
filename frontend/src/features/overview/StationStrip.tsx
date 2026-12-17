@@ -9,7 +9,7 @@ import { chipState, type ChipKind } from "./overview-model";
 
 /** Status colour language: live green glow, ending soon amber, overrun red, free neutral, booked blue, offline grey-blue. */
 const CHIP: Record<ChipKind, string> = {
-  live: "border-tone-accent-border bg-primary-subtle text-foreground shadow-[0_0_16px_-6px_var(--c-primary)]",
+  live: "border-primary/35 bg-primary-subtle text-foreground",
   ending: "border-tone-warning-border bg-tone-warning-bg text-tone-warning-fg",
   over: "border-tone-danger-border bg-tone-danger-bg text-tone-danger-fg",
   free: "border-border bg-surface text-foreground-muted",

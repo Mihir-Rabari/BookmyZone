@@ -19,39 +19,41 @@ proto.setPointerCapture ??= () => undefined;
 proto.releasePointerCapture ??= () => undefined;
 proto.scrollIntoView ??= () => undefined;
 
-async function pick(user: ReturnType<typeof userEvent.setup>, combobox: string | RegExp, option: string | RegExp) {
-  await user.click(screen.getByRole("combobox", { name: combobox }));
-  await user.click(await screen.findByRole("option", { name: option }));
-}
-
 describe("walk-in wizard", () => {
-  it("has two steps: customer first, then station, players, game, accessory and payment on one page", async () => {
+  it("shows customers at once, then station, game, duration and payment as one-tap choices on a single page", async () => {
     const user = userEvent.setup();
     await renderScreen(<BookingWizardScreen />);
-    expect(screen.getByText(/Step 1 of 2: Customer/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a customer");
-    await user.type(screen.getByLabelText(/Find customer/), "Asha");
-    await user.click(await screen.findByRole("button", { name: /Asha Kulkarni/ }));
-    expect(await screen.findByText(/Step 2 of 2/)).toBeInTheDocument();
-    for (const label of [/Station/, /Number of players/, /^Game/, /Accessory/, /Payment method/, /Duration/, /Start/]) expect(screen.getAllByLabelText(label).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("button", { name: /Asha Kulkarni/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Asha Kulkarni/ }));
+    expect(await screen.findByRole("radiogroup", { name: "Station" })).toBeInTheDocument();
+    for (const name of ["Duration", "Payment method"]) expect(screen.getByRole("radiogroup", { name })).toBeInTheDocument();
+    for (const label of [/Number of players/, /Accessory/]) expect(screen.getAllByLabelText(label).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Starts now/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
+  });
+
+  it("offers to add what was typed as a new customer, prefilled: digits become the phone number", async () => {
+    const user = userEvent.setup();
+    await renderScreen(<BookingWizardScreen />);
+    await user.type(screen.getByLabelText(/Find customer/), "9876501234");
+    await user.click(await screen.findByRole("button", { name: /Add this number as a new customer/ }));
+    expect(await screen.findByLabelText(/^Phone/)).toHaveValue("9876501234");
   });
 
   it("books a walk-in in two steps and offers only free stations", async () => {
     const user = userEvent.setup();
     const { api } = await renderScreen(<BookingWizardScreen />);
     await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
-    await screen.findByText(/Step 2 of 2/);
+    await screen.findByRole("radiogroup", { name: "Station" });
     // Console 1 hosts the live seeded session and Console 3 is offline: neither is offered.
-    await user.click(screen.getByRole("combobox", { name: /^Station/ }));
-    const listbox = await screen.findByRole("listbox");
-    await waitFor(() => expect(within(listbox).getAllByRole("option").length).toBeGreaterThan(0));
-    expect(within(listbox).queryByRole("option", { name: /^Console 1/ })).not.toBeInTheDocument();
-    expect(within(listbox).queryByRole("option", { name: /^Console 3/ })).not.toBeInTheDocument();
-    await user.click(within(listbox).getByRole("option", { name: /^Console 2/ }));
-    await pick(user, /^Game/, "Kart Racers");
+    const stations = screen.getByRole("radiogroup", { name: "Station" });
+    await waitFor(() => expect(within(stations).getAllByRole("radio").length).toBeGreaterThan(0));
+    expect(within(stations).queryByRole("radio", { name: /^Console 1/ })).not.toBeInTheDocument();
+    expect(within(stations).queryByRole("radio", { name: /^Console 3/ })).not.toBeInTheDocument();
+    await user.click(within(stations).getByRole("radio", { name: /^Console 2/ }));
+    await user.click(await screen.findByRole("radio", { name: "Kart Racers" }));
     expect(await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 })).toHaveTextContent("Total");
-    await user.click(screen.getByRole("button", { name: "Book" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(pushed.some((u) => u.startsWith("/bookings/") && u !== "/bookings/new")).toBe(true));
     const list = await api.bookings.list("v-1", { stationId: "st-2" });
     // A walk-in is created AND started in one flow: it is never left "confirmed" waiting for a Start press.
@@ -65,17 +67,15 @@ describe("walk-in wizard", () => {
     const { api } = await renderScreen(<BookingWizardScreen />);
     const quote = vi.spyOn(api.quotes, "create");
     await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
-    await screen.findByText(/Step 2 of 2/);
-    await user.click(screen.getByRole("combobox", { name: /^Station/ }));
-    await user.click(await screen.findByRole("option", { name: /^Console 2/ }));
-    await user.click(screen.getByRole("combobox", { name: /^Game/ }));
-    expect(await screen.findByRole("option", { name: "Other / switch during session" })).toBeInTheDocument();
-    await user.click(screen.getByRole("option", { name: "Other / switch during session" }));
+    await screen.findByRole("radiogroup", { name: "Station" });
+    await user.click(await screen.findByRole("radio", { name: /^Console 2/ }));
+    expect(await screen.findByRole("radio", { name: /^Other \/ switch during session/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /^Other \/ switch during session/ }));
     expect(await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 })).toHaveTextContent("Total");
     const asked = quote.mock.calls[quote.mock.calls.length - 1]![1];
     expect(asked).toMatchObject({ gameChoice: "other" });
     expect(asked).not.toHaveProperty("gameId");
-    await user.click(screen.getByRole("button", { name: "Book" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(pushed.some((u) => u.startsWith("/bookings/") && u !== "/bookings/new")).toBe(true));
     const made = (await api.bookings.list("v-1", { stationId: "st-2" })).items.find((b) => b.id !== "bk-2");
     expect(made).toMatchObject({ gameId: null, gameName: "Other", gameChoice: "other" });
@@ -85,29 +85,26 @@ describe("walk-in wizard", () => {
     const user = userEvent.setup();
     await renderScreen(<BookingWizardScreen />);
     await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
-    await screen.findByText(/Step 2 of 2/);
-    await user.click(screen.getByRole("combobox", { name: /^Station/ }));
-    await user.click(await screen.findByRole("option", { name: "Racing wheel on Console 2" }));
+    await screen.findByRole("radiogroup", { name: "Station" });
+    await user.click(await screen.findByRole("radio", { name: "Racing wheel on Console 2" }));
     expect(screen.getByRole("combobox", { name: /^Accessory/ })).toHaveTextContent("Racing wheel");
-    expect(screen.getByRole("combobox", { name: /^Station/ })).toHaveTextContent("Racing wheel on Console 2");
+    expect(screen.getByRole("radio", { name: "Racing wheel on Console 2" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("a walk-in paid by UPI needs the UTR now: it is confirmed and started at once, and nothing waits in Attention Needed", async () => {
     const user = userEvent.setup();
     const { api } = await renderScreen(<BookingWizardScreen />);
     await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
-    await screen.findByText(/Step 2 of 2/);
-    await user.click(screen.getByRole("combobox", { name: /^Station/ }));
-    await user.click(await screen.findByRole("option", { name: /^PC 3/ }));
-    await pick(user, /^Game/, "Tactical Squad");
+    await screen.findByRole("radiogroup", { name: "Station" });
+    await user.click(await screen.findByRole("radio", { name: /^PC 3/ }));
+    await user.click(await screen.findByRole("radio", { name: "Tactical Squad" }));
     await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 });
-    await user.click(screen.getByRole("combobox", { name: /Payment method/ }));
-    expect(screen.queryByRole("option", { name: /Razorpay/ })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("option", { name: "UPI" }));
-    await user.click(screen.getByRole("button", { name: "Book" }));
+    expect(screen.queryByRole("radio", { name: /Razorpay/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("radio", { name: "UPI" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
     expect(await screen.findByText(/Enter the UTR from the bank app/)).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^UTR/), "UTRWALK001");
-    await user.click(screen.getByRole("button", { name: "Book" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
     await waitFor(() => expect(pushed.some((u) => u.startsWith("/bookings/") && u !== "/bookings/new")).toBe(true));
     const list = await api.bookings.list("v-1", {});
     expect(list.items.some((b) => b.state === "live" && b.payment?.utr === "UTRWALK001")).toBe(true);
@@ -119,14 +116,13 @@ describe("walk-in wizard", () => {
     const user = userEvent.setup();
     const { api } = await renderScreen(<BookingWizardScreen />);
     await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
-    await screen.findByText(/Step 2 of 2/);
-    await user.click(screen.getByRole("combobox", { name: /^Station/ }));
-    await user.click(await screen.findByRole("option", { name: /^PC 3/ }));
-    await pick(user, /^Game/, "Tactical Squad");
+    await screen.findByRole("radiogroup", { name: "Station" });
+    await user.click(await screen.findByRole("radio", { name: /^PC 3/ }));
+    await user.click(await screen.findByRole("radio", { name: "Tactical Squad" }));
     await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 });
-    await user.click(screen.getByRole("combobox", { name: /Payment method/ }));
-    expect(screen.queryByRole("option", { name: /Razorpay/ })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("option", { name: "UPI" }));
+    expect(screen.queryByRole("radio", { name: /Razorpay/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("radio", { name: "UPI" }));
+    await user.click(screen.getByRole("button", { name: "Change start time" }));
     fireEvent.change(screen.getByLabelText(/^Start/), { target: { value: isoToZonedLocal(new Date(Date.now() + 2 * 86_400_000).toISOString(), "Asia/Kolkata") } });
     await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 });
     await user.click(screen.getByRole("button", { name: "Book" }));

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -56,12 +57,13 @@ export function useVenueMutation<TVars, TData>(opts: {
 }
 
 // ---------- generic resources (customers, stations, ...) ----------
-export function useResourceList<K extends ResourceKind>(kind: K, params?: ListParams) {
+export function useResourceList<K extends ResourceKind>(kind: K, params?: ListParams, options?: { keepPrevious?: boolean }) {
   const api = useApi();
   const venueId = useVenueId();
   return useQuery({
     queryKey: queryKeys.venue(venueId).resource(kind).list(params),
     queryFn: ({ signal }) => api.resources.list(venueId, kind, params, { signal }),
+    ...(options?.keepPrevious ? { placeholderData: keepPreviousData } : {}),
   });
 }
 

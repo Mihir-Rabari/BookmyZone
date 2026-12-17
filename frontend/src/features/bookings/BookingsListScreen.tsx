@@ -86,7 +86,7 @@ export function BookingsListScreen() {
           const b = row.original;
           const shifted = b.currentStartAt !== b.originalStartAt;
           return (
-            <span>
+            <span className="whitespace-nowrap">
               {formatInstant(b.currentStartAt, venue.timezone)}
               <span className="block text-caption text-foreground-muted">
                 {b.durationMinutes} min{shifted ? `, shifted from ${formatInstant(b.originalStartAt, venue.timezone)}` : ""}
