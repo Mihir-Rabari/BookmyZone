@@ -107,11 +107,11 @@ describe('booking helpers', () => {
   it('permitted actions follow the state machine and the single shift', () => {
     expect(permittedActions({ state: 'confirmed', shiftCount: 0 })).toContain('shift');
     expect(permittedActions({ state: 'confirmed', shiftCount: 1 })).not.toContain('shift');
-    expect(permittedActions({ state: 'live', shiftCount: 0 })).toEqual(['complete_session', 'extend_session', 'add_bar_order']);
+    expect(permittedActions({ state: 'live', shiftCount: 0 })).toEqual(['complete_session', 'extend_session', 'change_game', 'add_bar_order']);
     const w = { state: 'live' as const, shiftCount: 0, scheduledEndAt: new Date(2_000_000) };
-    expect(permittedActions(w, 1, 0, 1_000_000)).toEqual(['complete_session', 'end_early', 'extend_session', 'add_bar_order']); // time left in the booked window
-    expect(permittedActions(w, 1, 0, 2_000_001)).toEqual(['complete_session', 'extend_session', 'add_bar_order']); // past the end: no early end, but extend
-    expect(permittedActions({ state: 'live', shiftCount: 0 }, 1, 5000)).toEqual(['complete_session', 'extend_session', 'add_bar_order', 'collect_payment']);
+    expect(permittedActions(w, 1, 0, 1_000_000)).toEqual(['complete_session', 'end_early', 'extend_session', 'change_game', 'add_bar_order']); // time left in the booked window
+    expect(permittedActions(w, 1, 0, 2_000_001)).toEqual(['complete_session', 'extend_session', 'change_game', 'add_bar_order']); // past the end: no early end, but extend
+    expect(permittedActions({ state: 'live', shiftCount: 0 }, 1, 5000)).toEqual(['complete_session', 'extend_session', 'change_game', 'add_bar_order', 'collect_payment']);
     expect(permittedActions({ state: 'cancelled', shiftCount: 0 })).toEqual([]);
   });
   it('canonical JSON ignores key order and undefined', () => {

@@ -483,7 +483,7 @@
             "$ref": "#/components/schemas/BookingPaymentSummaryDto"
           },
           "permittedActions": {
-            "description": "Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, end_early (time is left in the booked window), extend_session, add_bar_order and (while money is owed) collect_payment",
+            "description": "Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, end_early (time is left in the booked window), extend_session, change_game, add_bar_order and (while money is owed) collect_payment",
             "items": {
               "type": "string"
             },
@@ -33954,6 +33954,425 @@
           }
         ],
         "summary": "List sessions (venue scoped, newest first)",
+        "tags": [
+          "Bookings",
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/change-game": {
+      "post": {
+        "description": "Requires permission `session:write`. Live sessions only (422 INVALID_TRANSITION otherwise). Send gameId, or gameChoice \"other\" (optionally with otherGameName): \"Other\" is priced at the plain station rate. The game must be playable on the station (422 INCOMPATIBLE_GAME) and different from the current one (400 INVALID_INPUT). Minutes already played keep the old game rate; the booked time still ahead (rounded up to 30 minute steps) is priced for the new and the old game at the current tariff and the difference is written as a game_change charge: positive gets a supplementary invoice, negative a credit note, zero changes the game only (charge null). The reason is optional. The previous game is kept in the charge provenance and the audit event.",
+        "operationId": "changeSessionGame",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expectedVersion": {
+                    "description": "Optimistic concurrency token from the last read",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "gameChoice": {
+                    "enum": [
+                      "other"
+                    ],
+                    "type": "string"
+                  },
+                  "gameId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "otherGameName": {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "maxLength": 500,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "expectedVersion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Booking, session, the change (from, to) and the charge (null when the rate is the same)",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change the game of a running session (idempotent): the rate difference for the time still ahead is billed through the booking charges ledger",
+        "tags": [
+          "Bookings",
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/change-game-preview": {
+      "post": {
+        "description": "Requires permission `booking:read`.",
+        "operationId": "previewSessionGameChange",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "venueId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "gameChoice": {
+                    "enum": [
+                      "other"
+                    ],
+                    "type": "string"
+                  },
+                  "gameId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "otherGameName": {
+                    "maxLength": 80,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bookingId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "difference": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    "documentKind": {
+                      "enum": [
+                        "supplementary_invoice",
+                        "credit_note"
+                      ],
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "from": {
+                      "additionalProperties": true,
+                      "description": "Current game: kind game|other|none, id, name",
+                      "type": "object"
+                    },
+                    "fromPrice": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    "pricedMinutes": {
+                      "type": "integer"
+                    },
+                    "remainingMinutes": {
+                      "type": "integer"
+                    },
+                    "sessionId": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "to": {
+                      "additionalProperties": true,
+                      "description": "New game: kind game|other, id, name",
+                      "type": "object"
+                    },
+                    "toPrice": {
+                      "properties": {
+                        "amountMinor": {
+                          "description": "Integer minor units (paise) as a decimal string",
+                          "pattern": "^\\d+$",
+                          "type": "string"
+                        },
+                        "currency": {
+                          "example": "INR",
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amountMinor",
+                        "currency"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "bookingId",
+                    "from",
+                    "to",
+                    "remainingMinutes",
+                    "pricedMinutes",
+                    "fromPrice",
+                    "toPrice",
+                    "difference",
+                    "documentKind"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDto"
+                }
+              }
+            },
+            "description": "Error envelope (see error catalog)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Preview changing the game of a running session: old and new game and the rate difference for the time still ahead (no state change)",
         "tags": [
           "Bookings",
           "sessions"

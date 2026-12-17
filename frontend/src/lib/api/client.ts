@@ -80,6 +80,9 @@ export interface ApiClient {
     /** Price and availability of extending a running session; changes nothing. `minutes` omitted: only the limits. */
     extendPreview(v: V, id: string, input: { minutes?: number }, o?: ReadOptions): Promise<S.ExtendPreview>;
     extend(v: V, id: string, input: { minutes: number; reason?: string }, m: MutationOptions): Promise<z.infer<typeof S.sessionExtendResultSchema>>;
+    /** What changing the game of a running session would bill (the rate difference for the time still ahead); changes nothing. */
+    changeGamePreview(v: V, id: string, input: S.ChangeGameInput, o?: ReadOptions): Promise<S.ChangeGamePreview>;
+    changeGame(v: V, id: string, input: S.ChangeGameInput, m: MutationOptions): Promise<z.infer<typeof S.sessionChangeGameResultSchema>>;
     /** Played and unused minutes and the credit / refund of each settlement, for ending the session at `actualEndAt`. */
     endPreview(v: V, id: string, input: { actualEndAt: string }, o?: ReadOptions): Promise<S.EndPreview>;
   };
@@ -256,6 +259,8 @@ export function createApiClient(t: Transport): ApiClient {
       complete: (venue, sid, input, m) => mutate(S.sessionCompleteResultSchema, `${v(venue)}/sessions/${id(sid)}/complete`, input, m),
       extendPreview: (venue, sid, input, o) => call(S.extendPreviewSchema, { method: "POST", path: `${v(venue)}/sessions/${id(sid)}/extend-preview`, body: input, signal: o?.signal }),
       extend: (venue, sid, input, m) => mutate(S.sessionExtendResultSchema, `${v(venue)}/sessions/${id(sid)}/extend`, input, m),
+      changeGamePreview: (venue, sid, input, o) => call(S.changeGamePreviewSchema, { method: "POST", path: `${v(venue)}/sessions/${id(sid)}/change-game-preview`, body: input, signal: o?.signal }),
+      changeGame: (venue, sid, input, m) => mutate(S.sessionChangeGameResultSchema, `${v(venue)}/sessions/${id(sid)}/change-game`, input, m),
       endPreview: (venue, sid, input, o) => call(S.endPreviewSchema, { method: "POST", path: `${v(venue)}/sessions/${id(sid)}/end-preview`, body: input, signal: o?.signal }),
     },
     attention: {
