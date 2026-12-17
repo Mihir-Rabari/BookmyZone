@@ -111,7 +111,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     ({
       pending_payment: b.paymentMethod === "upi" ? ["cancel", "confirm_payment"] : ["cancel"],
       confirmed: ["check_in", "shift", "cancel", "no_show"],
-      live: ["complete_session", ...(new Date(b.currentEndAt).getTime() > now().getTime() ? ["end_early"] : []), "extend_session", "add_bar_order"],
+      live: ["complete_session", ...(new Date(b.currentEndAt).getTime() > now().getTime() ? ["end_early"] : []), "extend_session", "change_game", "add_bar_order"],
       released_attention: ["adjust_arrival", "shift", "cancel", "no_show"],
       completed: [],
       cancelled: [],
@@ -693,6 +693,43 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     audit("extend", "session", s.id);
     return { session: s, booking: b, replayed: false, charge: { id: id("chg"), minutes, amount, newEndAt: iso(newEnd), documentNumber: null } };
   });
+  /** The mock's game rates per hour: add-on games add 30.00, own-priced ones 60.00, the rest nothing. */
+  const gameRatePerHour = (g: { pricingMode?: string } | null) => (g?.pricingMode === "addon" ? 3000n : g?.pricingMode === "own" ? 6000n : 0n);
+  const gameChangePlan = (b: S.Booking, body: Record<string, unknown>) => {
+    const other = body.gameChoice === "other";
+    if ((typeof body.gameId === "string") === other) throw err(400, "INVALID_INPUT", "Choose a game, or Other", { gameId: ["Choose a game, or Other"] });
+    const station = find(db.collections.stations, b.stationId);
+    const next = typeof body.gameId === "string" ? find(db.collections.games, body.gameId) : null;
+    if (next && !fitsStation(next, station)) throw err(422, "INCOMPATIBLE_GAME", "This game cannot be played on the selected station");
+    const cur = b.gameId ? db.collections.games.find((g) => g.id === b.gameId) ?? null : null;
+    if (next && next.id === b.gameId) throw err(400, "INVALID_INPUT", "The session is already playing this game", { gameId: ["Already the current game"] });
+    if (other && !b.gameId && b.gameChoice === "other") throw err(400, "INVALID_INPUT", "The session is already playing Other", { gameChoice: ["Already the current game"] });
+    const remaining = Math.max(0, Math.ceil((new Date(b.currentEndAt).getTime() - now().getTime()) / 60_000));
+    const priced = Math.min(Math.ceil(remaining / STEP) * STEP, Math.ceil(b.durationMinutes / STEP) * STEP);
+    const from = (gameRatePerHour(cur) * BigInt(priced)) / 60n;
+    const to = (gameRatePerHour(next) * BigInt(priced)) / 60n;
+    const cur_ = b.total?.currency ?? "INR";
+    const ref = (g: { id: string; name: string } | null, isOther: boolean) => (g ? { kind: "game" as const, id: g.id, name: g.name } : isOther ? { kind: "other" as const, id: null, name: typeof body.otherGameName === "string" && body.otherGameName ? body.otherGameName : "Other" } : { kind: "none" as const, id: null, name: null });
+    return { next, other, remaining, priced, diff: to - from, cur_, from: money(from, cur_), to: money(to, cur_), fromRef: b.gameId ? ref(cur, false) : ref(null, b.gameChoice === "other"), toRef: ref(next, other) };
+  };
+  r("POST", `${V}/sessions/:id/change-game-preview`, (c) => {
+    const { s, b } = liveSessionAndBooking(c.params.id);
+    const p = gameChangePlan(b, c.body);
+    return { sessionId: s.id, bookingId: b.id, from: p.fromRef, to: p.toRef, remainingMinutes: p.remaining, pricedMinutes: p.priced, fromPrice: p.from, toPrice: p.to, difference: money(p.diff, p.cur_), documentKind: p.diff > 0n ? "supplementary_invoice" : p.diff < 0n ? "credit_note" : null };
+  });
+  r("POST", `${V}/sessions/:id/change-game`, (c) => {
+    const { s, b } = liveSessionAndBooking(c.params.id);
+    checkVersion(c, s);
+    const p = gameChangePlan(b, c.body);
+    b.gameId = p.next?.id ?? null;
+    b.gameName = p.next?.name ?? (p.toRef.name ?? "Other");
+    b.gameChoice = p.other ? "other" : null;
+    if (p.diff !== 0n) charges.set(b.id, (charges.get(b.id) ?? 0n) + p.diff);
+    syncBilled(b);
+    bump(s); bump(b); refreshActions(b);
+    audit("change_game", "session", s.id);
+    return { session: s, booking: b, replayed: false, change: { from: p.fromRef, to: p.toRef }, charge: p.diff === 0n ? null : { id: id("chg"), minutes: p.priced, amount: money(p.diff, p.cur_), documentNumber: null } };
+  });
   /** Played and unused minutes, and the credit / refund of each option (floor of the proportional share, like the server). */
   const endPlan = (b: S.Booking, end: Date) => {
     const reserved = b.durationMinutes;
@@ -1205,7 +1242,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
     });
   }
 
-  const NO_KEY = /\/(availability\/search|stations\/free-search|quotes|shift-search|cancel-preview|extend-preview|end-preview|preview|password-reset)$/;
+  const NO_KEY = /\/(availability\/search|stations\/free-search|quotes|shift-search|cancel-preview|extend-preview|change-game-preview|end-preview|preview|password-reset)$/;
 
   let latencyMs = opts.latencyMs ?? 0;
   // Browser test hook (dev/test only: this module is never part of a production bundle).

@@ -10,11 +10,12 @@ import { CheckoutHoldsService } from './checkout-holds.service';
 import { MembershipReminderService } from '../memberships/membership-reminder.service';
 import { OperationsService } from './operations.service';
 import { QuotesService } from './quotes.service';
+import { GameChangeService } from './game-change.service';
 import { SessionChargesService } from './session-charges.service';
 
 @Module({
   controllers: [BookingsController, BarController],
-  providers: [BarService, BookingContextService, CheckoutHoldsService, QuotesService, BookingsService, BookingChangesService, SessionChargesService, AvailabilityService, OperationsService, MembershipReminderService],
+  providers: [BarService, BookingContextService, CheckoutHoldsService, QuotesService, BookingsService, BookingChangesService, SessionChargesService, GameChangeService, AvailabilityService, OperationsService, MembershipReminderService],
   exports: [SessionChargesService, BarService, AvailabilityService, MembershipReminderService, BookingContextService, BookingsService, BookingChangesService, QuotesService, CheckoutHoldsService],
 })
 export class BookingsModule {}

@@ -26,6 +26,7 @@ import { DuesService } from '../billing/dues.service';
 import { outstandingMinor } from '../billing/invoice-math';
 import { InvoicesService } from '../billing/invoices.service';
 import { cancelRefundBlock, PaymentsCoreService } from '../payments/payments-core.service';
+import { gameChoiceOf } from './game-choice';
 import { moneyOut } from './money';
 import { moneyFactsFor, paymentConfirmedOf, paymentStatusOf, ZERO_FACTS, type MoneyFacts } from './payment-status';
 
@@ -70,8 +71,8 @@ export function permittedActions(b: Pick<BookingRow, 'state' | 'shiftCount'> & {
     case 'pending_payment': return ['confirm_payment', 'release_hold', 'cancel'];
     case 'confirmed': return ['check_in', 'adjust_arrival', ...(b.shiftCount < maxShifts ? ['shift'] : []), 'cancel', 'no_show'];
     case 'released_attention': return ['check_in_recovery', 'adjust_arrival', ...(b.shiftCount < maxShifts ? ['shift'] : []), 'cancel', 'no_show'];
-    // extend_session: any running session (also one past its end). end_early: only while time is left in the booked window, since that is what an early end settles.
-    case 'live': return ['complete_session', ...(b.scheduledEndAt && nowMs !== undefined && b.scheduledEndAt.getTime() > nowMs ? ['end_early'] : []), 'extend_session', 'add_bar_order', ...(dueMinor > 0 ? ['collect_payment'] : [])];
+    // extend_session and change_game: any running session (also one past its end). end_early: only while time is left in the booked window, since that is what an early end settles.
+    case 'live': return ['complete_session', ...(b.scheduledEndAt && nowMs !== undefined && b.scheduledEndAt.getTime() > nowMs ? ['end_early'] : []), 'extend_session', 'change_game', 'add_bar_order', ...(dueMinor > 0 ? ['collect_payment'] : [])];
     default: return [];
   }
 }
@@ -128,7 +129,7 @@ export class BookingsService {
       id: b.id, reference: b.reference, state: b.state, version: Number(b.version), walkIn: b.walkIn,
       customerId: b.customerId, stationId: b.stationId, bundleId: b.bundleId, gameId: b.gameId,
       // 'other' = the customer chose "Other / switch during session" (no specific game). null with no gameId = no game was chosen (staff booking or legacy).
-      gameChoice: ((q?.snapshot ?? {}) as { gameChoice?: string | null }).gameChoice === 'other' ? 'other' as const : null,
+      gameChoice: (await gameChoiceOf(r, venue.id, b)) ? 'other' as const : null,
       accessoryId: b.accessoryId, accessoryIds: b.accessoryIds as string[], players: b.players,
       original: { startAt: b.originalStartAt.toISOString(), endAt: b.originalEndAt.toISOString() },
       current: { startAt: b.scheduledStartAt.toISOString(), endAt: b.scheduledEndAt.toISOString() },

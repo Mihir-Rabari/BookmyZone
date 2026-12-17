@@ -218,10 +218,10 @@ export class InvoicesService {
     const extra = { reference, invoiceNumber: invoice?.number ?? null, reason: charge.reason, charge: { id: charge.id, kind: charge.kind, minutes: charge.minutes } };
     if (amount > 0) {
       return this.insertDocument(tx, venue, actor, { series: 'INV', kind: 'supplementary_invoice', s, customerId, bookingId: charge.bookingId, membershipId: null, chargeId: charge.id, correctsInvoiceId: invoice?.id ?? null,
-        lines: [{ description: `${charge.kind === 'overtime' ? 'Overtime' : 'Extra time'} ${mins} min${reference ? ` for ${reference}` : ''}`, amountMinor: amount }], extra });
+        lines: [{ description: `${charge.kind === 'overtime' ? 'Overtime' : charge.kind === 'game_change' ? 'Game change, rate difference for' : 'Extra time'} ${mins} min${reference ? ` for ${reference}` : ''}`, amountMinor: amount }], extra });
     }
     return this.insertDocument(tx, venue, actor, { series: 'CN', kind: 'credit_note', s, customerId, bookingId: charge.bookingId, membershipId: null, chargeId: charge.id, correctsInvoiceId: invoice?.id ?? null,
-      lines: [{ description: `Unused time ${mins} min${reference ? ` for ${reference}` : ''}`, amountMinor: -amount }], extra });
+      lines: [{ description: `${charge.kind === 'game_change' ? 'Game change, rate difference for' : 'Unused time'} ${mins} min${reference ? ` for ${reference}` : ''}`, amountMinor: -amount }], extra });
   }
 
   private async customerOf(tx: Tx, venueId: string, t: { bookingId?: string | null; membershipId?: string | null }): Promise<string | null> {

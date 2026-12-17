@@ -636,6 +636,33 @@ export const sessionExtendResultSchema = z.object({
   replayed: z.boolean().optional(),
 });
 
+/** The game of a booking as the server describes it: a catalogue game, "other" (plain station rate) or none. */
+export const gameRefSchema = z.object({ kind: z.enum(["game", "other", "none"]), id: z.string().nullable(), name: z.string().nullable() });
+
+/** What changing the game of a running session would bill: the rate difference for the time still ahead (minutes already played keep the old rate). */
+export const changeGamePreviewSchema = z.object({
+  sessionId: z.string(),
+  bookingId: z.string(),
+  from: gameRefSchema,
+  to: gameRefSchema,
+  remainingMinutes: z.number().int(),
+  pricedMinutes: z.number().int(),
+  fromPrice: moneySchema,
+  toPrice: moneySchema,
+  /** Positive: a supplementary invoice. Negative: a credit note. Zero: the game changes and nothing is billed. */
+  difference: moneySchema,
+  documentKind: z.enum(["supplementary_invoice", "credit_note"]).nullable(),
+});
+export type ChangeGamePreview = z.infer<typeof changeGamePreviewSchema>;
+
+export const sessionChangeGameResultSchema = z.object({
+  /** Null when the rate is the same: the game changed and nothing was billed. */
+  charge: z.object({ id: z.string(), minutes: z.number().int(), amount: moneySchema, documentNumber: z.string().nullable().optional() }).nullable(),
+  change: z.object({ from: gameRefSchema.nullable(), to: gameRefSchema.nullable() }).passthrough(),
+  replayed: z.boolean().optional(),
+});
+export type ChangeGameInput = { gameId?: string; gameChoice?: "other"; otherGameName?: string; reason?: string };
+
 /** Played and unused minutes of an early end and the credit / refund of each settlement option. */
 export const endPreviewSchema = z.object({
   sessionId: z.string(),

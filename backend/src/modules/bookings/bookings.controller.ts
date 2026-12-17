@@ -15,6 +15,7 @@ import { BookingsService } from './bookings.service';
 import { OperationsService } from './operations.service';
 import { CheckoutHoldsService } from './checkout-holds.service';
 import { QuotesService } from './quotes.service';
+import { GameChangeService } from './game-change.service';
 import { SessionChargesService } from './session-charges.service';
 
 const uuid = () => new ParseUUIDPipe();
@@ -32,6 +33,7 @@ export class BookingsController {
     private readonly ops: OperationsService,
     private readonly intents: PaymentIntentsService,
     private readonly sessionCharges: SessionChargesService,
+    private readonly gameChange: GameChangeService,
     private readonly auth: AuthService,
     @Inject(APP_CONFIG) private readonly appConfig: AppConfig,
   ) {}
@@ -150,6 +152,15 @@ export class BookingsController {
   extend(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
     const key = readIdempotencyKey(req);
     return this.idempotent(req, res, body, 200, (tx) => this.sessionCharges.extend(tx, req.venue!, req.principal!.userId, id, key, body));
+  }
+
+  @Post('sessions/:id/change-game-preview') @HttpCode(200) @Doc('previewSessionGameChange')
+  changeGamePreview(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.gameChange.preview(req.venue!, id, body); }
+
+  @Post('sessions/:id/change-game') @HttpCode(200) @Doc('changeSessionGame')
+  changeGame(@Req() req: AdminRequest, @Res({ passthrough: true }) res: Response, @Param('id', uuid()) id: string, @Body() body: unknown) {
+    const key = readIdempotencyKey(req);
+    return this.idempotent(req, res, body, 200, (tx) => this.gameChange.change(tx, req.venue!, req.principal!.userId, id, key, body));
   }
 
   @Get('holds') @Doc('listBookingHolds')

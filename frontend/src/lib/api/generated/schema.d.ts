@@ -2437,6 +2437,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/venues/{venueId}/report-runs/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The report run as a PDF file (application/pdf)
+         * @description Requires permission `report:read`.
+         */
+        get: operations["downloadReportRunPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/venues/{venueId}/reports": {
         parameters: {
             query?: never;
@@ -2531,6 +2551,46 @@ export interface paths {
         get: operations["listSessions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/change-game": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the game of a running session (idempotent): the rate difference for the time still ahead is billed through the booking charges ledger
+         * @description Requires permission `session:write`. Live sessions only (422 INVALID_TRANSITION otherwise). Send gameId, or gameChoice "other" (optionally with otherGameName): "Other" is priced at the plain station rate. The game must be playable on the station (422 INCOMPATIBLE_GAME) and different from the current one (400 INVALID_INPUT). Minutes already played keep the old game rate; the booked time still ahead (rounded up to 30 minute steps) is priced for the new and the old game at the current tariff and the difference is written as a game_change charge: positive gets a supplementary invoice, negative a credit note, zero changes the game only (charge null). The reason is optional. The previous game is kept in the charge provenance and the audit event.
+         */
+        post: operations["changeSessionGame"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/venues/{venueId}/sessions/{id}/change-game-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview changing the game of a running session: old and new game and the rate difference for the time still ahead (no state change)
+         * @description Requires permission `booking:read`.
+         */
+        post: operations["previewSessionGameChange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3016,7 +3076,7 @@ export interface components {
             /** @description Interval at creation */
             original: components["schemas"]["IntervalDto"];
             payment: components["schemas"]["BookingPaymentSummaryDto"];
-            /** @description Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, end_early (time is left in the booked window), extend_session, add_bar_order and (while money is owed) collect_payment */
+            /** @description Actions the UI may offer now: confirm_payment, release_hold, check_in, check_in_recovery, adjust_arrival, shift, cancel, no_show, and for a live booking complete_session, end_early (time is left in the booked window), extend_session, change_game, add_bar_order and (while money is owed) collect_payment */
             permittedActions: string[];
             players: number;
             /** Format: uuid */
@@ -20425,6 +20485,94 @@ export interface operations {
             };
         };
     };
+    downloadReportRunPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
     getReports: {
         parameters: {
             query: {
@@ -20836,6 +20984,241 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionPageDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    changeSessionGame: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Replay with the same payload returns the original outcome; a different payload returns 409 IDEMPOTENCY_MISMATCH. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Optimistic concurrency token from the last read */
+                    expectedVersion: number;
+                    /** @enum {string} */
+                    gameChoice?: "other";
+                    /** Format: uuid */
+                    gameId?: string;
+                    otherGameName?: string;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+            /** @description Error envelope (see error catalog) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDto"];
+                };
+            };
+        };
+    };
+    previewSessionGameChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                venueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    gameChoice?: "other";
+                    /** Format: uuid */
+                    gameId?: string;
+                    otherGameName?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        bookingId: string;
+                        difference: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        /** @enum {string|null} */
+                        documentKind: "supplementary_invoice" | "credit_note" | null;
+                        /** @description Current game: kind game|other|none, id, name */
+                        from: {
+                            [key: string]: unknown;
+                        };
+                        fromPrice: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                        pricedMinutes: number;
+                        remainingMinutes: number;
+                        /** Format: uuid */
+                        sessionId: string;
+                        /** @description New game: kind game|other, id, name */
+                        to: {
+                            [key: string]: unknown;
+                        };
+                        toPrice: {
+                            /** @description Integer minor units (paise) as a decimal string */
+                            amountMinor: string;
+                            /** @example INR */
+                            currency: string;
+                        };
+                    };
                 };
             };
             /** @description Error envelope (see error catalog) */

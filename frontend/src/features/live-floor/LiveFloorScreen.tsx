@@ -107,7 +107,7 @@ function StationActions({ s, sessionFor }: { s: FloorStation; sessionFor?: Sessi
   if (cur) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <BookingActions booking={cur} session={sessionFor} only={["complete_session", "extend_session", "end_early", "add_bar_order", "collect_payment", "check_in", "adjust_arrival"]} />
+        <BookingActions booking={cur} session={sessionFor} only={["complete_session", "extend_session", "change_game", "end_early", "add_bar_order", "collect_payment", "check_in", "adjust_arrival"]} />
         <Link href={`/bookings/${cur.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}><Icon name="bookings" /> Open booking</Link>
       </div>
     );

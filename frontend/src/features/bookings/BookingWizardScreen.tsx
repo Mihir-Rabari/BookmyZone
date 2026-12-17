@@ -43,7 +43,7 @@ import { fitsStation, gameAcceptsAccessory } from "@/lib/compat";
 /**
  * The game step's explicit "Other / switch during session" choice. It satisfies the venue's require-game rule, is priced at the plain station rate
  * and is sent as `gameChoice: "other"` (no gameId).
- * TODO(stage B, extend/ledger work): staff changing the game during the session, billed by the rate difference, hooks in here / on the live session.
+ * Staff switch a running session to another game (or to Other) with the Change game action, see ChangeGameDialog.
  */
 export const OTHER_GAME = "other";
 export const OTHER_GAME_LABEL = "Other / switch during session";
