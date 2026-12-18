@@ -21,7 +21,7 @@ function Guard({ children }: { children: ReactNode }) {
     router.replace(mfaEnrollment ? `/mfa/setup?next=${next}` : mfaRequired ? `/mfa?next=${next}` : `/login?next=${next}`);
   }, [status, mfaRequired, mfaEnrollment, router, pathname, search]);
   useEffect(() => {
-    if (status === "authenticated" && mustChangePassword) router.replace("/change-password");
+    if (status === "authenticated" && mustChangePassword) router.replace("/change-password?next=%2Ffast");
   }, [status, mustChangePassword, router]);
 
   if (status !== "authenticated" || mustChangePassword) {

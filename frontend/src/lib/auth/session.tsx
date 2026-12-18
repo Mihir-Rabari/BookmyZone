@@ -25,7 +25,8 @@ interface SessionContextValue {
   noVenueAccess: boolean;
   setVenueId: (id: string) => void;
   can: (permission: Permission | undefined) => boolean;
-  logout: () => Promise<void>;
+  /** Signs out and goes to `to` (default the sign-in page). The phone console passes /login?next=/fast so signing back in returns there. */
+  logout: (to?: string) => Promise<void>;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -66,7 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (to: string = "/login") => {
     // Clear local state only after the server confirmed: on failure the cookie may still be valid.
     await getApiClient().auth.logout();
     markSessionAnonymous(qc, ANONYMOUS);

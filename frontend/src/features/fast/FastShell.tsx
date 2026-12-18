@@ -59,7 +59,7 @@ export function FastShell({ children }: { children: ReactNode }) {
             disabled={signingOut}
             onClick={() => {
               setSigningOut(true);
-              void logout().catch(() => setSigningOut(false));
+              void logout("/login?next=%2Ffast").catch(() => setSigningOut(false));
             }}
             className="inline-flex size-10 items-center justify-center rounded-lg text-foreground-muted hover:bg-surface-muted hover:text-foreground"
           >
