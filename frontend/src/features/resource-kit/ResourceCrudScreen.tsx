@@ -8,10 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
-import { FilterBar } from "@/components/ui/filter-bar";
-import { FormField } from "@/components/ui/form-field";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { ForbiddenState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import { Icon } from "@/design-system/icons";
@@ -171,39 +168,28 @@ function Inner<K extends ResourceKind, L>(cfg: ResourceCrudConfig<K, L>) {
   return frame(
     <>
       <div className="flex flex-col gap-4">
-        <FilterBar
+        <FilterToolbar
           label={`${title} filters`}
+          search={{ value: filters.q, onChange: (v) => { setCursors([]); setFilters({ q: v }); }, placeholder: `Search ${noun}s by name` }}
           onReset={() => {
             resetFilters();
             setCursors([]);
           }}
         >
-          <FormField label="Search">
-            <Input
-              type="search"
-              value={filters.q}
-              onChange={(e) => {
-                setCursors([]);
-                setFilters({ q: e.target.value });
-              }}
-              placeholder={`Search ${noun}s by name`}
-            />
-          </FormField>
-          <FormField label="Status">
-            <Select
-              options={[
-                { value: "active", label: "Active" },
-                { value: "archived", label: "Archived" },
-                { value: "all", label: "All" },
-              ]}
-              value={filters.status}
-              onValueChange={(v) => {
-                setCursors([]);
-                setFilters({ status: v });
-              }}
-            />
-          </FormField>
-        </FilterBar>
+          <FilterSelect
+            label="Status"
+            options={[
+              { value: "active", label: "Active" },
+              { value: "archived", label: "Archived" },
+              { value: "all", label: "All" },
+            ]}
+            value={filters.status}
+            onValueChange={(v) => {
+              setCursors([]);
+              setFilters({ status: v });
+            }}
+          />
+        </FilterToolbar>
         <DataTable
           caption={`${title} list`}
           columns={columns}
