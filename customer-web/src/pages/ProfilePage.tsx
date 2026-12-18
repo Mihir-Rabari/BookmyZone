@@ -18,21 +18,19 @@ export default function ProfilePage() {
   const initials = profile.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
   return (
     <div>
-      <div className="relative overflow-hidden bg-gradient-to-br from-night via-[#0a2a1a] to-[#0b4a2c] px-5 pb-10 pt-9 text-white lg:mt-6 lg:rounded-[28px]">
-        <div className="grid-texture absolute inset-0 opacity-60 [mask-image:radial-gradient(circle_at_90%_0%,black,transparent_60%)]" />
-        <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-brand/25 blur-3xl" />
+      <div className="relative overflow-hidden bg-night px-5 pb-10 pt-9 text-white lg:mt-6 lg:rounded-[28px]">
         <div className="relative flex items-center gap-4">
-          <div className="pop flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#12d675] to-brand-dark text-xl font-semibold shadow-[0_0_0_4px_rgb(255_255_255/.12)]">{initials}</div>
+          <div className="pop flex h-16 w-16 items-center justify-center rounded-full bg-brand text-xl font-semibold">{initials}</div>
           <div className="min-w-0"><p className="truncate text-xl font-semibold tracking-[-0.03em]">{profile.name}</p><p className="text-sm text-white/70">{profile.phone}</p></div>
         </div>
         <div className="relative mt-6 grid grid-cols-3 gap-2 text-center">
           {(['upcoming', 'current', 'past'] as const).map((k) => (
-            <Link key={k} to={`/bookings?tab=${k}`} className="press rounded-2xl border border-white/10 bg-white/10 py-3 backdrop-blur-sm transition hover:bg-white/15"><p className="tnum text-xl font-semibold">{counts.data?.[k] ?? '–'}</p><p className="text-[11px] capitalize text-white/70">{k}</p></Link>
+            <Link key={k} to={`/bookings?tab=${k}`} className="press rounded-2xl border border-white/10 bg-white/10 py-3 transition hover:bg-white/15"><p className="tnum text-xl font-semibold">{counts.data?.[k] ?? '–'}</p><p className="text-[11px] capitalize text-white/70">{k}</p></Link>
           ))}
         </div>
       </div>
       <div className="relative z-10 mx-5 -mt-5 grid grid-cols-3 rounded-2xl bg-white p-1 shadow-[var(--shadow-lift)]">
-        <span aria-hidden className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-gradient-to-b from-[#12d675] to-brand shadow-[var(--shadow-brand)] transition-transform duration-500 ease-[var(--ease-out-expo)]" style={{ transform: `translateX(${(['details', 'loyalty', 'memberships'] as const).indexOf(tab) * 100}%)` }} />
+        <span aria-hidden className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-brand transition-transform duration-500 ease-[var(--ease-out-expo)]" style={{ transform: `translateX(${(['details', 'loyalty', 'memberships'] as const).indexOf(tab) * 100}%)` }} />
         {([['details', 'Details'], ['loyalty', 'Loyalty'], ['memberships', 'Plans']] as const).map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`press relative z-10 rounded-xl py-2 text-sm font-medium transition-colors ${tab === k ? 'text-white' : 'text-slate-500'}`}>{l}</button>)}
       </div>
       <div key={tab} className="stagger space-y-4 p-5">
@@ -78,7 +76,7 @@ function Loyalty() {
   if (error || !data) return <ErrorNote message={error} />;
   return (
     <>
-      <Card className="relative flex items-center gap-4 overflow-hidden !border-0 !bg-gradient-to-br !from-[#12d675] !to-brand-dark text-white shadow-[var(--shadow-brand)]">
+      <Card className="relative flex items-center gap-4 overflow-hidden !border-0 !bg-brand text-white">
         <div className="grid-texture absolute inset-0 opacity-40" />
         <Award className="relative h-10 w-10" />
         <div><p className="text-xs font-semibold text-white/80">Free play available</p><p className="tnum text-3xl font-semibold tracking-[-0.03em]">{hours(data.totalAvailableMinutes)}</p></div>

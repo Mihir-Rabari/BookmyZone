@@ -228,7 +228,7 @@ export default function WizardPage() {
       <div className="stagger flex flex-1 flex-col items-center px-6 pt-16 text-center">
         <div className="relative flex h-24 w-24 items-center justify-center">
           <span className="absolute inset-0 rounded-full bg-brand/25" style={{ animation: 'ring 1.2s var(--ease-out-expo) .2s both' }} />
-          <span className="pop absolute inset-2 rounded-full bg-gradient-to-br from-[#12d675] to-brand-dark shadow-[var(--shadow-brand)]" />
+          <span className="pop absolute inset-2 rounded-full bg-brand" />
           <svg viewBox="0 0 24 24" className="relative h-10 w-10" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="24" strokeDashoffset="24" style={{ animation: 'draw .5s ease-out .35s forwards' }} /></svg>
         </div>
         <h1 className="enter mt-5 text-2xl font-semibold tracking-[-0.03em]" style={{ ['--i' as string]: 3 }}>{booking.awaitingPayment ? 'Slot held!' : booking.paymentStatus === 'unpaid' || booking.paymentStatus === 'part_paid' ? 'Booked!' : 'Booking confirmed!'}</h1>
@@ -287,13 +287,13 @@ export default function WizardPage() {
 
         {step === 'slots' && (
           <>
-            <div className="sticky top-0 z-10 -mx-5 space-y-2.5 bg-[#f6f8fa]/90 px-5 pb-3 pt-1 backdrop-blur-md">
+            <div className="sticky top-0 z-10 -mx-5 space-y-2.5 bg-[#f6f8fa] px-5 pb-3 pt-1">
               <button type="button" onClick={() => setTypeOpen(true)} aria-haspopup="dialog" className="press flex h-12 w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white pl-2 pr-3 text-left shadow-[var(--shadow-soft)]">
                 <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${type ? KIND_STYLE[kindOf(type.name)].chip : 'bg-slate-100 text-slate-400'}`}>{(() => { const I = type ? iconFor(type.name) : Gamepad2; return <I className="h-4 w-4" />; })()}</span>
                 <span className="min-w-0 flex-1"><span className="eyebrow block !text-[10px] leading-none">Experience</span><span className="mt-0.5 block truncate text-[14px] font-semibold leading-tight">{type?.name ?? 'Choose an experience'}</span></span>
                 <span className="text-xs font-semibold text-brand-dark">Change</span><ChevronDown className="h-4 w-4 text-slate-400" />
               </button>
-              <div className="grid grid-cols-3 divide-x divide-brand/15 rounded-2xl bg-gradient-to-br from-brand-soft to-white p-1 shadow-[var(--shadow-lift)] ring-1 ring-brand/20">
+              <div className="grid grid-cols-3 divide-x divide-brand/15 rounded-2xl bg-brand-soft p-1 ring-1 ring-brand/20">
                 <Chip icon={CalendarDays} label="Date"><DatePicker variant="bare" min={localDateInput()} value={date} onChange={setDate} /></Chip>
                 <Chip icon={Clock} label="Duration"><Select variant="bare" title="Duration" value={duration} onChange={setDuration} options={durations.map((d) => ({ value: d, label: fmtDuration(d) }))} /></Chip>
                 <Chip icon={Users} label="Players"><Select variant="bare" title="Players" value={Math.min(players, maxPlayers)} onChange={setPlayers} options={Array.from({ length: maxPlayers }, (_, i) => ({ value: i + 1, label: `${i + 1} ${i === 0 ? 'player' : 'players'}` }))} /></Chip>
@@ -330,7 +330,7 @@ export default function WizardPage() {
                           const sel = e.t === startAt;
                           return (
                             <button key={e.t} type="button" disabled={booked} aria-pressed={sel} onClick={() => (shorter ? pickShorter(e) : pickTime(e.t))} style={{ animationDelay: `${Math.min(e.n, 14) * 22}ms` }}
-                              className={`enter flex flex-col items-center rounded-xl border py-2 text-[13px] font-semibold tnum transition duration-200 ease-[var(--ease-spring)] ${booked ? 'cursor-not-allowed border-slate-200/70 bg-slate-100 text-slate-400' : shorter ? 'press border-amber-300 bg-amber-50 hover:border-amber-400' : sel ? 'scale-[1.04] border-brand bg-brand text-white shadow-[var(--shadow-brand)]' : 'press border-slate-200 bg-white hover:-translate-y-0.5 hover:border-brand/60'}`}>
+                              className={`enter flex flex-col items-center rounded-xl border py-2 text-[13px] font-semibold tnum transition ${booked ? 'cursor-not-allowed border-slate-200/70 bg-slate-100 text-slate-400' : shorter ? 'press border-amber-300 bg-amber-50 hover:border-amber-400' : sel ? 'border-brand bg-brand text-white' : 'press border-slate-200 bg-white hover:border-brand/60'}`}>
                               <span className={booked ? 'line-through decoration-slate-300' : ''}>{fmtTime(e.t, tz)}</span>
                               <span className={`text-[10px] font-medium ${booked ? 'text-slate-400' : sel ? 'text-white/85' : 'text-slate-400'}`}>{booked ? 'Booked' : shorter ? `Book ${fmtDuration(e.fit)}` : `${e.free.length} free`}</span>
                             </button>
@@ -411,12 +411,12 @@ export default function WizardPage() {
         )}
       </div>
       {(step === 'slots' || step === 'options' || step === 'review') && (step !== 'review' || quote) && (
-        <div className="sticky bottom-0 z-20 mt-auto border-t border-slate-200/80 bg-white/90 px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-18px_rgb(15_23_42/.25)] backdrop-blur-md">
+        <div className="sticky bottom-0 z-20 mt-auto border-t border-slate-200/80 bg-white px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
           {step === 'slots' && (
             <>
               {startAt && freeStations.length > 1 && !hideStations && (
                 <div className="-mx-5 mb-2.5 flex gap-2 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none]" aria-label="Stations">
-                  {freeStations.map((id) => { const s = type?.stations.find((x) => x.id === id); return <button key={id} type="button" onClick={() => setStationId(id)} aria-pressed={id === stationId} className={`press shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${id === stationId ? 'border-brand bg-brand text-white shadow-[var(--shadow-brand)]' : 'border-slate-200 bg-white'}`}>{s?.label ?? 'Station'}</button>; })}
+                  {freeStations.map((id) => { const s = type?.stations.find((x) => x.id === id); return <button key={id} type="button" onClick={() => setStationId(id)} aria-pressed={id === stationId} className={`press shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${id === stationId ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white'}`}>{s?.label ?? 'Station'}</button>; })}
                 </div>
               )}
               <div className="mb-2.5 flex items-center justify-between gap-3 text-[13px]">

@@ -38,13 +38,13 @@ const ICONS: Record<Kind, IconType> = { vr: VrHeadset, racing: SteeringWheel, pc
 export function iconFor(name: string): IconType { return ICONS[kindOf(name)]; }
 
 /** Each kind gets its own colourway so zones are recognisable at a glance. */
-export const KIND_STYLE: Record<Kind, { grad: string; glow: string; chip: string }> = {
-  vr: { grad: 'from-[#1a0b3b] via-[#34156e] to-[#6d28d9]', glow: 'bg-violet-400/30', chip: 'text-violet-600 bg-violet-50' },
-  racing: { grad: 'from-[#1c0a0a] via-[#5a1414] to-[#c2410c]', glow: 'bg-orange-400/30', chip: 'text-orange-600 bg-orange-50' },
-  pc: { grad: 'from-[#06241a] via-[#0b4a34] to-[#0f8a5b]', glow: 'bg-emerald-300/30', chip: 'text-emerald-600 bg-emerald-50' },
-  console: { grad: 'from-[#0a1230] via-[#13307a] to-[#2563eb]', glow: 'bg-sky-300/30', chip: 'text-blue-600 bg-blue-50' },
-  arcade: { grad: 'from-[#2a0a24] via-[#6b1456] to-[#db2777]', glow: 'bg-pink-300/30', chip: 'text-pink-600 bg-pink-50' },
-  other: { grad: 'from-[#111827] via-[#1f2937] to-[#374151]', glow: 'bg-slate-300/30', chip: 'text-slate-600 bg-slate-100' },
+export const KIND_STYLE: Record<Kind, { solid: string; chip: string }> = {
+  vr: { solid: 'bg-violet-700', chip: 'text-violet-600 bg-violet-50' },
+  racing: { solid: 'bg-orange-700', chip: 'text-orange-600 bg-orange-50' },
+  pc: { solid: 'bg-emerald-700', chip: 'text-emerald-600 bg-emerald-50' },
+  console: { solid: 'bg-blue-700', chip: 'text-blue-600 bg-blue-50' },
+  arcade: { solid: 'bg-pink-700', chip: 'text-pink-600 bg-pink-50' },
+  other: { solid: 'bg-slate-700', chip: 'text-slate-600 bg-slate-100' },
 };
 
 export function ExperienceCard({ t, index, onClick }: { t: StationType; index: number; onClick: () => void }) {
@@ -52,21 +52,19 @@ export function ExperienceCard({ t, index, onClick }: { t: StationType; index: n
   const Icon = ICONS[kind];
   const s = KIND_STYLE[kind];
   return (
-    <button onClick={onClick} style={{ ['--i' as string]: index }} className="enter group press lift overflow-hidden rounded-2xl border border-slate-200/70 bg-white text-left shadow-[var(--shadow-soft)]">
-      <div className={`relative flex h-28 items-center justify-center overflow-hidden bg-gradient-to-br ${s.grad}`}>
-        <div className="grid-texture absolute inset-0 opacity-60 [mask-image:radial-gradient(circle_at_70%_30%,black,transparent_70%)]" />
-        <div className={`absolute -right-6 -top-8 h-32 w-32 rounded-full blur-2xl transition-transform duration-500 group-hover:scale-125 ${s.glow}`} />
-        <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10 backdrop-blur-sm transition-transform duration-500 ease-[var(--ease-spring)] group-hover:-rotate-6 group-hover:scale-110">
+    <button onClick={onClick} style={{ ['--i' as string]: index }} className="enter group press lift overflow-hidden rounded-2xl border border-slate-200 bg-white text-left">
+      <div className={`relative flex h-28 items-center justify-center overflow-hidden ${s.solid}`}>
+        <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-white/20 bg-white/10">
           <Icon className="h-7 w-7 text-white" strokeWidth={1.5} />
         </div>
-        <span className="absolute bottom-2 right-2 rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-medium text-white/90 backdrop-blur">{t.stations.length} {t.stations.length === 1 ? 'seat' : 'seats'}</span>
+        <span className="absolute bottom-2 right-2 rounded-full bg-black/25 px-2 py-0.5 text-xs font-medium text-white/90">{t.stations.length} {t.stations.length === 1 ? 'seat' : 'seats'}</span>
       </div>
       <div className="p-3.5">
         <p className="truncate text-[15px] font-semibold tracking-tight">{t.name}</p>
         <p className="mt-0.5 line-clamp-1 text-xs text-slate-400">{t.description || `Up to ${t.maxPlayers} ${t.maxPlayers === 1 ? 'player' : 'players'}`}</p>
         <div className="mt-3 flex items-center justify-between">
           <span className="text-xs text-slate-400">{t.startingRatePerHourMinor ? <>From <b className="tnum text-[15px] text-ink">{inr(t.startingRatePerHourMinor)}</b>/hr</> : 'Ask for price'}</span>
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-brand-dark transition group-hover:translate-x-0.5 group-hover:bg-brand group-hover:text-white">&rarr;</span>
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-soft text-brand-dark transition group-hover:bg-brand group-hover:text-white">&rarr;</span>
         </div>
       </div>
     </button>
@@ -75,12 +73,12 @@ export function ExperienceCard({ t, index, onClick }: { t: StationType; index: n
 
 /** Flat, bold colourways for the bento tiles (no photos, no textures). */
 const FLAT: Record<Kind, string> = {
-  console: 'from-blue-500 to-indigo-700',
-  pc: 'from-emerald-500 to-teal-700',
-  vr: 'from-violet-500 to-fuchsia-700',
-  racing: 'from-orange-500 to-red-600',
-  arcade: 'from-pink-500 to-rose-700',
-  other: 'from-slate-600 to-slate-800',
+  console: 'bg-blue-700',
+  pc: 'bg-emerald-700',
+  vr: 'bg-violet-700',
+  racing: 'bg-orange-700',
+  arcade: 'bg-pink-700',
+  other: 'bg-slate-700',
 };
 
 /** A type with no stations yet cannot be booked. */
@@ -97,11 +95,11 @@ export function BentoGrid({ types, onPick }: { types: StationType[]; onPick: (t:
         const big = i === 0 && types.length > 2;
         const ok = isBookable(t);
         const lonely = !big && i === types.length - 1 && rest % 2 === 1 && types.length > 2; // keep the phone grid free of holes
-        const cls = `enter group relative overflow-hidden rounded-3xl bg-gradient-to-br p-4 text-left text-white ${FLAT[kind]} ${big ? 'col-span-2 row-span-2' : lonely ? 'col-span-2 lg:col-span-1' : ''} ${ok ? 'press lift cursor-pointer shadow-[var(--shadow-soft)]' : 'cursor-default saturate-[.55]'}`;
+        const cls = `enter group relative overflow-hidden rounded-3xl p-4 text-left text-white ${FLAT[kind]} ${big ? 'col-span-2 row-span-2' : lonely ? 'col-span-2 lg:col-span-1' : ''} ${ok ? 'press cursor-pointer hover:brightness-110' : 'cursor-default saturate-[.55]'}`;
         const body = (
           <>
-            <Icon aria-hidden strokeWidth={1.25} className={`pointer-events-none absolute -bottom-3 -right-3 text-white/20 transition-transform duration-500 ease-[var(--ease-spring)] ${ok ? 'group-hover:-rotate-6 group-hover:scale-110' : ''} ${big ? 'h-44 w-44' : 'h-24 w-24'}`} />
-            {!ok && <span className="absolute right-3 top-3 rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/90">Coming soon</span>}
+            <Icon aria-hidden strokeWidth={1.25} className={`pointer-events-none absolute -bottom-3 -right-3 text-white/20 ${big ? 'h-44 w-44' : 'h-24 w-24'}`} />
+            {!ok && <span className="absolute right-3 top-3 rounded-full bg-black/25 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white/90">Coming soon</span>}
             <div className="relative flex h-full flex-col justify-end">
               <p className={`font-semibold leading-tight tracking-[-0.02em] ${big ? 'text-2xl' : 'text-[15px]'}`}>{t.name}</p>
               <p className="mt-0.5 text-xs text-white/75">{ok ? `${t.stations.length} ${t.stations.length === 1 ? 'seat' : 'seats'}` : 'Opening soon'}</p>

@@ -9,7 +9,7 @@ export const Logo = ({ size = 'text-2xl', light = false }: { size?: string; ligh
 
 export function Button({ variant = 'primary', loading, className = '', children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; loading?: boolean }) {
   const v = variant === 'primary'
-    ? 'bg-gradient-to-b from-[#12d675] to-brand text-white shadow-[var(--shadow-brand)] hover:brightness-105'
+    ? 'bg-brand text-white hover:bg-brand-dark'
     : variant === 'danger' ? 'bg-red-50 text-red-600 hover:bg-red-100' : 'bg-white text-ink border border-slate-200 hover:border-slate-300 hover:bg-slate-50';
   return (
     <button {...p} disabled={p.disabled || loading} className={`press flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${v} ${className}`}>
@@ -19,7 +19,7 @@ export function Button({ variant = 'primary', loading, className = '', children,
 }
 
 export const Card = ({ children, className = '', style }: { children: ReactNode; className?: string; style?: CSSProperties }) => (
-  <div style={style} className={`rounded-2xl border border-slate-200/70 bg-white p-4 shadow-[var(--shadow-soft)] ${className}`}>{children}</div>
+  <div style={style} className={`rounded-2xl border border-slate-200 bg-white p-4 ${className}`}>{children}</div>
 );
 
 /** Shimmering placeholder block. */
@@ -40,7 +40,7 @@ export const ErrorNote = ({ message }: { message: string | null }) =>
 
 export const Empty = ({ icon, title, hint }: { icon: ReactNode; title: string; hint?: string }) => (
   <div className="enter flex flex-col items-center gap-2 py-14 text-center">
-    <div className="mb-1 flex h-16 w-16 animate-[float_4s_ease-in-out_infinite] items-center justify-center rounded-2xl bg-white text-slate-300 shadow-[var(--shadow-soft)] [&>svg]:h-8 [&>svg]:w-8">{icon}</div>
+    <div className="mb-1 flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-200/70 bg-white text-slate-300 [&>svg]:h-8 [&>svg]:w-8">{icon}</div>
     <p className="font-semibold text-slate-700">{title}</p>{hint && <p className="max-w-[260px] text-sm text-slate-400">{hint}</p>}
   </div>
 );

@@ -38,8 +38,7 @@ export default function HomePage() {
         <button aria-label="Filters" onClick={() => nav('/explore')} className="press flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white shadow-[var(--shadow-soft)] hover:border-slate-300"><SlidersHorizontal className="h-4 w-4" /></button>
       </div>
 
-      <section className="relative mt-4 overflow-hidden rounded-[28px] border border-emerald-100 bg-gradient-to-br from-white via-white to-brand-soft p-4 shadow-[var(--shadow-lift)] sm:p-5">
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-brand/15 blur-3xl" />
+      <section className="relative mt-4 overflow-hidden rounded-[28px] border border-emerald-100 bg-brand-soft p-4 sm:p-5">
         <div className="relative mb-4 flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-night text-brand shadow-md"><Gamepad2 className="h-5 w-5" /></span>
           <div><h2 className="text-[17px] font-semibold tracking-[-0.025em]">Plan your session</h2><p className="text-xs text-slate-400">at {venue?.name ?? '...'}</p></div>
@@ -53,7 +52,7 @@ export default function HomePage() {
             <Select variant="bare" title="Players" value={players} onChange={setPlayers} options={[1, 2, 3, 4, 5, 6, 8].map((n) => ({ value: n, label: `${n} ${n === 1 ? 'Player' : 'Players'}` }))} />
           </Mini>
         </div>
-        <button onClick={() => go()} className="press relative mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#12d675] to-brand text-[15px] font-semibold text-white shadow-[var(--shadow-brand)] hover:brightness-105"><Search className="h-4 w-4" />Find available slots</button>
+        <button onClick={() => go()} className="press relative mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-[15px] font-semibold text-white hover:bg-brand-dark"><Search className="h-4 w-4" />Find available slots</button>
       </section>
 
       <div className={`mb-3 mt-6 flex items-center justify-between ${!loading && types.length === 0 && games.length > 0 ? "hidden" : ""}`}><h2 className="text-lg font-semibold tracking-[-0.025em]">Available experiences</h2><button onClick={() => nav('/explore')} className="press text-sm font-medium text-brand-dark">View all &rarr;</button></div>
@@ -69,7 +68,7 @@ export default function HomePage() {
               const where = (data?.stationTypes ?? []).filter((t) => t.stations.some((st) => g.stationIds.includes(st.id)));
               return (
                 <button key={g.id} onClick={() => goGame(g.id, g.stationIds)} style={{ ['--i' as string]: 3 }} className="enter press lift group flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 text-left shadow-[var(--shadow-soft)]">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-soft to-white text-brand-dark ring-1 ring-brand/15 transition group-hover:scale-105"><Gamepad2 className="h-5 w-5" /></span>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-dark"><Gamepad2 className="h-5 w-5" /></span>
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{g.name}</span><span className="block truncate text-xs text-slate-400">{where.map((w) => w.name).join(', ') || 'All stations'}</span></span>
                   <span className="rounded-full bg-night px-3.5 py-1.5 text-xs font-medium text-white transition group-hover:bg-brand">Book</span>
                 </button>
@@ -84,7 +83,7 @@ export default function HomePage() {
 
 function Mini({ icon: Icon, label, children }: { icon: typeof Clock; label: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-2.5 shadow-[var(--shadow-soft)] transition hover:border-brand/40">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-[var(--shadow-soft)] transition hover:border-brand/40">
       <div className="eyebrow mb-1 flex items-center gap-1 !text-[10px]"><Icon className="h-3 w-3" />{label}</div>{children}
     </div>
   );
