@@ -7,9 +7,8 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { DataTable } from "@/components/ui/data-table";
 import { DetailPanel } from "@/components/ui/detail-panel";
-import { FilterBar } from "@/components/ui/filter-bar";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { FormField } from "@/components/ui/form-field";
-import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -120,36 +119,32 @@ export function PaymentsScreen() {
           <StatCard label="Refunded on this page" value={formatMoney(pageTotals.refunded)} icon="refunds" loading={query.isPending} />
           <StatCard label="Awaiting confirmation" value={awaiting} hint="Created or pending payments" icon="clock" loading={query.isPending} />
         </div>
-        <FilterBar
+        <FilterToolbar
           label="Payment filters"
           onReset={() => {
             reset();
             pager.reset();
           }}
+          more={
+            <>
+              <FormField label="From">
+                <DatePicker value={f.from} onChange={(v) => { pager.reset(); setF({ from: v }); }} />
+              </FormField>
+              <FormField label="To" error={rangeError ?? undefined}>
+                <DatePicker value={f.to} onChange={(v) => { pager.reset(); setF({ to: v }); }} invalid={Boolean(rangeError)} />
+              </FormField>
+            </>
+          }
+          moreActive={(f.from ? 1 : 0) + (f.to ? 1 : 0)}
+          trailing={
+            <Button icon="refresh" variant="secondary" size="sm" onClick={() => query.refetch()} loading={query.isFetching && !query.isPending}>
+              Refresh
+            </Button>
+          }
         >
-          <FormField label="Mode">
-            <Select options={MODE_OPTIONS} value={f.mode} onValueChange={(v) => { pager.reset(); setF({ mode: v }); }} />
-          </FormField>
-          <FormField label="From">
-            <DatePicker value={f.from} onChange={(v) => { pager.reset(); setF({ from: v }); }} />
-          </FormField>
-          <FormField label="To" error={rangeError ?? undefined}>
-            <DatePicker value={f.to} onChange={(v) => { pager.reset(); setF({ to: v }); }} invalid={Boolean(rangeError)} />
-          </FormField>
-          <FormField label="Status">
-            <Select
-              options={STATUS_OPTIONS}
-              value={f.status}
-              onValueChange={(v) => {
-                pager.reset();
-                setF({ status: v });
-              }}
-            />
-          </FormField>
-          <Button icon="refresh" variant="secondary" size="sm" onClick={() => query.refetch()} loading={query.isFetching && !query.isPending}>
-            Refresh
-          </Button>
-        </FilterBar>
+          <FilterSelect label="Mode" options={MODE_OPTIONS} value={f.mode} onValueChange={(v) => { pager.reset(); setF({ mode: v }); }} />
+          <FilterSelect label="Status" options={STATUS_OPTIONS} value={f.status} onValueChange={(v) => { pager.reset(); setF({ status: v }); }} />
+        </FilterToolbar>
         <DataTable
           caption="Payments"
           columns={columns}

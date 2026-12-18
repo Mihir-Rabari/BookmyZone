@@ -6,9 +6,7 @@ import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { FilterBar } from "@/components/ui/filter-bar";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useSession, useVenue } from "@/lib/auth/session";
@@ -119,16 +117,10 @@ export function AttentionScreen() {
   return (
     <ScreenFrame path="/attention">
       <div className="flex flex-col gap-4">
-        <FilterBar onReset={reset}>
-          <div className="flex min-w-40 flex-col gap-1.5">
-            <Label htmlFor="at-state">State</Label>
-            <Select id="at-state" value={f.state} onValueChange={(v) => setF({ state: v })} options={[{ value: "open", label: "Open" }, { value: "resolved", label: "Resolved" }, { value: ALL, label: "All" }]} />
-          </div>
-          <div className="flex min-w-48 flex-col gap-1.5">
-            <Label htmlFor="at-kind">Type</Label>
-            <Select id="at-kind" value={f.kind} onValueChange={(v) => setF({ kind: v })} options={[{ value: ALL, label: "All types" }, ...Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))]} />
-          </div>
-        </FilterBar>
+        <FilterToolbar onReset={reset}>
+          <FilterSelect label="State" value={f.state} onValueChange={(v) => setF({ state: v })} options={[{ value: "open", label: "Open" }, { value: "resolved", label: "Resolved" }, { value: ALL, label: "All" }]} />
+          <FilterSelect label="Type" value={f.kind} onValueChange={(v) => setF({ kind: v })} options={[{ value: ALL, label: "All types" }, ...Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))]} />
+        </FilterToolbar>
         {body}
       </div>
       {confirmingUtr ? <ConfirmMembershipUpiDialog membershipId={confirmingUtr} open onOpenChange={(o) => !o && setConfirmingUtr(null)} /> : null}

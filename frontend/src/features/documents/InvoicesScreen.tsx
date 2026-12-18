@@ -6,10 +6,7 @@ import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { DetailPanel } from "@/components/ui/detail-panel";
-import { FilterBar } from "@/components/ui/filter-bar";
-import { FormField } from "@/components/ui/form-field";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import type { InvoiceSummary } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
@@ -51,14 +48,13 @@ export function InvoicesScreen() {
   return (
     <ScreenFrame path="/invoices">
       <div className="flex flex-col gap-4">
-        <FilterBar label="Document filters" onReset={() => { reset(); pager.reset(); }}>
-          <FormField label="Type">
-            <Select options={KIND_OPTIONS} value={f.kind} onValueChange={(v) => { pager.reset(); setF({ kind: v }); }} />
-          </FormField>
-          <FormField label="Number" help="Exact document number">
-            <Input value={f.number} onChange={(e) => { pager.reset(); setF({ number: e.target.value.trim() }); }} />
-          </FormField>
-        </FilterBar>
+        <FilterToolbar
+          label="Document filters"
+          search={{ value: f.number, onChange: (v) => { pager.reset(); setF({ number: v.trim() }); }, placeholder: "Exact document number" }}
+          onReset={() => { reset(); pager.reset(); }}
+        >
+          <FilterSelect label="Type" options={KIND_OPTIONS} value={f.kind} onValueChange={(v) => { pager.reset(); setF({ kind: v }); }} />
+        </FilterToolbar>
         <DataTable
           caption="Invoices and receipts"
           columns={columns}

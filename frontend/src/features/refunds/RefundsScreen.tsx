@@ -7,9 +7,7 @@ import { useMemo, useRef, useState } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
-import { FilterBar } from "@/components/ui/filter-bar";
-import { FormField } from "@/components/ui/form-field";
-import { Select } from "@/components/ui/select";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Refund } from "@/lib/api/schemas";
 import { useVenue, useVenueId } from "@/lib/auth/session";
@@ -84,36 +82,29 @@ export function RefundsScreen() {
   return (
     <ScreenFrame path="/refunds">
       <div className="flex flex-col gap-4">
-        <FilterBar
+        <FilterToolbar
           label="Refund filters"
           onReset={() => {
             reset();
             pager.reset();
           }}
-        >
-          <FormField label="Status">
-            <Select
-              options={STATUS_OPTIONS}
-              value={f.status}
-              onValueChange={(v) => {
-                pager.reset();
-                setF({ status: v });
+          trailing={
+            <Button icon="refresh"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                polls.current = 0;
+                setGaveUp(false);
+                void query.refetch();
               }}
-            />
-          </FormField>
-          <Button icon="refresh"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              polls.current = 0;
-              setGaveUp(false);
-              void query.refetch();
-            }}
-            loading={query.isFetching && !query.isPending}
-          >
-            Refresh
-          </Button>
-        </FilterBar>
+              loading={query.isFetching && !query.isPending}
+            >
+              Refresh
+            </Button>
+          }
+        >
+          <FilterSelect label="Status" options={STATUS_OPTIONS} value={f.status} onValueChange={(v) => { pager.reset(); setF({ status: v }); }} />
+        </FilterToolbar>
         {inFlight || gaveUp ? (
           <p role="status" className="rounded-md border border-tone-info-border bg-tone-info-bg p-3 text-sm text-tone-info-fg">
             {gaveUp

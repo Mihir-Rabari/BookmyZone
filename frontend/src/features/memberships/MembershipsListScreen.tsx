@@ -9,10 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable } from "@/components/ui/data-table";
 import { Sheet, SheetContent } from "@/components/ui/dialog";
-import { FilterBar } from "@/components/ui/filter-bar";
-import { FormField } from "@/components/ui/form-field";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -133,19 +130,18 @@ function PlansTab({
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <FilterBar label="Plan filters" onReset={() => { pages.reset(); onReset(); }} className="flex-1">
-          <FormField label="Search plans">
-            <Input value={q} onChange={(e) => { pages.reset(); onFilter({ q: e.target.value }); }} placeholder="Plan name" />
-          </FormField>
-          <FormField label="Status">
-            <Select options={STATUS_OPTIONS} value={status} onValueChange={(v) => { pages.reset(); onFilter({ status: v }); }} />
-          </FormField>
-        </FilterBar>
-        <Button icon="add" onClick={() => setEditing("new")}>
-          New plan
-        </Button>
-      </div>
+      <FilterToolbar
+        label="Plan filters"
+        search={{ value: q, onChange: (v) => { pages.reset(); onFilter({ q: v }); }, placeholder: "Search plans" }}
+        onReset={() => { pages.reset(); onReset(); }}
+        trailing={
+          <Button icon="add" onClick={() => setEditing("new")}>
+            New plan
+          </Button>
+        }
+      >
+        <FilterSelect label="Status" options={STATUS_OPTIONS} value={status} onValueChange={(v) => { pages.reset(); onFilter({ status: v }); }} />
+      </FilterToolbar>
       {actionError ? <p role="alert" className="text-sm text-tone-danger-fg">{actionError}</p> : null}
       <DataTable
         caption="Membership plans"

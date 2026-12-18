@@ -7,9 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable } from "@/components/ui/data-table";
-import { FilterBar } from "@/components/ui/filter-bar";
-import { FormField } from "@/components/ui/form-field";
-import { Select } from "@/components/ui/select";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { StatCard } from "@/components/ui/stat-card";
 import { useToast } from "@/components/ui/toast";
 import { Icon } from "@/design-system/icons";
@@ -92,11 +90,9 @@ export function ExpensesScreen() {
           <StatCard label="Recorded on this page" value={formatMoney(activeTotal)} hint="Reversed entries are excluded" icon="expenses" loading={query.isPending} />
           <StatCard label="Entries on this page" value={items.length} icon="inbox" loading={query.isPending} />
         </div>
-        <FilterBar label="Expense filters" onReset={() => { reset(); pager.reset(); }}>
-          <FormField label="Show">
-            <Select options={STATUS_OPTIONS} value={f.status} onValueChange={(v) => { pager.reset(); setF({ status: v }); }} />
-          </FormField>
-        </FilterBar>
+        <FilterToolbar label="Expense filters" onReset={() => { reset(); pager.reset(); }}>
+          <FilterSelect label="Show" options={STATUS_OPTIONS} value={f.status} onValueChange={(v) => { pager.reset(); setF({ status: v }); }} />
+        </FilterToolbar>
         <DataTable
           caption="Expenses"
           columns={columns}
