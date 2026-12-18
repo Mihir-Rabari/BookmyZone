@@ -334,7 +334,8 @@ describe('session extension and early end: charges ledger (real PostgreSQL)', ()
     // 39 of 60 minutes went unused: floor(30 * 39 / 60) = 19 reward minutes come back, the 11 played stay consumed
     expect(await grantBalance(pool, grant)).toBe(19);
     expect(await q(`select state, minutes from reward_reservations where booking_id = $1`, [booking.id])).toEqual([{ state: 'consumed', minutes: 11 }]);
-    expect(await q(`select kind, minutes_delta from benefit_ledger where booking_id = $1 and grant_id = $2 order by created_at, id`, [booking.id, grant])).toEqual([
+    // The three rows are written at the same (frozen) instant, so the order inside that instant is the lifecycle order, not the random id.
+    expect(await q(`select kind, minutes_delta from benefit_ledger where booking_id = $1 and grant_id = $2 order by created_at, case kind when 'reserve' then 0 when 'release' then 1 else 2 end`, [booking.id, grant])).toEqual([
       { kind: 'reserve', minutes_delta: -30 }, { kind: 'release', minutes_delta: 19 }, { kind: 'consume', minutes_delta: 0 },
     ]);
     // replaying the completion (same key or not) never returns the minutes a second time
