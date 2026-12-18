@@ -6,9 +6,8 @@ import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
-import { FilterBar } from "@/components/ui/filter-bar";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from "@/components/ui/states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isoToZonedDate } from "@/features/bookings/time";
@@ -93,12 +92,24 @@ export function CalendarScreen() {
           <TabsContent value={f.view} className="flex flex-col gap-4">
 
         {f.view !== "kanban" ? (
-          <FilterBar label="Calendar filters" onReset={reset}>
+          <FilterToolbar
+            label="Calendar filters"
+            onReset={reset}
+            moreActive={hidden.size}
+            more={
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-body font-medium">Event types</legend>
+                {CALENDAR_EVENT_TYPES.map((t) => (
+                  <label key={t} className="flex items-center gap-2 text-body">
+                    <Checkbox checked={!hidden.has(t)} onCheckedChange={(c) => toggleType(t, c === true)} aria-label={EVENT_LABEL[t]} />
+                    {EVENT_LABEL[t]}
+                  </label>
+                ))}
+              </fieldset>
+            }
+          >
             {f.view === "calendar" ? (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="cal-range">Range</Label>
-                <Select id="cal-range" value={kind} onValueChange={(v) => setF({ range: v })} options={RANGES} />
-              </div>
+              <FilterSelect label="Range" value={kind} onValueChange={(v) => setF({ range: v })} options={RANGES} />
             ) : null}
             {kind === "custom" ? (
               <>
@@ -128,31 +139,13 @@ export function CalendarScreen() {
                 </Button>
               </div>
             )}
-            <div className="flex min-w-40 flex-col gap-1.5">
-              <Label htmlFor="cal-station">Station</Label>
-              <Select id="cal-station" value={f.station} onValueChange={(v) => setF({ station: v })} options={[{ value: ALL, label: "All stations" }, ...(stations.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))]} />
-            </div>
-            <div className="flex min-w-40 flex-col gap-1.5">
-              <Label htmlFor="cal-status">Status</Label>
-              <Select id="cal-status" value={f.status} onValueChange={(v) => setF({ status: v })} options={[{ value: ALL, label: "All statuses" }, ...statuses.map((s) => ({ value: s, label: s.replace(/_/g, " ") }))]} />
-            </div>
-            <fieldset className="flex flex-wrap gap-x-4 gap-y-2">
-              <legend className="mb-1 text-sm font-medium">Event types</legend>
-              {CALENDAR_EVENT_TYPES.map((t) => (
-                <label key={t} className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={!hidden.has(t)} onCheckedChange={(c) => toggleType(t, c === true)} aria-label={EVENT_LABEL[t]} />
-                  {EVENT_LABEL[t]}
-                </label>
-              ))}
-            </fieldset>
-          </FilterBar>
+            <FilterSelect label="Station" value={f.station} onValueChange={(v) => setF({ station: v })} options={[{ value: ALL, label: "All stations" }, ...(stations.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))]} />
+            <FilterSelect label="Status" value={f.status} onValueChange={(v) => setF({ status: v })} options={[{ value: ALL, label: "All statuses" }, ...statuses.map((s) => ({ value: s, label: s.replace(/_/g, " ") }))]} />
+          </FilterToolbar>
         ) : (
-          <FilterBar label="Board filters" onReset={reset}>
-            <div className="flex min-w-40 flex-col gap-1.5">
-              <Label htmlFor="kb-station">Station</Label>
-              <Select id="kb-station" value={f.station} onValueChange={(v) => setF({ station: v })} options={[{ value: ALL, label: "All stations" }, ...(stations.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))]} />
-            </div>
-          </FilterBar>
+          <FilterToolbar label="Board filters" onReset={reset}>
+              <FilterSelect label="Station" value={f.station} onValueChange={(v) => setF({ station: v })} options={[{ value: ALL, label: "All stations" }, ...(stations.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))]} />
+          </FilterToolbar>
         )}
         {f.view !== "kanban" ? <p className="text-sm text-foreground-muted" aria-live="polite">Showing {rangeLabel}. Membership events never block stations.</p> : null}
         {body}

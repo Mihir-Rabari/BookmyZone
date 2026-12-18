@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { ScreenFrame } from "@/components/layout/screen-frame";
 import { DataTable } from "@/components/ui/data-table";
 import { DatePicker } from "@/components/ui/date-picker";
-import { FilterBar } from "@/components/ui/filter-bar";
+import { FilterToolbar } from "@/components/ui/filter-toolbar";
 import { FormField } from "@/components/ui/form-field";
 import { StatCard } from "@/components/ui/stat-card";
 import { Button } from "@/components/ui/button";
@@ -62,14 +62,14 @@ export function ReportsScreen() {
             </Button>
           ))}
         </div>
-        <FilterBar label="Report filters" onReset={reset}>
+        <FilterToolbar label="Report filters" onReset={reset} className="items-start">
           <FormField label="From">
             <DatePicker value={f.from} onChange={(v) => setF({ from: v })} />
           </FormField>
           <FormField label="To" error={rangeError ?? undefined}>
             <DatePicker value={f.to} onChange={(v) => setF({ to: v })} invalid={Boolean(rangeError)} />
           </FormField>
-        </FilterBar>
+        </FilterToolbar>
         {report.data ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {stats.map((s) => <StatCard key={s.key} label={s.label} value={s.value} />)}
