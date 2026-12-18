@@ -6,9 +6,7 @@ import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { FilterBar } from "@/components/ui/filter-bar";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -305,25 +303,16 @@ export function LiveFloorScreen() {
     >
       <div className="flex flex-col gap-4">
         {can("operations.manage") && floor.data ? <FloorSummary stations={floor.data.stations} nowMs={nowMs} /> : null}
-        <FilterBar onReset={reset}>
-          <div className="flex min-w-40 flex-col gap-1.5">
-            <Label htmlFor="fl-status">Station status</Label>
-            <Select
-              id="fl-status"
-              value={f.status}
-              onValueChange={(v) => setF({ status: v })}
-              options={[{ value: ALL, label: "All statuses" }, { value: "available", label: "Available" }, { value: "hold", label: "On hold" }, { value: "booked", label: "Booked" }, { value: "live", label: "In session" }, { value: "offline", label: "Offline" }]}
-            />
-          </div>
-          <div className="flex min-w-40 flex-col gap-1.5">
-            <Label htmlFor="fl-sort">Sort by</Label>
-            <Select id="fl-sort" value={f.sort} onValueChange={(v) => setF({ sort: v })} options={[{ value: "station", label: "Station order" }, { value: "ending", label: "Ending soonest" }]} />
-          </div>
-          <div className="flex min-w-40 flex-col gap-1.5">
-            <Label htmlFor="fl-view">View</Label>
-            <Select id="fl-view" value={f.view} onValueChange={(v) => setF({ view: v })} options={[{ value: "cards", label: "Cards" }, { value: "list", label: "List" }]} />
-          </div>
-        </FilterBar>
+        <FilterToolbar onReset={reset}>
+          <FilterSelect
+            label="Station status"
+            value={f.status}
+            onValueChange={(v) => setF({ status: v })}
+            options={[{ value: ALL, label: "All statuses" }, { value: "available", label: "Available" }, { value: "hold", label: "On hold" }, { value: "booked", label: "Booked" }, { value: "live", label: "In session" }, { value: "offline", label: "Offline" }]}
+          />
+          <FilterSelect label="Sort by" value={f.sort} onValueChange={(v) => setF({ sort: v })} options={[{ value: "station", label: "Station order" }, { value: "ending", label: "Ending soonest" }]} />
+          <FilterSelect label="View" value={f.view} onValueChange={(v) => setF({ view: v })} options={[{ value: "cards", label: "Cards" }, { value: "list", label: "List" }]} />
+        </FilterToolbar>
         <p className="text-xs text-foreground-muted">
           Timers use server time and refresh every 30 seconds.{floor.data ? ` Last server time ${formatInstant(floor.data.at, venue.timezone, { timeStyle: "medium" })}.` : ""}
         </p>

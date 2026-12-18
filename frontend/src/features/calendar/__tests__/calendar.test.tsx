@@ -62,7 +62,8 @@ describe("CalendarScreen", () => {
     await renderScreen(<CalendarScreen />, { search: "range=month" });
     const grid = await screen.findByRole("grid", { name: "Month calendar" }, { timeout: 5000 });
     expect(within(grid).getAllByText(/Console 3 repair/).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("checkbox", { name: "Maintenance" }));
+    await user.click(screen.getByRole("button", { name: /More filters/ }));
+    await user.click(await screen.findByRole("checkbox", { name: "Maintenance" }));
     expect(nav.get()).toContain("hide=maintenance");
     expect(within(await screen.findByRole("grid", { name: "Month calendar" })).queryByText(/Console 3 repair/)).not.toBeInTheDocument();
   });

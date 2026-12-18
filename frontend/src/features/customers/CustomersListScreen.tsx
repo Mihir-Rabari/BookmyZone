@@ -8,10 +8,7 @@ import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
-import { FilterBar } from "@/components/ui/filter-bar";
-import { FormField } from "@/components/ui/form-field";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { useToast } from "@/components/ui/toast";
 import type { Customer } from "@/lib/api/schemas";
 import { useResourceList } from "@/lib/query/hooks";
@@ -69,14 +66,13 @@ export function CustomersListScreen() {
       }
     >
       <div className="flex flex-col gap-4">
-        <FilterBar label="Customer filters" onReset={() => { pages.reset(); resetFilters(); }}>
-          <FormField label="Search">
-            <Input value={filters.q} onChange={(e) => { pages.reset(); setFilters({ q: e.target.value }); }} placeholder="Name" />
-          </FormField>
-          <FormField label="Status">
-            <Select options={STATUS_OPTIONS} value={filters.status} onValueChange={(v) => { pages.reset(); setFilters({ status: v }); }} />
-          </FormField>
-        </FilterBar>
+        <FilterToolbar
+          label="Customer filters"
+          search={{ value: filters.q, onChange: (v) => { pages.reset(); setFilters({ q: v }); }, placeholder: "Search by name" }}
+          onReset={() => { pages.reset(); resetFilters(); }}
+        >
+          <FilterSelect label="Status" options={STATUS_OPTIONS} value={filters.status} onValueChange={(v) => { pages.reset(); setFilters({ status: v }); }} />
+        </FilterToolbar>
         <DataTable
           caption="Customers"
           columns={columns}

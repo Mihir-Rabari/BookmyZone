@@ -6,10 +6,9 @@ import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { DatePicker } from "@/components/ui/date-picker";
-import { FilterBar } from "@/components/ui/filter-bar";
+import { FilterSelect, FilterToolbar } from "@/components/ui/filter-toolbar";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import type { AuditEntry } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
 import { formatInstant } from "@/lib/formatting";
@@ -63,24 +62,30 @@ export function AuditScreen() {
   return (
     <ScreenFrame path="/audit">
       <div className="flex flex-col gap-4">
-        <FilterBar label="Audit filters" onReset={() => { reset(); pager.reset(); }}>
-          <FormField label="Entity">
-            <Select options={ENTITY_OPTIONS} value={f.entityType} onValueChange={(v) => { pager.reset(); setF({ entityType: v }); }} />
-          </FormField>
-          <FormField label="Actor" help="User id or system label, exact match">
-            <Input value={f.actor} onChange={(e) => { pager.reset(); setF({ actor: e.target.value }); }} />
-          </FormField>
-          <FormField label="Action" help="Exact name, for example booking.shifted">
-            <Input value={f.action} onChange={(e) => { pager.reset(); setF({ action: e.target.value }); }} />
-          </FormField>
-          <FormField label="From">
-            <DatePicker value={f.from} onChange={(v) => { pager.reset(); setF({ from: v }); }} placeholder="Any date" />
-          </FormField>
-          <FormField label="To" error={invalidRange ? "The end date is before the start date" : undefined}>
-            <DatePicker value={f.to} onChange={(v) => { pager.reset(); setF({ to: v }); }} placeholder="Any date" invalid={invalidRange} />
-          </FormField>
-          <Button icon="refresh" variant="secondary" size="sm" onClick={() => query.refetch()}>Refresh</Button>
-        </FilterBar>
+        <FilterToolbar
+          label="Audit filters"
+          onReset={() => { reset(); pager.reset(); }}
+          more={
+            <>
+              <FormField label="Actor" help="User id or system label, exact match">
+                <Input value={f.actor} onChange={(e) => { pager.reset(); setF({ actor: e.target.value }); }} />
+              </FormField>
+              <FormField label="Action" help="Exact name, for example booking.shifted">
+                <Input value={f.action} onChange={(e) => { pager.reset(); setF({ action: e.target.value }); }} />
+              </FormField>
+              <FormField label="From">
+                <DatePicker value={f.from} onChange={(v) => { pager.reset(); setF({ from: v }); }} placeholder="Any date" />
+              </FormField>
+              <FormField label="To" error={invalidRange ? "The end date is before the start date" : undefined}>
+                <DatePicker value={f.to} onChange={(v) => { pager.reset(); setF({ to: v }); }} placeholder="Any date" invalid={invalidRange} />
+              </FormField>
+            </>
+          }
+          moreActive={[f.actor, f.action, f.from, f.to].filter(Boolean).length}
+          trailing={<Button icon="refresh" variant="secondary" size="sm" onClick={() => query.refetch()}>Refresh</Button>}
+        >
+          <FilterSelect label="Entity" options={ENTITY_OPTIONS} value={f.entityType} onValueChange={(v) => { pager.reset(); setF({ entityType: v }); }} />
+        </FilterToolbar>
         <p className="text-xs text-foreground-muted">The audit log is read only. Emails, phone numbers and tokens in free text are redacted.</p>
         <DataTable
           caption="Audit log"
