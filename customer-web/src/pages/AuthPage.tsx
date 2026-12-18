@@ -56,11 +56,9 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
 
   return (
     <Frame>
-      <div className="relative overflow-hidden bg-gradient-to-br from-night via-[#0a2a1a] to-[#0b4a2c] px-7 pb-14 pt-14 text-white">
-        <div className="grid-texture absolute inset-0 opacity-70 [mask-image:radial-gradient(circle_at_80%_10%,black,transparent_65%)]" />
-        <div className="absolute -right-12 -top-12 h-56 w-56 animate-[float_6s_ease-in-out_infinite] rounded-full bg-brand/30 blur-3xl" />
-        <div className="pop relative mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10 backdrop-blur"><Gamepad2 className="h-6 w-6 text-brand" /></div>
-        <div className="enter relative text-[32px] font-semibold leading-none tracking-[-0.04em]">BookMy<span className="text-brand">Zone</span></div>
+      <div className="relative overflow-hidden bg-night px-7 pb-14 pt-14 text-white">
+        <div className="pop relative mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10"><Gamepad2 className="h-6 w-6 text-brand" /></div>
+        <div className="enter relative"><Logo height="h-8" light /></div>
         <p className="enter relative mt-2 max-w-[260px] text-[15px] leading-snug text-white/65" style={{ ['--i' as string]: 1 }}>Reserve your gaming session in seconds.</p>
       </div>
       <div className="-mt-6 flex-1 rounded-t-[28px] bg-[#f6f8fa] px-6 pt-8">
@@ -96,7 +94,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             </button>
           </form>
         )}
-        <div className="mt-8 flex justify-center"><Logo size="text-base" /></div>
+        <div className="mt-8 flex justify-center"><Logo height="h-5" /></div>
       </div>
     </Frame>
   );

@@ -8,7 +8,7 @@ import { iconFor, kindOf, KIND_STYLE } from './category';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const STATUS = {
-  free: { label: 'Free', cls: 'border-brand/40 bg-brand-soft text-brand-dark hover:-translate-y-1 hover:scale-[1.04] hover:border-brand hover:shadow-[var(--shadow-brand)] active:scale-95', dot: 'bg-brand' },
+  free: { label: 'Free', cls: 'border-brand/40 bg-brand-soft text-brand-dark hover:border-brand', dot: 'bg-brand' },
   busy: { label: 'Busy', cls: 'border-red-100 bg-red-50 text-red-400', dot: 'bg-red-400' },
   unsuitable: { label: 'Not suitable', cls: 'border-slate-200 bg-slate-50 text-slate-300', dot: 'bg-slate-300' },
   closed: { label: 'Closed', cls: 'border-slate-200 bg-slate-100 text-slate-400', dot: 'bg-slate-400' },
@@ -41,7 +41,7 @@ export function StationMap() {
   const { data, loading, error } = useAsync<StationMapData | null>(() => (venue ? api.stationMap(venue.id, { startAt, durationMinutes: duration }) : Promise.resolve(null)), [venue?.id, startAt, duration]);
 
   return (
-    <section className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-[var(--shadow-soft)] lg:p-6">
+    <section className="rounded-3xl border border-slate-200 bg-white p-4 lg:p-6">
       <div className="mb-3 flex items-end justify-between">
         <div><h2 className="text-lg font-semibold tracking-tight">Availability map</h2><p className="text-xs text-slate-400">See which stations are free for your time</p></div>
         {data && !data.closed && <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-dark">{data.counts.free} of {data.counts.total} free</span>}

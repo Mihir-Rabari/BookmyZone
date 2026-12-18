@@ -24,9 +24,9 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
   if (!mounted) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="presentation">
-      <div className={`absolute inset-0 bg-slate-950/45 backdrop-blur-[3px] ${closing ? 'backdrop-out' : 'backdrop-in'}`} onClick={onClose} />
+      <div className={`absolute inset-0 bg-slate-950/45 ${closing ? 'backdrop-out' : 'backdrop-in'}`} onClick={onClose} />
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
-        className={`relative w-full max-w-[430px] rounded-t-[28px] bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_-20px_rgb(15_23_42/.35)] outline-none sm:max-w-[400px] sm:rounded-3xl sm:pb-4 sm:shadow-2xl ${closing ? 'sheet-out' : 'sheet-in'}`}>
+        className={`relative w-full max-w-[430px] rounded-t-[28px] bg-white pb-[max(1rem,env(safe-area-inset-bottom))] outline-none sm:max-w-[400px] sm:rounded-3xl sm:pb-4 ${closing ? 'sheet-out' : 'sheet-in'}`}>
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
         <div className="flex items-center justify-between px-5 pb-1 pt-3">
           <h2 className="text-[16px] font-semibold tracking-[-0.02em]">{title}</h2>
@@ -149,7 +149,7 @@ export function DatePicker({ value, onChange, min, max, variant = 'field' }: Dat
               const off = disabled(iso);
               return (
                 <button key={iso} type="button" disabled={off} onClick={() => { onChange(iso); setOpen(false); }} aria-label={iso} aria-pressed={isSel}
-                  className={`press mx-auto flex h-10 w-10 items-center justify-center rounded-full text-sm tnum ${isSel ? 'bg-brand font-semibold text-white shadow-[var(--shadow-brand)]' : off ? 'text-slate-300' : iso === today ? 'font-semibold text-brand ring-1 ring-brand/40 hover:bg-brand-soft' : 'hover:bg-slate-100'}`}>
+                  className={`press mx-auto flex h-10 w-10 items-center justify-center rounded-full text-sm tnum ${isSel ? 'bg-brand font-semibold text-white' : off ? 'text-slate-300' : iso === today ? 'font-semibold text-brand ring-1 ring-brand/40 hover:bg-brand-soft' : 'hover:bg-slate-100'}`}>
                   {d}
                 </button>
               );
