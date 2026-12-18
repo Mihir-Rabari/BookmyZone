@@ -2,8 +2,14 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
+/**
+ * Pill used for statuses and counts. One tone map for the whole app:
+ * success (done, paid, free) | warning (needs a nudge, ending soon) | danger (overrun, failed) |
+ * info (booked, scheduled) | accent (live, brand) | neutral (inactive, ended, maintenance).
+ * Pair the tone with an icon or `dot` so colour is never the only cue (see StatusBadge).
+ */
 export const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-[var(--cmp-badge-radius)] border px-2 py-0.5 text-xs font-medium",
+  "inline-flex items-center gap-1.5 rounded-[var(--cmp-badge-radius)] border px-2 py-0.5 text-caption font-medium whitespace-nowrap",
   {
     variants: {
       tone: {
@@ -19,8 +25,16 @@ export const badgeVariants = cva(
   },
 );
 
-export interface BadgeProps extends HTMLAttributes<HTMLSpanElement>, VariantProps<typeof badgeVariants> {}
+export interface BadgeProps extends HTMLAttributes<HTMLSpanElement>, VariantProps<typeof badgeVariants> {
+  /** Small coloured dot before the label (use when there is no icon). */
+  dot?: boolean;
+}
 
-export function Badge({ className, tone, ...props }: BadgeProps) {
-  return <span className={cn(badgeVariants({ tone }), className)} {...props} />;
+export function Badge({ className, tone, dot, children, ...props }: BadgeProps) {
+  return (
+    <span className={cn(badgeVariants({ tone }), className)} {...props}>
+      {dot ? <span aria-hidden="true" className="size-1.5 rounded-full bg-current" /> : null}
+      {children}
+    </span>
+  );
 }

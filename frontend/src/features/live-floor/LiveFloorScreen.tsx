@@ -74,7 +74,7 @@ function StartSessionDialog({ s, open, onOpenChange }: { s: FloorStation; open: 
 
 /** What the server says is happening at a station, in the one place every view reads it from. */
 type Phase = "running" | "arrival" | "hold" | "idle" | "offline";
-function phaseOf(s: FloorStation): Phase {
+export function phaseOf(s: FloorStation): Phase {
   if (s.floorStatus === "offline") return "offline";
   if (s.floorStatus === "live" && s.currentBooking && s.sessionEndsAt) return "running";
   if (s.currentBooking && s.floorStatus === "hold") return "hold";
@@ -86,7 +86,7 @@ function phaseOf(s: FloorStation): Phase {
  * The timer block of a station, the same in the card and the list view: a countdown for a running session, a
  * starts-in / late-by timer for a booked customer who has not arrived, or the time until the next booking.
  */
-function StationTimer({ s, nowMs, graceMinutes, layout }: { s: FloorStation; nowMs: number | null; graceMinutes: number; layout: "card" | "row" }) {
+export function StationTimer({ s, nowMs, graceMinutes, layout }: { s: FloorStation; nowMs: number | null; graceMinutes: number; layout: "card" | "row" }) {
   const phase = phaseOf(s);
   const cur = s.currentBooking;
   const up = s.upcomingBooking;

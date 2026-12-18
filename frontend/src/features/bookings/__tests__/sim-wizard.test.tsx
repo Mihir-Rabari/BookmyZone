@@ -36,13 +36,10 @@ describe("walk-in wizard with bundles", () => {
     await api.resources.create("v-1", "bundles", { name: "PC duo", stationIds: ["st-5", "st-6"], playerCount: 2, ratePerHourMinor: 40000, halfHourPriceMinor: null, allowAccessory: false }, { idempotencyKey: "b1" });
     await renderScreen(<BookingWizardScreen />, { wrap: () => api });
     await user.type(screen.getByLabelText(/Find customer/), "Asha{Enter}");
-    await screen.findByText(/Step 2 of 2/);
-    await user.click(screen.getByRole("combobox", { name: /^Station/ }));
-    await user.click(await screen.findByRole("option", { name: /PC duo \(bundle, 2 players\)/ }));
+    await user.click(await screen.findByRole("radio", { name: /PC duo \(bundle, 2 players\)/ }));
     expect(screen.getByLabelText(/Number of players/)).toHaveValue(2);
     expect(screen.getByLabelText(/Number of players/)).toHaveAttribute("readonly");
-    await user.click(screen.getByRole("combobox", { name: /^Game/ }));
-    await user.click(await screen.findByRole("option", { name: "Tactical Squad" }));
+    await user.click(await screen.findByRole("radio", { name: "Tactical Squad" }));
     const quote = await screen.findByRole("group", { name: "Itemized quote" }, { timeout: 4000 });
     expect(quote).toHaveTextContent("400.00");
     expect(screen.getByText("This bundle does not allow accessories.")).toBeInTheDocument();

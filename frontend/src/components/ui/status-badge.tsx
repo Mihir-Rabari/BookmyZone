@@ -15,7 +15,7 @@ export function StatusBadge({
   const d = describeStatus(kind, value);
   return (
     <Badge tone={d.tone} className={className} data-status={`${kind}:${value}`}>
-      <Icon name={d.icon} className="h-3.5 w-3.5" />
+      <Icon name={d.icon} size="inline" className="size-3.5" />
       {d.label}
     </Badge>
   );

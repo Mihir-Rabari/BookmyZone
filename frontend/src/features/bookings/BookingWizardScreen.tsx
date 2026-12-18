@@ -16,6 +16,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { ErrorState, ForbiddenState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiError } from "@/lib/api";
@@ -50,7 +51,7 @@ export const OTHER_GAME_LABEL = "Other / switch during session";
 
 export const WIZARD_STEPS = ["Customer", "Station, game and payment"] as const;
 const NONE = "none";
-const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Cash", upi: "UPI", razorpay: "Razorpay (payment hold of 10 minutes)" };
+const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Cash", upi: "UPI", razorpay: "Razorpay link" };
 
 const schema = z.object({
   customerId: z.string().min(1, "Choose a customer"),
@@ -119,9 +120,39 @@ export function toggleAccessory(current: string[], id: string, on: boolean, limi
   return [...current, id];
 }
 
-export function BookingWizardScreen() {
+/** One-tap choice buttons (radio group): replaces dropdowns for the things staff pick on every booking. */
+function ChoiceGroup({ label, value, onChange, options, tile, id }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string; hint?: string }[]; tile?: boolean; id?: string }) {
+  return (
+    <div id={id} role="radiogroup" aria-label={label} className={cn("flex flex-wrap gap-2", tile && "grid grid-cols-2 sm:grid-cols-3")}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "rounded-lg border text-left text-body font-medium",
+              tile ? "flex flex-col gap-0.5 px-3 py-2.5" : "px-3.5 py-2",
+              on ? "border-primary bg-primary-subtle text-primary-text" : "bg-surface-muted/50 text-foreground hover:border-border-strong hover:bg-surface-muted",
+            )}
+          >
+            <span>{o.label}</span>
+            {o.hint ? <span className="text-caption font-normal text-foreground-muted">{o.hint}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** `fast`: the phone console (/fast/new): no page frame, and the flow ends back in /fast instead of the admin booking page. */
+export function BookingWizardScreen({ fast = false }: { fast?: boolean } = {}) {
   const { can } = useSession();
   const [run, setRun] = useState(0);
+  if (fast) return can("operations.manage") ? <Wizard key={run} fast onNew={() => setRun((n) => n + 1)} /> : <ForbiddenState />;
   if (!can("operations.manage")) {
     return (
       <ScreenFrame path="/bookings" title="New booking">
@@ -145,14 +176,27 @@ export function BookingWizardScreen() {
   );
 }
 
+function looksLikePhone(q: string): boolean {
+  return /^[\d\s+()-]{6,}$/.test(q.trim());
+}
+
 /** Step 1: type to find a customer, pick with the mouse or the keyboard, or create one inline. */
 function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; error?: string }) {
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
-  const customers = useResourceList("customers", { q: q.trim() || undefined, limit: 8 });
-  // Nothing is suggested until something is typed.
-  const results = q.trim() ? (customers.data?.items ?? []).filter((c) => c.status === "active") : [];
+  // The server does the searching and returns at most 8 rows, so the list stays small however many customers exist.
+  // The query waits for a pause in typing and keeps showing the previous rows meanwhile, so it neither floods the API nor flickers.
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(q.trim()), 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  const customers = useResourceList("customers", { q: debounced || undefined, limit: 8 }, { keepPrevious: true });
+  // Suggestions show straight away; typing narrows them.
+  const results = (customers.data?.items ?? []).filter((c) => c.status === "active");
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // What was typed becomes the start of the new customer: digits are a phone number, anything else a name.
+  const prefill = q.trim() ? (looksLikePhone(q) ? { phone: q.replace(/[^\d+]/g, "") } : { name: q.trim() }) : undefined;
 
   const onInputKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
@@ -160,7 +204,8 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
       optionRefs.current[0]?.focus();
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (results.length === 1 || (q.trim() && results[0])) onPick(results[0]);
+      if (results[0]) onPick(results[0]);
+      else if (q.trim() && q.trim() === debounced && customers.data) setCreating(true);
     }
   };
   const onOptionKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
@@ -176,9 +221,16 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
 
   return (
     <>
-      <FormField label="Find customer" help="Search by name, phone or UID. Press Enter to pick the first match." error={error} required>
-        <Input id="f-customer-search" autoFocus autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onInputKey} />
-      </FormField>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-56 flex-1">
+          <FormField label="Find customer" help="Search by name, phone or UID, then press Enter or tap a customer to start." error={error} required>
+            <Input id="f-customer-search" autoFocus autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onInputKey} />
+          </FormField>
+        </div>
+        <Button icon="add" variant="secondary" className="mb-[1.625rem]" onClick={() => setCreating(true)}>
+          New customer
+        </Button>
+      </div>
       {customers.error ? <ErrorState error={customers.error} onRetry={() => void customers.refetch()} /> : null}
       <ul aria-label="Customers" className="flex flex-col gap-1">
         {results.map((c, i) => (
@@ -198,13 +250,19 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
           </li>
         ))}
       </ul>
-      {q.trim() && customers.data && results.length === 0 ? <p className="text-sm text-foreground-muted">No customers match.</p> : null}
-      <Button icon="add" variant="secondary" className="self-start" onClick={() => setCreating(true)}>
-        New customer
-      </Button>
+      {!q.trim() && customers.data?.nextCursor ? <p className="text-caption text-foreground-muted">Showing a few customers. Type a name or phone number to find anyone else.</p> : null}
+      {q.trim() && q.trim() === debounced && customers.data && results.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed p-3">
+          <p className="text-body text-foreground-muted">No customer matches “{q.trim()}”.</p>
+          <Button icon="add" onClick={() => setCreating(true)}>
+            Add {looksLikePhone(q) ? "this number" : "this name"} as a new customer
+          </Button>
+        </div>
+      ) : null}
       {creating ? (
         <CustomerFormDialog
           open
+          initial={prefill}
           onOpenChange={(o) => !o && setCreating(false)}
           onSaved={(c) => {
             setCreating(false);
@@ -216,7 +274,7 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
   );
 }
 
-function Wizard({ onNew }: { onNew: () => void }) {
+function Wizard({ onNew, fast = false }: { onNew: () => void; fast?: boolean }) {
   const api = useApi();
   const venueId = useVenueId();
   const venue = useVenue();
@@ -227,6 +285,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
   const [quoteState, setQuoteState] = useState<{ key: string; quote: Quote } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [bookedWith, setBookedWith] = useState<PaymentMethod | null>(null);
+  const [customStart, setCustomStart] = useState(false);
 
   const games = useResourceList("games", { limit: 100 });
   const accessories = useResourceList("accessories", { limit: 100 });
@@ -376,9 +435,23 @@ function Wizard({ onNew }: { onNew: () => void }) {
     if (step === 1) document.getElementById("f-station")?.focus();
   }, [step]);
 
-  const next = async () => {
-    setStepError(null);
-    if (await form.trigger(["customerId"])) goTo(1);
+  const chooseStation = (val: string) => {
+    const [kind, a, b] = val.split(":");
+    if (kind === "b") {
+      const picked = (free.data?.bundles ?? []).find((x) => x.id === a);
+      form.setValue("bundleId", a, { shouldValidate: true });
+      form.setValue("stationId", "");
+      form.setValue("gameId", "");
+      form.setValue("accessoryIds", []);
+      if (picked) form.setValue("players", picked.playerCount, { shouldValidate: true });
+      return;
+    }
+    const nextStation = kind === "a" ? b : a;
+    const changed = nextStation !== form.getValues("stationId") || form.getValues("bundleId") !== "";
+    form.setValue("bundleId", "");
+    form.setValue("stationId", nextStation, { shouldValidate: true });
+    form.setValue("accessoryIds", kind === "a" ? [a] : changed ? [] : form.getValues("accessoryIds"));
+    if (changed) form.setValue("gameId", "");
   };
 
   const quoteExpired = useExpired(quote?.expiresAt);
@@ -416,7 +489,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
               toast({ title: "Booked, but the session did not start", description: "Open the booking and press Check in once the station is free.", tone: "warning" });
             }
           }
-          router.push(`/bookings/${r.booking.id}`);
+          router.push(fast ? (values.walkIn ? "/fast" : "/fast/bookings") : `/bookings/${r.booking.id}`);
         },
       },
     );
@@ -455,8 +528,8 @@ function Wizard({ onNew }: { onNew: () => void }) {
           ) : null}
           {liveState === "expired" ? <p role="alert" className="text-sm text-tone-danger-fg">The hold expired and the booking was not confirmed.</p> : null}
           <div className="flex flex-wrap gap-2">
-            <Link className={buttonVariants({ variant: "secondary" })} href={`/bookings/${result.booking.id}`}>
-              <Icon name="bookings" /> Open booking
+            <Link className={buttonVariants({ variant: "secondary" })} href={fast ? "/fast/bookings" : `/bookings/${result.booking.id}`}>
+              <Icon name="bookings" /> {fast ? "Back to bookings" : "Open booking"}
             </Link>
             <Button icon="calendarAdd" variant="secondary" onClick={onNew}>
               New booking
@@ -472,28 +545,11 @@ function Wizard({ onNew }: { onNew: () => void }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <ol className="flex flex-wrap gap-2 text-sm" aria-label="Booking steps">
-        {WIZARD_STEPS.map((label, i) => (
-          <li key={label} aria-current={i === step ? "step" : undefined} className={`rounded-md border px-3 py-1 ${i === step ? "border-primary font-medium" : i < step ? "text-foreground-muted" : "text-foreground-subtle"}`}>
-            {i + 1}. {label}
-          </li>
-        ))}
-      </ol>
       <Card>
-        <CardContent className="flex max-w-2xl flex-col gap-4 p-6">
-          <h2 className="text-lg font-medium">
-            Step {step + 1} of {WIZARD_STEPS.length}: {WIZARD_STEPS[step]}
-          </h2>
-
+        <CardContent className={cn("flex max-w-3xl flex-col gap-5 p-6", fast && "p-4")}>
           {step === 0 ? (
             <>
               <CustomerPicker onPick={pickCustomer} error={errors.customerId?.message} />
-              <div className="flex gap-2">
-                <Button icon="chevronLeft" variant="secondary" disabled>
-                  Back
-                </Button>
-                <Button icon="chevronRight" onClick={() => void next()}>Next</Button>
-              </div>
             </>
           ) : null}
 
@@ -506,17 +562,29 @@ function Wizard({ onNew }: { onNew: () => void }) {
                 </button>
               </p>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Start" error={errors.start?.message} help={`Venue time (${venue.timezone}).`} required>
-                  <Input
-                    type="datetime-local"
-                    {...form.register("start")}
+              <FormField label="Duration" error={errors.duration?.message} required>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ChoiceGroup
+                    label="Duration"
+                    value={String(v.duration)}
+                    onChange={(x) => form.setValue("duration", Number(x), { shouldValidate: true })}
+                    options={[30, 60, 90, 120].map((m) => ({ value: String(m), label: m === 60 ? "1 hr" : m === 120 ? "2 hrs" : `${m} min` }))}
                   />
+                  <Input aria-label="Custom duration in minutes" className="w-24" type="number" inputMode="numeric" min={15} step={15} placeholder="Other" {...form.register("duration", { onChange: () => void form.trigger("duration") })} />
+                </div>
+              </FormField>
+              {v.walkIn && !customStart ? (
+                <p className="text-body text-foreground-muted">
+                  Starts now.{" "}
+                  <button type="button" className="text-primary-text underline-offset-2 hover:underline" onClick={() => setCustomStart(true)}>
+                    Change start time
+                  </button>
+                </p>
+              ) : (
+                <FormField label="Start" error={errors.start?.message} help={`Venue time (${venue.timezone}). A start within 15 minutes is a walk-in.`} required>
+                  <Input type="datetime-local" {...form.register("start")} />
                 </FormField>
-                <FormField label="Duration (minutes)" error={errors.duration?.message} required>
-                  <Input type="number" inputMode="numeric" min={15} step={15} {...form.register("duration", { onChange: () => void form.trigger("duration") })} />
-                </FormField>
-              </div>
+              )}
 
               <Controller
                 control={form.control}
@@ -528,27 +596,12 @@ function Wizard({ onNew }: { onNew: () => void }) {
                     help={free.data && stationOptions.length === 0 ? (free.data.reason === "outside_hours" ? "The venue is closed at that time." : "No station is free for that time and duration.") : "Only stations that are free for the whole time are listed."}
                     required
                   >
-                    <Select
+                    <ChoiceGroup
+                      id="f-station"
+                      label="Station"
+                      tile
                       value={selectedValue}
-                      onValueChange={(val) => {
-                        const [kind, a, b] = val.split(":");
-                        if (kind === "b") {
-                          const picked = (free.data?.bundles ?? []).find((x) => x.id === a);
-                          form.setValue("bundleId", a, { shouldValidate: true });
-                          form.setValue("stationId", "");
-                          form.setValue("gameId", "");
-                          form.setValue("accessoryIds", []);
-                          if (picked) form.setValue("players", picked.playerCount, { shouldValidate: true });
-                          return;
-                        }
-                        const nextStation = kind === "a" ? b : a;
-                        const changed = nextStation !== form.getValues("stationId") || form.getValues("bundleId") !== "";
-                        form.setValue("bundleId", "");
-                        form.setValue("stationId", nextStation, { shouldValidate: true });
-                        form.setValue("accessoryIds", kind === "a" ? [a] : changed ? [] : form.getValues("accessoryIds"));
-                        if (changed) form.setValue("gameId", "");
-                      }}
-                      placeholder={free.isPending ? "Loading stations" : "Choose a station"}
+                      onChange={chooseStation}
                       options={stationOptions}
                     />
                   </FormField>
@@ -556,19 +609,21 @@ function Wizard({ onNew }: { onNew: () => void }) {
               />
               {free.error ? <ActionError error={free.error} /> : null}
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Number of players" error={errors.players?.message} help={bundle ? `${bundle.name} is priced for ${bundle.playerCount} players.` : station && stationCapacity ? `${station.name} fits up to ${stationCapacity} players.` : undefined} required>
-                  <Input type="number" inputMode="numeric" min={1} max={stationCapacity} readOnly={Boolean(bundle)} {...form.register("players", { onChange: () => void form.trigger("players") })} />
-                </FormField>
+              {v.stationId || v.bundleId ? (
                 <Controller
                   control={form.control}
                   name="gameId"
                   render={({ field }) => (
-                    <FormField label="Game" error={errors.gameId?.message} help={v.stationId || v.bundleId ? "Only games compatible with the station are listed. Pick Other when the game will change during the session: it is priced at the plain station rate." : "Choose a station first."} required>
-                      <Select value={field.value} onValueChange={field.onChange} placeholder="Choose a game" options={[...compatibleGames.map((g) => ({ value: g.id, label: g.name })), { value: OTHER_GAME, label: OTHER_GAME_LABEL }]} />
+                    <FormField label="Game" error={errors.gameId?.message} help={v.stationId || v.bundleId ? "Pick Other if the game will change during the session (plain station rate)." : "Choose a station first."} required>
+                      <ChoiceGroup label="Game" tile value={field.value} onChange={field.onChange} options={[...compatibleGames.map((g) => ({ value: g.id, label: g.name })), { value: OTHER_GAME, label: OTHER_GAME_LABEL, hint: "Priced at the plain station rate" }]} />
                     </FormField>
                   )}
                 />
+              ) : null}
+              <div className="max-w-xs">
+              <FormField label="Number of players" error={errors.players?.message} help={bundle ? `${bundle.name} is priced for ${bundle.playerCount} players.` : station && stationCapacity ? `${station.name} fits up to ${stationCapacity} players.` : undefined} required>
+                <Input type="number" inputMode="numeric" min={1} max={stationCapacity} readOnly={Boolean(bundle)} {...form.register("players", { onChange: () => void form.trigger("players") })} />
+              </FormField>
               </div>
               {stationCapacity !== undefined && players > stationCapacity ? <p role="alert" className="text-xs text-tone-danger-fg">{chosenName} fits at most {stationCapacity} players</p> : null}
 
@@ -639,7 +694,7 @@ function Wizard({ onNew }: { onNew: () => void }) {
                 name="paymentMethod"
                 render={({ field }) => (
                   <FormField label="Payment method" error={errors.paymentMethod?.message} help={field.value === "upi" ? (v.walkIn ? "Enter the UTR below: the payment is confirmed and the session starts now." : "Enter the UTR to confirm now, or leave it empty and confirm later.") : undefined} required>
-                    <Select value={field.value} onValueChange={field.onChange} options={paymentOptions} />
+                    <ChoiceGroup label="Payment method" value={field.value} onChange={field.onChange} options={paymentOptions} />
                   </FormField>
                 )}
               />
@@ -673,12 +728,13 @@ function Wizard({ onNew }: { onNew: () => void }) {
                   {stepError}
                 </p>
               ) : null}
-              <div className="flex gap-2">
-                <Button icon="chevronLeft" variant="secondary" onClick={() => goTo(0)}>
-                  Back
-                </Button>
-                <Button icon="calendarAdd" type="submit" loading={create.isPending} disabled={!quote || quoteExpired}>
-                  Book
+              <div className={cn("sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t bg-surface py-4", fast ? "-mx-4 -mb-4 px-4" : "-mx-6 -mb-6 px-6")}>
+                <div className="flex flex-col">
+                  <span className="text-caption text-foreground-muted">Total</span>
+                  <span className="text-stat" data-numeric>{quote ? formatMoney(quote.total) : "—"}</span>
+                </div>
+                <Button size="lg" icon={v.walkIn ? "play" : "calendarAdd"} type="submit" loading={create.isPending} disabled={!quote || quoteExpired}>
+                  {v.walkIn ? "Start session" : "Book"}
                 </Button>
               </div>
             </form>

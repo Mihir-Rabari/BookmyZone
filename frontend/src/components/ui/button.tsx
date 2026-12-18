@@ -10,9 +10,9 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary: "bmz-btn-primary bg-primary text-primary-foreground hover:bg-primary-hover",
-        secondary: "border bg-surface text-foreground hover:bg-surface-muted",
-        ghost: "text-foreground hover:bg-surface-muted",
-        destructive: "bg-danger text-danger-foreground hover:opacity-90",
+        secondary: "border border-border-strong/60 bg-surface-muted/60 text-foreground hover:border-border-strong hover:bg-surface-muted",
+        ghost: "text-foreground-muted hover:bg-surface-muted hover:text-foreground",
+        destructive: "bg-danger text-danger-foreground hover:brightness-110",
         link: "text-primary-text underline-offset-4 hover:underline",
       },
       size: {

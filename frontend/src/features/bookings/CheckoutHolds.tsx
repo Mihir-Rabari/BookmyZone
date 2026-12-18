@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/section-card";
 import type { HoldItem } from "@/lib/api/schemas";
 import { useVenue, useVenueId } from "@/lib/auth/session";
 import { formatInstant, formatMoneyOrNone, formatTimer } from "@/lib/formatting";
@@ -42,7 +42,7 @@ export function CheckoutHoldsList({ items, serverNow, dataUpdatedAt, timezone, o
   return (
     <ul aria-label="Checkout holds" className="flex flex-col divide-y">
       {live.map((h) => (
-        <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+        <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-body">
           <span className="flex flex-col">
             <span className="font-medium">{h.customerName ?? "Customer"}</span>
             <span className="text-foreground-muted">
@@ -68,17 +68,20 @@ export function CheckoutHolds() {
     queryFn: ({ signal }) => api.bookings.holds(venueId, { kind: "checkout" }, { signal }),
     refetchInterval: 15_000,
   });
+  // Shown only while someone is in checkout: an empty "In checkout" card would just push the table down.
+  const holds = q.data?.items.filter((h) => h.kind === "checkout") ?? [];
+  if (q.error) return <p role="alert" className="text-body text-tone-danger-fg">Could not load checkout holds.</p>;
+  if (holds.length === 0) return null;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>In checkout</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="mb-2 text-xs text-foreground-muted">These customers reached payment. Their slot is held for a few minutes and frees up if they do not finish.</p>
-        {q.isPending ? <p className="text-sm text-foreground-muted">Loading checkout holds</p> : null}
-        {q.error ? <p role="alert" className="text-sm text-tone-danger-fg">Could not load checkout holds.</p> : null}
-        {q.data ? <CheckoutHoldsList items={q.data.items.filter((h) => h.kind === "checkout")} serverNow={q.data.serverNow} dataUpdatedAt={q.dataUpdatedAt} timezone={venue.timezone} onLapsed={() => void q.refetch()} /> : null}
-      </CardContent>
-    </Card>
+    <SectionCard
+      icon="clock"
+      title="In checkout"
+      count={holds.length}
+      description="These customers reached payment. Their slot is held for a few minutes and frees up if they do not finish."
+      collapsible
+      defaultOpen
+    >
+      <CheckoutHoldsList items={holds} serverNow={q.data?.serverNow} dataUpdatedAt={q.dataUpdatedAt} timezone={venue.timezone} onLapsed={() => void q.refetch()} />
+    </SectionCard>
   );
 }

@@ -1,3 +1,4 @@
+import { createMockBarTransport } from "./mock/bar-mock";
 import { createHttpTransport, type Transport } from "./transport";
 
 /**
@@ -55,7 +56,16 @@ export interface BarTab {
 
 export type BarOrderState = "open" | "served" | "cancelled" | "all";
 
-export function createBarApi(venueId: string, t: Transport = createHttpTransport()) {
+let mockBar: Transport | null = null;
+/** Real HTTP, except in the local mock preview (NEXT_PUBLIC_API_MODE=mock outside production), which has no backend to call. */
+function defaultTransport(): Transport {
+  if (process.env.NEXT_PUBLIC_API_MODE === "mock" && (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_BMZ_E2E === "1")) {
+    return (mockBar ??= createMockBarTransport());
+  }
+  return createHttpTransport();
+}
+
+export function createBarApi(venueId: string, t: Transport = defaultTransport()) {
   const base = `/api/v1/admin/venues/${encodeURIComponent(venueId)}`;
   const id = encodeURIComponent;
   return {

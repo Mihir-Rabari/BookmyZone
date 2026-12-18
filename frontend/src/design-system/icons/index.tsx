@@ -70,6 +70,12 @@ import {
   QrCodeIcon,
   ShoppingCart01Icon,
   CalendarAdd01Icon,
+  Car01Icon,
+  HeadsetIcon,
+  ChartUpIcon,
+  Activity01Icon,
+  ArrowUpRight01Icon,
+  Joystick01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 
@@ -156,12 +162,21 @@ export const iconRegistry = {
   confirm: CheckmarkCircle02Icon,
   calendarAdd: CalendarAdd01Icon,
   remove: Delete02Icon,
+  stationPc: ComputerIcon,
+  stationConsole: GameController01Icon,
+  stationVr: HeadsetIcon,
+  stationWheel: Car01Icon,
+  stationOther: MonitorIcon,
+  stationArcade: Joystick01Icon,
+  trendUp: ChartUpIcon,
+  activity: Activity01Icon,
+  open: ArrowUpRight01Icon,
 } as const satisfies Record<string, IconSvgElement>;
 
 export type IconName = keyof typeof iconRegistry;
 
-/** Pixel sizes: action 20 (nav and buttons), metric 24, empty 44 (empty states 40-48). */
-export const ICON_SIZES = { action: 20, metric: 24, empty: 44 } as const;
+/** Pixel sizes: inline 16 (pills, chips), action 20 (nav and buttons), metric 24 (stat tiles), empty 44 (empty states 40-48). */
+export const ICON_SIZES = { inline: 16, action: 20, metric: 24, empty: 44 } as const;
 export type IconSize = keyof typeof ICON_SIZES;
 export const ICON_STROKE = 1.75;
 
@@ -186,4 +201,18 @@ export function Icon({ name, size = "action", label, className }: IconProps) {
       role={label ? "img" : undefined}
     />
   );
+}
+
+/**
+ * Icon for a station by its type name ("Gaming PC", "PS5 Couch", "VR Bay", "Racing Rig"...). Matching is
+ * by keyword on the name, so a renamed type still gets a sensible icon; unknown names fall back to a monitor.
+ */
+export function stationTypeIcon(typeName: string | null | undefined): IconName {
+  const n = (typeName ?? "").toLowerCase();
+  if (/\b(vr|virtual)\b|headset|oculus|quest/.test(n)) return "stationVr";
+  if (/wheel|racing|sim\b|driving|steering/.test(n)) return "stationWheel";
+  if (/ps\s?[2-9]|playstation|xbox|console|switch|couch/.test(n)) return "stationConsole";
+  if (/arcade|cabinet/.test(n)) return "stationArcade";
+  if (/\bpc\b|computer|desktop|gaming rig|workstation/.test(n)) return "stationPc";
+  return "stationOther";
 }

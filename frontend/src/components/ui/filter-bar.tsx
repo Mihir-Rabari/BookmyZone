@@ -19,11 +19,11 @@ export function FilterBar({
       role="search"
       aria-label={label}
       onSubmit={(e: FormEvent) => e.preventDefault()}
-      className={cn("flex flex-wrap items-end gap-3 rounded-lg border bg-surface p-3", className)}
+      className={cn("flex flex-wrap items-end gap-3 rounded-xl border bg-surface p-3.5", className)}
     >
       {children}
       {onReset ? (
-        <Button icon="filter" variant="ghost" size="sm" onClick={onReset}>
+        <Button icon="restore" variant="ghost" size="sm" className="h-9 text-foreground-muted" onClick={onReset}>
           Reset filters
         </Button>
       ) : null}

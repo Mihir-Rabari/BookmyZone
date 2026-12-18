@@ -37,7 +37,7 @@ Mock sign in (dev/test only): `admin@bookmyzone.test` / `demo-password`, MFA cod
 
 Layers in `src/design-system/tokens`: `primitives.ts` (raw values), `semantic.ts` (roles with light and dark references), `components.ts` (component variant tokens). `npm run tokens` validates references (missing references fail) and writes `src/styles/tokens.css` (CSS variables: `--p-*` primitives, `--c-*` semantic, `--cmp-*` component) and `src/styles/tailwind-theme.css` (Tailwind v4 `@theme inline`). Use Tailwind utilities such as `bg-surface`, `text-foreground-muted`, `border-border`, `bg-primary`, `text-tone-danger-fg`. Charts use `var(--c-chart-N)`.
 
-Only `#00C853` (light accent) and `#00FF6E` (dark accent) are verified. Everything else is PROVISIONAL (see `../DECISIONS.md`); no Figma fidelity is claimed.
+Only `#16A34A` (light accent) and `#3DDC84` (dark accent) are verified. Everything else is PROVISIONAL (see `../DECISIONS.md`); no Figma fidelity is claimed.
 
 Themes: `next-themes`, class strategy, storage key `bmz-theme`, values light, dark, system. `ThemeToggle` is in the header and on auth pages. Icons: `Icon` from `@/design-system/icons` by registry name; sizes `action` 20, `metric` 24, `empty` 44. Status mapping: `StatusBadge kind value` (`design-system/patterns/status.ts`), always text plus icon plus tone.
 
@@ -73,4 +73,4 @@ Button (variants primary, secondary, ghost, destructive, link; sizes sm, md, lg,
 * `contracts/openapi.json` is a read-only copy of the backend OpenAPI document. `npm run api:generate` writes `src/lib/api/generated/schema.d.ts`. The HTTP client goes through `src/lib/api/wire` (see `../DECISIONS.md` D-011 to D-013 and `../BLOCKERS.md`).
 * Run with a real backend: `BMZ_BACKEND_URL=http://localhost:3000 npm run dev` (no mock flag). Run with the mock: `NEXT_PUBLIC_API_MODE=mock npm run dev`, sign in with `admin@bookmyzone.test` / `demo-password`, MFA `123456` (dev and test only).
 * Release verification: `npm run lint && npm run typecheck && npm run test && npm run build && npm run check:bundle && npx playwright test --project=chromium`. Screenshots land in `e2e/screenshots`.
-* Figma status: only the two accent colors (`#00C853` light, `#00FF6E` dark) are verified. All other tokens are provisional and no Figma fidelity is claimed.
+* Figma status: only the two accent colors (`#16A34A` light, `#3DDC84` dark) are verified. All other tokens are provisional and no Figma fidelity is claimed.

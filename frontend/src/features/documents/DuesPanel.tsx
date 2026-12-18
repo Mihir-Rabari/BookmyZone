@@ -12,18 +12,20 @@ import { ErrorState, LoadingState } from "@/components/ui/states";
 import type { Dues, Money } from "@/lib/api/schemas";
 import { useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
+import { useBookingHref } from "@/lib/booking-href";
 import { useCollectDues } from "./hooks";
 
 /** Outstanding balances: total, count and one row per booking with an unpaid balance. */
 export function DuesList({ dues, showCustomer }: { dues: Dues; showCustomer: boolean }) {
   const venue = useVenue();
+  const bookingHref = useBookingHref();
   if (dues.items.length === 0) return <p className="text-sm text-foreground-muted">No outstanding dues.</p>;
   return (
     <ul aria-label="Outstanding dues" className="flex flex-col gap-2">
       {dues.items.map((d) => (
         <li key={d.bookingId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
           <span className="flex flex-col">
-            <Link className="font-medium text-primary-text underline-offset-2 hover:underline" href={`/bookings/${d.bookingId}`}>
+            <Link className="font-medium text-primary-text underline-offset-2 hover:underline" href={bookingHref(d.bookingId)}>
               Booking {d.bookingReference}
             </Link>
             <span className="text-foreground-muted">

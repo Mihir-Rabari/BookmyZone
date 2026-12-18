@@ -45,6 +45,7 @@
   --color-chart-5: var(--c-chart-5);
   --color-chart-6: var(--c-chart-6);
   --font-sans: var(--p-font-family-sans);
+  --font-display: var(--p-font-family-display);
   --font-mono: var(--p-font-family-mono);
   --text-xs: var(--p-font-size-xs);
   --text-sm: var(--p-font-size-sm);

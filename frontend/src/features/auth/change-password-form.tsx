@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -13,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError, describeError, getApiClient } from "@/lib/api";
 import { queryKeys } from "@/lib/query/keys";
 import { useSession } from "@/lib/auth/session";
+import { safeNext } from "@/lib/auth/safe-next";
 
 /** The backend enforces at least 12 characters (Better Auth minPasswordLength). */
 export const MIN_PASSWORD_LENGTH = 12;
@@ -33,6 +33,8 @@ export function ChangePasswordForm() {
   const qc = useQueryClient();
   const { status, session, logout } = useSession();
   const [formError, setFormError] = useState<string | null>(null);
+  // Where to go afterwards: the page that sent the person here (the phone console passes /fast), otherwise the admin home.
+  const nextTarget = () => safeNext(new URLSearchParams(window.location.search).get("next"), "/");
   const form = useForm<Values>({ resolver: zodResolver(changePasswordSchema), defaultValues: { currentPassword: "", newPassword: "", confirm: "" } });
   const { errors, isSubmitting } = form.formState;
 
@@ -46,7 +48,7 @@ export function ChangePasswordForm() {
       await getApiClient().auth.changePassword({ currentPassword: v.currentPassword, newPassword: v.newPassword });
       // Other sessions were revoked server side; reload this one so the gate is gone and venues load.
       await qc.invalidateQueries({ queryKey: queryKeys.session });
-      router.replace("/");
+      router.replace(nextTarget());
     } catch (e) {
       if (e instanceof ApiError && e.fieldErrors) {
         for (const [field, msgs] of Object.entries(e.fieldErrors)) {
@@ -60,7 +62,7 @@ export function ChangePasswordForm() {
   if (status === "authenticated" && session?.mustChangePassword !== true) {
     return (
       <p role="status" className="text-sm text-foreground-muted">
-        Your password does not need to be changed. <Link href="/" className="text-primary-text underline-offset-4 hover:underline">Continue</Link>
+        Your password does not need to be changed. <button type="button" onClick={() => router.replace(nextTarget())} className="text-primary-text underline-offset-4 hover:underline">Continue</button>
       </p>
     );
   }
