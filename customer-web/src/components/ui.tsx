@@ -1,10 +1,9 @@
 import { Loader2 } from 'lucide-react';
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 
-export const Logo = ({ size = 'text-2xl', light = false }: { size?: string; light?: boolean }) => (
-  <span className={`${size} font-semibold tracking-[-0.04em]`}>
-    <span className={light ? 'text-white' : 'text-ink'}>BookMy</span><span className="text-brand">Zone</span>
-  </span>
+/** The BookMyZone wordmark, the same files the admin panel uses. `light` is for dark backgrounds. */
+export const Logo = ({ height = 'h-6', light = false }: { height?: string; light?: boolean }) => (
+  <img src={light ? '/logo-dark.svg' : '/logo.svg'} alt="BookMyZone" className={`${height} w-auto`} />
 );
 
 export function Button({ variant = 'primary', loading, className = '', children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; loading?: boolean }) {

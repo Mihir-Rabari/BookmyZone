@@ -38,7 +38,7 @@ export function TabLayout() {
     <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-[#f6f8fa] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:overflow-hidden sm:rounded-[32px] sm:border sm:border-slate-200 lg:my-0 lg:min-h-dvh lg:max-w-none lg:flex-row lg:overflow-visible lg:rounded-none lg:shadow-none lg:bg-transparent">
       {/* desktop sidebar */}
       <aside className="sticky top-0 z-30 hidden h-dvh w-[264px] shrink-0 flex-col gap-5 border-r border-slate-200 bg-white p-5 lg:flex">
-        <div className="px-1 pt-1"><Logo size="text-[22px]" /></div>
+        <div className="px-1 pt-1"><Logo height="h-6" /></div>
         <VenuePicker variant="card" />
         <nav className="relative flex flex-col gap-1" aria-label="Main">
           <span aria-hidden className="absolute left-0 top-0 h-11 w-full rounded-xl bg-brand-soft transition-transform duration-500 ease-[var(--ease-out-expo)]" style={{ transform: `translateY(${idx * 100}%)` }} />
