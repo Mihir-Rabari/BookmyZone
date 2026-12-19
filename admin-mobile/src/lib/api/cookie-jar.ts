@@ -134,10 +134,25 @@ export interface HeaderLike {
  */
 export class SecureCookieJar {
   private readonly cookies = new Map<string, string>();
+  private readonly listeners = new Set<(cookieHeader: string | undefined) => void>();
   private hydrated = false;
   private loadingPromise: Promise<void> | null = null;
 
   constructor(private readonly storage: CookieStorage = defaultStorage) {}
+
+  subscribe(listener: (cookieHeader: string | undefined) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(): void {
+    const header = this.getCookieHeader();
+    for (const listener of this.listeners) {
+      listener(header);
+    }
+  }
 
   async load(): Promise<void> {
     if (this.hydrated) return;
@@ -200,7 +215,10 @@ export class SecureCookieJar {
         changed = true;
       }
     }
-    if (changed) await this.persist();
+    if (changed) {
+      await this.persist();
+      this.notify();
+    }
   }
 
   private async persist(): Promise<void> {
@@ -217,6 +235,7 @@ export class SecureCookieJar {
     this.cookies.clear();
     this.hydrated = true;
     await this.storage.deleteItem(STORAGE_KEY);
+    this.notify();
   }
 }
 
