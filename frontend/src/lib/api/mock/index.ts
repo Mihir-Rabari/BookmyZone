@@ -810,6 +810,7 @@ export function createMockTransport(opts: MockOptions = {}): Transport {
       b.currentStartAt = iso(start); b.currentEndAt = iso(end); b.shiftUid = id("shift"); b.state = "confirmed";
     } else if (b && action === "no_show") b.state = "no_show";
     else if (b && action === "cancel_refund") b.state = "cancelled";
+    else if (action === "dismiss") { if (a.kind !== "overrun") throw err(409, "INVALID_TRANSITION", "Only overrun alerts can be dismissed"); }
     else if (action !== "wait") throw err(400, "INVALID_INPUT", "Unknown action", { action: ["Unsupported action"] });
     if (action !== "wait") a.state = "resolved";
     bump(a);

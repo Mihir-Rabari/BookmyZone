@@ -6311,7 +6311,8 @@
                       "shift",
                       "wait",
                       "cancel_refund",
-                      "confirm_no_show"
+                      "confirm_no_show",
+                      "dismiss"
                     ],
                     "type": "string"
                   },

@@ -18,6 +18,7 @@ import { ConfirmPaymentDialog } from "@/features/bookings/ConfirmPaymentDialog";
 import { ConfirmMembershipUpiDialog } from "@/features/memberships/ConfirmMembershipUpiDialog";
 import { ResolveDialog } from "./ResolveDialog";
 import { CollectDueDialog } from "./CollectDueDialog";
+import { DismissButton } from "./DismissButton";
 
 const ALL = "all";
 export const KIND_LABEL: Record<AttentionCase["kind"], string> = {
@@ -92,6 +93,8 @@ export function AttentionScreen() {
                   <Button icon="collect" size="sm" onClick={() => setCollecting(c)}>
                     Mark collected
                   </Button>
+                ) : c.state === "open" && c.kind === "overrun" ? (
+                  <DismissButton item={c} />
                 ) : c.state === "open" ? (
                   <Button icon="confirm" size="sm" onClick={() => setResolving(c)}>
                     Resolve
@@ -127,7 +130,7 @@ export function AttentionScreen() {
       {confirming?.bookingId ? <ConfirmPaymentDialog bookingId={confirming.bookingId} open onOpenChange={(o) => !o && setConfirming(null)} /> : null}
       {collecting?.bookingId ? <CollectDueDialog item={collecting} bookingId={collecting.bookingId} onOpenChange={(o) => !o && setCollecting(null)} /> : null}
       {active ? <ResolveDialog item={active} open onOpenChange={(o) => !o && setResolving(null)} /> : null}
-      {!active && deepLinked && deepLinked.state === "open" ? <ResolveDialog item={deepLinked} open onOpenChange={(o) => !o && setF({ case: "" })} /> : null}
+      {!active && deepLinked && deepLinked.state === "open" && deepLinked.kind !== "overrun" ? <ResolveDialog item={deepLinked} open onOpenChange={(o) => !o && setF({ case: "" })} /> : null}
     </ScreenFrame>
   );
 }
