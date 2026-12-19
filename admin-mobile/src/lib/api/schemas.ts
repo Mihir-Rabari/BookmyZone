@@ -727,6 +727,7 @@ export const attentionActionSchema = z.enum([
   "wait",
   "cancel_refund",
   "no_show",
+  "dismiss",
 ]);
 export type AttentionAction = z.infer<typeof attentionActionSchema>;
 

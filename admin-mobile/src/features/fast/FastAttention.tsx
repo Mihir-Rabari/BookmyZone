@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
 import { spacing, useTheme } from "@/design-system/theme";
 import { CollectDueModal } from "@/features/attention/CollectDueModal";
+import { DismissButton } from "@/features/attention/DismissButton";
 import { ResolveModal } from "@/features/attention/ResolveModal";
 import { ConfirmPaymentModal } from "@/features/bookings/ConfirmPaymentModal";
 import { ConfirmMembershipUpiModal } from "@/features/memberships/ConfirmMembershipUpiModal";
@@ -85,6 +86,8 @@ const AttentionCard = memo(function AttentionCard({
             label="Mark collected"
             onPress={() => onCollectDue(item)}
           />
+        ) : item.kind === "overrun" ? (
+          <DismissButton item={item} />
         ) : (
           <Button
             icon="confirm"
