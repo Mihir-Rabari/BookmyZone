@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { ConfirmPaymentDialog } from "@/features/bookings/ConfirmPaymentDialog";
 import { CollectDueDialog } from "@/features/attention/CollectDueDialog";
 import { KIND_LABEL } from "@/features/attention/AttentionScreen";
+import { DismissButton } from "@/features/attention/DismissButton";
 import { ResolveDialog } from "@/features/attention/ResolveDialog";
 import { ConfirmMembershipUpiDialog } from "@/features/memberships/ConfirmMembershipUpiDialog";
 import { useVenue } from "@/lib/auth/session";
@@ -50,6 +51,8 @@ export function FastAttention() {
                   <Button icon="confirm" size="lg" onClick={() => setConfirming(c)}>Confirm payment</Button>
                 ) : c.kind === "dues" && c.bookingId ? (
                   <Button icon="collect" size="lg" onClick={() => setCollecting(c)}>Mark collected</Button>
+                ) : c.kind === "overrun" ? (
+                  <DismissButton item={c} size="lg" />
                 ) : (
                   <Button icon="confirm" size="lg" onClick={() => setResolving(c)}>Resolve</Button>
                 )}

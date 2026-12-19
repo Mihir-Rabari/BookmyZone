@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderScreen } from "@/features/bookings/__tests__/harness";
 import { ApiError } from "@/lib/api";
 import { AttentionScreen } from "../AttentionScreen";
+import { DismissButton } from "../DismissButton";
 import { ResolveDialog } from "../ResolveDialog";
 
 vi.mock("next/navigation", async () => (await import("@/features/bookings/__tests__/nav-mock")).navigationMock);
@@ -68,6 +69,21 @@ describe("ResolveDialog", () => {
     await user.type(within(dialog).getByLabelText(/Reason/), "Waiting ten minutes");
     await user.click(within(dialog).getByRole("button", { name: "Resolve case" }));
     expect(await within(dialog).findByText("Changed by someone else")).toBeInTheDocument();
+    expect(resolve.mock.calls[0][3]).toMatchObject({ expectedVersion: 1 });
+  });
+});
+
+describe("DismissButton", () => {
+  it("dismisses an overrun alert with one tap", async () => {
+    const user = userEvent.setup();
+    const resolve = vi.fn().mockResolvedValue({ case: { ...CASE, kind: "overrun", state: "resolved" }, booking: null });
+    await renderScreen(<DismissButton item={{ ...CASE, kind: "overrun" }} />, {
+      wrap: (api) => ({ ...api, attention: { ...api.attention, resolve } }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
+    expect(resolve.mock.calls[0][1]).toBe("att-1");
+    expect(resolve.mock.calls[0][2]).toEqual({ action: "dismiss" });
     expect(resolve.mock.calls[0][3]).toMatchObject({ expectedVersion: 1 });
   });
 });

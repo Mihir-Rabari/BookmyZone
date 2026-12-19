@@ -208,7 +208,7 @@ const bookingRoutes: PlannedRoute[] = [
   { method: 'GET', path: `${V}/attention`, operationId: 'listAttentionCases', summary: 'List attention cases', tag: 'attention', permission: 'attention:read', plannedIn: 'FEAT-002', responseDto: AttentionCasePageDto,
     query: [{ name: 'state', schema: { type: 'string', enum: ['open', 'resolved'] } }, { name: 'kind', schema: { type: 'string' } }, ...cursorQuery] },
   { method: 'POST', path: `${V}/attention/:id/resolve`, operationId: 'resolveAttentionCase', summary: 'Resolve an attention case with an explicit action', tag: 'attention', permission: 'attention:write', plannedIn: 'FEAT-002', idempotent: true,
-    request: obj({ action: { type: 'string', enum: ['correct_checkin', 'shift', 'wait', 'cancel_refund', 'confirm_no_show'] }, reason: { type: 'string', maxLength: 500 }, expectedVersion, actionPayload: anyObject('Action specific payload') }, ['action', 'expectedVersion']),
+    request: obj({ action: { type: 'string', enum: ['correct_checkin', 'shift', 'wait', 'cancel_refund', 'confirm_no_show', 'dismiss'] }, reason: { type: 'string', maxLength: 500 }, expectedVersion, actionPayload: anyObject('Action specific payload') }, ['action', 'expectedVersion']),
     response: anyObject('Case and resulting entity') },
   { method: 'GET', path: `${V}/sessions`, operationId: 'listSessions', summary: 'List sessions (venue scoped, newest first)', tag: 'sessions', permission: 'booking:read', plannedIn: 'FEAT-005', responseDto: SessionPageDto,
     description: 'Filters combine with AND. `date` is the venue-local business date of the session start (arrival when not started).',

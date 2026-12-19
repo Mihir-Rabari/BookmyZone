@@ -28,7 +28,8 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-const LABELS: Record<AttentionAction, string> = {
+type DialogAction = Exclude<AttentionAction, "dismiss">;
+const LABELS: Record<DialogAction, string> = {
   correct_check_in: "Correct actual check-in",
   shift: "Shift to a later time (full duration)",
   wait: "Wait for the customer",
@@ -36,7 +37,7 @@ const LABELS: Record<AttentionAction, string> = {
   no_show: "Mark no-show (payment forfeited)",
 };
 
-export function ResolveDialog({ item, open, onOpenChange, initialAction }: { item: AttentionCase; open: boolean; onOpenChange: (o: boolean) => void; initialAction?: AttentionAction }) {
+export function ResolveDialog({ item, open, onOpenChange, initialAction }: { item: AttentionCase; open: boolean; onOpenChange: (o: boolean) => void; initialAction?: DialogAction }) {
   const venue = useVenue();
   const { toast } = useToast();
   const booking = useBooking(item.bookingId ?? undefined);
@@ -50,7 +51,7 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
-      action: initialAction ?? ("" as AttentionAction),
+      action: initialAction ?? ("" as DialogAction),
       reason: "",
       ...defaults,
       confirmed: false,
@@ -110,7 +111,7 @@ export function ResolveDialog({ item, open, onOpenChange, initialAction }: { ite
                   value={field.value}
                   onValueChange={field.onChange}
                   placeholder="Choose an action"
-                  options={(Object.keys(LABELS) as AttentionAction[]).map((a) => ({ value: a, label: LABELS[a], disabled: a === "shift" && allowanceUsed }))}
+                  options={(Object.keys(LABELS) as DialogAction[]).map((a) => ({ value: a, label: LABELS[a], disabled: a === "shift" && allowanceUsed }))}
                 />
               </FormField>
             )}

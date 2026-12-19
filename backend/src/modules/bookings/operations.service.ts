@@ -20,7 +20,7 @@ import { BookingChangesService } from './booking-changes.service';
 import { BookingsService } from './bookings.service';
 
 const resolveBody = z.strictObject({
-  action: z.enum(['correct_checkin', 'shift', 'wait', 'cancel_refund', 'confirm_no_show']),
+  action: z.enum(['correct_checkin', 'shift', 'wait', 'cancel_refund', 'confirm_no_show', 'dismiss']),
   reason: optionalReason,
   expectedVersion: z.number().int().min(1),
   actionPayload: z.record(z.string(), z.unknown()).optional(),
@@ -119,6 +119,14 @@ export class OperationsService {
     if (body.action === 'wait') {
       await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'attention.wait', entityType: 'attention_case', entityId: c.id, reason: body.reason ?? null }, tx);
       return { case: this.caseOut(c), entity: null };
+    }
+    if (body.action === 'dismiss') {
+      // An overrun is informational: the session is handled on the floor, so staff may simply dismiss the alert.
+      if (c.kind !== 'overrun') throw new AppException('INVALID_TRANSITION', 'Only overrun alerts can be dismissed');
+      const now = this.clock.now();
+      const [u] = await tx.update(attentionCases).set({ state: 'resolved', resolution: 'dismissed', resolvedBy: actor, resolvedAt: now, version: sql`${attentionCases.version} + 1`, updatedAt: now }).where(eq(attentionCases.id, c.id)).returning();
+      await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'attention.dismiss', entityType: 'attention_case', entityId: c.id, reason: body.reason ?? null }, tx);
+      return { case: this.caseOut(u!), entity: null };
     }
     if (!c.bookingId) throw new AppException('INVALID_TRANSITION', 'This case is not linked to a booking');
     const bookingVersion = payload['bookingVersion'];

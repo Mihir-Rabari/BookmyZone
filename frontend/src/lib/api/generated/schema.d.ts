@@ -6011,7 +6011,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    action: "correct_checkin" | "shift" | "wait" | "cancel_refund" | "confirm_no_show";
+                    action: "correct_checkin" | "shift" | "wait" | "cancel_refund" | "confirm_no_show" | "dismiss";
                     /** @description Action specific payload */
                     actionPayload?: {
                         [key: string]: unknown;
