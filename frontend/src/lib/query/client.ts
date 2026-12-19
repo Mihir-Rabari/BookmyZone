@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/errors";
+import { recordDiag } from "@/lib/diagnostics";
 import { isStepUpRequired } from "@/lib/auth/step-up";
 import { queryKeys } from "@/lib/query/keys";
 import { retryDelayMs, shouldRetryRead } from "@/lib/api/error-messages";
@@ -16,7 +17,11 @@ export const isAuthFailure = (e: unknown): boolean =>
  */
 export function createQueryClient(onUnauthorized?: () => void): QueryClient {
   const handle = (e: unknown) => {
-    if (isAuthFailure(e)) onUnauthorized?.();
+    if (isAuthFailure(e)) {
+      const err = e as ApiError;
+      recordDiag({ kind: "signed-out", status: err.status, code: err.code, message: err.message });
+      onUnauthorized?.();
+    }
   };
   return new QueryClient({
     queryCache: new QueryCache({ onError: handle }),

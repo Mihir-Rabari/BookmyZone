@@ -1,4 +1,5 @@
 import { ApiError, networkError, normalizeError } from "./errors";
+import { pathOnly, recordDiag } from "@/lib/diagnostics";
 
 export interface TransportRequest {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -44,6 +45,7 @@ export function createHttpTransport(fetchImpl: typeof fetch = (...a) => fetch(..
         });
       } catch (e) {
         if (e instanceof DOMException && e.name === "AbortError") throw e;
+        recordDiag({ kind: "network", method: req.method, path: pathOnly(req.path), message: e instanceof Error ? e.message : "network error" });
         throw networkError(e);
       }
 
@@ -56,7 +58,11 @@ export function createHttpTransport(fetchImpl: typeof fetch = (...a) => fetch(..
           parsed = undefined;
         }
       }
-      if (!res.ok) throw normalizeError(res.status, parsed, res.headers);
+      if (!res.ok) {
+        const err = normalizeError(res.status, parsed, res.headers);
+        recordDiag({ kind: "http", method: req.method, path: pathOnly(req.path), status: res.status, code: err.code, message: err.message });
+        throw err;
+      }
       if (res.status === 204) return undefined;
       return parsed;
     },

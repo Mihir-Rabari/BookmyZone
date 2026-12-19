@@ -71,7 +71,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Clear local state only after the server confirmed: on failure the cookie may still be valid.
     await getApiClient().auth.logout();
     markSessionAnonymous(qc, ANONYMOUS);
-    router.replace("/login");
+    router.replace(to);
   }, [qc, router]);
 
   const value = useMemo<SessionContextValue>(
