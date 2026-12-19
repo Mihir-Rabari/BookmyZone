@@ -16,7 +16,8 @@ import { useVenue } from "@/lib/auth/session";
 import { formatInstant, formatMoney } from "@/lib/formatting";
 import { useBooking, useVenueMutation } from "@/lib/query/hooks";
 
-const LABELS: Record<AttentionAction, string> = {
+type ModalAction = Exclude<AttentionAction, "dismiss">;
+const LABELS: Record<ModalAction, string> = {
   correct_check_in: "Correct actual check-in",
   shift: "Shift to a later time (full duration)",
   wait: "Wait for the customer",
@@ -39,7 +40,7 @@ export function ResolveModal({
   const booking = useBooking(item.bookingId ?? undefined);
   const { shiftSearch, cancelPreview } = useBookingQueries();
 
-  const [action, setAction] = useState<AttentionAction | "">("");
+  const [action, setAction] = useState<ModalAction | "">("");
   const [reason, setReason] = useState("");
   const [arrival, setArrival] = useState(() => isoToZonedLocal(new Date().toISOString(), venue.timezone));
   const [from, setFrom] = useState(() =>
@@ -138,10 +139,10 @@ export function ResolveModal({
           value={action}
           placeholder="Choose an action"
           onValueChange={(v) => {
-            setAction(v as AttentionAction);
+            setAction(v as ModalAction);
             setErr(null);
           }}
-          options={(Object.keys(LABELS) as AttentionAction[]).map((a) => ({
+          options={(Object.keys(LABELS) as ModalAction[]).map((a) => ({
             value: a,
             label: LABELS[a],
             disabled: a === "shift" && allowanceUsed,
