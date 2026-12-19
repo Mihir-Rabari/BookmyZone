@@ -25,6 +25,10 @@ export const RESET_TOKEN_TTL_SECONDS = 30 * 60;
 export const RESET_EMAILS_PER_HOUR = 3;
 /** A TOTP code is remembered this long (covers the 30 s step plus the accepted drift), so it cannot be used twice. */
 export const TOTP_REPLAY_WINDOW_SECONDS = 90;
+/** Session being signed out, keyed by the request, read by the after hook (the session row is gone by then). */
+const signingOut = new WeakMap<object, { user: { id: string }; session: { id: string } }>();
+const signOutKey = (ctx: { request?: unknown; headers?: unknown }): object | undefined =>
+  (typeof ctx.request === 'object' && ctx.request) || (typeof ctx.headers === 'object' && ctx.headers) || undefined;
 const isResetPath = (path: string) => path === '/request-password-reset' || path === '/reset-password' || path.startsWith('/reset-password/');
 
 export function createAuth(db: Database, config: AppConfig, audit?: AuditService, redis?: Pick<RedisService, 'incrWindowWithTtl'>, mail?: MailSender) {
@@ -127,6 +131,12 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
     plugins: [twoFactor({ issuer: 'BookMyZone' })],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-out') {
+          // Sign-out deletes the session before the after hook runs, so remember whose it was for the audit record.
+          const s = await getSessionFromCtx(ctx).catch(() => null);
+          const key = signOutKey(ctx);
+          if (s && key) signingOut.set(key, s);
+        }
         if (isResetPath(ctx.path)) {
           if (!resetEnabled) throw new APIError('NOT_FOUND', { message: 'Password reset is not enabled' });
           // Better Auth only enforces trusted redirect origins outside test mode; enforce them here in every mode so a reset link can never point elsewhere.
@@ -179,7 +189,9 @@ export function createAuth(db: Database, config: AppConfig, audit?: AuditService
       }),
       after: createAuthMiddleware(async (ctx) => {
         const failed = ctx.context.returned instanceof Error || ctx.context.returned instanceof Response;
-        const session = ctx.context.newSession ?? ctx.context.session;
+        const outKey = ctx.path === '/sign-out' ? signOutKey(ctx) : undefined;
+        const session = ctx.context.newSession ?? ctx.context.session ?? (outKey ? signingOut.get(outKey) : undefined) ?? null;
+        if (outKey) signingOut.delete(outKey);
         if (ctx.path === '/two-factor/verify-totp' && !failed) {
           // A valid TOTP proves possession of the second factor for the session in the response token
           // (enrolment/sign-in may rotate the session, so resolve by token, not by the request session).

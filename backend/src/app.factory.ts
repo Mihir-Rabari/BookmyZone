@@ -11,6 +11,7 @@ import { AppModule } from './app.module';
 import { RAZORPAY_WEBHOOK_PATH } from './contracts/planned-routes';
 import { AllExceptionsFilter } from './common/errors/all-exceptions.filter';
 import { createValidationPipe } from './common/errors/validation.pipe';
+import { requestAuditLog } from './common/http/request-audit-log';
 import type { AppConfig } from './config/validation';
 import { AuthService } from './modules/auth/auth.service';
 
@@ -38,6 +39,8 @@ export async function createApp(config: AppConfig, opts: { logger?: boolean } = 
   // Better Auth owns /api/auth/*. It must see the raw body, so it is mounted before body parsers.
   const auth = app.get(AuthService).auth;
   const expressApp = app.getHttpAdapter().getInstance() as express.Express;
+  // Logged here, ahead of Better Auth, because Nest's request logger never sees /api/auth/*.
+  expressApp.use(requestAuditLog);
   expressApp.all('/api/auth/*splat', toNodeHandler(auth));
 
   app.use(express.json({ limit: '256kb', verify: (req, _res, buf) => ((req as { rawBody?: Buffer }).rawBody = buf) }));
