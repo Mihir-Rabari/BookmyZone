@@ -22,6 +22,11 @@ function originOf(v: string | undefined): string | undefined {
   }
 }
 
+function header(req: Request, name: string): string | undefined {
+  const v = req.headers[name];
+  return typeof v === 'string' ? v.slice(0, 160) : undefined;
+}
+
 /** Reads `code` and `message` out of a JSON error body; nothing else is kept. */
 function errorFields(body: string): { code?: string; message?: string } {
   try {
@@ -75,8 +80,17 @@ export function requestAuditLog(req: Request, res: Response, next: NextFunction)
       ms: Date.now() - started,
       ...(status >= 400 ? errorFields(captured) : {}),
       ip: req.ip,
-      cfIp: typeof req.headers['cf-connecting-ip'] === 'string' ? req.headers['cf-connecting-ip'] : undefined,
+      cfIp: header(req, 'cf-connecting-ip'),
+      cfCountry: header(req, 'cf-ipcountry'),
+      cfRay: header(req, 'cf-ray'),
+      trueClientIp: header(req, 'true-client-ip'),
+      realIp: header(req, 'x-real-ip'),
       forwardedFor: typeof fwd === 'string' ? fwd.slice(0, 120) : undefined,
+      forwardedHost: header(req, 'x-forwarded-host'),
+      forwardedProto: header(req, 'x-forwarded-proto'),
+      host: header(req, 'host'),
+      secFetchSite: header(req, 'sec-fetch-site'),
+      secFetchMode: header(req, 'sec-fetch-mode'),
       ua: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 160) : undefined,
       origin: typeof req.headers.origin === 'string' ? req.headers.origin.slice(0, 120) : undefined,
       refererOrigin: originOf(typeof req.headers.referer === 'string' ? req.headers.referer : undefined),
