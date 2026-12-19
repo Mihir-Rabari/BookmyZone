@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+web-build/
+android/
+ios/
+*.apk
+expo-env.d.ts
+.env
+.env.local
+*.log
+.DS_Store
