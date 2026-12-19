@@ -12,19 +12,72 @@ import { radius, spacing, useTheme } from "@/design-system/theme";
 import { StepUpModal } from "@/features/auth/StepUpModal";
 import { cookieJar } from "@/lib/api/cookie-jar";
 import { ANONYMOUS, SessionProvider, useSession } from "@/lib/auth/session";
+import { getServerConfig } from "@/lib/config/server";
+import {
+  startFloorMonitor,
+  stopFloorMonitor,
+  updateFloorMonitorCookie,
+} from "@/lib/notifications/floor-monitor";
 import { createQueryClient, markSessionAnonymous } from "@/lib/query/client";
 
 const AUTH_ROUTES = new Set(["login", "mfa", "mfa-setup", "change-password"]);
 
 function AuthGate({ children }: { children: ReactNode }) {
   const theme = useTheme();
-  const { status, mfaRequired, mfaEnrollment, session, noVenueAccess, can, error, refetch, logout } = useSession();
+  const { status, mfaRequired, mfaEnrollment, session, venueId, noVenueAccess, can, error, refetch, logout } = useSession();
   const segments = useSegments();
   const router = useRouter();
 
   const rootSegment = segments[0] ?? "";
   const inAuthRoute = AUTH_ROUTES.has(rootSegment);
   const mustChangePassword = session?.mustChangePassword === true;
+  const canManageOps = can("operations.manage");
+  const activeVenue = session?.venues.find((v) => v.id === venueId) ?? null;
+  const activeVenueId = activeVenue?.id ?? null;
+  const activeVenueName = activeVenue?.name ?? "";
+  const activeVenueTimezone = activeVenue?.timezone ?? "";
+
+  useEffect(() => {
+    if (status === "loading" || error) return;
+
+    if (status === "anonymous") {
+      stopFloorMonitor();
+      return;
+    }
+
+    if (mustChangePassword || noVenueAccess || !canManageOps || !activeVenueId) {
+      stopFloorMonitor();
+      return;
+    }
+
+    const startWithCookie = (cookieHeader: string) => {
+      void startFloorMonitor({
+        apiBaseUrl: getServerConfig().apiBaseUrl,
+        venueId: activeVenueId,
+        venueName: activeVenueName,
+        timezone: activeVenueTimezone,
+        cookieHeader,
+      });
+    };
+
+    const initialCookie = cookieJar.getCookieHeader();
+    let started = Boolean(initialCookie);
+    if (initialCookie) {
+      startWithCookie(initialCookie);
+    }
+
+    return cookieJar.subscribe((nextCookie) => {
+      if (!nextCookie) {
+        started = false;
+        stopFloorMonitor();
+      } else if (!started) {
+        started = true;
+        startWithCookie(nextCookie);
+      } else {
+        updateFloorMonitorCookie(nextCookie);
+      }
+    });
+  }, [status, error, mustChangePassword, noVenueAccess, canManageOps, activeVenueId, activeVenueName, activeVenueTimezone]);
 
   useEffect(() => {
     if (status === "loading" || error) return;
