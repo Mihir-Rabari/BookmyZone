@@ -2,6 +2,12 @@ import 'reflect-metadata';
 import { createApp } from './app.factory';
 import { loadConfig } from './config/validation';
 
+try {
+  process.loadEnvFile?.();
+} catch (err: unknown) {
+  if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err;
+}
+
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
   const app = await createApp(config);
