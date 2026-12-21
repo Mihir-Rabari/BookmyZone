@@ -8,15 +8,13 @@ import { radius, spacing, useTheme } from "@/design-system/theme";
 import { useSession, useVenue } from "@/lib/auth/session";
 
 /**
- * Slim top bar matching FastShell.tsx: B logo, venue name (switchable if multiple venues),
- * and sign out button.
+ * Slim top bar matching FastShell.tsx: B logo and venue name (switchable if multiple venues).
  */
 export function FastHeader() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const venue = useVenue();
-  const { session, setVenueId, logout } = useSession();
-  const [signingOut, setSigningOut] = useState(false);
+  const { session, setVenueId } = useSession();
   const [pickingVenue, setPickingVenue] = useState(false);
 
   const venues = session?.venues ?? [];
@@ -47,24 +45,6 @@ export function FastHeader() {
           </Text>
           {multiVenue ? <Icon name="chevronDown" size={16} color={theme.foregroundMuted} /> : null}
         </Pressable>
-
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Sign out"
-            disabled={signingOut}
-            onPress={() => {
-              setSigningOut(true);
-              void logout().catch(() => setSigningOut(false));
-            }}
-            style={({ pressed }) => [
-              styles.iconBtn,
-              { opacity: signingOut ? 0.45 : pressed ? 0.65 : 1 },
-            ]}
-          >
-            <Icon name="logout" size={20} color={theme.foregroundMuted} />
-          </Pressable>
-        </View>
       </View>
 
       <AppModal
@@ -139,18 +119,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     flexShrink: 1,
-  },
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
   },
   venueList: {
     gap: 8,

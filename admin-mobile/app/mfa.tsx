@@ -11,6 +11,8 @@ import { Card } from "@/components/ui/Card";
 import { FormField, Input } from "@/components/ui/Input";
 import { spacing, useTheme } from "@/design-system/theme";
 import { ApiError, describeError, getApiClient } from "@/lib/api";
+import { cookieJar } from "@/lib/api/cookie-jar";
+import { ANONYMOUS } from "@/lib/auth/session";
 import { queryKeys } from "@/lib/query/keys";
 
 const schema = z.object({
@@ -30,6 +32,12 @@ export default function MfaScreen() {
     defaultValues: { code: "" },
   });
 
+  const backToLogin = () => {
+    void cookieJar.clear();
+    qc.setQueryData(queryKeys.session, ANONYMOUS);
+    router.replace("/login");
+  };
+
   const onSubmit = form.handleSubmit(async ({ code }) => {
     setFormError(null);
     try {
@@ -42,7 +50,7 @@ export default function MfaScreen() {
       } else if (e instanceof ApiError && e.code === "INVALID_CODE") {
         form.setError("code", { message: "That code is not correct. Try the current code from your authenticator app." });
       } else if (e instanceof ApiError && e.status === 401) {
-        router.replace("/login");
+        backToLogin();
       } else {
         setFormError(describeError(e).message);
       }
@@ -108,7 +116,7 @@ export default function MfaScreen() {
             variant="ghost"
             fullWidth
             label="Back to sign in"
-            onPress={() => router.replace("/login")}
+            onPress={backToLogin}
           />
         </Card>
       </ScrollView>
