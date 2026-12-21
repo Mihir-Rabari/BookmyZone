@@ -15,7 +15,7 @@ const key = (venueId: string, ...rest: unknown[]) => ["bar", venueId, ...rest] a
 export function useBarItems() {
   const api = useBarApi();
   const venueId = useVenueId();
-  return useQuery({ queryKey: key(venueId, "items"), queryFn: ({ signal }) => api.items("all", signal).then((r) => r.items) });
+  return useQuery({ queryKey: key(venueId, "items"), queryFn: ({ signal }) => api.items("active", signal).then((r) => r.items) });
 }
 
 /** Orders still to serve refresh by themselves so a customer's order shows up without a reload. */
