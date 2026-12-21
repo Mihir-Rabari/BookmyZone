@@ -18,6 +18,7 @@ const { api } = vi.hoisted(() => {
     cancel: vi.fn(),
     createItem: vi.fn(async () => item),
     updateItem: vi.fn(),
+    deleteItem: vi.fn(async () => ({ ...item, active: false, archivedAt: "2026-12-21T12:00:00.000Z" })),
     changeStock: vi.fn(async () => ({ ...item, stockQty: 13 })),
     createOrder: vi.fn(),
     settle: vi.fn(async () => ({ ...tab, due: money(0), paid: money(10000) })),
@@ -74,6 +75,17 @@ describe("bar screen", () => {
     await user.type(within(dialog).getByLabelText(/Price/), "20.50");
     await user.click(within(dialog).getByRole("button", { name: "Add item" }));
     await waitFor(() => expect(api.createItem).toHaveBeenCalledWith({ name: "Chips", priceMinor: "2050", stockQty: 0 }));
+  });
+
+  it("deletes a menu item after confirmation", async () => {
+    const user = userEvent.setup();
+    render(<BarScreen />);
+    await user.click(await screen.findByRole("tab", { name: /Menu and stock/ }));
+    const table = await screen.findByRole("table", { name: "Bar menu" });
+    await user.click(within(table).getByRole("button", { name: "Delete Cold coffee" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(api.deleteItem).toHaveBeenCalledWith("i1", 1));
   });
 });
 

@@ -28,7 +28,11 @@ export function createMockBarTransport(): Transport {
       const path = req.path.replace(/^\/api\/v1\/admin\/venues\/[^/]+/, "");
       const body = (req.body ?? {}) as Record<string, unknown>;
       let m: RegExpMatchArray | null;
-      if (req.method === "GET" && path === "/bar/items") return { items };
+      if (req.method === "GET" && path === "/bar/items") {
+        const status = String(req.query?.status ?? "active");
+        const list = items.filter((it) => (status === "archived" ? Boolean(it.archivedAt) : status === "all" ? true : !it.archivedAt));
+        return { items: list };
+      }
       if (req.method === "GET" && path === "/bar/orders") {
         const state = String(req.query?.state ?? "open");
         const list = orders.filter((o) => (state === "open" ? o.state === "placed" : state === "all" || o.state === state));
@@ -58,6 +62,14 @@ export function createMockBarTransport(): Transport {
       if (req.method === "POST" && path === "/bar/items") {
         const it: BarItem = { id: `bi-${seq++}`, version: 1, name: String(body.name), price: { amountMinor: String(body.priceMinor), currency: "INR" }, stockQty: Number(body.stockQty ?? 0), active: true };
         items.push(it);
+        return it;
+      }
+      if (req.method === "POST" && (m = path.match(/^\/bar\/items\/([^/]+)\/archive$/))) {
+        const it = items.find((x) => x.id === m![1]);
+        if (!it) throw new Error("Item not found");
+        it.active = false;
+        it.archivedAt = new Date().toISOString();
+        it.version += 1;
         return it;
       }
       if ((m = path.match(/^\/bar\/items\/([^/]+)(\/stock)?$/))) {

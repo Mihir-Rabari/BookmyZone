@@ -1,9 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import {
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -248,10 +249,16 @@ function CustomerPicker({ onPick, error }: { onPick: (c: Customer) => void; erro
 
 function WizardInner({
   initialStationId,
+  step,
+  setStep,
   onNew,
+  onResultChange,
 }: {
   initialStationId?: string;
+  step: number;
+  setStep: (n: number) => void;
   onNew: () => void;
+  onResultChange: (hasResult: boolean) => void;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -262,7 +269,6 @@ function WizardInner({
   const methods = usePaymentMethods();
   const { toast } = useToast();
 
-  const [step, setStep] = useState(0);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
   const [quoteState, setQuoteState] = useState<{ key: string; quote: Quote } | null>(null);
@@ -515,6 +521,10 @@ function WizardInner({
   const result = create.data;
   const created = useBooking(result?.booking.id);
   const liveState = created.data?.booking.state ?? result?.booking.state;
+
+  useEffect(() => {
+    onResultChange(Boolean(result));
+  }, [result, onResultChange]);
 
   const goTo = (n: number) => {
     setStepError(null);
@@ -1134,6 +1144,33 @@ export function NewBookingScreen({ initialStationId }: { initialStationId?: stri
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [run, setRun] = useState(0);
+  const [step, setStep] = useState(0);
+  const [hasResult, setHasResult] = useState(false);
+
+  const handleBack = useCallback(() => {
+    if (!hasResult && step > 0) {
+      setStep(0);
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(tabs)");
+    }
+  }, [hasResult, step, router]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!hasResult && step > 0) {
+        setStep(0);
+        return true;
+      }
+      if (router.canGoBack()) return false;
+      router.replace("/(tabs)");
+      return true;
+    });
+    return () => sub.remove();
+  }, [hasResult, step, router]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
@@ -1150,8 +1187,8 @@ export function NewBookingScreen({ initialStationId }: { initialStationId?: stri
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back to fast home"
-          onPress={() => router.back()}
+          accessibilityLabel={!hasResult && step > 0 ? "Back to customer selection" : "Back to fast home"}
+          onPress={handleBack}
           style={styles.backBtn}
         >
           <Icon name="chevronLeft" size={22} color={theme.foreground} />
@@ -1162,7 +1199,14 @@ export function NewBookingScreen({ initialStationId }: { initialStationId?: stri
       <WizardInner
         key={run}
         initialStationId={initialStationId}
-        onNew={() => setRun((n) => n + 1)}
+        step={step}
+        setStep={setStep}
+        onResultChange={setHasResult}
+        onNew={() => {
+          setStep(0);
+          setHasResult(false);
+          setRun((n) => n + 1);
+        }}
       />
     </View>
   );
