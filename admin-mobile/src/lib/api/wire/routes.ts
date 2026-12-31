@@ -51,7 +51,12 @@ export function createDomainRoutes(inner: Transport) {
       try {
         return await f();
       } catch {
-        return null;
+        // Retry once so transient cold-start glitches do not replace names with "unavailable".
+        try {
+          return await f();
+        } catch {
+          return null;
+        }
       }
     };
     const [stations, types, games, accessories] = await Promise.all([

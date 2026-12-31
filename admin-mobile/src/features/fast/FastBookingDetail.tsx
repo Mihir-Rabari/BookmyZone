@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
-import type { ReactNode } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, type ReactNode } from "react";
+import { BackHandler, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Card } from "@/components/ui/Card";
 import { ErrorState, LoadingState } from "@/components/ui/States";
@@ -47,13 +47,30 @@ export function FastBookingDetail({ id }: { id: string }) {
   const fmt = (iso: string) =>
     formatInstant(iso, venue.timezone, { timeStyle: "short", dateStyle: "medium" });
 
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(tabs)/bookings");
+    }
+  }, [router]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (router.canGoBack()) return false;
+      router.replace("/(tabs)/bookings");
+      return true;
+    });
+    return () => sub.remove();
+  }, [router]);
+
   const topBar = (
     <View
       style={[
         styles.topBar,
         {
           paddingTop: insets.top,
-          height: insets.top + 54,
+          height: insets.top + 56,
           backgroundColor: theme.surface,
           borderBottomColor: theme.border,
         },
@@ -62,11 +79,13 @@ export function FastBookingDetail({ id }: { id: string }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Back to bookings"
-        onPress={() => router.back()}
+        onPress={handleBack}
         style={styles.backBtn}
       >
         <Icon name="chevronLeft" size={22} color={theme.foreground} />
-        <Text style={[styles.backText, { color: theme.foreground }]}>Bookings</Text>
+        <Text style={[styles.topTitle, { color: theme.foreground }]} numberOfLines={1}>
+          Booking details
+        </Text>
       </Pressable>
     </View>
   );
@@ -118,8 +137,15 @@ export function FastBookingDetail({ id }: { id: string }) {
               {b.gameName ? `, ${b.gameName}` : ""}, {b.players}{" "}
               {b.players === 1 ? "player" : "players"}
             </Text>
+            {b.reference ? (
+              <Text style={[styles.refText, { color: theme.foregroundSubtle }]}>
+                Ref {b.reference}
+              </Text>
+            ) : null}
           </View>
-          <BookingStatusBadges booking={b} />
+          <View style={styles.badgesWrap}>
+            <BookingStatusBadges booking={b} />
+          </View>
         </View>
 
         {b.state === "live" && serverNow !== null ? (
@@ -236,12 +262,12 @@ const styles = StyleSheet.create({
   backBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 6,
     minHeight: 44,
     paddingRight: 12,
     borderRadius: radius.md,
   },
-  backText: { fontSize: 16, fontWeight: "600" },
+  topTitle: { fontSize: 17, fontWeight: "700" },
   pad: { padding: spacing.lg },
   scroll: { padding: spacing.lg, gap: 14 },
   hero: {
@@ -250,9 +276,11 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 12,
   },
-  heroText: { flex: 1, gap: 3 },
+  heroText: { flex: 1, minWidth: 0, gap: 3 },
+  badgesWrap: { flexShrink: 0, maxWidth: "48%" },
   title: { fontSize: 22, fontWeight: "800" },
   subtitle: { fontSize: 14, lineHeight: 20 },
+  refText: { fontSize: 12, fontVariant: ["tabular-nums"] },
   actions: { gap: 8 },
   sectionTitle: { fontSize: 16, fontWeight: "700" },
   row: {

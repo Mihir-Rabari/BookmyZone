@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import { ClockService } from '../../src/common/clock';
-import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
+import { createFixture, idem, type Fixture } from '../helpers/fixture';
 import { startHarness, type TestHarness } from '../helpers/test-app';
-import { days } from '../helpers/benefits';
+import { loyaltyMonthStart } from '../helpers/benefits';
 
 const plus = (d: Date, min: number) => new Date(d.getTime() + min * 60_000);
 
@@ -18,7 +18,9 @@ describe('loyalty scope, priority and overlap over HTTP (real PostgreSQL)', () =
   let wheel: string;
   let seq = 0;
   let slots = 0;
-  const start = () => slot(30 + 3 * slots++);
+  const monthStart = loyaltyMonthStart();
+  const days = (n: number) => plus(clock.now(), n * 1440);
+  const start = () => plus(monthStart, (30 + 3 * slots++) * 60);
 
   beforeAll(async () => {
     h = await startHarness();
@@ -35,6 +37,9 @@ describe('loyalty scope, priority and overlap over HTTP (real PostgreSQL)', () =
     const pub = await f.post('/pricing/versions', { expectedVersion: 1, payload: { lines } }, f.admin, idem());
     expect(pub.status, JSON.stringify(pub.json)).toBe(201);
   });
+  // Keep the clock in the period being tested, rather than jumping back to the wall-clock month after a completion.
+  beforeEach(() => clock.freeze(monthStart));
+  afterEach(() => clock.freeze(null));
   afterAll(async () => {
     clock.freeze(null);
     await pool?.end();
@@ -67,7 +72,6 @@ describe('loyalty scope, priority and overlap over HTTP (real PostgreSQL)', () =
     expect(ci.status, JSON.stringify(ci.json)).toBe(200);
     clock.freeze(plus(startAt, minutes));
     const done = await f.post(`/sessions/${ci.json.session.id}/complete`, { actualEndAt: plus(startAt, minutes).toISOString(), expectedVersion: ci.json.session.version }, f.admin, idem());
-    clock.freeze(null);
     expect(done.status, JSON.stringify(done.json)).toBe(200);
   };
 

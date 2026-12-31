@@ -440,7 +440,7 @@ class FloorMonitorService : Service() {
       }
     }
 
-    val deepLink = Intent(Intent.ACTION_VIEW, Uri.parse("bmz-fast://bookings/$bookingId")).apply {
+    val deepLink = Intent(Intent.ACTION_VIEW, Uri.parse("bmz-fast:///bookings/${Uri.encode(bookingId)}")).apply {
       `package` = packageName
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }

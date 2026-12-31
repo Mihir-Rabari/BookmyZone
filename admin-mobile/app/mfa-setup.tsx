@@ -11,6 +11,8 @@ import { useToast } from "@/components/ui/Toast";
 import { radius, spacing, useTheme } from "@/design-system/theme";
 import { QrMatrix } from "@/features/auth/QrMatrix";
 import { describeError, getApiClient } from "@/lib/api";
+import { cookieJar } from "@/lib/api/cookie-jar";
+import { ANONYMOUS } from "@/lib/auth/session";
 import { queryKeys } from "@/lib/query/keys";
 
 function secretOf(uri: string): string {
@@ -72,6 +74,12 @@ export default function MfaSetupScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const backToLogin = () => {
+    void cookieJar.clear();
+    qc.setQueryData(queryKeys.session, ANONYMOUS);
+    router.replace("/login");
   };
 
   const secret = secretOf(uri);
@@ -172,7 +180,7 @@ export default function MfaSetupScreen() {
             variant="ghost"
             fullWidth
             label="Back to sign in"
-            onPress={() => router.replace("/login")}
+            onPress={backToLogin}
           />
         </Card>
       </ScrollView>

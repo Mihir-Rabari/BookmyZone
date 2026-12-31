@@ -15,3 +15,14 @@ export async function grantBalance(pool: Pool, grantId: string): Promise<number>
 }
 
 export const days = (n: number) => new Date(Date.now() + n * 86_400_000);
+
+/** Loyalty integration fixtures use the first morning of the next Asia/Kolkata calendar month.
+ * The harness seeds this venue timezone and current pricing policies. Starting in the future
+ * keeps those policies effective, while providing a full month for ordinary earning tests.
+ * Only explicit turnover cases schedule sessions in a later month.
+ */
+export function loyaltyMonthStart(now = new Date()): Date {
+  const istOffsetMs = 5.5 * 3_600_000;
+  const local = new Date(now.getTime() + istOffsetMs);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 1, 10) - istOffsetMs);
+}

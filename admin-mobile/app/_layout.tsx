@@ -20,6 +20,10 @@ import {
 } from "@/lib/notifications/floor-monitor";
 import { createQueryClient, markSessionAnonymous } from "@/lib/query/client";
 
+export const unstable_settings = {
+  anchor: "(tabs)",
+};
+
 const AUTH_ROUTES = new Set(["login", "mfa", "mfa-setup", "change-password"]);
 
 function AuthGate({ children }: { children: ReactNode }) {
