@@ -332,6 +332,8 @@ const barRoutes: PlannedRoute[] = [
     request: obj({ expectedVersion, name: { type: 'string' }, priceMinor: minorStr, active: { type: 'boolean' } }, ['expectedVersion']), response: barItem },
   { method: 'POST', path: `${V}/bar/items/:id/stock`, operationId: 'changeBarStock', summary: 'Add stock to a bar item, or correct it with an adjustment (never below zero)', tag: 'bar', permission: 'catalog:write', plannedIn: 'FEAT-005', successStatus: 200,
     request: obj({ delta: { type: 'integer' }, reason: { type: 'string', enum: ['restock', 'adjust'] } }, ['delta']), response: barItem },
+  { method: 'POST', path: `${V}/bar/items/:id/archive`, operationId: 'archiveBarItem', summary: 'Delete (archive) a bar item from the menu while keeping past order history intact', tag: 'bar', permission: 'catalog:write', plannedIn: 'FEAT-005', successStatus: 200,
+    request: obj({ expectedVersion }), response: barItem },
   { method: 'GET', path: `${V}/bar/orders`, operationId: 'listBarOrders', summary: 'List bar orders (open by default) with the count still to serve', tag: 'bar', permission: 'booking:read', plannedIn: 'FEAT-005',
     query: [{ name: 'state', schema: { type: 'string', enum: ['open', 'placed', 'served', 'cancelled', 'all'] } }, { name: 'bookingId', schema: uuid }], response: obj({ items: arr(barOrder), openCount: { type: 'integer' } }) },
   { method: 'POST', path: `${V}/bar/orders`, operationId: 'createBarOrder', summary: 'Staff place a bar order for a live session', tag: 'bar', permission: 'booking:write', plannedIn: 'FEAT-005', successStatus: 201,

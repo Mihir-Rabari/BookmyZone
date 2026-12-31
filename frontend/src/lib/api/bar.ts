@@ -16,6 +16,7 @@ export interface BarItem {
   price: BarMoney;
   stockQty: number;
   active: boolean;
+  archivedAt?: string | null;
 }
 export interface BarOrderLine {
   itemId: string;
@@ -77,6 +78,8 @@ export function createBarApi(venueId: string, t: Transport = defaultTransport())
       t.request({ method: "PATCH", path: `${base}/bar/items/${id(itemId)}`, body: input }) as Promise<BarItem>,
     changeStock: (itemId: string, input: { delta: number; reason: "restock" | "adjust" }) =>
       t.request({ method: "POST", path: `${base}/bar/items/${id(itemId)}/stock`, body: input }) as Promise<BarItem>,
+    deleteItem: (itemId: string, expectedVersion?: number) =>
+      t.request({ method: "POST", path: `${base}/bar/items/${id(itemId)}/archive`, body: expectedVersion !== undefined ? { expectedVersion } : {} }) as Promise<BarItem>,
     orders: (state: BarOrderState = "open", signal?: AbortSignal) =>
       t.request({ method: "GET", path: `${base}/bar/orders`, query: { state }, signal }) as Promise<{ items: BarOrder[]; openCount: number }>,
     createOrder: (input: { bookingId: string; lines: { itemId: string; qty: number }[] }) =>

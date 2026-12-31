@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { login, pickCustomer, setTheme, watch } from "./helpers";
+import { login, pickCustomer, pickBookingChoice, settleBarBeforeCompletion, setTheme, watch } from "./helpers";
 
 const SIZES = [
   { name: "desktop", width: 1440, height: 900 },
@@ -41,7 +41,10 @@ test.describe("operations screens", () => {
     await login(page, "/live-floor");
     const card = page.getByRole("group", { name: "Console 1" });
     await expect(card).toContainText("In session");
-    await expect(card).toContainText("left of reserved time");
+    const timer = card.getByRole("timer", { name: /Console 1 session: .* left/ });
+    await expect(timer).toBeVisible();
+    const firstTick = await timer.textContent();
+    await expect(timer).not.toHaveText(firstTick ?? "");
     await expect(page.getByRole("group", { name: "PC 2" })).toContainText("Needs attention");
     await page.goto("/live-floor?status=offline&view=list");
     await expect(page.getByRole("table", { name: "Stations" })).toContainText("Console 3");
@@ -62,29 +65,30 @@ test.describe("operations screens", () => {
     noProblems(d);
   });
 
-  test("booking wizard books a UPI walk-in in two steps, hides Razorpay and waits for payment confirmation", async ({ page }) => {
+  test("booking wizard starts a UPI walk-in in two steps, hides Razorpay and requires a UTR", async ({ page }) => {
     const d = watch(page);
     await login(page, "/bookings/new");
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Choose a customer" })).toBeVisible();
+    await expect(page.getByLabel(/Find customer/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start session" })).toHaveCount(0);
     await pickCustomer(page, "Asha Kulkarni");
-    await pick(page, "Station", /PC 3/);
+    await pickBookingChoice(page, "Station", /PC 3/);
     await page.getByLabel("Number of players").fill("3");
-    await pick(page, "Game", "Tactical Squad");
+    await pickBookingChoice(page, "Game", "Tactical Squad");
     await expect(page.getByText("PC 3 fits at most 1 players")).toBeVisible();
     await page.getByLabel("Number of players").fill("1");
-    await page.getByLabel("Duration (minutes)").fill("5");
+    await page.getByLabel("Custom duration in minutes").fill("5");
     await expect(page.getByText("At least 15 minutes")).toBeVisible();
-    await page.getByLabel("Duration (minutes)").fill("60");
+    await page.getByLabel("Custom duration in minutes").fill("60");
     await expect(page.getByRole("group", { name: "Itemized quote" })).toContainText("Total");
-    await page.getByRole("combobox", { name: "Payment method" }).click();
-    await expect(page.getByRole("option", { name: /Razorpay/ })).toHaveCount(0);
-    await page.getByRole("option", { name: "UPI" }).click();
-    await page.getByRole("button", { name: "Book", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
-    await expect(page.getByText("Awaiting payment confirmation")).toBeVisible();
-    await expect(page.getByText("Pending payment")).toBeVisible();
-    await expect(page.getByText("Confirmed", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("radiogroup", { name: "Payment method" }).getByRole("radio", { name: /Razorpay/ })).toHaveCount(0);
+    await pickBookingChoice(page, "Payment method", "UPI");
+    await page.getByRole("button", { name: "Start session", exact: true }).click();
+    await expect(page.getByText(/Enter the UTR from the bank app/)).toBeVisible();
+    await page.getByLabel(/^UTR/).fill("UTRWALK001");
+    await page.getByRole("button", { name: "Start session", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Booking for Asha Kulkarni" })).toBeVisible();
+    await expect(page.getByTestId("booking-live-clock")).toBeVisible();
+    await expect(page.getByText("Awaiting payment confirmation")).toHaveCount(0);
     noProblems(d);
   });
 
@@ -95,14 +99,19 @@ test.describe("operations screens", () => {
     await page.getByRole("button", { name: "Shift", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Shift booking" });
     await dialog.getByRole("button", { name: "Find available slots" }).click();
-    await dialog.getByRole("radio").last().check();
+    const fullSlots = dialog.getByRole("radio", { name: /Full duration/ });
+    await expect(fullSlots.first()).toBeEnabled();
+    for (const partial of await dialog.getByRole("radio", { name: /Partial only/ }).all()) await expect(partial).toBeDisabled();
+    await fullSlots.last().check();
     await dialog.getByRole("button", { name: "Review shift" }).click();
     const confirm = page.getByRole("alertdialog", { name: "Confirm shift" });
-    await expect(confirm.getByRole("button", { name: "Shift booking" })).toBeDisabled();
+    await expect(confirm.getByLabel("Reason (optional)")).toBeVisible();
+    await expect(confirm.getByRole("button", { name: "Shift booking" })).toBeEnabled();
     await confirm.getByLabel(/Reason/).fill("Customer asked for a later slot");
     await confirm.getByRole("button", { name: "Shift booking" }).click();
     await expect(page.getByText("Used (1 of 1)")).toBeVisible();
     await expect(page.getByText(/Shift UID shift-/).first()).toBeVisible();
+    await expect(page.getByText("Reason: Customer asked for a later slot")).toBeVisible();
     noProblems(d);
   });
 
@@ -113,11 +122,15 @@ test.describe("operations screens", () => {
     await page.getByRole("button", { name: "Resolve" }).click();
     const dialog = page.getByRole("dialog", { name: "Resolve attention case" });
     await pick(page, "Action", /Mark no-show/);
+    await dialog.getByLabel(/Reason/).fill("x".repeat(501));
     await dialog.getByRole("button", { name: "Resolve case" }).click();
-    await expect(dialog.getByText(/reason of at least 3 characters/i)).toBeVisible();
+    await expect(dialog.getByText(/Keep the reason under 500 characters/)).toBeVisible();
     await dialog.getByLabel(/Reason/).fill("Customer never arrived");
     await dialog.getByRole("button", { name: "Resolve case" }).click();
     await expect(page.getByText("Nothing needs attention")).toBeVisible();
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Audit Log" }).click();
+    const audited = page.getByRole("table", { name: "Audit log" }).getByRole("row").filter({ hasText: "Customer never arrived" });
+    await expect(audited).toContainText("attention.no_show");
     noProblems(d);
   });
 
@@ -125,7 +138,7 @@ test.describe("operations screens", () => {
     const d = watch(page);
     await login(page, "/sessions");
     await page.getByRole("button", { name: "Complete", exact: true }).click();
-    await page.getByRole("dialog", { name: "Complete session" }).getByRole("button", { name: "Complete session" }).click();
+    await settleBarBeforeCompletion(page);
     await expect(page.getByText("No overtime charge applied")).toBeVisible();
     await expect(page.getByRole("button", { name: "Complete", exact: true })).toHaveCount(0);
     noProblems(d);
@@ -135,6 +148,7 @@ test.describe("operations screens", () => {
     const d = watch(page);
     await login(page, "/calendar?range=month");
     await expect(page.getByRole("grid", { name: "Month calendar" })).toBeVisible();
+    await page.getByRole("button", { name: "More filters" }).click();
     await page.getByRole("checkbox", { name: "Bookings" }).click();
     await expect(page).toHaveURL(/hide=booking/);
     await page.goto("/calendar?range=week&event=ev-bk-2");

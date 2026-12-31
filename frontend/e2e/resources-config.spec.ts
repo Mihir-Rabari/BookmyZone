@@ -28,14 +28,17 @@ test.describe("resources", () => {
     await page.getByRole("button", { name: "New station" }).click();
     await page.getByRole("button", { name: "Create station" }).click();
     await expect(page.getByText("Name is required")).toBeVisible();
-    await page.getByLabel("Name").fill("PC 9");
+    await page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true }).fill("PC 9");
     await pick(page, /Station type/, "Gaming PC");
     await page.getByLabel(/Player capacity/).fill("1");
+    await page.getByRole("button", { name: "Create station" }).click();
+    await expect(page.getByText("Enter the price for one hour")).toBeVisible();
+    await page.getByRole("dialog").getByRole("textbox", { name: "Price per hour", exact: true }).fill("120");
     await page.getByRole("button", { name: "Create station" }).click();
     await expect(table).toContainText("PC 9");
 
     await page.getByRole("button", { name: "Edit PC 9" }).click();
-    await page.getByLabel("Name").fill("PC 9 Pro");
+    await page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true }).fill("PC 9 Pro");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(table).toContainText("PC 9 Pro");
 
@@ -69,21 +72,24 @@ test.describe("resources", () => {
 
     await nav(page, "Games");
     await page.getByRole("button", { name: "New game" }).click();
-    await page.getByLabel("Name").fill("Space Duel");
+    await page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true }).fill("Space Duel");
     await page.getByRole("button", { name: "Create game" }).click();
-    await expect(page.getByText("Select at least one compatible station types")).toBeVisible();
-    await page.getByLabel("Gaming PC").check();
+    await expect(page.getByText("Pick at least one station type or station")).toBeVisible();
+    await page.getByRole("dialog").getByRole("checkbox", { name: "Gaming PC", exact: true }).check();
+    await page.getByRole("dialog").getByRole("textbox", { name: "Price per hour", exact: true }).fill("50");
     await page.getByRole("button", { name: "Create game" }).click();
     await expect(page.getByRole("table", { name: "Game list" })).toContainText("Space Duel");
 
     await nav(page, "Accessories");
     await page.getByRole("button", { name: "New accessory" }).click();
-    await page.getByLabel("Name").fill("VR headset");
+    await page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true }).fill("VR headset");
     await page.getByLabel(/Total stock/).fill("-1");
     await page.getByRole("button", { name: "Create accessory" }).click();
     await expect(page.getByText("Must be at least 0")).toBeVisible();
     await page.getByLabel(/Total stock/).fill("4");
     await pick(page, /Pricing mode/, "Own price: charged at its own price");
+    await page.getByRole("dialog").getByRole("checkbox", { name: "Gaming PC", exact: true }).check();
+    await page.getByRole("dialog").getByRole("textbox", { name: "Price per hour", exact: true }).fill("60");
     await page.getByRole("button", { name: "Create accessory" }).click();
     await expect(page.getByRole("table", { name: "Accessory list" })).toContainText("VR headset");
     expect(d.consoleErrors).toEqual([]);
@@ -100,7 +106,7 @@ test.describe("resources", () => {
     await page.getByRole("tab", { name: "Assets" }).click();
     await expect(page.getByRole("table", { name: "Assets" })).toContainText("Console unit A");
     await page.getByRole("button", { name: "New asset" }).click();
-    await page.getByLabel("Name").fill("Headset 1");
+    await page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true }).fill("Headset 1");
     await pick(page, /Category/, "Peripherals");
     await pick(page, /Condition/, "Good");
     await page.getByLabel("Serial number").fill("SN-2001");
@@ -110,7 +116,7 @@ test.describe("resources", () => {
     await nav(page, "Maintenance");
     await page.getByRole("button", { name: "New maintenance window" }).click();
     const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
-    await page.getByLabel("Name").fill("Controller check");
+    await page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true }).fill("Controller check");
     await pick(page, /Station/, "Console 2");
     await page.getByLabel("Starts").fill(localInput(new Date(hour.getTime() + 110 * 60_000)));
     await page.getByLabel("Ends").fill(localInput(new Date(hour.getTime() + 200 * 60_000)));
@@ -132,6 +138,7 @@ test.describe("configuration", () => {
     const d = watch(page);
     await login(page);
     await nav(page, "Pricing");
+    await page.getByText("Advanced: other durations and party sizes", { exact: true }).click();
     await page.getByRole("button", { name: "Add duration tariff" }).click();
     await page.getByLabel("Duration 1 (minutes)").fill("60");
     await page.getByLabel("Total price 1").fill("200");
@@ -145,12 +152,15 @@ test.describe("configuration", () => {
     await page.getByLabel("Players 1", { exact: true }).fill("4");
     await page.getByLabel("Player price duration 1 (minutes)").fill("120");
     await page.getByLabel("Player price total 1").fill("300");
-    await expect(page.getByText(/\d players cannot cost less for \d+ minutes than/)).toHaveCount(0);
-    await page.getByLabel("Players", { exact: true }).fill("2");
-    await page.getByLabel("Minutes", { exact: true }).fill("120");
+    // A party-specific price cannot be lower than the normal tariff.
+    await expect(page.getByText("4 players cannot cost less than 1 player (the normal price) for 120 minutes")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Preview impact" })).toBeDisabled();
+    await page.getByLabel("Player price total 1").fill("400");
+    await pick(page, "Quote players", "2 players");
+    await pick(page, "Quote duration", "120 minutes");
     await expect(page.getByTestId("quote-preview")).toContainText("350.00");
-    await page.getByLabel("Players", { exact: true }).fill("4");
-    await expect(page.getByTestId("quote-preview")).toContainText("300.00");
+    await pick(page, "Quote players", "4 players");
+    await expect(page.getByTestId("quote-preview")).toContainText("400.00");
 
     await page.getByLabel("Effective from").fill("2020-01-01T10:00");
     await page.getByRole("button", { name: "Preview impact" }).click();

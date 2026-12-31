@@ -22,6 +22,7 @@ const updateItemBody = z.strictObject({
   expectedVersion: z.number().int().min(1), name: z.string().trim().min(1).max(80).optional(), priceMinor: minorStr.optional(), active: z.boolean().optional(),
 });
 const stockBody = z.strictObject({ delta: z.number().int().refine((n) => n !== 0, 'Enter a quantity other than 0').refine((n) => Math.abs(n) <= 100_000), reason: z.enum(['restock', 'adjust']).default('restock') });
+const archiveItemBody = z.strictObject({ expectedVersion: z.number().int().min(1).optional() });
 const lines = z.array(z.strictObject({ itemId: z.uuid(), qty: z.number().int().min(1).max(50) })).min(1).max(30);
 const orderBody = z.strictObject({ bookingId: z.uuid(), lines });
 export const customerOrderBody = z.strictObject({ lines });
@@ -105,6 +106,18 @@ export class BarService {
     const [u] = await tx.update(barItems).set({ stockQty: sql`${barItems.stockQty} + ${b.delta}`, version: sql`${barItems.version} + 1`, updatedAt: this.clock.now() }).where(eq(barItems.id, id)).returning();
     await tx.insert(barStockMoves).values({ venueId: venue.id, itemId: id, delta: b.delta, reason: b.reason, actorUserId: actor });
     await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'bar.stock_changed', entityType: 'bar_item', entityId: id, after: { delta: b.delta, reason: b.reason, stockQty: u!.stockQty } }, tx);
+    return this.itemOut(u!, venue.currency);
+  }
+
+  /** Soft-deletes a bar item so it leaves the menu while keeping past order lines and stock moves intact. */
+  async archiveItem(tx: Tx, venue: VenueScope, actor: string, id: string, raw: unknown) {
+    const b = parseInput(archiveItemBody, raw ?? {});
+    const i = await this.lockItem(tx, venue.id, id);
+    if (i.deletedAt) return this.itemOut(i, venue.currency);
+    if (b.expectedVersion !== undefined) assertVersion(Number(i.version), b.expectedVersion, 'bar item');
+    const now = this.clock.now();
+    const [u] = await tx.update(barItems).set({ deletedAt: now, active: false, version: sql`${barItems.version} + 1`, updatedAt: now }).where(eq(barItems.id, id)).returning();
+    await this.audit.record({ orgId: venue.orgId, venueId: venue.id, actorUserId: actor, action: 'bar.item_archived', entityType: 'bar_item', entityId: id, after: { name: u!.name, archivedAt: u!.deletedAt?.toISOString() ?? null } }, tx);
     return this.itemOut(u!, venue.currency);
   }
 
