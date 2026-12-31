@@ -1,10 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { login, pickCustomer, watch } from "./helpers";
-
-async function pick(page: Page, label: string | RegExp, option: string | RegExp) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option }).click();
-}
+import { expect, test } from "@playwright/test";
+import { login, pickCustomer, pickBookingChoice, watch } from "./helpers";
 
 test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
   test("cancellation fee defaults to zero on the captured amount with a configurable deadline", async ({ page }) => {
@@ -19,15 +14,16 @@ test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
     expect(d.consoleErrors).toEqual([]);
   });
 
-  test("refund override (manual refund) needs a longer reason and states MFA step-up and audit", async ({ page }) => {
+  test("refund override (manual refund) validates audit reason length and states MFA step-up and audit", async ({ page }) => {
     const d = watch(page);
     await login(page, "/payments");
     await page.goto("/payments?detail=pay-1");
     const form = page.getByRole("form", { name: "Request refund" });
     await expect(form.getByText(/MFA step-up/)).toBeVisible();
-    await form.getByLabel(/Reason/).fill("too short");
+    await expect(form.getByLabel("Reason (optional)")).toBeVisible();
+    await form.getByLabel(/Reason/).fill("x".repeat(501));
     await form.getByRole("button", { name: "Request refund" }).click();
-    await expect(form.getByText(/needs a reason of at least 10 characters/).first()).toBeVisible();
+    await expect(form.getByText(/Keep the reason under 500 characters/)).toBeVisible();
     await form.getByLabel(/Reason/).fill("Owner approved after dispute");
     await form.getByRole("button", { name: "Request refund" }).click();
     await expect(page.getByText("Refund requested")).toBeVisible();
@@ -38,23 +34,27 @@ test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
     const d = watch(page);
     await login(page, "/bookings/new");
     await pickCustomer(page, "Asha Kulkarni");
-    await pick(page, "Station", /PC 3/);
-    await pick(page, "Game", "Tactical Squad");
+    await pickBookingChoice(page, "Station", /PC 3/);
+    await pickBookingChoice(page, "Game", "Tactical Squad");
     await expect(page.getByRole("group", { name: "Itemized quote" })).toContainText("Total");
     await page.getByText("Rewards and part payment").click();
     await expect(page.getByText(/outstanding dues|Total due:/i).first()).toBeVisible();
     await page.getByLabel("Amount to pay now").fill("0.50");
     await expect(page.getByTestId("remaining-due")).toBeVisible();
     await page.getByLabel("Amount to pay now").fill("99999999");
-    await page.getByRole("button", { name: "Book", exact: true }).click();
+    await page.getByRole("button", { name: "Start session", exact: true }).click();
     await expect(page.getByText("Cannot exceed the total to pay")).toBeVisible();
     await page.getByLabel("Amount to pay now").fill("0.50");
-    await pick(page, "Payment method", "UPI");
-    await page.getByRole("button", { name: "Book", exact: true }).click();
+    await pickBookingChoice(page, "Payment method", "UPI");
+    await page.getByLabel(/^UTR/).fill("UTRPART001");
+    await page.getByRole("button", { name: "Start session", exact: true }).click();
     await expect(page.getByText(/part payment is for cash only/)).toBeVisible();
-    await pick(page, "Payment method", "Cash");
-    await page.getByRole("button", { name: "Book", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Booking created" })).toBeVisible();
+    await pickBookingChoice(page, "Payment method", "Cash");
+    await page.getByRole("button", { name: "Start session", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Booking for Asha Kulkarni" })).toBeVisible();
+    await expect(page.getByTestId("booking-live-clock")).toBeVisible();
+    await expect(page.getByTestId("payment-summary")).toHaveAttribute("data-state", "part_paid");
+    await expect(page.getByText(/Paid ₹0.50 of .*due/)).toBeVisible();
     expect(d.consoleErrors).toEqual([]);
   });
 
@@ -62,8 +62,8 @@ test.describe("financial policy forms (U-2, U-8, U-9, U-11)", () => {
     const d = watch(page);
     await login(page, "/bookings/new");
     await pickCustomer(page, "Asha Kulkarni");
-    await pick(page, "Station", /PC 3/);
-    await pick(page, "Game", "Tactical Squad");
+    await pickBookingChoice(page, "Station", /PC 3/);
+    await pickBookingChoice(page, "Game", "Tactical Squad");
     const benefits = page.getByTestId("quote-benefits");
     await expect(benefits).toContainText("Nothing is rounded or prorated");
     await expect(page.getByRole("list", { name: "Reward rules" })).toContainText("Earliest-expiring reward minutes are redeemed first");

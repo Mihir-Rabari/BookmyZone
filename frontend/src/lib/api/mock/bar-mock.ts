@@ -1,5 +1,5 @@
 import type { Transport } from "../transport";
-import type { BarItem, BarOrder, BarTab } from "../bar";
+import type { BarItem, BarOrder, BarPayment, BarTab } from "../bar";
 
 /**
  * In-memory stand-in for the bar routes, used only with NEXT_PUBLIC_API_MODE=mock (local preview and e2e).
@@ -18,10 +18,13 @@ export function createMockBarTransport(): Transport {
     { id: "bo-1", version: 1, bookingId: "bk-1", bookingReference: null, customerName: "Asha Kulkarni", stationLabel: "Console 1", source: "customer", state: "placed", total: money(130), lines: [{ itemId: "bi-1", name: "Cold coffee", qty: 1, unitPrice: money(90) }, { itemId: "bi-2", name: "Masala chips", qty: 1, unitPrice: money(40) }], createdAt: new Date(Date.now() - 4 * 60_000).toISOString(), servedAt: null },
   ];
   let seq = 2;
+  const settlements = new Map<string, BarPayment[]>();
   const tab = (bookingId: string): BarTab => {
     const mine = orders.filter((o) => o.bookingId === bookingId && o.state !== "cancelled");
-    const total = mine.reduce((n, o) => n + Number(o.total.amountMinor), 0);
-    return { bookingId, ordered: { amountMinor: String(total), currency: "INR" }, paid: money(0), due: { amountMinor: String(total), currency: "INR" }, orders: mine, payments: [] };
+    const total = mine.reduce((n, o) => n + BigInt(o.total.amountMinor), 0n);
+    const payments = settlements.get(bookingId) ?? [];
+    const paid = payments.reduce((n, p) => n + BigInt(p.amount.amountMinor), 0n);
+    return { bookingId, ordered: { amountMinor: String(total), currency: "INR" }, paid: { amountMinor: String(paid), currency: "INR" }, due: { amountMinor: String(total > paid ? total - paid : 0n), currency: "INR" }, orders: mine, payments: [...payments] };
   };
   return {
     async request(req) {
@@ -58,7 +61,16 @@ export function createMockBarTransport(): Transport {
         return o;
       }
       if (req.method === "GET" && (m = path.match(/^\/bookings\/([^/]+)\/bar$/))) return tab(m[1]!);
-      if (req.method === "POST" && (m = path.match(/^\/bookings\/([^/]+)\/bar\/settle$/))) return tab(m[1]!);
+      if (req.method === "POST" && (m = path.match(/^\/bookings\/([^/]+)\/bar\/settle$/))) {
+        const bookingId = m[1]!;
+        const due = BigInt(tab(bookingId).due.amountMinor);
+        const amountMinor = body.amountMinor === undefined ? String(due) : String(body.amountMinor);
+        if (!/^\d+$/.test(amountMinor) || BigInt(amountMinor) <= 0n || BigInt(amountMinor) > due) throw new Error("The amount must be between 1 and what is due");
+        if (body.method !== "cash" && body.method !== "upi") throw new Error("Choose cash or UPI");
+        const payment: BarPayment = { id: `bp-${seq++}`, amount: { amountMinor, currency: "INR" }, method: body.method, utr: typeof body.utr === "string" ? body.utr.toUpperCase() : null, note: typeof body.note === "string" ? body.note : null, createdAt: new Date().toISOString() };
+        settlements.set(bookingId, [...(settlements.get(bookingId) ?? []), payment]);
+        return tab(bookingId);
+      }
       if (req.method === "POST" && path === "/bar/items") {
         const it: BarItem = { id: `bi-${seq++}`, version: 1, name: String(body.name), price: { amountMinor: String(body.priceMinor), currency: "INR" }, stockQty: Number(body.stockQty ?? 0), active: true };
         items.push(it);

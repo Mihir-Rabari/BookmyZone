@@ -84,6 +84,38 @@ export async function setTheme(page: Page, theme: "light" | "dark" | "system"): 
 /** Wizard step 1: find a customer by name and pick the first match. Leaves the page on step 2. */
 export async function pickCustomer(page: Page, name: string): Promise<void> {
   await page.getByLabel(/Find customer/).fill(name);
-  await page.getByRole("button", { name: new RegExp(name) }).first().click();
-  await expect(page.getByText(/Step 2 of 2/)).toBeVisible();
+  await page.getByRole("list", { name: "Customers" }).getByRole("button", { name: new RegExp(name) }).click();
+  await expect(page.getByRole("radiogroup", { name: "Station" })).toBeVisible();
+  await expect(page.getByText("Customer:", { exact: false }).filter({ hasText: name })).toBeVisible();
+}
+
+/** One-tap choices in the current booking wizard. */
+export async function pickBookingChoice(page: Page, group: string, name: string | RegExp): Promise<void> {
+  const choice = page.getByRole("radiogroup", { name: group }).getByRole("radio", { name });
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-checked", "true");
+}
+
+/** Move the booking two days ahead in the venue timezone (no live-session start). */
+export async function selectAdvanceStart(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Change start time" }).click();
+  const date = new Date(Date.now() + 2 * 86_400_000);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date).map(({ type, value }) => [type, value]));
+  await page.getByLabel(/^Start/).fill(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`);
+  await expect(page.getByRole("button", { name: "Book", exact: true })).toBeVisible();
+}
+
+/** The seeded session has an unpaid bar tab. Pay it before completing the session. */
+export async function settleBarBeforeCompletion(page: Page): Promise<void> {
+  const completion = page.getByRole("dialog", { name: "Complete session" });
+  await expect(completion.getByTestId("bar-due")).toBeVisible();
+  await expect(completion.getByRole("button", { name: "Complete session" })).toBeDisabled();
+  await completion.getByRole("button", { name: "Mark bar tab paid" }).click();
+  const settle = page.getByRole("dialog", { name: "Mark bar tab paid" });
+  await expect(settle.getByLabel("Amount received (₹)")).toHaveValue("130");
+  await settle.getByRole("button", { name: "Mark paid" }).click();
+  await expect(settle).not.toBeVisible();
+  await expect(completion.getByTestId("bar-due")).toHaveCount(0);
+  await expect(completion.getByRole("button", { name: "Complete session" })).toBeEnabled();
+  await completion.getByRole("button", { name: "Complete session" }).click();
 }

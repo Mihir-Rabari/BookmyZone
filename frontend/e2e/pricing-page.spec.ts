@@ -9,14 +9,19 @@ test("pricing one-page engine: sections, grid price and dropdown relations", asy
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Pricing", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Pricing sections" });
-  for (const s of ["Time & billing", "Stations", "Accessories", "Games", "Bundles", "Prices", "Station prices", "Loyalty", "Plans"]) {
+  for (const s of ["Time & billing", "Stations", "Accessories", "Games", "Bundles", "Prices", "Loyalty", "Plans"]) {
     await expect(nav.getByRole("link", { name: s, exact: true })).toBeVisible();
   }
   await nav.getByRole("link", { name: "Prices", exact: true }).click();
-  await page.getByRole("combobox", { name: "Add a party size", exact: true }).click();
-  await page.getByRole("option", { name: "2 players", exact: true }).click();
-  await page.getByLabel("Hour price for 2", { exact: true }).fill("300");
-  await page.getByLabel("30 minute price for 2", { exact: true }).fill("180");
+  // The grid now keys prices by a concrete station, showing the rows
+  // for its actual capacity rather than an arbitrary added party size.
+  await page.getByRole("combobox", { name: "Prices for", exact: true }).click();
+  await page.getByRole("option", { name: "Console 1", exact: true }).click();
+  const grid = page.getByRole("table", { name: "Prices for Console 1 by number of players" });
+  await expect(grid).toContainText("4 players");
+  await expect(grid.getByRole("rowheader", { name: "5 players" })).toHaveCount(0);
+  await grid.getByLabel("Console 1 2 players hour price", { exact: true }).fill("300");
+  await grid.getByLabel("Console 1 2 players 30 minute price", { exact: true }).fill("180");
   await page.getByRole("button", { name: "Preview impact" }).click();
   await expect(page.getByTestId("impact-preview")).toBeVisible();
   await page.getByRole("button", { name: "New accessory" }).click();
