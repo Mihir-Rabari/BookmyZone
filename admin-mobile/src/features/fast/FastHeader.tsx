@@ -1,21 +1,48 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppModal } from "@/components/ui/AppModal";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
 import { Icon } from "@/design-system/icons";
 import { radius, spacing, useTheme } from "@/design-system/theme";
 import { useSession, useVenue } from "@/lib/auth/session";
+import { nextAccountMenu, type AccountMenuEvent, type AccountMenuState } from "./account-menu";
 
 /**
- * Slim top bar matching FastShell.tsx: B logo and venue name (switchable if multiple venues).
+ * Slim top bar: B logo, switchable venue and an account menu for shared-device sign out.
  */
 export function FastHeader() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const venue = useVenue();
-  const { session, setVenueId } = useSession();
+  const { session, setVenueId, logout } = useSession();
+  const { toast } = useToast();
+  const [accountMenu, setAccountMenu] = useState<AccountMenuState>("closed");
+  const accountMenuRef = useRef<AccountMenuState>("closed");
   const [pickingVenue, setPickingVenue] = useState(false);
+
+  function moveAccountMenu(event: AccountMenuEvent) {
+    const current = accountMenuRef.current;
+    const next = nextAccountMenu(current, event);
+    if (next === current) return false;
+    accountMenuRef.current = next;
+    setAccountMenu(next);
+    return true;
+  }
+
+  async function confirmSignOut() {
+    if (!moveAccountMenu("confirm")) return;
+    try {
+      // SessionProvider revokes server access and always clears local cookies/cache.
+      await logout();
+    } catch {
+      toast({ title: "Sign-out request not confirmed", description: "Local sign-out was attempted. Reconnect to check before handing this device to another person.", tone: "warning" });
+    } finally {
+      moveAccountMenu("settled");
+    }
+  }
 
   const venues = session?.venues ?? [];
   const multiVenue = venues.length > 1;
@@ -45,7 +72,31 @@ export function FastHeader() {
           </Text>
           {multiVenue ? <Icon name="chevronDown" size={16} color={theme.foregroundMuted} /> : null}
         </Pressable>
+        <Button
+          icon="user"
+          variant="ghost"
+          size="icon"
+          accessibilityLabel="Account menu"
+          disabled={accountMenu === "signing-out"}
+          onPress={() => moveAccountMenu("open")}
+        />
       </View>
+
+      <AppModal
+        visible={accountMenu !== "closed"}
+        onClose={() => moveAccountMenu("close")}
+        title={accountMenu === "menu" ? "Account" : "Sign out?"}
+        description={accountMenu === "menu" ? "Manage your session on this device." : "Sign out of Book My Zone on this device. You will need to sign in again to manage bookings."}
+      >
+        {accountMenu === "menu" ? (
+          <Button icon="logout" variant="secondary" fullWidth label="Sign out" onPress={() => moveAccountMenu("ask")} />
+        ) : (
+          <View style={styles.accountActions}>
+            <Button variant="secondary" fullWidth label="Cancel" disabled={accountMenu === "signing-out"} onPress={() => moveAccountMenu("close")} />
+            <Button icon="logout" variant="destructive" fullWidth label="Sign out" loading={accountMenu === "signing-out"} onPress={() => void confirmSignOut()} />
+          </View>
+        )}
+      </AppModal>
 
       <AppModal
         visible={pickingVenue}
@@ -119,6 +170,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     flexShrink: 1,
+  },
+  accountActions: {
+    gap: 8,
   },
   venueList: {
     gap: 8,
