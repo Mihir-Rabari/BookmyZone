@@ -417,8 +417,7 @@ test.describe('contract', () => {
     // Round 3: minus 3 staff routes (U-12), plus password reset and customer dues collection.
     // Round 4: plus bundles (6), loyalty pools (3) and membership UPI confirmation (1).
     // Later rounds added more routes (customer app, categories, accessories); the count follows the contract.
-    // Bar item archiving adds one admin operation.
-    expect(count).toBe(172);
+    expect(count).toBe(171);
     await anon.dispose();
   });
 });
