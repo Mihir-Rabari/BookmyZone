@@ -12,9 +12,11 @@ test.describe("finance and reports", () => {
     await expect(page.getByRole("table", { name: "Payments" })).toBeVisible();
     await page.getByRole("button", { name: "View payment pay-1" }).click();
     const form = page.getByRole("form", { name: "Request refund" });
-    await form.getByLabel(/Refund amount/).fill("0.5");
+    await form.getByLabel(/Refund amount/).fill("0");
     await form.getByRole("button", { name: "Request refund" }).click();
-    await expect(form.getByText(/needs a reason of at least 10 characters/)).toBeVisible();
+    await expect(form.getByText(/Enter an amount greater than zero/)).toBeVisible();
+    await form.getByLabel(/Refund amount/).fill("0.5");
+    await expect(form.getByLabel("Reason (optional)")).toBeVisible();
     await form.getByLabel(/Reason/).fill("Customer left early");
     await form.getByRole("button", { name: "Request refund" }).click();
     await expect(page.getByText("Refund requested")).toBeVisible();
@@ -28,14 +30,17 @@ test.describe("finance and reports", () => {
     await nav(page, "Daily Closing");
     await page.getByLabel(/Counted cash/).fill("1");
     await expect(page.getByText(/Difference/).first()).toBeVisible();
+    await page.getByLabel(/Reason/).fill("x".repeat(501));
     await page.getByRole("button", { name: "Close day" }).click();
-    await expect(page.getByText(/A reason is required/)).toBeVisible();
+    await expect(page.getByText(/Keep the reason under 500 characters/)).toBeVisible();
     await page.getByLabel(/Reason/).fill("Float adjustment");
     await page.getByRole("button", { name: "Close day" }).click();
     await expect(page.getByText(/Difference from expected/)).toBeVisible();
 
     await nav(page, "Audit Log");
-    await expect(page.getByRole("table", { name: "Audit log" }).getByText("close").first()).toBeVisible();
+    const audit = page.getByRole("table", { name: "Audit log" });
+    await expect(audit.getByRole("row").filter({ hasText: "Float adjustment" })).toContainText("close");
+    await expect(audit.getByRole("row").filter({ hasText: "Customer left early" })).toContainText("refund");
     expect(d.consoleErrors).toEqual([]);
     expect(d.failedRequests).toEqual([]);
   });
