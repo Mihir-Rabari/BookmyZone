@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import { ClockService } from '../../src/common/clock';
-import { createFixture, idem, slot, type Fixture } from '../helpers/fixture';
+import { createFixture, idem, type Fixture } from '../helpers/fixture';
 import { startHarness, type TestHarness } from '../helpers/test-app';
-import { days } from '../helpers/benefits';
+import { loyaltyMonthStart } from '../helpers/benefits';
 
 const plus = (d: Date, min: number) => new Date(d.getTime() + min * 60_000);
 
@@ -19,7 +19,9 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
   let seq = 0;
   /** Distinct, non-overlapping start per call (stations are shared, so spread the hours out). */
   let slots = 0;
-  const start = () => slot(30 + 5 * slots++);
+  const monthStart = loyaltyMonthStart();
+  const days = (n: number) => plus(clock.now(), n * 1440);
+  const start = () => plus(monthStart, (30 + 5 * slots++) * 60);
 
   beforeAll(async () => {
     h = await startHarness();
@@ -38,6 +40,9 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
     const pub = await f.post('/pricing/versions', { expectedVersion: 1, payload: { lines } }, f.admin, idem());
     expect(pub.status, JSON.stringify(pub.json)).toBe(201);
   });
+  // Keep the clock in the period being tested, rather than jumping back to the wall-clock month after a completion.
+  beforeEach(() => clock.freeze(monthStart));
+  afterEach(() => clock.freeze(null));
   afterAll(async () => {
     clock.freeze(null);
     await pool?.end();
@@ -89,7 +94,6 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
     expect(ci.status, JSON.stringify(ci.json)).toBe(200);
     clock.freeze(end);
     const done = await f.post(`/sessions/${ci.json.session.id}/complete`, { actualEndAt: end.toISOString(), expectedVersion: ci.json.session.version }, f.admin, idem());
-    clock.freeze(null);
     expect(done.status, JSON.stringify(done.json)).toBe(200);
     return { booking: b.json.booking, done: done.json };
   };
@@ -153,7 +157,7 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
       expect(r.done.ledger.earnedGrants[0].minutes).toBe(60);
       const sum = await poolSummary(c, p.id);
       expect(sum).toMatchObject({ hoursThisMonth: 2, freeHoursAvailable: 1 });
-      expect(new Date(sum.expiresAt).getTime()).toBeGreaterThan(Date.now() + 80 * 86_400_000); // default 90 days
+      expect(new Date(sum.expiresAt).getTime()).toBeGreaterThan(clock.now().getTime() + 80 * 86_400_000); // default 90 days
       expect((await rewards(c)).grants[0]).toMatchObject({ loyaltyPoolId: p.id, availableMinutes: 60 });
     });
     it('a 90 minute session counts 1.5 hours and a threshold crossed inside one session issues the reward once', async () => {
@@ -207,7 +211,6 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
       const ns = await bookIt({ c, gameId: g, startAt: t1 });
       clock.freeze(plus(t1, 20));
       expect((await f.post(`/bookings/${ns.b.json.booking.id}/no-show`, { expectedVersion: ns.b.json.booking.version, reason: 'absent' }, f.admin, idem())).status).toBe(200);
-      clock.freeze(null);
       expect(await poolSummary(c, p.id)).toMatchObject({ hoursThisMonth: 0, freeHoursAvailable: 0 });
     });
   });
@@ -223,19 +226,27 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
       const second = await bookIt({ c, gameId: g, startAt: t2 });
       expect(first.b.status, JSON.stringify(first.b.json)).toBe(201);
       expect(second.b.status, JSON.stringify(second.b.json)).toBe(201);
+      const observedMonths: string[] = [];
       for (const [b, at] of [[first.b, t1], [second.b, t2]] as const) {
         clock.freeze(plus(at, 1));
+        const before = await poolSummary(c, p.id);
+        expect(before.hoursThisMonth).toBe(0);
+        const lastMonth = observedMonths.at(-1);
+        if (lastMonth) expect(before.month).not.toBe(lastMonth);
         const ci = await f.post(`/bookings/${b.json.booking.id}/check-in`, { actualArrivalAt: plus(at, 1).toISOString(), expectedVersion: b.json.booking.version }, f.admin, idem());
         expect(ci.status, JSON.stringify(ci.json)).toBe(200);
         clock.freeze(plus(at, 60));
         const done = await f.post(`/sessions/${ci.json.session.id}/complete`, { actualEndAt: plus(at, 60).toISOString(), expectedVersion: ci.json.session.version }, f.admin, idem());
         expect(done.status, JSON.stringify(done.json)).toBe(200);
+        const after = await poolSummary(c, p.id);
+        expect(after).toMatchObject({ month: before.month, hoursThisMonth: 1, freeHoursAvailable: 0 });
+        observedMonths.push(after.month);
       }
-      clock.freeze(null);
       const rows = await progress(c, p.id);
       expect(rows).toHaveLength(2); // history kept
       expect(rows.map((r) => r.paid_minutes)).toEqual([60, 60]);
       expect(rows[0].month < rows[1].month).toBe(true);
+      expect(rows.map((r) => r.month)).toEqual(observedMonths);
       expect((await rewards(c)).grants).toHaveLength(0); // 1h + 1h in different months never reaches the 2h threshold
     });
     it('the cap is per month: a new month can issue again', async () => {
@@ -254,7 +265,6 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
         clock.freeze(plus(at, 60));
         expect((await f.post(`/sessions/${ci.json.session.id}/complete`, { actualEndAt: plus(at, 60).toISOString(), expectedVersion: ci.json.session.version }, f.admin, idem())).status).toBe(200);
       }
-      clock.freeze(null);
       const rows = await progress(c, p.id);
       expect(rows.map((r) => [r.paid_minutes, r.rewards_issued])).toEqual([[120, 1], [60, 1]]);
       expect((await rewards(c)).grants).toHaveLength(2);
@@ -304,7 +314,6 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
       const ci = await f.post(`/bookings/${b.json.booking.id}/check-in`, { actualArrivalAt: plus(t0, 1).toISOString(), expectedVersion: b.json.booking.version }, f.admin, idem());
       clock.freeze(plus(t0, 60));
       const done = await f.post(`/sessions/${ci.json.session.id}/complete`, { actualEndAt: plus(t0, 60).toISOString(), expectedVersion: ci.json.session.version }, f.admin, idem());
-      clock.freeze(null);
       expect(done.status, JSON.stringify(done.json)).toBe(200);
       expect(done.json.ledger).toMatchObject({ consumedRewardMinutes: 30, creditedPaidMinutes: 30 });
       expect((await pool.query('select state from reward_reservations where booking_id = $1', [b.json.booking.id])).rows[0].state).toBe('consumed');
@@ -334,7 +343,6 @@ describe('loyalty pools over HTTP (real PostgreSQL)', () => {
       const { b } = await bookIt({ c, gameId: g, startAt: t0, reward: 30 });
       clock.freeze(plus(t0, 20));
       const ns = await f.post(`/bookings/${b.json.booking.id}/no-show`, { expectedVersion: b.json.booking.version, reason: 'absent' }, f.admin, idem());
-      clock.freeze(null);
       expect(ns.status, JSON.stringify(ns.json)).toBe(200);
       expect(ns.json.forfeiture).toMatchObject({ reward: 'forfeited', forfeitedRewardMinutes: 30 });
       expect(await balance(grant)).toBe(30); // 60 - 30 forfeited, never returned
