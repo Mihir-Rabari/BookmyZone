@@ -5,6 +5,7 @@ import { ScreenFrame } from "@/components/layout/screen-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState, ErrorState, ForbiddenState, LoadingState } from "@/components/ui/states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -66,9 +67,12 @@ function OrdersPanel() {
 }
 
 function MenuPanel() {
+  const { toast } = useToast();
   const items = useBarItems();
   const [editing, setEditing] = useState<BarItem | "new" | null>(null);
   const [stocking, setStocking] = useState<BarItem | null>(null);
+  const [deleting, setDeleting] = useState<BarItem | null>(null);
+  const remove = useBarMutation((api, item: BarItem) => api.deleteItem(item.id, item.version));
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end">
@@ -92,6 +96,7 @@ function MenuPanel() {
                   <div className="flex gap-2">
                     <Button icon="add" size="sm" onClick={() => setStocking(i)} aria-label={`Add stock for ${i.name}`}>Add stock</Button>
                     <Button icon="edit" size="sm" variant="secondary" onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`}>Edit</Button>
+                    <Button icon="delete" size="sm" variant="destructive" onClick={() => { remove.reset(); setDeleting(i); }} aria-label={`Delete ${i.name}`}>Delete</Button>
                   </div>
                 </TableCell>
               </TableRow>
@@ -101,6 +106,33 @@ function MenuPanel() {
       )}
       {editing ? <ItemDialog item={editing === "new" ? null : editing} onClose={() => setEditing(null)} /> : null}
       {stocking ? <StockDialog item={stocking} onClose={() => setStocking(null)} /> : null}
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onOpenChange={(o) => {
+          if (!o) {
+            remove.reset();
+            setDeleting(null);
+          }
+        }}
+        title={deleting ? `Delete ${deleting.name}?` : "Delete bar item?"}
+        description="This removes the item from the menu. Past orders that included it stay unchanged."
+        confirmLabel="Delete"
+        confirmIcon="delete"
+        destructive
+        loading={remove.isPending}
+        onConfirm={() => {
+          if (!deleting) return;
+          const target = deleting;
+          remove.mutate(target, {
+            onSuccess: () => {
+              toast({ title: "Item deleted", description: target.name, tone: "success" });
+              setDeleting(null);
+            },
+          });
+        }}
+      >
+        <ActionError error={remove.error} />
+      </ConfirmDialog>
     </div>
   );
 }
