@@ -260,6 +260,23 @@ describe('check-in code and bar (real PostgreSQL)', () => {
     expect(past.tab.ordered.amountMinor).toBe('10000');
     expect(past.tab.due.amountMinor).toBe('0');
 
+    // Archiving removes the item from the live menu, never its historical order/stock records.
+    const currentCoffee = ((await f.get('/bar/items')).json.items as { id: string; version: number }[]).find((i) => i.id === coffee.id)!;
+    const oldStockMoves = await sql('select count(*)::int n from bar_stock_moves where item_id = $1', [coffee.id]);
+    const staleArchive = await f.post(`/bar/items/${coffee.id}/archive`, { expectedVersion: coffee.version });
+    expect(staleArchive.status).toBe(409);
+    const archived = await f.post(`/bar/items/${coffee.id}/archive`, { expectedVersion: currentCoffee.version });
+    expect(archived.status, JSON.stringify(archived.json)).toBe(200);
+    expect(archived.json).toMatchObject({ id: coffee.id, active: false, archivedAt: expect.any(String), version: currentCoffee.version + 1 });
+    expect((await f.post(`/bar/items/${coffee.id}/archive`, { expectedVersion: currentCoffee.version })).json.version).toBe(archived.json.version);
+    expect((await f.get('/bar/items?status=active')).json.items.find((i: { id: string }) => i.id === coffee.id)).toBeUndefined();
+    expect((await f.get('/bar/items?status=archived')).json.items.find((i: { id: string }) => i.id === coffee.id)).toMatchObject({ active: false });
+    expect(await sql('select count(*)::int n from bar_stock_moves where item_id = $1', [coffee.id])).toEqual(oldStockMoves);
+    expect((await call('GET', `/bookings/${id}/bar`)).json.tab.orders).toEqual(past.tab.orders);
+    const replacement = await f.post('/bar/items', { name: 'Cold coffee', priceMinor: '5500' });
+    expect(replacement.status, JSON.stringify(replacement.json)).toBe(201);
+    expect(replacement.json.id).not.toBe(coffee.id);
+
     // bar revenue is revenue: the sales report and the cash drawer count the 4000 cash and 6000 UPI taken at the desk
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
     const sales = (await f.get(`/reports?from=${day}&to=${day}&type=sales`)).json;

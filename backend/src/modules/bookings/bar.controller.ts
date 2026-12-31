@@ -18,6 +18,8 @@ export class BarController {
   updateItem(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.txs.run((tx) => this.bar.updateItem(tx, req.venue!, req.principal!.userId, id, body)); }
   @Post('bar/items/:id/stock') @HttpCode(200) @Doc('changeBarStock')
   stock(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.txs.run((tx) => this.bar.changeStock(tx, req.venue!, req.principal!.userId, id, body)); }
+  @Post('bar/items/:id/archive') @HttpCode(200) @Doc('archiveBarItem')
+  archiveItem(@Req() req: AdminRequest, @Param('id', uuid()) id: string, @Body() body: unknown) { return this.txs.run((tx) => this.bar.archiveItem(tx, req.venue!, req.principal!.userId, id, body)); }
 
   @Get('bar/orders') @Doc('listBarOrders')
   orders(@Req() req: AdminRequest, @Query() q: Record<string, string>) { return this.bar.listOrders(req.venue!, { state: q['state'], bookingId: q['bookingId'] }); }
